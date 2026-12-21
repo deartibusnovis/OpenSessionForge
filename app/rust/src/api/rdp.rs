@@ -3,9 +3,11 @@
 
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use flutter_rust_bridge::frb;
-use osf_rdp::{CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Schermata, SessioneRdp};
+use osf_rdp::{
+    CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata, SessioneRdp,
+};
 
 use crate::frb_generated::StreamSink;
 
@@ -30,14 +32,50 @@ pub struct FotogrammaRdp {
     pub rgba: Vec<u8>,
     pub chiuso: bool,
     pub errore: Option<String>,
+    /// Se presente, l'evento cambia solo la forma del puntatore (`rgba` del desktop vuoto).
+    pub puntatore: Option<PuntatoreRdp>,
+}
+
+/// Forma del puntatore remoto: `nascosto`, freccia locale (`predefinito`) o immagine RGBA
+/// non premoltiplicata con il punto attivo in (`x`, `y`).
+pub struct PuntatoreRdp {
+    pub nascosto: bool,
+    pub predefinito: bool,
+    pub larghezza: u16,
+    pub altezza: u16,
+    pub x: u16,
+    pub y: u16,
+    pub rgba: Vec<u8>,
+}
+
+/// Ricava l'impronta del certificato TLS senza inviare credenziali, per la conferma al primo uso.
+/// `nla` deve coincidere con la connessione vera: un server che richiede NLA rifiuta il solo TLS.
+pub fn sonda_impronta_rdp(host: String, porta: u16, nla: bool) -> Result<String> {
+    let dest = DestinazioneRdp {
+        host,
+        porta,
+        impronta_certificato: "SHA256:sonda".into(),
+        nla,
+        timeout: std::time::Duration::from_secs(15),
+    };
+    let cred = CredenzialiRdp {
+        utente: String::new(),
+        password: String::new(),
+        dominio: None,
+    };
+    match osf_rdp::cattura(&dest, &cred, 800, 600, std::time::Duration::ZERO) {
+        Err(osf_rdp::ErroreRdp::CertificatoNonAttendibile { ricevuto }) => Ok(ricevuto),
+        Err(e) => Err(anyhow!("{e}")),
+        Ok(_) => Err(anyhow!("il server non ha presentato un certificato")),
+    }
 }
 
 #[frb(ignore)]
 #[derive(Default)]
 struct Uscita {
     sink: Option<StreamSink<FotogrammaRdp>>,
-    /// Ultimo fotogramma arrivato prima che Dart apra il flusso.
-    in_attesa: Option<FotogrammaRdp>,
+    /// Eventi arrivati prima che Dart apra il flusso (ultimo fotogramma e ultimo puntatore).
+    in_attesa: Vec<FotogrammaRdp>,
 }
 
 #[frb(ignore)]
@@ -46,7 +84,10 @@ impl Uscita {
         match &self.sink {
             Some(s) => s.add(f).is_ok(),
             None => {
-                self.in_attesa = Some(f);
+                let puntatore = f.puntatore.is_some();
+                self.in_attesa
+                    .retain(|g| g.puntatore.is_some() != puntatore);
+                self.in_attesa.push(f);
                 true
             }
         }
@@ -54,7 +95,53 @@ impl Uscita {
 }
 
 fn fotogramma(s: Schermata) -> FotogrammaRdp {
-    FotogrammaRdp { larghezza: s.larghezza, altezza: s.altezza, rgba: s.rgba, chiuso: false, errore: None }
+    FotogrammaRdp {
+        larghezza: s.larghezza,
+        altezza: s.altezza,
+        rgba: s.rgba,
+        chiuso: false,
+        errore: None,
+        puntatore: None,
+    }
+}
+
+fn puntatore(p: Puntatore) -> FotogrammaRdp {
+    let vuoto = |nascosto, predefinito| PuntatoreRdp {
+        nascosto,
+        predefinito,
+        larghezza: 0,
+        altezza: 0,
+        x: 0,
+        y: 0,
+        rgba: Vec::new(),
+    };
+    let forma = match p {
+        Puntatore::Nascosto => vuoto(true, false),
+        Puntatore::Predefinito => vuoto(false, true),
+        Puntatore::Immagine {
+            larghezza,
+            altezza,
+            x,
+            y,
+            rgba,
+        } => PuntatoreRdp {
+            nascosto: false,
+            predefinito: false,
+            larghezza,
+            altezza,
+            x,
+            y,
+            rgba,
+        },
+    };
+    FotogrammaRdp {
+        larghezza: 0,
+        altezza: 0,
+        rgba: Vec::new(),
+        chiuso: false,
+        errore: None,
+        puntatore: Some(forma),
+    }
 }
 
 #[frb(opaque)]
@@ -73,13 +160,18 @@ impl DesktopRdp {
             nla: p.nla,
             timeout: std::time::Duration::from_secs(20),
         };
-        let cred = CredenzialiRdp { utente: p.utente, password: p.password, dominio: p.dominio.filter(|d| !d.is_empty()) };
+        let cred = CredenzialiRdp {
+            utente: p.utente,
+            password: p.password,
+            dominio: p.dominio.filter(|d| !d.is_empty()),
+        };
         let uscita = Arc::new(Mutex::new(Uscita::default()));
         let u = uscita.clone();
         let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, move |e| {
             let mut u = u.lock().expect("mutex");
             match e {
                 EventoRdp::Fotogramma(s) => u.consegna(fotogramma(s)),
+                EventoRdp::Puntatore(p) => u.consegna(puntatore(p)),
                 EventoRdp::Fine(errore) => {
                     u.consegna(FotogrammaRdp {
                         larghezza: 0,
@@ -87,13 +179,17 @@ impl DesktopRdp {
                         rgba: Vec::new(),
                         chiuso: true,
                         errore: errore.map(|e| e.to_string()),
+                        puntatore: None,
                     });
                     false
                 }
             }
         })
         .map_err(|e| anyhow!("{e}"))?;
-        Ok(DesktopRdp { sessione: Mutex::new(Some(sessione)), uscita })
+        Ok(DesktopRdp {
+            sessione: Mutex::new(Some(sessione)),
+            uscita,
+        })
     }
 
     /// Flusso dei fotogrammi; va chiamato una sola volta.
@@ -102,7 +198,7 @@ impl DesktopRdp {
         if u.sink.is_some() {
             return Err(anyhow!("flusso gia' aperto"));
         }
-        if let Some(f) = u.in_attesa.take() {
+        for f in std::mem::take(&mut u.in_attesa) {
             let _ = sink.add(f);
         }
         u.sink = Some(sink);
@@ -139,6 +235,16 @@ impl DesktopRdp {
     #[frb(sync)]
     pub fn tasto(&self, codice: u8, esteso: bool) {
         self.invia(Ingresso::Tasto { codice, esteso });
+    }
+
+    /// Pressione o rilascio di un tasto per scancode PC/AT (set 1).
+    #[frb(sync)]
+    pub fn scancode(&self, codice: u8, esteso: bool, premuto: bool) {
+        self.invia(Ingresso::Scancode {
+            codice,
+            esteso,
+            premuto,
+        });
     }
 
     pub fn chiudi(&self) -> Result<()> {

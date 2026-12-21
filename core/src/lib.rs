@@ -8,6 +8,7 @@
 pub mod albero;
 pub mod archivio;
 pub mod import;
+pub mod impronte;
 pub mod xsh;
 
 pub use albero::{

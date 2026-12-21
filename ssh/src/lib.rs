@@ -253,7 +253,12 @@ pub async fn connetti(
     risponditore: &mut dyn Risponditore,
 ) -> Result<Sessione, ErroreSsh> {
     let config = Arc::new(client::Config {
-        inactivity_timeout: Some(dest.timeout),
+        // `timeout` vale solo per stabilire la connessione: una shell inattiva deve restare aperta.
+        // I keepalive tengono vivi NAT e firewall e chiudono le connessioni davvero morte.
+        inactivity_timeout: None,
+        keepalive_interval: Some(Duration::from_secs(30)),
+        keepalive_max: 3,
+        nodelay: true,
         ..Default::default()
     });
     let ricevuta = Arc::new(std::sync::Mutex::new(None));

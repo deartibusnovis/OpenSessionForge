@@ -268,10 +268,11 @@ async fn r03_metodi_e_interruzioni() {
         })
     ));
 
-    // Shell interattiva con PTY: dimensioni iniziali, resize e uscita.
-    let s = connetti(&lab.destinazione(porta), &p, &mut nessuna_risposta())
-        .await
-        .unwrap();
+    // Shell interattiva con PTY: dimensioni iniziali, resize e uscita. Timeout di connessione
+    // corto: la sessione inattiva deve restare aperta oltre quel tempo (bug visto sulla 0.1).
+    let mut corta = lab.destinazione(porta);
+    corta.timeout = Duration::from_secs(2);
+    let s = connetti(&corta, &p, &mut nessuna_risposta()).await.unwrap();
     let (mut lettura, scrittura) = s.apri_shell("xterm-256color", 80, 24).await.unwrap();
     scrittura.scrivi(b"stty size; echo fine-$((6*7))\n").await.unwrap();
     let mut testo = String::new();
@@ -285,6 +286,7 @@ async fn r03_metodi_e_interruzioni() {
         }
     }
     assert!(testo.contains("24 80"), "{testo:?}");
+    tokio::time::sleep(Duration::from_secs(5)).await;
     scrittura.ridimensiona(132, 40).await.unwrap();
     scrittura.scrivi(b"stty size; exit 3\n").await.unwrap();
     let mut uscita = None;

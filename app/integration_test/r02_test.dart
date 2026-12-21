@@ -8,6 +8,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/tema.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -21,14 +22,15 @@ void main() {
       await t.pumpAndSettle();
     }
     await t.tap(find.byKey(Key('nodo:$percorso')));
+    // Sulle sessioni il clic singolo attende lo scadere del doppio clic.
+    await t.pump(const Duration(milliseconds: 400));
     await t.pumpAndSettle();
   }
 
   String testoProp(WidgetTester t, String percorso, String prop) {
-    final tile = t.widget<ListTile>(find.byKey(Key('prop:$percorso:$prop')));
-    final titolo = (tile.title as Text).data!;
-    final sotto = (tile.subtitle as Text).data!;
-    return '$titolo | $sotto';
+    final valore = t.widget<Text>(find.byKey(Key('valore:$percorso:$prop'))).data!;
+    final origine = t.widget<Etichetta>(find.byKey(Key('origine:$percorso:$prop'))).testo;
+    return '$prop: $valore | $origine';
   }
 
   final tmp = Directory.systemTemp.createTempSync('osf-r02-');
@@ -75,6 +77,19 @@ void main() {
 
     // Gateway: non modificabile su una sessione SSH.
     expect(find.byKey(const Key('modifica:gateway')), findsNothing);
+
+    // Suffisso DNS impostato sulla cartella Windows ed ereditato dalle sessioni sotto.
+    const w = 'Azienda/Windows';
+    await seleziona(t, w);
+    await t.tap(find.byKey(const Key('modifica:suffisso DNS')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('campo-valore')), 'lab.example.invalid');
+    await t.tap(find.byKey(const Key('vai-anteprima')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('applica')));
+    await t.pumpAndSettle();
+    await seleziona(t, '$w/srv-rdp');
+    expect(testoProp(t, '$w/srv-rdp', 'suffisso DNS'), 'suffisso DNS: lab.example.invalid | da $w');
   });
 
   testWidgets('archivio locale: riapertura con la modifica conservata', (t) async {
@@ -93,5 +108,17 @@ void main() {
     expect(find.byKey(const Key('nodo:Azienda')), findsOneWidget);
     await seleziona(t, a);
     expect(testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
+
+    // Pannelli richiudibili: nascosto il pannello proprieta', la scelta si ricorda.
+    await t.tap(find.byKey(const Key('nascondi-proprieta')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('prop:$a:porta')), findsNothing);
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('nascondi-proprieta')), findsNothing);
+    await t.tap(find.byKey(const Key('mostra-proprieta')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('nascondi-proprieta')), findsOneWidget);
   });
 }

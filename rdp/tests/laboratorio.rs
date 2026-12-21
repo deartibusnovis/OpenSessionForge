@@ -60,6 +60,7 @@ fn sessione_con_input() {
     let (tx, rx) = mpsc::channel();
     let sessione = avvia(&dest, &cred, 1024, 768, move |e| match e {
         EventoRdp::Fotogramma(s) => tx.send(s.rgba).is_ok(),
+        EventoRdp::Puntatore(_) => true,
         EventoRdp::Fine(_) => false,
     })
     .expect("avvio");

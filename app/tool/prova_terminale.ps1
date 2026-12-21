@@ -19,7 +19,7 @@ try {
     }
     if (-not $impronta) { throw 'sshd di laboratorio non pronto' }
     $impronta = ($impronta -split ' ')[1]
-    flutter test integration_test/terminale_test.dart -d windows `
+    flutter test integration_test/terminale_test.dart integration_test/albero_ssh_test.dart -d windows `
         "--dart-define=OSF_SSH_PORTA=$porta" "--dart-define=OSF_SSH_IMPRONTA=$impronta" "--dart-define=OSF_SSH_PASSWORD=$password"
     $codice = $LASTEXITCODE
 } finally {

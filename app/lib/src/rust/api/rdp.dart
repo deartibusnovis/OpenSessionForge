@@ -7,24 +7,22 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `consegna`, `fotogramma`, `invia`
+// These functions are ignored because they are not marked as `pub`: `consegna`, `fotogramma`, `invia`, `puntatore`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Uscita`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
+
+/// Ricava l'impronta del certificato TLS senza inviare credenziali, per la conferma al primo uso.
+/// `nla` deve coincidere con la connessione vera: un server che richiede NLA rifiuta il solo TLS.
+Future<String> sondaImprontaRdp({required String host, required int porta, required bool nla}) =>
+    RustLib.instance.api.crateApiRdpSondaImprontaRdp(host: host, porta: porta, nla: nla);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>>
 abstract class DesktopRdp implements RustOpaqueInterface {
   Future<void> chiudi();
 
   /// Connette (TLS con impronta fissata) e avvia la sessione.
-  static Future<DesktopRdp> connetti({
-    required ParametriRdp p,
-    required int larghezza,
-    required int altezza,
-  }) => RustLib.instance.api.crateApiRdpDesktopRdpConnetti(
-    p: p,
-    larghezza: larghezza,
-    altezza: altezza,
-  );
+  static Future<DesktopRdp> connetti({required ParametriRdp p, required int larghezza, required int altezza}) =>
+      RustLib.instance.api.crateApiRdpDesktopRdpConnetti(p: p, larghezza: larghezza, altezza: altezza);
 
   /// Flusso dei fotogrammi; va chiamato una sola volta.
   Stream<FotogrammaRdp> fotogrammi();
@@ -34,6 +32,9 @@ abstract class DesktopRdp implements RustOpaqueInterface {
   void pulsante({required bool destro, required bool premuto});
 
   void rotella({required int verticale});
+
+  /// Pressione o rilascio di un tasto per scancode PC/AT (set 1).
+  void scancode({required int codice, required bool esteso, required bool premuto});
 
   /// Tasto per scancode PC/AT (set 1), ad esempio 0x1c Invio, 0x0e Backspace.
   void tasto({required int codice, required bool esteso});
@@ -51,21 +52,21 @@ class FotogrammaRdp {
   final bool chiuso;
   final String? errore;
 
+  /// Se presente, l'evento cambia solo la forma del puntatore (`rgba` del desktop vuoto).
+  final PuntatoreRdp? puntatore;
+
   const FotogrammaRdp({
     required this.larghezza,
     required this.altezza,
     required this.rgba,
     required this.chiuso,
     this.errore,
+    this.puntatore,
   });
 
   @override
   int get hashCode =>
-      larghezza.hashCode ^
-      altezza.hashCode ^
-      rgba.hashCode ^
-      chiuso.hashCode ^
-      errore.hashCode;
+      larghezza.hashCode ^ altezza.hashCode ^ rgba.hashCode ^ chiuso.hashCode ^ errore.hashCode ^ puntatore.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -76,7 +77,8 @@ class FotogrammaRdp {
           altezza == other.altezza &&
           rgba == other.rgba &&
           chiuso == other.chiuso &&
-          errore == other.errore;
+          errore == other.errore &&
+          puntatore == other.puntatore;
 }
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -125,4 +127,49 @@ class ParametriRdp {
           password == other.password &&
           dominio == other.dominio &&
           nla == other.nla;
+}
+
+/// Forma del puntatore remoto: `nascosto`, freccia locale (`predefinito`) o immagine RGBA
+/// non premoltiplicata con il punto attivo in (`x`, `y`).
+class PuntatoreRdp {
+  final bool nascosto;
+  final bool predefinito;
+  final int larghezza;
+  final int altezza;
+  final int x;
+  final int y;
+  final Uint8List rgba;
+
+  const PuntatoreRdp({
+    required this.nascosto,
+    required this.predefinito,
+    required this.larghezza,
+    required this.altezza,
+    required this.x,
+    required this.y,
+    required this.rgba,
+  });
+
+  @override
+  int get hashCode =>
+      nascosto.hashCode ^
+      predefinito.hashCode ^
+      larghezza.hashCode ^
+      altezza.hashCode ^
+      x.hashCode ^
+      y.hashCode ^
+      rgba.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PuntatoreRdp &&
+          runtimeType == other.runtimeType &&
+          nascosto == other.nascosto &&
+          predefinito == other.predefinito &&
+          larghezza == other.larghezza &&
+          altezza == other.altezza &&
+          x == other.x &&
+          y == other.y &&
+          rgba == other.rgba;
 }

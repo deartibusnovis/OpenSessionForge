@@ -7,6 +7,9 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/scancode.dart';
+import 'package:osf_app/sessione.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
@@ -18,25 +21,13 @@ class PredefinitiRdp {
   static const password = String.fromEnvironment('OSF_RDP_PASSWORD');
 }
 
-/// Scancode PC/AT (set 1) dei tasti che non producono testo: (codice, esteso).
-final _scancode = <LogicalKeyboardKey, (int, bool)>{
-  LogicalKeyboardKey.enter: (0x1c, false),
-  LogicalKeyboardKey.backspace: (0x0e, false),
-  LogicalKeyboardKey.tab: (0x0f, false),
-  LogicalKeyboardKey.escape: (0x01, false),
-  LogicalKeyboardKey.arrowUp: (0x48, true),
-  LogicalKeyboardKey.arrowDown: (0x50, true),
-  LogicalKeyboardKey.arrowLeft: (0x4b, true),
-  LogicalKeyboardKey.arrowRight: (0x4d, true),
-  LogicalKeyboardKey.home: (0x47, true),
-  LogicalKeyboardKey.end: (0x4f, true),
-  LogicalKeyboardKey.delete: (0x53, true),
-  LogicalKeyboardKey.pageUp: (0x49, true),
-  LogicalKeyboardKey.pageDown: (0x51, true),
-};
-
 class PaginaDesktopRdp extends StatefulWidget {
-  const PaginaDesktopRdp({super.key});
+  /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
+  /// con NLA (certificato al primo uso, credenziali chieste alla connessione).
+  const PaginaDesktopRdp({super.key, this.dati, this.archivio});
+
+  final DatiConnessione? dati;
+  final String? archivio;
 
   @override
   State<PaginaDesktopRdp> createState() => _PaginaDesktopRdpState();
@@ -49,16 +40,64 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   final _utente = TextEditingController(text: PredefinitiRdp.utente);
   final _password = TextEditingController(text: PredefinitiRdp.password);
   final _focus = FocusNode(debugLabel: 'desktop-rdp');
-  bool _nla = false;
+  late bool _nla = widget.dati != null;
+  String? _dominio;
 
   DesktopRdp? _remoto;
   StreamSubscription<FotogrammaRdp>? _flusso;
   ui.Image? _immagine;
   FotogrammaRdp? _prossimo;
+
+  /// Puntatore remoto: immagine e punto attivo, posizione del mouse nello spazio remoto.
+  ui.Image? _forma;
+  Offset _puntoAttivo = Offset.zero;
+  Offset? _mouse;
+  bool _puntatoreNascosto = false;
+  bool _destroPremuto = false;
   bool _decodifica = false;
   int _fotogrammi = 0;
   String _stato = 'Non connesso';
   bool _connessione = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero());
+  }
+
+  /// Sessione dall'albero: certificato (noto o confermato), credenziali, connessione con NLA.
+  Future<void> _avviaDaAlbero() async {
+    final d = widget.dati!;
+    setState(() => _stato = 'Verifica certificato...');
+    final impronta = await improntaConfermata(
+      context,
+      tipo: 'rdp',
+      host: d.host,
+      porta: d.porta,
+      archivio: widget.archivio,
+      sonda: () => sondaImprontaRdp(host: d.host, porta: d.porta, nla: _nla),
+      errore: (e) => setState(() => _stato = 'Errore: $e'),
+    );
+    if (impronta == null || !mounted) {
+      if (_stato.startsWith('Verifica')) setState(() => _stato = 'Annullato');
+      return;
+    }
+    final c = await chiediCredenziali(context, d);
+    if (c == null) {
+      setState(() => _stato = 'Annullato');
+      return;
+    }
+    // DOMINIO\utente oppure utente@dominio restano all'utente; solo la prima forma separa il dominio.
+    final parti = c.utente.split('\\');
+    _dominio = parti.length == 2 ? parti[0] : null;
+    _host.text = d.host;
+    _porta.text = '${d.porta}';
+    _impronta.text = impronta;
+    _utente.text = parti.last;
+    _password.text = c.password;
+    await _connetti();
+    _password.clear();
+  }
 
   Future<void> _connetti() async {
     setState(() {
@@ -73,6 +112,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           improntaCertificato: _impronta.text.trim(),
           utente: _utente.text.trim(),
           password: _password.text,
+          dominio: _dominio,
           nla: _nla,
         ),
         larghezza: 1280,
@@ -86,6 +126,11 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           });
           return;
         }
+        final p = f.puntatore;
+        if (p != null) {
+          _aggiornaPuntatore(p);
+          return;
+        }
         _prossimo = f;
         _decodificaProssimo();
       });
@@ -95,10 +140,34 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       });
       _focus.requestFocus();
     } catch (e) {
-      setState(() => _stato = 'Errore: $e');
+      setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
     } finally {
       setState(() => _connessione = false);
     }
+  }
+
+  /// Forma del puntatore remoto: freccia locale, nascosto o immagine disegnata sopra il desktop.
+  void _aggiornaPuntatore(PuntatoreRdp p) {
+    if (p.nascosto || p.predefinito || p.larghezza == 0 || p.altezza == 0) {
+      setState(() {
+        _forma?.dispose();
+        _forma = null;
+        _puntatoreNascosto = p.nascosto;
+      });
+      return;
+    }
+    ui.decodeImageFromPixels(p.rgba, p.larghezza, p.altezza, ui.PixelFormat.rgba8888, (img) {
+      if (!mounted) {
+        img.dispose();
+        return;
+      }
+      setState(() {
+        _forma?.dispose();
+        _forma = img;
+        _puntoAttivo = Offset(p.x.toDouble(), p.y.toDouble());
+        _puntatoreNascosto = false;
+      });
+    });
   }
 
   /// Decodifica un fotogramma alla volta; quelli arrivati nel frattempo restano solo l'ultimo.
@@ -122,14 +191,18 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     });
   }
 
+  /// Tastiera: pressioni e rilasci per scancode del tasto fisico (come mstsc), cosi' il server
+  /// applica il suo layout e modificatori e ripetizioni funzionano. Il testo Unicode resta solo
+  /// come ripiego per i tasti senza scancode noto.
   KeyEventResult _tasto(FocusNode _, KeyEvent ev) {
     final d = _remoto;
-    if (d == null || ev is KeyUpEvent) return KeyEventResult.ignored;
-    final s = _scancode[ev.logicalKey];
+    if (d == null) return KeyEventResult.ignored;
+    final s = scancodeDi(ev.physicalKey);
     if (s != null) {
-      d.tasto(codice: s.$1, esteso: s.$2);
+      d.scancode(codice: s.$1, esteso: s.$2, premuto: ev is! KeyUpEvent);
       return KeyEventResult.handled;
     }
+    if (ev is KeyUpEvent) return KeyEventResult.ignored;
     final c = ev.character;
     if (c != null && c.isNotEmpty && c.codeUnitAt(0) >= 0x20) {
       d.testo(testo: c);
@@ -141,6 +214,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   void _posizione(Offset p) {
     final img = _immagine;
     if (img == null) return;
+    if (_forma != null) setState(() => _mouse = p);
     _remoto?.mouse(x: p.dx.clamp(0, img.width - 1).round(), y: p.dy.clamp(0, img.height - 1).round());
   }
 
@@ -149,6 +223,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     _flusso?.cancel();
     _remoto?.chiudi();
     _immagine?.dispose();
+    _forma?.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -173,21 +248,40 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       child: SizedBox(
         width: img.width.toDouble(),
         height: img.height.toDouble(),
-        child: Listener(
-          onPointerHover: (e) => _posizione(e.localPosition),
-          onPointerMove: (e) => _posizione(e.localPosition),
-          onPointerDown: (e) {
-            _focus.requestFocus();
-            _posizione(e.localPosition);
-            _remoto?.pulsante(destro: e.buttons == kSecondaryMouseButton, premuto: true);
-          },
-          onPointerUp: (e) => _remoto?.pulsante(destro: false, premuto: false),
-          onPointerSignal: (e) {
-            if (e is PointerScrollEvent) {
-              _remoto?.rotella(verticale: e.scrollDelta.dy > 0 ? -120 : 120);
-            }
-          },
-          child: RawImage(key: const Key('rdp-immagine'), image: img),
+        child: MouseRegion(
+          // Con una forma remota il cursore locale sparisce e si disegna quella del server.
+          cursor: _forma != null || _puntatoreNascosto ? SystemMouseCursors.none : SystemMouseCursors.basic,
+          onExit: (_) => setState(() => _mouse = null),
+          child: Listener(
+            onPointerHover: (e) => _posizione(e.localPosition),
+            onPointerMove: (e) => _posizione(e.localPosition),
+            onPointerDown: (e) {
+              _focus.requestFocus();
+              _posizione(e.localPosition);
+              _destroPremuto = e.buttons == kSecondaryMouseButton;
+              _remoto?.pulsante(destro: _destroPremuto, premuto: true);
+            },
+            onPointerUp: (e) => _remoto?.pulsante(destro: _destroPremuto, premuto: false),
+            onPointerSignal: (e) {
+              if (e is PointerScrollEvent) {
+                _remoto?.rotella(verticale: e.scrollDelta.dy > 0 ? -120 : 120);
+              }
+            },
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                RawImage(key: const Key('rdp-immagine'), image: img),
+                if (_forma != null && _mouse != null)
+                  Positioned(
+                    left: _mouse!.dx - _puntoAttivo.dx,
+                    top: _mouse!.dy - _puntoAttivo.dy,
+                    child: IgnorePointer(
+                      child: RawImage(key: const Key('rdp-puntatore'), image: _forma),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -197,15 +291,25 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('Desktop RDP · $_stato', key: const Key('stato-rdp')),
+        title: Text(
+          widget.dati == null ? 'Desktop RDP · $_stato' : '${widget.dati!.nome} · $_stato',
+          key: const Key('stato-rdp'),
+        ),
+        automaticallyImplyLeading: widget.dati == null,
         actions: [
           if (_remoto != null) ...[
-            Center(child: Text('fotogrammi: $_fotogrammi', key: const Key('rdp-fotogrammi'))),
+            // Contatore diagnostico, solo nella pagina di prova del laboratorio.
+            if (widget.dati == null) Center(child: Text('fotogrammi: $_fotogrammi', key: const Key('rdp-fotogrammi'))),
             TextButton(onPressed: () => _remoto?.chiudi(), child: const Text('Disconnetti')),
           ],
         ],
       ),
-      body: _remoto == null
+      body: _remoto == null && widget.dati != null
+          ? Align(
+              alignment: Alignment.topRight,
+              child: TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+            )
+          : _remoto == null
           ? Padding(
               padding: const EdgeInsets.all(8),
               child: Wrap(
