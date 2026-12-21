@@ -137,6 +137,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<ProfiloAuth> dco_decode_list_profilo_auth(dynamic raw);
+
+  @protected
   List<ValoreRisolto> dco_decode_list_valore_risolto(dynamic raw);
 
   @protected
@@ -165,6 +168,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ParametriSsh dco_decode_parametri_ssh(dynamic raw);
+
+  @protected
+  ProfiloAuth dco_decode_profilo_auth(dynamic raw);
 
   @protected
   PuntatoreRdp dco_decode_puntatore_rdp(dynamic raw);
@@ -309,6 +315,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<ProfiloAuth> sse_decode_list_profilo_auth(SseDeserializer deserializer);
+
+  @protected
   List<ValoreRisolto> sse_decode_list_valore_risolto(SseDeserializer deserializer);
 
   @protected
@@ -337,6 +346,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ParametriSsh sse_decode_parametri_ssh(SseDeserializer deserializer);
+
+  @protected
+  ProfiloAuth sse_decode_profilo_auth(SseDeserializer deserializer);
 
   @protected
   PuntatoreRdp sse_decode_puntatore_rdp(SseDeserializer deserializer);
@@ -501,6 +513,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_prim_u_8_strict(Uint8List self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_profilo_auth(List<ProfiloAuth> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_valore_risolto(List<ValoreRisolto> self, SseSerializer serializer);
 
   @protected
@@ -529,6 +544,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_parametri_ssh(ParametriSsh self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_profilo_auth(ProfiloAuth self, SseSerializer serializer);
 
   @protected
   void sse_encode_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);

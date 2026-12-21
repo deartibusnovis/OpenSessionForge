@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/profili.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
 
@@ -91,7 +92,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (a == null || v.cartella) return;
     final DatiConnessione d;
     try {
-      d = a.connessione(percorso: v.percorso);
+      d = a.connessione(percorso: v.percorso, archivio: widget.percorsoArchivio);
     } catch (e) {
       _mostraErrore('$e');
       return;
@@ -352,15 +353,44 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (a == null) return;
     final attuale = voce.proprieta.firstWhere((p) => p.nome == proprieta);
     final campo = TextEditingController(text: attuale.locale ? attuale.valore ?? '' : '');
+    var suggeriti = <String>[];
+    if (proprieta == 'profilo') {
+      try {
+        suggeriti = [for (final p in a.profili(archivio: widget.percorsoArchivio)) p.nome];
+      } catch (_) {}
+    }
     // null = eredita; '' = disattiva; altro = valore
     final scelta = await showDialog<_Scelta>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('$proprieta su ${voce.percorso}'),
-        content: TextField(
-          key: const Key('campo-valore'),
-          controller: campo,
-          decoration: const InputDecoration(labelText: 'Nuovo valore', helperText: 'Vuoto = disattiva esplicitamente'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('campo-valore'),
+              controller: campo,
+              decoration: const InputDecoration(
+                labelText: 'Nuovo valore',
+                helperText: 'Vuoto = disattiva esplicitamente',
+              ),
+            ),
+            if (suggeriti.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: 420,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final n in suggeriti)
+                      ActionChip(key: Key('suggerito:$n'), label: Text(n), onPressed: () => campo.text = n),
+                  ],
+                ),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
@@ -538,6 +568,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           const SizedBox(width: 6),
           IconButton(
+            key: const Key('apri-profili'),
+            icon: const Icon(Icons.badge_outlined, size: 18),
+            tooltip: 'Profili di autenticazione',
+            onPressed: a == null ? null : () => _profili(a),
+          ),
+          IconButton(
             key: const Key('apri-terminale'),
             icon: const Icon(Icons.terminal, size: 18),
             tooltip: 'Terminale SSH di prova',
@@ -552,6 +588,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ],
       ),
     );
+  }
+
+  Future<void> _profili(Archivio a) async {
+    if (await gestisciProfili(context, a, widget.percorsoArchivio) && mounted) {
+      // Una rinomina cambia i valori nell'albero.
+      setState(() {
+        _voci = a.voci();
+        final sel = _selezionata?.percorso;
+        _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
+      });
+    }
   }
 
   void _pannelli({bool? albero, bool? proprieta}) {
@@ -616,9 +663,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Widget _sezioneRecenti() {
     if (_archivio == null) return const SizedBox.shrink();
     final perPercorso = {for (final v in _voci) v.percorso: v};
-    final voci = [
-      for (final p in _recenti) ?perPercorso[p],
-    ];
+    final voci = [for (final p in _recenti) ?perPercorso[p]];
     if (voci.isEmpty) return const SizedBox.shrink();
     return Container(
       decoration: const BoxDecoration(

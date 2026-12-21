@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `descrivi`, `file_impronte`, `modifica`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `file_impronte`, `file_profili`, `modifica`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -49,18 +49,37 @@ abstract class Archivio implements RustOpaqueInterface {
       RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);
 
   /// Host, porta risolta, utente e metodo di una sessione.
-  DatiConnessione connessione({required String percorso});
+  /// `archivio`: file dell'archivio (`None` = predefinito), accanto al quale stanno i profili.
+  DatiConnessione connessione({required String percorso, String? archivio});
 
   ConteggiImport conteggi();
+
+  /// Elimina un profilo non usato da nessuna sessione.
+  void eliminaProfilo({String? archivio, required String nome});
 
   /// Importa in sola lettura una cartella `Sessions` di Xshell 8.
   static Archivio importa({required String percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioImporta(percorso: percorso);
 
+  /// Profili definiti piu' quelli usati nell'albero e non ancora definiti (aggiunti vuoti e
+  /// salvati), ordinati per nome, con il numero di sessioni che li usano.
+  List<ProfiloAuth> profili({String? archivio});
+
   List<String> rapporto();
 
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
   String salvaLocale({String? percorso});
+
+  /// Crea o aggiorna un profilo; con `vecchio` diverso da `nome` lo rinomina anche
+  /// nell'albero e salva l'archivio.
+  void salvaProfilo({
+    String? archivio,
+    String? vecchio,
+    required String nome,
+    required String utente,
+    required String metodo,
+    required String chiave,
+  });
 
   /// Numero di sessioni (non cartelle) nell'albero.
   int sessioni();
@@ -101,11 +120,17 @@ class DatiConnessione {
   final String host;
   final int porta;
 
-  /// Utente della sessione Xshell; vuoto se arriva da un profilo di autenticazione.
+  /// Utente: dal profilo di autenticazione se definito, altrimenti dalla sessione Xshell.
   final String utente;
 
   /// Metodo suggerito: "password", "chiave" o "interattiva".
   final String metodo;
+
+  /// File della chiave privata suggerito dal profilo (vuoto se nessuno).
+  final String chiave;
+
+  /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
+  final String profilo;
 
   const DatiConnessione({
     required this.nome,
@@ -114,11 +139,20 @@ class DatiConnessione {
     required this.porta,
     required this.utente,
     required this.metodo,
+    required this.chiave,
+    required this.profilo,
   });
 
   @override
   int get hashCode =>
-      nome.hashCode ^ protocollo.hashCode ^ host.hashCode ^ porta.hashCode ^ utente.hashCode ^ metodo.hashCode;
+      nome.hashCode ^
+      protocollo.hashCode ^
+      host.hashCode ^
+      porta.hashCode ^
+      utente.hashCode ^
+      metodo.hashCode ^
+      chiave.hashCode ^
+      profilo.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -130,7 +164,42 @@ class DatiConnessione {
           host == other.host &&
           porta == other.porta &&
           utente == other.utente &&
-          metodo == other.metodo;
+          metodo == other.metodo &&
+          chiave == other.chiave &&
+          profilo == other.profilo;
+}
+
+/// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
+class ProfiloAuth {
+  final String nome;
+  final String utente;
+
+  /// "password", "chiave" o "interattiva".
+  final String metodo;
+  final String chiave;
+  final int sessioni;
+
+  const ProfiloAuth({
+    required this.nome,
+    required this.utente,
+    required this.metodo,
+    required this.chiave,
+    required this.sessioni,
+  });
+
+  @override
+  int get hashCode => nome.hashCode ^ utente.hashCode ^ metodo.hashCode ^ chiave.hashCode ^ sessioni.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProfiloAuth &&
+          runtimeType == other.runtimeType &&
+          nome == other.nome &&
+          utente == other.utente &&
+          metodo == other.metodo &&
+          chiave == other.chiave &&
+          sessioni == other.sessioni;
 }
 
 /// Una proprieta' risolta, pronta da mostrare.

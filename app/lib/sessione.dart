@@ -85,7 +85,7 @@ Future<String?> improntaConfermata(
 Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) {
   final utente = TextEditingController(text: d.utente);
   final password = TextEditingController();
-  final chiave = TextEditingController();
+  final chiave = TextEditingController(text: d.chiave);
   final passphrase = TextEditingController();
   var metodo = d.metodo;
   // Invio in un campo qualsiasi equivale a Connetti.
@@ -110,6 +110,11 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (d.profilo.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Profilo: ${d.profilo}', key: const Key('cred:profilo')),
+                ),
               TextField(
                 key: const Key('cred:utente'),
                 controller: utente,
@@ -148,6 +153,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                 CampoTesto(
                   key: const Key('cred:passphrase'),
                   controller: passphrase,
+                  autofocus: d.chiave.isNotEmpty,
                   onSubmitted: (_) => conferma(ctx),
                   segreto: true,
                   decoration: const InputDecoration(labelText: 'Passphrase'),
@@ -160,11 +166,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('cred:connetti'),
-            onPressed: () => conferma(ctx),
-            child: const Text('Connetti'),
-          ),
+          FilledButton(key: const Key('cred:connetti'), onPressed: () => conferma(ctx), child: const Text('Connetti')),
         ],
       ),
     ),
@@ -222,8 +224,11 @@ String testoErrore(Object e, {String? host}) {
   final chi = host == null || host.isEmpty ? 'l\'host' : '«$host»';
   final codice = RegExp(r'os error (\d+)').firstMatch(t)?.group(1);
   final basso = t.toLowerCase();
-  if (codice == '11001' || codice == '11004' || basso.contains('failed to lookup') ||
-      basso.contains('name or service not known') || basso.contains('no such host')) {
+  if (codice == '11001' ||
+      codice == '11004' ||
+      basso.contains('failed to lookup') ||
+      basso.contains('name or service not known') ||
+      basso.contains('no such host')) {
     final consiglio = host != null && host.isNotEmpty && !host.contains('.')
         ? ' È un nome corto: serve il suffisso DNS della rete (VPN attiva?) oppure il nome completo.'
         : ' Controlla il nome e la VPN.';
