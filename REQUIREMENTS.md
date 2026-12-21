@@ -16,6 +16,7 @@ Ogni prova parte nello stato «da eseguire». Registrare versione, sistema opera
 | R08 | Trasferimenti tipo Xftp | Verificare SFTP e SCP su file binari e nomi Unicode, integrità, interruzione e gestione delle sovrascritture. Precisare le ulteriori funzioni Xftp usate. |
 | R09 | Sincronizzazione e uso offline | Modificare offline la stessa proprietà su due dispositivi. Conservare entrambe le varianti fino alla risoluzione. Verificare ripristino da backup su dispositivo nuovo. |
 | R10 | Expect/Send all'accesso | Importare le sequenze attesa/invio di un campione Xshell 8 sintetico. Le righe nascoste vanno nel vault e mai in chiaro su disco, log o sync. Verificare ordine, timeout e interruzione se il prompt non arriva. |
+| R11 | Finestre divise e schermo intero | Dividere una finestra in verticale e in orizzontale, anche annidando, fino ad almeno quattro sessioni SSH e RDP. Ridimensionare i divisori e passare a griglia (tiled), a schermo intero per tutte o per la sola finestra attiva, poi tornare indietro senza perdere connessioni né cronologia. Verificare l'invio simultaneo dei Quick Commands alle sole finestre visibili. Su Android e iOS ogni finestra occupa lo schermo e si passa alla successiva con uno swipe orizzontale, con un indicatore di posizione e la finestra attiva che segue lo swipe. Verificare che lo swipe non entri in conflitto con lo scroll o la selezione nel terminale. |
 
 ## Caso di prova per R02
 
