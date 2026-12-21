@@ -19,7 +19,7 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 |---|---|---|---|
 | 1 | Core Rust: lettore `.xsh`, albero, ereditarietà R02 | container / CI | **superata** (vedi sotto) |
 | 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux e Windows** |
-| 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu | **superato** |
+| 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu; build e unit test sul PC Windows | **superato** |
 | 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | PC Windows, poi mobile | da eseguire |
 | 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | laboratorio Windows | da eseguire |
 
