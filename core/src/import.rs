@@ -57,6 +57,7 @@ const CHIAVI_CONNECTION: &[&str] = &[
     "DefaultIcon",
     "FtpPort",
     "UseNaglesAlgorithm",
+    "PasteDelay",
 ];
 
 const PROMUOVIBILI: [Proprieta; 3] = [Proprieta::Porta, Proprieta::Profilo, Proprieta::Timeout];
