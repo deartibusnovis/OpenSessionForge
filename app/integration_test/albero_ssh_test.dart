@@ -100,6 +100,18 @@ void main() {
     await t.tap(vista);
     await t.pump(const Duration(milliseconds: 200));
     expect(t.state<TerminalViewState>(vista).hasInputConnection, isTrue, reason: 'focus tornato al terminale');
+
+    // Nascondere e rimostrare i pannelli non deve ricreare la scheda (connessione persa).
+    for (final k in ['mostra-proprieta', 'mostra-proprieta', 'mostra-albero', 'mostra-albero']) {
+      await t.tap(find.byKey(Key(k)));
+      await t.pumpAndSettle();
+    }
+    expect(find.text('Connetti'), findsNothing, reason: 'sessione ancora connessa');
+    terminal.textInput('echo ancora-\$((6*7))\r');
+    for (var i = 0; i < 100 && !terminal.buffer.getText().contains('ancora-42'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(terminal.buffer.getText(), contains('ancora-42'));
     expect(File('${tmp.path}${sep}dati${sep}known_hosts.json').readAsStringSync(), contains(PredefinitiSsh.impronta));
 
     // Chiusura della scheda (chiude la connessione) e riapertura: impronta gia' nota.

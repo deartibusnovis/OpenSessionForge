@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use anyhow::{Result, anyhow};
+use anyhow::{anyhow, Result};
 use flutter_rust_bridge::frb;
 use osf_rdp::{CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Schermata, SessioneRdp};
 
@@ -42,7 +42,11 @@ pub fn sonda_impronta_rdp(host: String, porta: u16, nla: bool) -> Result<String>
         nla,
         timeout: std::time::Duration::from_secs(15),
     };
-    let cred = CredenzialiRdp { utente: String::new(), password: String::new(), dominio: None };
+    let cred = CredenzialiRdp {
+        utente: String::new(),
+        password: String::new(),
+        dominio: None,
+    };
     match osf_rdp::cattura(&dest, &cred, 800, 600, std::time::Duration::ZERO) {
         Err(osf_rdp::ErroreRdp::CertificatoNonAttendibile { ricevuto }) => Ok(ricevuto),
         Err(e) => Err(anyhow!("{e}")),
@@ -72,7 +76,13 @@ impl Uscita {
 }
 
 fn fotogramma(s: Schermata) -> FotogrammaRdp {
-    FotogrammaRdp { larghezza: s.larghezza, altezza: s.altezza, rgba: s.rgba, chiuso: false, errore: None }
+    FotogrammaRdp {
+        larghezza: s.larghezza,
+        altezza: s.altezza,
+        rgba: s.rgba,
+        chiuso: false,
+        errore: None,
+    }
 }
 
 #[frb(opaque)]
@@ -91,7 +101,11 @@ impl DesktopRdp {
             nla: p.nla,
             timeout: std::time::Duration::from_secs(20),
         };
-        let cred = CredenzialiRdp { utente: p.utente, password: p.password, dominio: p.dominio.filter(|d| !d.is_empty()) };
+        let cred = CredenzialiRdp {
+            utente: p.utente,
+            password: p.password,
+            dominio: p.dominio.filter(|d| !d.is_empty()),
+        };
         let uscita = Arc::new(Mutex::new(Uscita::default()));
         let u = uscita.clone();
         let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, move |e| {
@@ -111,7 +125,10 @@ impl DesktopRdp {
             }
         })
         .map_err(|e| anyhow!("{e}"))?;
-        Ok(DesktopRdp { sessione: Mutex::new(Some(sessione)), uscita })
+        Ok(DesktopRdp {
+            sessione: Mutex::new(Some(sessione)),
+            uscita,
+        })
     }
 
     /// Flusso dei fotogrammi; va chiamato una sola volta.

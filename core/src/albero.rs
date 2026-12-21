@@ -25,10 +25,19 @@ pub enum Proprieta {
     Timeout,
     /// RD Gateway: vale solo per le sessioni RDP (e si imposta sulle cartelle).
     Gateway,
+    /// Suffisso DNS aggiunto ai nomi host corti (senza punto), tipicamente impostato su una
+    /// cartella: Xshell non lo salva, lo prende dalla configurazione di rete del PC.
+    SuffissoDns,
 }
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 4] = [Self::Porta, Self::Profilo, Self::Timeout, Self::Gateway];
+    pub const TUTTE: [Proprieta; 5] = [
+        Self::Porta,
+        Self::Profilo,
+        Self::Timeout,
+        Self::Gateway,
+        Self::SuffissoDns,
+    ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
         match (self, tipo) {
@@ -44,6 +53,17 @@ impl Proprieta {
             _ => None,
         }
     }
+}
+
+/// Nome host da usare per la connessione: a un nome corto (senza punti, non un indirizzo IP)
+/// si aggiunge il suffisso DNS, se presente.
+pub fn host_completo(host: &str, suffisso: Option<&str>) -> String {
+    let host = host.trim();
+    let suffisso = suffisso.map(|s| s.trim().trim_matches('.')).unwrap_or_default();
+    if host.is_empty() || suffisso.is_empty() || host.contains('.') || host.contains(':') {
+        return host.to_owned();
+    }
+    format!("{host}.{suffisso}")
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -509,6 +529,26 @@ mod test {
         ]);
         assert!(res.is_err());
         assert_eq!(a, prima);
+    }
+
+    #[test]
+    fn suffisso_dns_solo_sui_nomi_corti() {
+        assert_eq!(
+            host_completo("srv-a", Some("lab.example.invalid")),
+            "srv-a.lab.example.invalid"
+        );
+        assert_eq!(
+            host_completo("srv-a", Some(".lab.example.invalid")),
+            "srv-a.lab.example.invalid"
+        );
+        assert_eq!(
+            host_completo("srv-a.altro.example.invalid", Some("lab.example.invalid")),
+            "srv-a.altro.example.invalid"
+        );
+        assert_eq!(host_completo("192.0.2.10", Some("lab.example.invalid")), "192.0.2.10");
+        assert_eq!(host_completo("2001:db8::1", Some("lab.example.invalid")), "2001:db8::1");
+        assert_eq!(host_completo("srv-a", None), "srv-a");
+        assert_eq!(host_completo("srv-a", Some("  ")), "srv-a");
     }
 
     #[test]

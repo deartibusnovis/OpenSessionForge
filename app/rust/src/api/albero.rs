@@ -1,12 +1,14 @@
 //! API esposta a Flutter: import del laboratorio, albero risolto e modifiche con anteprima.
 //! Sottile per scelta: tutta la logica sta in `osf-core`.
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
-use osf_core::albero::Variazione;
+use osf_core::albero::{host_completo, Variazione};
+use osf_core::import::{importa_cartella, Esito};
 use osf_core::{archivio, impronte};
-use osf_core::import::{Esito, importa_cartella};
-use osf_core::{Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore};
+use osf_core::{
+    Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
+};
 
 /// Una proprieta' risolta, pronta da mostrare.
 pub struct ValoreRisolto {
@@ -47,7 +49,9 @@ pub struct Archivio {
 fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
     match percorso.filter(|p| !p.is_empty()) {
         Some(p) => Ok(p.into()),
-        None => archivio::percorso_predefinito().context("cartella dei dati dell'utente non trovata"),
+        None => {
+            archivio::percorso_predefinito().context("cartella dei dati dell'utente non trovata")
+        }
     }
 }
 
@@ -76,14 +80,36 @@ fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
 
 /// Impronta gia' confermata per `tipo` ("ssh" o "rdp"), host e porta.
 #[frb(sync)]
-pub fn impronta_nota(archivio: Option<String>, tipo: String, host: String, porta: u16) -> Result<Option<String>> {
-    Ok(impronte::nota(&file_impronte(archivio)?, &tipo, &host, porta)?)
+pub fn impronta_nota(
+    archivio: Option<String>,
+    tipo: String,
+    host: String,
+    porta: u16,
+) -> Result<Option<String>> {
+    Ok(impronte::nota(
+        &file_impronte(archivio)?,
+        &tipo,
+        &host,
+        porta,
+    )?)
 }
 
 /// Registra un'impronta confermata dall'utente.
 #[frb(sync)]
-pub fn ricorda_impronta(archivio: Option<String>, tipo: String, host: String, porta: u16, impronta: String) -> Result<()> {
-    Ok(impronte::registra(&file_impronte(archivio)?, &tipo, &host, porta, &impronta)?)
+pub fn ricorda_impronta(
+    archivio: Option<String>,
+    tipo: String,
+    host: String,
+    porta: u16,
+    impronta: String,
+) -> Result<()> {
+    Ok(impronte::registra(
+        &file_impronte(archivio)?,
+        &tipo,
+        &host,
+        porta,
+        &impronta,
+    )?)
 }
 
 /// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
@@ -120,7 +146,12 @@ impl Archivio {
                 Esito::Esclusa(m) => format!("esclusa: {} ({m})", r.file),
             })
             .collect();
-        Ok(Archivio { albero: imp.albero, rapporto, conteggi, sorgente: percorso })
+        Ok(Archivio {
+            albero: imp.albero,
+            rapporto,
+            conteggi,
+            sorgente: percorso,
+        })
     }
 
     /// Carica l'archivio locale; `None` se non esiste ancora.
@@ -131,7 +162,12 @@ impl Archivio {
             return Ok(None);
         }
         let a = archivio::carica(&p).map_err(|e| anyhow!("{e}"))?;
-        Ok(Some(Archivio { albero: a.albero, rapporto: Vec::new(), conteggi: (0, 0, 0), sorgente: a.sorgente }))
+        Ok(Some(Archivio {
+            albero: a.albero,
+            rapporto: Vec::new(),
+            conteggi: (0, 0, 0),
+            sorgente: a.sorgente,
+        }))
     }
 
     /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
@@ -149,13 +185,20 @@ impl Archivio {
 
     #[frb(sync)]
     pub fn conteggi(&self) -> ConteggiImport {
-        ConteggiImport { importate: self.conteggi.0, parziali: self.conteggi.1, escluse: self.conteggi.2 }
+        ConteggiImport {
+            importate: self.conteggi.0,
+            parziali: self.conteggi.1,
+            escluse: self.conteggi.2,
+        }
     }
 
     /// Host, porta risolta, utente e metodo di una sessione.
     #[frb(sync)]
     pub fn connessione(&self, percorso: String) -> Result<DatiConnessione> {
-        let n = self.albero.trova(&percorso).with_context(|| format!("sessione {percorso} inesistente"))?;
+        let n = self
+            .albero
+            .trova(&percorso)
+            .with_context(|| format!("sessione {percorso} inesistente"))?;
         let protocollo = match &n.tipo {
             Tipo::Cartella => bail!("{percorso} e' una cartella"),
             Tipo::Sessione(Protocollo::Ssh) => "SSH".to_owned(),
@@ -173,16 +216,26 @@ impl Archivio {
         };
         let porta = match self.albero.risolvi(&n.id, Proprieta::Porta)?.valore {
             Some(Valore::Intero(p)) => u16::try_from(p).context("porta fuori intervallo")?,
-            _ => if protocollo == "RDP" { 3389 } else { 22 },
+            _ => {
+                if protocollo == "RDP" {
+                    3389
+                } else {
+                    22
+                }
+            }
         };
         let metodo = match valore("CONNECTION:AUTHENTICATION", "Method").as_str() {
             "1" => "chiave",
             "2" => "interattiva",
             _ => "password",
         };
+        let suffisso = match self.albero.risolvi(&n.id, Proprieta::SuffissoDns)?.valore {
+            Some(Valore::Testo(s)) => Some(s),
+            _ => None,
+        };
         Ok(DatiConnessione {
             nome: n.nome.clone(),
-            host: valore("CONNECTION", "Host"),
+            host: host_completo(&valore("CONNECTION", "Host"), suffisso.as_deref()),
             porta,
             utente: valore("CONNECTION:AUTHENTICATION", "UserName"),
             metodo: metodo.to_owned(),
@@ -193,7 +246,10 @@ impl Archivio {
     /// Numero di sessioni (non cartelle) nell'albero.
     #[frb(sync)]
     pub fn sessioni(&self) -> u32 {
-        self.albero.nodi().filter(|n| n.tipo != Tipo::Cartella).count() as u32
+        self.albero
+            .nodi()
+            .filter(|n| n.tipo != Tipo::Cartella)
+            .count() as u32
     }
 
     #[frb(sync)]
@@ -238,14 +294,24 @@ impl Archivio {
     /// Variazioni che produrrebbe l'impostazione, senza applicarla.
     /// `valore`: `None` = eredita, `Some("")` = disattiva, altrimenti il valore.
     #[frb(sync)]
-    pub fn anteprima(&self, percorso: String, proprieta: String, valore: Option<String>) -> Result<Vec<String>> {
+    pub fn anteprima(
+        &self,
+        percorso: String,
+        proprieta: String,
+        valore: Option<String>,
+    ) -> Result<Vec<String>> {
         let m = self.modifica(&percorso, &proprieta, valore)?;
         self.descrivi(&self.albero.anteprima(&[m])?)
     }
 
     /// Applica l'impostazione in un'unica transazione.
     #[frb(sync)]
-    pub fn applica(&mut self, percorso: String, proprieta: String, valore: Option<String>) -> Result<Vec<String>> {
+    pub fn applica(
+        &mut self,
+        percorso: String,
+        proprieta: String,
+        valore: Option<String>,
+    ) -> Result<Vec<String>> {
         let m = self.modifica(&percorso, &proprieta, valore)?;
         let prima = self.albero.clone();
         let v = self.albero.applica(&[m])?;
@@ -256,26 +322,41 @@ impl Archivio {
         testo
     }
 
-    fn modifica(&self, percorso: &str, proprieta: &str, valore: Option<String>) -> Result<Modifica> {
-        let nodo = self.albero.trova(percorso).with_context(|| format!("nodo {percorso} inesistente"))?;
+    fn modifica(
+        &self,
+        percorso: &str,
+        proprieta: &str,
+        valore: Option<String>,
+    ) -> Result<Modifica> {
+        let nodo = self
+            .albero
+            .trova(percorso)
+            .with_context(|| format!("nodo {percorso} inesistente"))?;
         let p = match proprieta {
             "porta" => Proprieta::Porta,
             "profilo" => Proprieta::Profilo,
             "timeout" => Proprieta::Timeout,
             "gateway" => Proprieta::Gateway,
+            "suffisso DNS" => Proprieta::SuffissoDns,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let impostazione = match valore {
             None => Impostazione::Eredita,
             Some(v) if v.is_empty() => Impostazione::Disattiva,
             Some(v) => match p {
-                Proprieta::Porta | Proprieta::Timeout => {
-                    Impostazione::Fissa(Valore::Intero(v.trim().parse().with_context(|| format!("{v} non e' un numero"))?))
-                }
+                Proprieta::Porta | Proprieta::Timeout => Impostazione::Fissa(Valore::Intero(
+                    v.trim()
+                        .parse()
+                        .with_context(|| format!("{v} non e' un numero"))?,
+                )),
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
         };
-        Ok(Modifica::Imposta { nodo: nodo.id.clone(), proprieta: p, impostazione })
+        Ok(Modifica::Imposta {
+            nodo: nodo.id.clone(),
+            proprieta: p,
+            impostazione,
+        })
     }
 
     fn origine(&self, r: &Risolto) -> Result<String> {
@@ -294,9 +375,18 @@ impl Archivio {
                 Ok(match v {
                     Variazione::Identita { prima, dopo, .. } => format!("{prima} → {dopo}"),
                     Variazione::Destinazione { nodo, dopo, .. } => {
-                        format!("{} spostato in {}", self.albero.percorso(nodo)?, self.albero.percorso(dopo)?)
+                        format!(
+                            "{} spostato in {}",
+                            self.albero.percorso(nodo)?,
+                            self.albero.percorso(dopo)?
+                        )
                     }
-                    Variazione::Valore { nodo, proprieta, prima, dopo } => format!(
+                    Variazione::Valore {
+                        nodo,
+                        proprieta,
+                        prima,
+                        dopo,
+                    } => format!(
                         "{}: {} {} → {} (da {})",
                         self.albero.percorso(nodo)?,
                         nome_proprieta(*proprieta),
@@ -316,6 +406,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Profilo => "profilo",
         Proprieta::Timeout => "timeout",
         Proprieta::Gateway => "gateway",
+        Proprieta::SuffissoDns => "suffisso DNS",
     }
 }
 
