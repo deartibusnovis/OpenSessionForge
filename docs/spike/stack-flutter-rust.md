@@ -19,7 +19,8 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 |---|---|---|---|
 | 1 | Core Rust: lettore `.xsh`, albero, ereditarietà R02 | container / CI | **superata** (vedi sotto) |
 | 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux e Windows** |
-| 3 | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio; terminale Flutter e tastiera mobile | laboratorio | da eseguire |
+| 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu; build e unit test sul PC Windows | **superato** |
+| 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | PC Windows, poi mobile | da eseguire |
 | 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | laboratorio Windows | da eseguire |
 
 ## Passo 1 · Core Rust (`core/`)
@@ -83,6 +84,46 @@ Osservazioni:
   con `AllowDevelopmentWithoutDevLicense=1`. Da documentare per chi compila; l'app installata non ne ha bisogno.
 - Le chiamate sono sincrone perché l'albero del laboratorio è piccolo; con archivi grandi misurare i tempi
   e passare ad API asincrone se servono più di pochi millisecondi.
+
+## Passo 3a · SSH con russh (`ssh/`)
+
+Crate `osf-ssh`, separato dal core. Il profilo è una sequenza di fattori (`Password`, `TastieraInterattiva`,
+`Chiave` con passphrase, `Certificato`); i segreti sono `Segreto` (azzerati alla distruzione, mai stampati) e
+vengono passati al momento dell'uso. Le risposte keyboard-interactive arrivano da un `Risponditore`
+fornito dall'interfaccia, che riceve anche il flag di eco.
+
+Prova `tests/laboratorio.rs` (`OSF_SSH_LAB=1`): un `sshd` OpenSSH 9.6 per scenario su `127.0.0.1`,
+utente `lab-user`; password, passphrase, chiavi ed25519, CA e segreto TOTP generati a ogni esecuzione.
+
+| Metodo R03 | Configurazione sshd | Prova | Esito |
+|---|---|---|---|
+| Password | `AuthenticationMethods password` | accesso; password errata rifiutata come fattore 0 | superato |
+| Richiesta interattiva | `keyboard-interactive` via PAM | accesso; prompt senza eco; annullamento dall'utente | superato |
+| Chiave con passphrase | `publickey` | accesso; senza passphrase errore chiave, nessun tentativo | superato |
+| Certificato | `publickey`, `TrustedUserCAKeys`, nessuna authorized_keys | accesso col certificato; stessa chiave senza certificato rifiutata | superato |
+| Chiave seguita da MFA | `publickey,keyboard-interactive`, TOTP con `pam_oath` | accesso con OTP; profilo senza secondo fattore interrotto con `FattoreMancante`; OTP errato rifiutato | superato |
+| Host non attendibile | impronta attesa diversa | rifiuto prima di qualunque fattore | superato |
+
+Osservazioni:
+
+- **Backend crittografico: `ring`** (deciso il 2026-12-21, criterio richiesto: minore esposizione a CVE).
+  russh 0.66 usa per impostazione predefinita `aws-lc-rs`; con `ring` si attivano solo le feature necessarie.
+  Confronto sugli advisory OSV/RustSec al 2026-12-21:
+
+  | | ring 0.17 | aws-lc-sys (AWS-LC) |
+  |---|---|---|
+  | Advisory | 1: CVE-2025-4432 / RUSTSEC-2025-0009, panic in AES con overflow-checks, solo QUIC; corretto in 0.17.12 (in uso 0.17.14) | 6 nel 2026: CVE-2026-3336/3337/3338/4428 (PKCS7, CRL, AES-CCM timing), RUSTSEC-2026-0044 (name constraints X.509); più il bollettino AWS 2026-196 su una scrittura fuori limiti nella decifratura a blocchi con padding |
+  | Superficie | sole primitive usate da TLS/SSH, poco C/asm | libcrypto completa (X.509, PKCS7, CRL, CBC...) |
+  | Build | nessun requisito extra su Windows, Android, iOS | NASM su Windows (la build sul PC falliva), CMake per alcuni target |
+  | A favore di AWS-LC | | modulo validato FIPS 140-3, parti con verifica formale |
+
+  Quasi tutti gli advisory AWS-LC toccano funzioni che SSH non usa, ma restano codice compilato nell'app.
+  Con `ring` la superficie è minore e lo storico più pulito; se servirà la conformità FIPS si potrà
+  rivalutare. Disattivati anche `cipher-aes-cbc` (modalità CBC, deprecata in SSH) e le chiavi ML-DSA.
+  La CI esegue `cargo audit` sui lockfile. Le prove di laboratorio passano identiche con `ring`.
+- Il servizio PAM del secondo fattore si sceglie con `PAMServiceName` dove esiste (OpenSSH recenti, runner
+  Ubuntu 26.04); con OpenSSH 9.6 si usa il nome dell'eseguibile (collegamento simbolico). Solo nel laboratorio.
+- Non provati: agent forwarding, chiavi RSA e hardware (PKCS#11), jump host. Restano lacune aperte.
 
 ## Criterio di decisione
 
