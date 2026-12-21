@@ -20,8 +20,13 @@ CASI = RADICE / "casi-limite"
 LIMITE_BYTE = 1024 * 1024
 
 
-def sessione(host: str, porta: int, profilo: str | None, descrizione: str) -> dict[str, dict[str, str]]:
-    """Sezioni minime di una sessione SSH, con le chiavi viste in Xshell 8."""
+def sessione(host: str, porta: int, profilo: str | None, descrizione: str,
+             timeout: int = 60, gateway: str = "") -> dict[str, dict[str, str]]:
+    """Sezioni minime di una sessione SSH, con le chiavi viste in Xshell 8.
+
+    Mappatura R02: timeout -> CONNECTION:KEEPALIVE/SendKeepAliveInterval,
+    gateway -> CONNECTION:PROXY/Proxy (nome del proxy o jump host).
+    """
     return {
         "SessionInfo": {"Version": "8.0", "Description": descrizione},
         "CONNECTION": {
@@ -45,8 +50,8 @@ def sessione(host: str, porta: int, profilo: str | None, descrizione: str) -> di
             "UseAuthProfile": "1" if profilo else "0",
             "AuthProfile": profilo or "",
         },
-        "CONNECTION:PROXY": {"Proxy": "", "StartUp": "0"},
-        "CONNECTION:KEEPALIVE": {"SendKeepAlive": "0", "SendKeepAliveInterval": "60", "TCPKeepAlive": "0"},
+        "CONNECTION:PROXY": {"Proxy": gateway, "StartUp": "0"},
+        "CONNECTION:KEEPALIVE": {"SendKeepAlive": "1", "SendKeepAliveInterval": str(timeout), "TCPKeepAlive": "0"},
         "TERMINAL": {"Type": "xterm", "Cols": "80", "Rows": "24", "CodePage": "65001"},
         "TERMINAL:WINDOW": {"FontFace": "Consolas", "FontSize": "10", "ColorScheme": "Lab"},
         "HIGHLIGHT": {"HighlightSet": ""},
@@ -71,8 +76,8 @@ def scrivi(percorso: Path, testo: str) -> None:
 
 def genera(troppo_grande: bool) -> None:
     prod = SESSIONI / "Azienda" / "Linux" / "Produzione"
-    scrivi(prod / "host-a.xsh", serializza(sessione("host-a.example.invalid", 22, "P", "R02 host A")))
-    scrivi(prod / "host-b.xsh", serializza(sessione("host-b.example.invalid", 2222, "P", "R02 host B, porta locale")))
+    scrivi(prod / "host-a.xsh", serializza(sessione("host-a.example.invalid", 22, "P", "R02 host A", 60, "gw-lab")))
+    scrivi(prod / "host-b.xsh", serializza(sessione("host-b.example.invalid", 2222, "P", "R02 host B, porta locale", 60, "gw-lab")))
     # Stesso nome file in un'altra cartella: l'import non deve fonderli.
     scrivi(SESSIONI / "Azienda" / "Rete" / "host-a.xsh",
            serializza(sessione("sw-a.example.invalid", 22, None, "Omonimo in altra cartella")))
