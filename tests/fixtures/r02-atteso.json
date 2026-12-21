@@ -1,0 +1,50 @@
+{
+  "caso": "R02 - ereditarieta' ricorsiva a tre livelli (REQUIREMENTS.md)",
+  "nota": "Xshell 8 non eredita tra cartelle: porta e profilo sono ripetuti in ogni .xsh. L'import li promuove ad Azienda e lascia locale solo cio' che differisce.",
+  "sorgente": "lab/xshell8-sintetico/Sessions/Azienda/Linux/Produzione",
+  "proprieta": ["porta", "profilo", "timeout", "gateway"],
+  "passi": [
+    {
+      "id": "0-dopo-import",
+      "azione": "Import e promozione: porta 22 e profilo P su Azienda, porta 2222 locale su B",
+      "atteso": {
+        "Azienda":                     {"porta": {"valore": 22,   "origine": "Azienda"},    "profilo": {"valore": "P", "origine": "Azienda"}},
+        "Azienda/Linux":               {"porta": {"valore": 22,   "origine": "Azienda"},    "profilo": {"valore": "P", "origine": "Azienda"}},
+        "Azienda/Linux/Produzione":    {"porta": {"valore": 22,   "origine": "Azienda"},    "profilo": {"valore": "P", "origine": "Azienda"}},
+        "Azienda/Linux/Produzione/A":  {"porta": {"valore": 22,   "origine": "Azienda"},    "profilo": {"valore": "P", "origine": "Azienda"}},
+        "Azienda/Linux/Produzione/B":  {"porta": {"valore": 2222, "origine": "locale"},     "profilo": {"valore": "P", "origine": "Azienda"}}
+      }
+    },
+    {
+      "id": "1-modifica-azienda",
+      "azione": "Su Azienda: porta 2200, profilo Q",
+      "atteso": {
+        "Azienda/Linux":               {"porta": {"valore": 2200, "origine": "Azienda"},    "profilo": {"valore": "Q", "origine": "Azienda"}},
+        "Azienda/Linux/Produzione":    {"porta": {"valore": 2200, "origine": "Azienda"},    "profilo": {"valore": "Q", "origine": "Azienda"}},
+        "Azienda/Linux/Produzione/A":  {"porta": {"valore": 2200, "origine": "Azienda"},    "profilo": {"valore": "Q", "origine": "Azienda"}},
+        "Azienda/Linux/Produzione/B":  {"porta": {"valore": 2222, "origine": "locale"},     "profilo": {"valore": "Q", "origine": "Azienda"}}
+      }
+    },
+    {
+      "id": "2-ripristina-porta-b",
+      "azione": "Su B: ripristina ereditarieta' della porta",
+      "atteso": {
+        "Azienda/Linux/Produzione/B":  {"porta": {"valore": 2200, "origine": "Azienda"}}
+      }
+    },
+    {
+      "id": "3-profilo-locale-produzione",
+      "azione": "Su Produzione: profilo locale R",
+      "atteso": {
+        "Azienda/Linux/Produzione/A":  {"profilo": {"valore": "R", "origine": "Azienda/Linux/Produzione"}},
+        "Azienda/Linux/Produzione/B":  {"profilo": {"valore": "R", "origine": "Azienda/Linux/Produzione"}}
+      }
+    },
+    {
+      "id": "4-sposta-annullato",
+      "azione": "Sposta Produzione sotto Azienda/Rete, mostra l'anteprima delle variazioni e annulla",
+      "atteso": {"variazioni_applicate": 0, "anteprima_mostra": ["identita", "destinazione"]}
+    }
+  ],
+  "da_definire": "Timeout e gateway: chiavi Xshell da mappare (CONNECTION:KEEPALIVE, CONNECTION:PROXY/Proxy) prima di aggiungerli ai passi."
+}

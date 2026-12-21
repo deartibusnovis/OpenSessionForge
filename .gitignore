@@ -1,5 +1,8 @@
 # Solo dati sintetici nel repository: escludere configurazioni reali, segreti e log
 *.xsh
+# Eccezione: laboratorio sintetico (solo dati finti, vedi lab/xshell8-sintetico/README.md)
+!lab/xshell8-sintetico/**/*.xsh
+lab/xshell8-sintetico/casi-limite/troppo-grande.xsh
 *.xfp
 *.log
 *.pem

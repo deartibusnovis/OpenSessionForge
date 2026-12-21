@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Genera il laboratorio sintetico Xshell 8 (fase 0).
+
+Formato verificato il 2026-12-21 su un'installazione reale, leggendo solo
+nomi di sezioni e chiavi: INI in UTF-16 LE con BOM (FF FE), fine riga CRLF.
+I valori qui sotto sono inventati: il loro formato esatto non e' verificato.
+
+Uso: python tools/genera_lab_xshell.py [--troppo-grande]
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parent.parent / "lab" / "xshell8-sintetico"
+SESSIONI = RADICE / "Sessions"
+CASI = RADICE / "casi-limite"
+
+# Soglia proposta per SECURITY.md: file oltre questa dimensione vengono rifiutati.
+LIMITE_BYTE = 1024 * 1024
+
+
+def sessione(host: str, porta: int, profilo: str | None, descrizione: str) -> dict[str, dict[str, str]]:
+    """Sezioni minime di una sessione SSH, con le chiavi viste in Xshell 8."""
+    return {
+        "SessionInfo": {"Version": "8.0", "Description": descrizione},
+        "CONNECTION": {
+            "Host": host,
+            "Port": str(porta),
+            "Protocol": "SSH",
+            "AutoReconnect": "0",
+            "AutoReconnectInterval": "30",
+            "AutoReconnectLimit": "0",
+            "IPV": "0",
+        },
+        "CONNECTION:SSH": {"Compression": "0", "AgentForwarding": "0", "ForwardX11": "0"},
+        "CONNECTION:AUTHENTICATION": {
+            "UserName": "lab-user",
+            "Method": "0",
+            # Mai valori: queste chiavi esistono nei file reali e restano vuote.
+            "Password": "",
+            "Passphrase": "",
+            "Pkcs11Pin": "",
+            "UserKey": "",
+            "UseAuthProfile": "1" if profilo else "0",
+            "AuthProfile": profilo or "",
+        },
+        "CONNECTION:PROXY": {"Proxy": "", "StartUp": "0"},
+        "CONNECTION:KEEPALIVE": {"SendKeepAlive": "0", "SendKeepAliveInterval": "60", "TCPKeepAlive": "0"},
+        "TERMINAL": {"Type": "xterm", "Cols": "80", "Rows": "24", "CodePage": "65001"},
+        "TERMINAL:WINDOW": {"FontFace": "Consolas", "FontSize": "10", "ColorScheme": "Lab"},
+        "HIGHLIGHT": {"HighlightSet": ""},
+        "USERINTERFACE": {"QuickCommandSet": ""},
+        "LOGGING": {"AutoStart": "0", "FilePath": ""},
+    }
+
+
+def serializza(sezioni: dict[str, dict[str, str]]) -> str:
+    righe: list[str] = []
+    for nome, chiavi in sezioni.items():
+        righe.append(f"[{nome}]")
+        righe.extend(f"{k}={v}" for k, v in chiavi.items())
+    return "\r\n".join(righe) + "\r\n"
+
+
+def scrivi(percorso: Path, testo: str) -> None:
+    percorso.parent.mkdir(parents=True, exist_ok=True)
+    # "utf-16" in Python scrive il BOM nell'ordine della macchina: forziamo LE.
+    percorso.write_bytes(b"\xff\xfe" + testo.encode("utf-16-le"))
+
+
+def genera(troppo_grande: bool) -> None:
+    prod = SESSIONI / "Azienda" / "Linux" / "Produzione"
+    scrivi(prod / "host-a.xsh", serializza(sessione("host-a.example.invalid", 22, "P", "R02 host A")))
+    scrivi(prod / "host-b.xsh", serializza(sessione("host-b.example.invalid", 2222, "P", "R02 host B, porta locale")))
+    # Stesso nome file in un'altra cartella: l'import non deve fonderli.
+    scrivi(SESSIONI / "Azienda" / "Rete" / "host-a.xsh",
+           serializza(sessione("sw-a.example.invalid", 22, None, "Omonimo in altra cartella")))
+
+    # Campi e sezioni sconosciuti: vanno conservati e segnalati, non persi.
+    ignoti = sessione("host-c.example.invalid", 22, None, "Campi sconosciuti")
+    ignoti["CONNECTION"]["ChiaveFutura"] = "x"
+    ignoti["SEZIONE:FUTURA"] = {"Valore": "1"}
+    scrivi(CASI / "campi-sconosciuti.xsh", serializza(ignoti))
+
+    # Malformato: sezione non chiusa, riga senza "=", BOM corretto.
+    scrivi(CASI / "malformato.xsh", "[CONNECTION\r\nHost=host-d.example.invalid\r\nrigasenzauguale\r\n[TERMINAL]\r\n")
+
+    if troppo_grande:
+        base = serializza(sessione("host-e.example.invalid", 22, None, "Troppo grande"))
+        riempi = "[RIEMPIMENTO]\r\n" + "Dato=" + "x" * 200 + "\r\n"
+        n = LIMITE_BYTE // (len(riempi) * 2) + 1
+        scrivi(CASI / "troppo-grande.xsh", base + riempi * n)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--troppo-grande", action="store_true",
+                   help="genera anche il file oltre la soglia (non versionato)")
+    genera(p.parse_args().troppo_grande)
