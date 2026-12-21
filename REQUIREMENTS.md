@@ -15,6 +15,7 @@ Ogni prova parte nello stato «da eseguire». Registrare versione, sistema opera
 | R07 | Quick Commands e Highlight Sets | Confrontare su un campione Xshell 8 cartelle, ordine, testo inviato, espressioni regolari e colori. Evidenziare le incompatibilità. |
 | R08 | Trasferimenti tipo Xftp | Verificare SFTP e SCP su file binari e nomi Unicode, integrità, interruzione e gestione delle sovrascritture. Precisare le ulteriori funzioni Xftp usate. |
 | R09 | Sincronizzazione e uso offline | Modificare offline la stessa proprietà su due dispositivi. Conservare entrambe le varianti fino alla risoluzione. Verificare ripristino da backup su dispositivo nuovo. |
+| R10 | Expect/Send all'accesso | Importare le sequenze attesa/invio di un campione Xshell 8 sintetico. Le righe nascoste vanno nel vault e mai in chiaro su disco, log o sync. Verificare ordine, timeout e interruzione se il prompt non arriva. |
 
 ## Caso di prova per R02
 

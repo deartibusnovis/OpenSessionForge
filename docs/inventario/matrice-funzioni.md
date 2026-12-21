@@ -1,7 +1,7 @@
 # Matrice delle funzioni per piattaforma (fase 0)
 
 Righe da "Copertura da completare" in REQUIREMENTS.md, più le funzioni trovate nei file `.xsh`.
-**Priorità = bozza** proposta: restano tali finché il responsabile del progetto non le conferma.
+**Priorità = bozza** proposta.
 
 Legenda priorità: M (must), S (should), C (could), X (esclusa per ora). Lacuna: da verificare finché non c'è un caso di test superato.
 
@@ -12,7 +12,7 @@ Legenda priorità: M (must), S (should), C (could), X (esclusa per ora). Lacuna:
 | Albero cartelle ed ereditarietà | struttura cartelle | M | M | M | da verificare | R02 |
 | Profili di autenticazione | CONNECTION:AUTHENTICATION (UseAuthProfile, AuthProfile) | M | M | M | da verificare | R02, R03 |
 | Autenticazione a chiave | CONNECTION:AUTHENTICATION (UserKey, Passphrase) | M | M | M | da verificare | R03 |
-| Expect/Send | CONNECTION:AUTHENTICATION (ExpectSend_*) | M | M | M | da verificare | nuovo, vedi nota 1 |
+| Expect/Send | CONNECTION:AUTHENTICATION (ExpectSend_*) | M | M | M | da verificare | R10 |
 | Quick Commands | USERINTERFACE (QuickCommandSet) | M | S | S | da verificare | R07 |
 | Highlight Sets | HIGHLIGHT (HighlightSet) | S | S | S | da verificare | R07 |
 | Tastiera (keymap, Alt/Meta) | TERMINAL (KeyMap, UseLAltAsMeta...) | M | M | M | da verificare | R05 |
@@ -22,11 +22,11 @@ Legenda priorità: M (must), S (should), C (could), X (esclusa per ora). Lacuna:
 | RDP | CONNECTION:RDP | M | S | S | da verificare | R06 |
 | Agent forwarding | CONNECTION:SSH (AgentForwarding) | S | C | C | da verificare | R03 |
 | Tunnel (port forwarding) | CONNECTION:SSH (FwdReqCount) | S | C | C | da verificare | |
-| X11 | CONNECTION:SSH (ForwardX11, Display) | C | X | X | da verificare | |
+| X11 | CONNECTION:SSH (ForwardX11, Display) | M | C | C | da verificare | nuovo, vedi nota 2 |
 | Trasferimenti (Zmodem, SFTP) | TRANSFER, CONNECTION:FTP | S | S | S | da verificare | R08 |
 | Logging | LOGGING | S | C | C | da verificare | |
 | Keepalive / riconnessione | CONNECTION:KEEPALIVE, CONNECTION (AutoReconnect*) | S | S | S | da verificare | R02 timeout |
-| Jump host | CONNECTION:PROXY (Proxy) | C | C | C | da verificare | R02 gateway, nota 3 |
+| Jump host | CONNECTION:PROXY (Proxy) | C | C | C | da verificare | nota 3 |
 | Proxy | CONNECTION:PROXY | C | C | C | da verificare | |
 | Script | CONNECTION:AUTHENTICATION (ScriptPath) | X | X | X | esclusa | disattivati in migrazione |
 | Telnet | CONNECTION:TELNET | X | X | X | esclusa | |
@@ -34,3 +34,5 @@ Legenda priorità: M (must), S (should), C (could), X (esclusa per ora). Lacuna:
 
 ## Note
 
+1. **Expect/Send**: le righe `ExpectSend_Send_*` possono contenere segreti (vedi `ExpectSend_Hide_*`): l'importatore le tratta come credenziali e le sposta nel vault, mai in chiaro. Requisito R10.
+2. **X11**: su Windows serve un server X locale (es. VcXsrv o Xming); su Android e iOS non esiste un server X di sistema, quindi resta C.
