@@ -1,0 +1,537 @@
+//! Albero di cartelle e sessioni con ereditarieta' delle proprieta' (R02).
+//!
+//! Regole da ARCHITECTURE.md:
+//! - ogni nodo ha identificatore stabile, genitore e revisione; niente cicli ne' orfani;
+//! - ogni proprieta' eredita, fissa un valore o disattiva esplicitamente;
+//! - si cerca il primo valore esplicito dal nodo alla radice, poi il predefinito,
+//!   restituendo valore e origine;
+//! - prima di una modifica si calcolano le variazioni per ogni discendente,
+//!   poi si applica tutto in un'unica transazione.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use crate::xsh::Sezione;
+
+/// Identificatore stabile di un nodo.
+pub type Id = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Proprieta {
+    Porta,
+    Profilo,
+    Timeout,
+    /// RD Gateway: vale solo per le sessioni RDP (e si imposta sulle cartelle).
+    Gateway,
+}
+
+impl Proprieta {
+    pub const TUTTE: [Proprieta; 4] = [Self::Porta, Self::Profilo, Self::Timeout, Self::Gateway];
+
+    pub fn applicabile(self, tipo: &Tipo) -> bool {
+        match (self, tipo) {
+            (Self::Gateway, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
+            _ => true,
+        }
+    }
+
+    fn predefinito(self, tipo: &Tipo) -> Option<Valore> {
+        match (self, tipo) {
+            (Self::Porta, Tipo::Sessione(Protocollo::Ssh)) => Some(Valore::Intero(22)),
+            (Self::Porta, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Intero(3389)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Valore {
+    Intero(i64),
+    Testo(String),
+}
+
+/// Impostazione locale di una proprieta' su un nodo.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum Impostazione {
+    #[default]
+    Eredita,
+    Fissa(Valore),
+    /// Disattivazione esplicita: ferma la ricerca e non restituisce valori.
+    Disattiva,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Protocollo {
+    Ssh,
+    Rdp,
+    Altro(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Tipo {
+    Cartella,
+    Sessione(Protocollo),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Nodo {
+    pub id: Id,
+    pub nome: String,
+    pub genitore: Option<Id>,
+    pub tipo: Tipo,
+    pub revisione: u64,
+    /// Solo le proprieta' non ereditate.
+    pub proprieta: BTreeMap<Proprieta, Impostazione>,
+    /// Contenuto originale del file sorgente, conservato integralmente.
+    pub originale: Vec<Sezione>,
+}
+
+impl Nodo {
+    pub fn cartella(id: impl Into<Id>, nome: impl Into<String>, genitore: Option<Id>) -> Self {
+        Self::nuovo(id.into(), nome.into(), genitore, Tipo::Cartella)
+    }
+
+    pub fn sessione(id: impl Into<Id>, nome: impl Into<String>, genitore: Option<Id>, p: Protocollo) -> Self {
+        Self::nuovo(id.into(), nome.into(), genitore, Tipo::Sessione(p))
+    }
+
+    fn nuovo(id: Id, nome: String, genitore: Option<Id>, tipo: Tipo) -> Self {
+        Self {
+            id,
+            nome,
+            genitore,
+            tipo,
+            revisione: 1,
+            proprieta: BTreeMap::new(),
+            originale: Vec::new(),
+        }
+    }
+
+    pub fn impostazione(&self, p: Proprieta) -> &Impostazione {
+        static EREDITA: Impostazione = Impostazione::Eredita;
+        self.proprieta.get(&p).unwrap_or(&EREDITA)
+    }
+}
+
+/// Da dove arriva un valore risolto.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Origine {
+    /// Primo nodo, risalendo verso la radice, con impostazione esplicita.
+    Nodo(Id),
+    Predefinito,
+    NonApplicabile,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Risolto {
+    pub valore: Option<Valore>,
+    pub origine: Origine,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Errore {
+    NodoInesistente(Id),
+    IdDuplicato(Id),
+    GenitoreNonCartella(Id),
+    Ciclo { nodo: Id, destinazione: Id },
+    NonApplicabile { nodo: Id, proprieta: Proprieta },
+    RadiceNonSpostabile(Id),
+}
+
+impl fmt::Display for Errore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for Errore {}
+
+/// Una modifica richiesta dall'utente.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Modifica {
+    Imposta {
+        nodo: Id,
+        proprieta: Proprieta,
+        impostazione: Impostazione,
+    },
+    Sposta {
+        nodo: Id,
+        destinazione: Id,
+    },
+}
+
+/// Effetto di una modifica su un nodo, mostrato in anteprima prima di applicarla.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Variazione {
+    /// Il percorso (identita' visibile) del nodo cambia.
+    Identita { nodo: Id, prima: String, dopo: String },
+    /// Il nodo spostato cambia cartella di destinazione.
+    Destinazione { nodo: Id, prima: Option<Id>, dopo: Id },
+    /// Il valore risolto di una proprieta' cambia.
+    Valore {
+        nodo: Id,
+        proprieta: Proprieta,
+        prima: Risolto,
+        dopo: Risolto,
+    },
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Albero {
+    nodi: BTreeMap<Id, Nodo>,
+}
+
+impl Albero {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn aggiungi(&mut self, nodo: Nodo) -> Result<(), Errore> {
+        if self.nodi.contains_key(&nodo.id) {
+            return Err(Errore::IdDuplicato(nodo.id));
+        }
+        if let Some(g) = &nodo.genitore {
+            self.richiedi_cartella(g)?;
+        }
+        self.nodi.insert(nodo.id.clone(), nodo);
+        Ok(())
+    }
+
+    pub fn nodo(&self, id: &str) -> Result<&Nodo, Errore> {
+        self.nodi.get(id).ok_or_else(|| Errore::NodoInesistente(id.to_string()))
+    }
+
+    pub fn nodi(&self) -> impl Iterator<Item = &Nodo> {
+        self.nodi.values()
+    }
+
+    pub fn len(&self) -> usize {
+        self.nodi.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.nodi.is_empty()
+    }
+
+    /// Percorso leggibile, es. `Azienda/Linux/Produzione/host-a`.
+    pub fn percorso(&self, id: &str) -> Result<String, Errore> {
+        let mut parti = Vec::new();
+        for n in self.antenati(id)? {
+            parti.push(n.nome.as_str());
+        }
+        parti.reverse();
+        Ok(parti.join("/"))
+    }
+
+    /// Cerca un nodo per percorso.
+    pub fn trova(&self, percorso: &str) -> Option<&Nodo> {
+        self.nodi
+            .values()
+            .find(|n| self.percorso(&n.id).ok().as_deref() == Some(percorso))
+    }
+
+    /// Nodo stesso seguito dagli antenati fino alla radice.
+    fn antenati(&self, id: &str) -> Result<Vec<&Nodo>, Errore> {
+        let mut out = Vec::new();
+        let mut cur = Some(self.nodo(id)?);
+        while let Some(n) = cur {
+            if out.len() > self.nodi.len() {
+                // Non deve succedere: aggiungi e sposta impediscono i cicli.
+                return Err(Errore::Ciclo {
+                    nodo: id.to_string(),
+                    destinazione: n.id.clone(),
+                });
+            }
+            out.push(n);
+            cur = match &n.genitore {
+                Some(g) => Some(self.nodo(g)?),
+                None => None,
+            };
+        }
+        Ok(out)
+    }
+
+    pub fn discendenti(&self, id: &str) -> Vec<&Nodo> {
+        let mut out = Vec::new();
+        let mut coda = vec![id.to_string()];
+        while let Some(c) = coda.pop() {
+            for n in self.nodi.values().filter(|n| n.genitore.as_deref() == Some(c.as_str())) {
+                coda.push(n.id.clone());
+                out.push(n);
+            }
+        }
+        out
+    }
+
+    /// Risolve una proprieta' risalendo dal nodo alla radice.
+    pub fn risolvi(&self, id: &str, p: Proprieta) -> Result<Risolto, Errore> {
+        let nodo = self.nodo(id)?;
+        if !p.applicabile(&nodo.tipo) {
+            return Ok(Risolto {
+                valore: None,
+                origine: Origine::NonApplicabile,
+            });
+        }
+        for n in self.antenati(id)? {
+            match n.impostazione(p) {
+                Impostazione::Eredita => continue,
+                Impostazione::Fissa(v) => {
+                    return Ok(Risolto {
+                        valore: Some(v.clone()),
+                        origine: Origine::Nodo(n.id.clone()),
+                    });
+                }
+                Impostazione::Disattiva => {
+                    return Ok(Risolto {
+                        valore: None,
+                        origine: Origine::Nodo(n.id.clone()),
+                    });
+                }
+            }
+        }
+        Ok(Risolto {
+            valore: p.predefinito(&nodo.tipo),
+            origine: Origine::Predefinito,
+        })
+    }
+
+    /// Calcola le variazioni senza toccare l'albero.
+    pub fn anteprima(&self, modifiche: &[Modifica]) -> Result<Vec<Variazione>, Errore> {
+        let mut copia = self.clone();
+        let mut strutturali = Vec::new();
+        for m in modifiche {
+            strutturali.extend(copia.applica_una(m)?);
+        }
+        let mut out = strutturali;
+        for n in self.nodi.values() {
+            let prima_p = self.percorso(&n.id)?;
+            let dopo_p = copia.percorso(&n.id)?;
+            if prima_p != dopo_p {
+                out.push(Variazione::Identita {
+                    nodo: n.id.clone(),
+                    prima: prima_p,
+                    dopo: dopo_p,
+                });
+            }
+            for p in Proprieta::TUTTE {
+                let prima = self.risolvi(&n.id, p)?;
+                let dopo = copia.risolvi(&n.id, p)?;
+                if prima.valore != dopo.valore || prima.origine != dopo.origine {
+                    out.push(Variazione::Valore {
+                        nodo: n.id.clone(),
+                        proprieta: p,
+                        prima,
+                        dopo,
+                    });
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    /// Applica tutte le modifiche in un'unica transazione: o tutte o nessuna.
+    pub fn applica(&mut self, modifiche: &[Modifica]) -> Result<Vec<Variazione>, Errore> {
+        let variazioni = self.anteprima(modifiche)?;
+        let mut copia = self.clone();
+        for m in modifiche {
+            copia.applica_una(m)?;
+        }
+        *self = copia;
+        Ok(variazioni)
+    }
+
+    fn applica_una(&mut self, m: &Modifica) -> Result<Vec<Variazione>, Errore> {
+        match m {
+            Modifica::Imposta {
+                nodo,
+                proprieta,
+                impostazione,
+            } => {
+                let n = self
+                    .nodi
+                    .get_mut(nodo)
+                    .ok_or_else(|| Errore::NodoInesistente(nodo.clone()))?;
+                if !proprieta.applicabile(&n.tipo) && *impostazione != Impostazione::Eredita {
+                    return Err(Errore::NonApplicabile {
+                        nodo: nodo.clone(),
+                        proprieta: *proprieta,
+                    });
+                }
+                match impostazione {
+                    Impostazione::Eredita => n.proprieta.remove(proprieta),
+                    altra => n.proprieta.insert(*proprieta, altra.clone()),
+                };
+                n.revisione += 1;
+                Ok(Vec::new())
+            }
+            Modifica::Sposta { nodo, destinazione } => {
+                self.richiedi_cartella(destinazione)?;
+                let attuale = self.nodo(nodo)?.genitore.clone();
+                if attuale.is_none() {
+                    return Err(Errore::RadiceNonSpostabile(nodo.clone()));
+                }
+                let ciclo = destinazione == nodo || self.antenati(destinazione)?.iter().any(|a| &a.id == nodo);
+                if ciclo {
+                    return Err(Errore::Ciclo {
+                        nodo: nodo.clone(),
+                        destinazione: destinazione.clone(),
+                    });
+                }
+                let n = self.nodi.get_mut(nodo).expect("verificato sopra");
+                n.genitore = Some(destinazione.clone());
+                n.revisione += 1;
+                Ok(vec![Variazione::Destinazione {
+                    nodo: nodo.clone(),
+                    prima: attuale,
+                    dopo: destinazione.clone(),
+                }])
+            }
+        }
+    }
+
+    fn richiedi_cartella(&self, id: &str) -> Result<(), Errore> {
+        match self.nodo(id)?.tipo {
+            Tipo::Cartella => Ok(()),
+            _ => Err(Errore::GenitoreNonCartella(id.to_string())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn base() -> Albero {
+        let mut a = Albero::new();
+        a.aggiungi(Nodo::cartella("r", "R", None)).unwrap();
+        a.aggiungi(Nodo::cartella("c", "C", Some("r".into()))).unwrap();
+        a.aggiungi(Nodo::sessione("s", "S", Some("c".into()), Protocollo::Ssh))
+            .unwrap();
+        a
+    }
+
+    #[test]
+    fn disattiva_ferma_la_ricerca_e_conserva_l_origine() {
+        let mut a = base();
+        a.applica(&[
+            Modifica::Imposta {
+                nodo: "r".into(),
+                proprieta: Proprieta::Profilo,
+                impostazione: Impostazione::Fissa(Valore::Testo("P".into())),
+            },
+            Modifica::Imposta {
+                nodo: "c".into(),
+                proprieta: Proprieta::Profilo,
+                impostazione: Impostazione::Disattiva,
+            },
+        ])
+        .unwrap();
+        let r = a.risolvi("s", Proprieta::Profilo).unwrap();
+        assert_eq!(
+            r,
+            Risolto {
+                valore: None,
+                origine: Origine::Nodo("c".into())
+            }
+        );
+    }
+
+    #[test]
+    fn valore_vuoto_locale_e_valido() {
+        let mut a = base();
+        let vuoto = Impostazione::Fissa(Valore::Testo(String::new()));
+        a.applica(&[Modifica::Imposta {
+            nodo: "s".into(),
+            proprieta: Proprieta::Profilo,
+            impostazione: vuoto,
+        }])
+        .unwrap();
+        assert_eq!(
+            a.risolvi("s", Proprieta::Profilo).unwrap().valore,
+            Some(Valore::Testo(String::new()))
+        );
+    }
+
+    #[test]
+    fn predefinito_porta_per_protocollo() {
+        let a = base();
+        assert_eq!(
+            a.risolvi("s", Proprieta::Porta).unwrap(),
+            Risolto {
+                valore: Some(Valore::Intero(22)),
+                origine: Origine::Predefinito
+            }
+        );
+    }
+
+    #[test]
+    fn impedisce_cicli_e_lascia_l_albero_intatto() {
+        let mut a = base();
+        let prima = a.clone();
+        let err = a
+            .applica(&[Modifica::Sposta {
+                nodo: "c".into(),
+                destinazione: "c".into(),
+            }])
+            .unwrap_err();
+        assert!(matches!(err, Errore::Ciclo { .. }));
+        a.aggiungi(Nodo::cartella("d", "D", Some("c".into()))).unwrap();
+        let prima_d = a.clone();
+        assert!(
+            a.applica(&[Modifica::Sposta {
+                nodo: "c".into(),
+                destinazione: "d".into()
+            }])
+            .is_err()
+        );
+        assert_eq!(a, prima_d);
+        assert_ne!(a, prima);
+    }
+
+    #[test]
+    fn transazione_tutto_o_niente() {
+        let mut a = base();
+        let prima = a.clone();
+        let res = a.applica(&[
+            Modifica::Imposta {
+                nodo: "r".into(),
+                proprieta: Proprieta::Porta,
+                impostazione: Impostazione::Fissa(Valore::Intero(2200)),
+            },
+            Modifica::Imposta {
+                nodo: "inesistente".into(),
+                proprieta: Proprieta::Porta,
+                impostazione: Impostazione::Disattiva,
+            },
+        ]);
+        assert!(res.is_err());
+        assert_eq!(a, prima);
+    }
+
+    #[test]
+    fn gateway_non_applicabile_a_ssh() {
+        let mut a = base();
+        let gw = Impostazione::Fissa(Valore::Testo("gw.example.invalid".into()));
+        assert!(
+            a.applica(&[Modifica::Imposta {
+                nodo: "s".into(),
+                proprieta: Proprieta::Gateway,
+                impostazione: gw
+            }])
+            .is_err()
+        );
+        assert_eq!(
+            a.risolvi("s", Proprieta::Gateway).unwrap().origine,
+            Origine::NonApplicabile
+        );
+    }
+
+    #[test]
+    fn rifiuta_orfani_e_duplicati() {
+        let mut a = base();
+        assert!(a.aggiungi(Nodo::cartella("x", "X", Some("manca".into()))).is_err());
+        assert!(a.aggiungi(Nodo::cartella("r", "R2", None)).is_err());
+        assert!(a.aggiungi(Nodo::cartella("y", "Y", Some("s".into()))).is_err());
+    }
+}

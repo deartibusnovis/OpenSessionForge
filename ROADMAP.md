@@ -1,6 +1,6 @@
 # OpenSessionForge · Piano di lavoro
 
-Le fasi descrivono risultati attesi. Nessun collaudo è stato eseguito.
+Le fasi descrivono risultati attesi. Fase 1 in corso: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
 
 | Fase | Attività | Condizione per avanzare |
 |---|---|---|
