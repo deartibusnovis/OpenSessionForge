@@ -128,6 +128,8 @@ void main() {
     for (var n = 0; n < 2; n++) {
       await apri(t, 'Lab/rdp-ko');
       await attendi(t, find.textContaining('Errore'), 'errore RDP');
+      // Oltre il tempo del doppio clic: il clic successivo non va letto come doppio.
+      await t.pump(const Duration(milliseconds: 400));
     }
     await t.tap(find.byKey(const Key('scheda:sshd')));
     await t.pumpAndSettle();
@@ -147,6 +149,15 @@ void main() {
     await t.tap(find.byKey(const Key('chiudi:rdp-ko (2)')));
     await t.pumpAndSettle();
     expect(File('${tmp.path}${sep}dati${sep}known_hosts.json').readAsStringSync(), contains(PredefinitiSsh.impronta));
+
+    // Recenti: la sessione aperta per ultima e' in cima e si riapre da li'.
+    expect(find.byKey(const Key('recente:Lab/rdp-ko')), findsOneWidget);
+    expect(find.byKey(const Key('recente:Lab/sshd')), findsOneWidget);
+    expect(
+      t.getTopLeft(find.byKey(const Key('recente:Lab/rdp-ko'))).dy,
+      lessThan(t.getTopLeft(find.byKey(const Key('recente:Lab/sshd'))).dy),
+    );
+    expect(File('${tmp.path}${sep}dati${sep}ui.json').readAsStringSync(), contains('"recenti":["Lab/rdp-ko","Lab/sshd"]'));
 
     // Chiusura della scheda (chiude la connessione) e riapertura: impronta gia' nota.
     await t.tap(find.byKey(const Key('chiudi:sshd')));

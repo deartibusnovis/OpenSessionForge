@@ -73,6 +73,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final List<_Scheda> _schede = [];
   int _attiva = 0;
 
+  /// Ultime sessioni aperte (percorsi, la piu' recente prima), ricordate in `ui.json`.
+  List<String> _recenti = [];
+  bool _mostraRecenti = true;
+  static const _maxRecenti = 10;
+
   /// Pannelli laterali (mostrati e larghezze), ricordati in `ui.json`.
   bool _mostraAlbero = true;
   bool _mostraProprieta = true;
@@ -106,9 +111,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda('scheda-${_contatore++}', titolo, d.protocollo, corpo));
+      _schede.add(_Scheda('scheda-${_contatore++}', titolo, d.protocollo, corpo, v.percorso));
+      _recenti
+        ..remove(v.percorso)
+        ..insert(0, v.percorso);
+      if (_recenti.length > _maxRecenti) _recenti = _recenti.sublist(0, _maxRecenti);
+      _selezionata = v;
       _attiva = _schede.length - 1;
     });
+    _salvaUi();
   }
 
   void _chiudiScheda(int i) {
@@ -128,7 +139,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         key: Key('scheda:${sc.titolo}'),
         color: attiva ? Osf.centro : Colors.transparent,
         child: InkWell(
-          onTap: () => setState(() => _attiva = i),
+          onTap: () => setState(() {
+            _attiva = i;
+            // Il pannello proprieta' mostra la sessione della scheda in primo piano.
+            for (final v in _voci) {
+              if (v.percorso == sc.percorso) _selezionata = v;
+            }
+          }),
           child: Container(
             height: 34,
             padding: const EdgeInsets.only(left: 12, right: 4),
@@ -143,10 +160,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               children: [
                 Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
                 const SizedBox(width: 8),
-                Text(
-                  sc.titolo,
-                  style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
-                ),
+                Text(sc.titolo, style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato)),
                 const SizedBox(width: 4),
                 IconButton(
                   key: Key('chiudi:${sc.titolo}'),
@@ -200,6 +214,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
+      _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
+      _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
@@ -218,6 +234,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         jsonEncode({
           'aperte': _aperte.toList()..sort(),
           'albero': _mostraAlbero,
+          'recenti': _recenti,
+          'mostraRecenti': _mostraRecenti,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
@@ -433,7 +451,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 if (_mostraProprieta) ...[
                   _Maniglia(
                     key: const Key('maniglia-proprieta'),
-                    onTrascina: (dx) => setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
+                    onTrascina: (dx) =>
+                        setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
                     onFine: _salvaUi,
                   ),
                   SizedBox(width: _larghezzaProprieta, child: _pannelloProprieta()),
@@ -586,7 +605,106 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             chiudi: () => _pannelli(albero: false),
             chiave: const Key('nascondi-albero'),
           ),
+          _sezioneRecenti(),
           Expanded(child: _albero()),
+        ],
+      ),
+    );
+  }
+
+  /// Ultime sessioni aperte, in cima all'albero: clic seleziona, doppio clic o ▶ riapre.
+  Widget _sezioneRecenti() {
+    if (_archivio == null) return const SizedBox.shrink();
+    final perPercorso = {for (final v in _voci) v.percorso: v};
+    final voci = [
+      for (final p in _recenti) ?perPercorso[p],
+    ];
+    if (voci.isEmpty) return const SizedBox.shrink();
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Osf.bordo)),
+      ),
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            key: const Key('mostra-recenti'),
+            onTap: () {
+              setState(() => _mostraRecenti = !_mostraRecenti);
+              _salvaUi();
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+              child: Row(
+                children: [
+                  Icon(_mostraRecenti ? Icons.expand_more : Icons.chevron_right, size: 14, color: Osf.tenue),
+                  const SizedBox(width: 4),
+                  Text(
+                    'RECENTI · ${voci.length}',
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                      color: Osf.tenue,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_mostraRecenti)
+            for (final v in voci)
+              Listener(
+                onPointerDown: (_) {
+                  if (_selezionata?.percorso != v.percorso) setState(() => _selezionata = v);
+                },
+                child: Material(
+                  color: _selezionata?.percorso == v.percorso ? Osf.selezione : Colors.transparent,
+                  child: InkWell(
+                    key: Key('recente:${v.percorso}'),
+                    hoverColor: Osf.hover,
+                    onTap: () {},
+                    onDoubleTap: () => _apri(v),
+                    child: SizedBox(
+                      height: _RigaAlbero.altezza,
+                      child: Padding(
+                        padding: const EdgeInsets.only(left: 26, right: 2),
+                        child: Row(
+                          children: [
+                            Icon(iconaProtocollo(v.protocollo), size: 15, color: coloreProtocollo(v.protocollo)),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                v.nome,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13, height: 1.1, color: Color(0xFFCDD3DE)),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                v.percorso.contains('/') ? v.percorso.substring(0, v.percorso.lastIndexOf('/')) : '',
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 11, color: Osf.tenue),
+                              ),
+                            ),
+                            IconButton(
+                              key: Key('riapri:${v.percorso}'),
+                              iconSize: 15,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(width: 22, height: 20),
+                              icon: const Icon(Icons.play_arrow_rounded, color: Osf.verde),
+                              tooltip: 'Riapri (o doppio clic)',
+                              onPressed: () => _apri(v),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
         ],
       ),
     );
@@ -665,7 +783,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           if (_rapporto.isNotEmpty)
             TextButton(
               key: const Key('mostra-rapporto'),
-              style: TextButton.styleFrom(minimumSize: const Size(0, 22), padding: const EdgeInsets.symmetric(horizontal: 8)),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 22),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
               onPressed: _mostraRapporto,
               child: const Text('Dettagli', style: TextStyle(fontSize: 11.5)),
             ),
@@ -723,8 +844,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           selezionata: _selezionata?.percorso == v.percorso,
           guide: guide[i],
           impostazioniProprie: v.cartella && v.proprieta.any((p) => p.locale),
+          // La selezione (e quindi il pannello proprieta') segue subito il clic, anche quando il
+          // clic e' il primo di un doppio clic che apre la sessione.
+          onSeleziona: () {
+            if (_selezionata?.percorso != v.percorso) setState(() => _selezionata = v);
+          },
           onTap: () {
-            setState(() => _selezionata = v);
             // Un clic su una cartella chiusa la apre; per chiuderla si usa il quadratino.
             if (v.cartella && !aperta) _apriChiudi(v, apri: true);
           },
@@ -783,10 +908,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  v.percorso,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
+                child: Text(v.percorso, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               ),
             ],
           ),
@@ -808,7 +930,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return Container(
       key: Key('prop:${v.percorso}:${p.nome}'),
       padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: Osf.bordo))),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Osf.bordo)),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -832,11 +956,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 Text(
                   p.valore ?? '—',
                   key: Key('valore:${v.percorso}:${p.nome}'),
-                  style: TextStyle(
-                    fontFamily: Osf.mono,
-                    fontSize: 12.5,
-                    color: nonApplicabile ? Osf.tenue : Osf.testo,
-                  ),
+                  style: TextStyle(fontFamily: Osf.mono, fontSize: 12.5, color: nonApplicabile ? Osf.tenue : Osf.testo),
                 ),
                 const SizedBox(height: 4),
                 Etichetta(etichetta, key: Key('origine:${v.percorso}:${p.nome}'), colore: colore, sfondo: sfondo),
@@ -877,6 +997,7 @@ class _RigaAlbero extends StatefulWidget {
     required this.selezionata,
     required this.guide,
     required this.impostazioniProprie,
+    required this.onSeleziona,
     required this.onTap,
     required this.onDoppioTap,
     required this.onEspandi,
@@ -891,6 +1012,7 @@ class _RigaAlbero extends StatefulWidget {
   final bool selezionata;
   final _Guide guide;
   final bool impostazioniProprie;
+  final VoidCallback onSeleziona;
   final VoidCallback onTap;
   final VoidCallback? onDoppioTap;
   final VoidCallback onEspandi;
@@ -914,72 +1036,71 @@ class _RigaAlberoState extends State<_RigaAlbero> {
             children: [
               Icon(widget.aperta ? Icons.folder_open : Icons.folder, size: 16, color: Osf.cartella),
               if (widget.impostazioniProprie)
-                const Positioned(
-                  right: -3,
-                  bottom: -2,
-                  child: Icon(Icons.settings, size: 10, color: Osf.accento),
-                ),
+                const Positioned(right: -3, bottom: -2, child: Icon(Icons.settings, size: 10, color: Osf.accento)),
             ],
           )
         : Icon(iconaProtocollo(v.protocollo), size: 15, color: coloreProtocollo(v.protocollo));
-    return MouseRegion(
-      onEnter: (_) => setState(() => _sopra = true),
-      onExit: (_) => setState(() => _sopra = false),
-      child: Material(
-        color: widget.selezionata ? Osf.selezione : Colors.transparent,
-        child: InkWell(
-          hoverColor: Osf.hover,
-          onTap: widget.onTap,
-          onDoubleTap: widget.onDoppioTap,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: CustomPaint(painter: _PittoreGuide(widget.guide, livello)),
-              ),
-              if (v.cartella)
-                Positioned(
-                  left: 4 + _RigaAlbero.passo * livello,
-                  top: 0,
-                  width: _RigaAlbero.passo,
-                  height: _RigaAlbero.altezza,
-                  child: GestureDetector(
-                    key: Key('espandi:${v.percorso}'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onEspandi,
-                    child: Center(child: _Quadratino(aperta: widget.aperta)),
+    // Listener: la pressione seleziona subito, senza passare dall'arena dei gesti (che con il
+    // doppio clic ritarda il tocco singolo di 300 ms).
+    return Listener(
+      onPointerDown: (_) => widget.onSeleziona(),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _sopra = true),
+        onExit: (_) => setState(() => _sopra = false),
+        child: Material(
+          color: widget.selezionata ? Osf.selezione : Colors.transparent,
+          child: InkWell(
+            hoverColor: Osf.hover,
+            onTap: widget.onTap,
+            onDoubleTap: widget.onDoppioTap,
+            child: Stack(
+              children: [
+                Positioned.fill(child: CustomPaint(painter: _PittoreGuide(widget.guide, livello))),
+                if (v.cartella)
+                  Positioned(
+                    left: 4 + _RigaAlbero.passo * livello,
+                    top: 0,
+                    width: _RigaAlbero.passo,
+                    height: _RigaAlbero.altezza,
+                    child: GestureDetector(
+                      key: Key('espandi:${v.percorso}'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.onEspandi,
+                      child: Center(child: _Quadratino(aperta: widget.aperta)),
+                    ),
                   ),
-                ),
-              Padding(
-                padding: EdgeInsets.only(left: rientro + 2, right: 2),
-                child: Row(
-                  children: [
-                    icona,
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        v.nome,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.1,
-                          color: widget.selezionata ? Osf.testo : const Color(0xFFCDD3DE),
+                Padding(
+                  padding: EdgeInsets.only(left: rientro + 2, right: 2),
+                  child: Row(
+                    children: [
+                      icona,
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          v.nome,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.1,
+                            color: widget.selezionata ? Osf.testo : const Color(0xFFCDD3DE),
+                          ),
                         ),
                       ),
-                    ),
-                    if (!v.cartella && (_sopra || widget.selezionata))
-                      IconButton(
-                        key: Key('apri:${v.percorso}'),
-                        iconSize: 15,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(width: 22, height: 20),
-                        icon: const Icon(Icons.play_arrow_rounded, color: Osf.verde),
-                        tooltip: 'Apri sessione (o doppio clic)',
-                        onPressed: widget.onApri,
-                      ),
-                  ],
+                      if (!v.cartella && (_sopra || widget.selezionata))
+                        IconButton(
+                          key: Key('apri:${v.percorso}'),
+                          iconSize: 15,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 22, height: 20),
+                          icon: const Icon(Icons.play_arrow_rounded, color: Osf.verde),
+                          tooltip: 'Apri sessione (o doppio clic)',
+                          onPressed: widget.onApri,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1100,7 +1221,7 @@ class _ManigliaState extends State<_Maniglia> {
 }
 
 class _Scheda {
-  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo);
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso);
   final String chiave;
 
   /// Chiave globale: la scheda conserva stato e connessione anche se il layout attorno cambia.
@@ -1108,6 +1229,9 @@ class _Scheda {
   final String titolo;
   final String protocollo;
   final Widget corpo;
+
+  /// Percorso della sessione nell'albero.
+  final String percorso;
 }
 
 class _Scelta {

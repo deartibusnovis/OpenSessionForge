@@ -25,3 +25,6 @@ build/
 *.iml
 .DS_Store
 Thumbs.db
+
+# zip di rilascio (app/tool/rilascio.ps1)
+app/dist/
