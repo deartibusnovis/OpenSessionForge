@@ -38,6 +38,9 @@ dependencies:
   osf_bridge:
     path: rust_builder
   flutter_rust_bridge: 2.12.0
+  # Copia di xterm 4.0.0 (MIT) con una correzione per Windows: vedi third_party/xterm/OSF-PATCH.md
+  xterm:
+    path: third_party/xterm
 
 dev_dependencies:
   flutter_test:

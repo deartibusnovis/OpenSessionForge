@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use russh::client::{self, Handle, KeyboardInteractiveAuthResponse};
 use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_openssh_certificate, load_secret_key};
-use russh::{ChannelMsg, MethodKind, MethodSet};
+use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, MethodKind, MethodSet};
 use zeroize::Zeroizing;
 
 /// Valore segreto risolto al momento dell'uso: azzerato alla distruzione, mai stampato.
@@ -176,8 +176,73 @@ impl Sessione {
         Ok(String::from_utf8_lossy(&out).into_owned())
     }
 
+    /// Apre una shell interattiva con PTY. Lettura e scrittura sono separate per l'uso concorrente.
+    pub async fn apri_shell(
+        &self,
+        terminale: &str,
+        colonne: u32,
+        righe: u32,
+    ) -> Result<(LetturaShell, ScritturaShell), ErroreSsh> {
+        let c = |e: russh::Error| ErroreSsh::Comando(e.to_string());
+        let canale = self.handle.channel_open_session().await.map_err(c)?;
+        canale
+            .request_pty(true, terminale, colonne, righe, 0, 0, &[])
+            .await
+            .map_err(c)?;
+        canale.request_shell(true).await.map_err(c)?;
+        let (lettura, scrittura) = canale.split();
+        Ok((LetturaShell(lettura), ScritturaShell(scrittura)))
+    }
+
     pub async fn chiudi(self) {
         let _ = self.handle.disconnect(russh::Disconnect::ByApplication, "", "it").await;
+    }
+}
+
+/// Evento in arrivo da una shell remota.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EventoShell {
+    Dati(Vec<u8>),
+    Uscita(u32),
+}
+
+pub struct LetturaShell(ChannelReadHalf);
+
+impl LetturaShell {
+    /// Prossimo evento; `None` quando il canale e' chiuso.
+    pub async fn leggi(&mut self) -> Option<EventoShell> {
+        loop {
+            match self.0.wait().await? {
+                ChannelMsg::Data { data } => return Some(EventoShell::Dati(data.to_vec())),
+                ChannelMsg::ExtendedData { data, .. } => return Some(EventoShell::Dati(data.to_vec())),
+                ChannelMsg::ExitStatus { exit_status } => return Some(EventoShell::Uscita(exit_status)),
+                // L'EOF puo' precedere lo stato di uscita: si chiude solo su Close.
+                ChannelMsg::Close => return None,
+                _ => {}
+            }
+        }
+    }
+}
+
+pub struct ScritturaShell(ChannelWriteHalf<client::Msg>);
+
+impl ScritturaShell {
+    pub async fn scrivi(&self, dati: &[u8]) -> Result<(), ErroreSsh> {
+        self.0
+            .data_bytes(dati.to_vec())
+            .await
+            .map_err(|e| ErroreSsh::Comando(e.to_string()))
+    }
+
+    pub async fn ridimensiona(&self, colonne: u32, righe: u32) -> Result<(), ErroreSsh> {
+        self.0
+            .window_change(colonne, righe, 0, 0)
+            .await
+            .map_err(|e| ErroreSsh::Comando(e.to_string()))
+    }
+
+    pub async fn chiudi(&self) -> Result<(), ErroreSsh> {
+        self.0.eof().await.map_err(|e| ErroreSsh::Comando(e.to_string()))
     }
 }
 

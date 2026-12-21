@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Avvia un sshd di laboratorio (solo Linux, root, utente lab-user) ed esegue la prova del terminale.
+# Password e chiave host sono generate a ogni esecuzione in una cartella temporanea.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+DIR=$(mktemp -d)
+trap 'kill "${PID:-0}" 2>/dev/null || true; rm -rf "$DIR"' EXIT
+PASSWORD=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+echo "lab-user:$PASSWORD" | chpasswd
+ssh-keygen -q -t ed25519 -N "" -f "$DIR/host"
+IMPRONTA=$(ssh-keygen -l -E sha256 -f "$DIR/host.pub" | awk '{print $2}')
+PORTA=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+mkdir -p /run/sshd
+/usr/sbin/sshd -D -e -f /dev/null -o "HostKey=$DIR/host" -o ListenAddress=127.0.0.1 -o "Port=$PORTA" \
+  -o PasswordAuthentication=yes -o AuthenticationMethods=password -o UsePAM=yes -o AllowUsers=lab-user \
+  -o PermitRootLogin=no 2>"$DIR/sshd.log" &
+PID=$!
+sleep 1
+${XVFB:-xvfb-run -a} flutter test integration_test/terminale_test.dart -d linux \
+  --dart-define=OSF_SSH_PORTA="$PORTA" --dart-define=OSF_SSH_IMPRONTA="$IMPRONTA" \
+  --dart-define=OSF_SSH_PASSWORD="$PASSWORD"
