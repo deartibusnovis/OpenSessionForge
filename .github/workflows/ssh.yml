@@ -1,0 +1,36 @@
+name: ssh
+
+on:
+  push:
+    paths: ["ssh/**", ".github/workflows/ssh.yml"]
+  pull_request:
+    paths: ["ssh/**", ".github/workflows/ssh.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  laboratorio:
+    # R03 contro OpenSSH di laboratorio: segreti e chiavi generati a ogni esecuzione.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ssh
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup component add clippy rustfmt
+      - run: sudo apt-get update -q && sudo apt-get install -y -q openssh-server libpam-oath oathtool
+      - run: sudo useradd -m -s /bin/bash lab-user
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: sudo -E env "PATH=$PATH" OSF_SSH_LAB=1 cargo test
+
+  build-windows:
+    # Solo compilazione e unit test: verifica la toolchain crittografica su MSVC.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: ssh
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test

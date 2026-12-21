@@ -1,0 +1,391 @@
+//! Prove R03 contro un OpenSSH di laboratorio avviato dal test.
+//!
+//! Richiede Linux, root, `sshd`, `ssh-keygen`, `oathtool`, `pam_oath` e l'utente `lab-user`.
+//! Si attiva con `OSF_SSH_LAB=1`; senza, i test escono subito (sono saltati).
+//! Password, passphrase, chiavi, CA e segreto TOTP sono generati a ogni esecuzione
+//! in una cartella temporanea: nulla di tutto cio' finisce nel repository.
+
+use std::fs;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use osf_ssh::{Destinazione, Domanda, ErroreSsh, Fattore, Profilo, Risponditore, Segreto, connetti};
+
+const UTENTE: &str = "lab-user";
+
+fn attivo() -> bool {
+    std::env::var("OSF_SSH_LAB").as_deref() == Ok("1")
+}
+
+fn casuale() -> String {
+    let mut f = fs::File::open("/dev/urandom").unwrap();
+    let mut b = [0u8; 16];
+    std::io::Read::read_exact(&mut f, &mut b).unwrap();
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn esegui(cmd: &mut Command) -> String {
+    let out = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+    assert!(
+        out.status.success(),
+        "{cmd:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+fn porta_libera() -> u16 {
+    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+}
+
+/// Materiale crittografico e segreti del laboratorio, generati per l'esecuzione.
+struct Lab {
+    dir: PathBuf,
+    password: String,
+    passphrase: String,
+    otp_hex: String,
+    impronta_host: String,
+}
+
+impl Lab {
+    fn prepara() -> Lab {
+        let dir = std::env::temp_dir().join(format!("osf-ssh-lab-{}", casuale()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all("/run/sshd").unwrap();
+        let k = |nome: &str, pass: &str| {
+            esegui(
+                Command::new("ssh-keygen")
+                    .args(["-q", "-t", "ed25519", "-N", pass, "-C", "lab", "-f"])
+                    .arg(dir.join(nome)),
+            );
+        };
+        let password = casuale();
+        let passphrase = casuale();
+        k("host", "");
+        k("utente", &passphrase);
+        k("ca", "");
+        k("cert", "");
+        // Certificato utente firmato dalla CA, valido un'ora, solo per lab-user.
+        esegui(
+            Command::new("ssh-keygen")
+                .args(["-q", "-s"])
+                .arg(dir.join("ca"))
+                .args(["-I", "osf-lab", "-n", UTENTE, "-V", "+1h"])
+                .arg(dir.join("cert.pub")),
+        );
+        fs::copy(dir.join("utente.pub"), dir.join("authorized_keys")).unwrap();
+
+        // Password sintetica di lab-user, cambiata a ogni esecuzione.
+        let mut chpasswd = Command::new("chpasswd").stdin(Stdio::piped()).spawn().unwrap();
+        std::io::Write::write_all(
+            chpasswd.stdin.as_mut().unwrap(),
+            format!("{UTENTE}:{password}\n").as_bytes(),
+        )
+        .unwrap();
+        assert!(chpasswd.wait().unwrap().success());
+
+        // TOTP sintetico per il secondo fattore (pam_oath), servizio PAM dedicato.
+        let otp_hex = casuale();
+        let oath = dir.join("users.oath");
+        fs::write(&oath, format!("HOTP/T30 {UTENTE} - {otp_hex}\n")).unwrap();
+        fs::write("/etc/pam.d/osf-lab-otp", format!("auth required pam_oath.so usersfile={} window=2\naccount required pam_permit.so\nsession required pam_permit.so\n", oath.display())).unwrap();
+        // Con OpenSSH 9.6 il servizio PAM prende il nome dall'eseguibile: un collegamento basta.
+        let link = dir.join("osf-lab-otp");
+        std::os::unix::fs::symlink(Path::new("/usr/sbin/sshd"), &link).unwrap();
+
+        let impronta_host = esegui(
+            Command::new("ssh-keygen")
+                .args(["-l", "-E", "sha256", "-f"])
+                .arg(dir.join("host.pub")),
+        )
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .to_string();
+        Lab {
+            dir,
+            password,
+            passphrase,
+            otp_hex,
+            impronta_host,
+        }
+    }
+
+    /// Avvia un sshd con le opzioni date; restituisce processo e porta.
+    fn sshd(&self, eseguibile: &str, opzioni: &[&str]) -> (Server, u16) {
+        let porta = porta_libera();
+        let mut cmd = Command::new(eseguibile);
+        cmd.args(["-D", "-e", "-f", "/dev/null"]);
+        // In sshd vince la prima occorrenza di un'opzione: quelle dello scenario vanno prima.
+        for o in opzioni {
+            cmd.args(["-o", o]);
+        }
+        cmd.arg("-o")
+            .arg(format!("HostKey={}", self.dir.join("host").display()))
+            .args(["-o", "ListenAddress=127.0.0.1", "-o"])
+            .arg(format!("Port={porta}"))
+            .args([
+                "-o",
+                "StrictModes=no",
+                "-o",
+                "UsePAM=yes",
+                "-o",
+                "PermitRootLogin=no",
+                "-o",
+            ])
+            .arg(format!("AllowUsers={UTENTE}"))
+            .arg("-o")
+            .arg(format!(
+                "AuthorizedKeysFile={}",
+                self.dir.join("authorized_keys").display()
+            ))
+            .args([
+                "-o",
+                "PasswordAuthentication=no",
+                "-o",
+                "KbdInteractiveAuthentication=no",
+                "-o",
+                "PubkeyAuthentication=no",
+            ]);
+        let figlio = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        // Attende che sshd ascolti.
+        for _ in 0..50 {
+            if std::net::TcpStream::connect(("127.0.0.1", porta)).is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        (Server(figlio), porta)
+    }
+
+    fn destinazione(&self, porta: u16) -> Destinazione {
+        Destinazione {
+            host: "127.0.0.1".into(),
+            porta,
+            impronta_host: self.impronta_host.clone(),
+            timeout: Duration::from_secs(10),
+        }
+    }
+
+    fn otp(&self) -> String {
+        esegui(Command::new("oathtool").args(["--totp", &self.otp_hex]))
+            .trim()
+            .to_string()
+    }
+}
+
+impl Drop for Lab {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.dir);
+        let _ = fs::remove_file("/etc/pam.d/osf-lab-otp");
+    }
+}
+
+struct Server(Child);
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Risponditore di prova: registra le domande e risponde con valori fissi.
+struct Risposte {
+    valori: Vec<String>,
+    domande: Vec<Domanda>,
+}
+
+impl Risponditore for Risposte {
+    fn rispondi(&mut self, _istruzioni: &str, domande: &[Domanda]) -> Option<Vec<Segreto>> {
+        self.domande.extend_from_slice(domande);
+        if self.valori.is_empty() {
+            return None;
+        }
+        Some(domande.iter().map(|_| Segreto::new(self.valori.remove(0))).collect())
+    }
+}
+
+fn nessuna_risposta() -> Risposte {
+    Risposte {
+        valori: vec![],
+        domande: vec![],
+    }
+}
+
+fn profilo(fattori: Vec<Fattore>) -> Profilo {
+    Profilo {
+        utente: UTENTE.into(),
+        fattori,
+    }
+}
+
+async fn whoami(
+    lab: &Lab,
+    porta: u16,
+    p: &Profilo,
+    r: &mut Risposte,
+) -> Result<(String, Vec<&'static str>), ErroreSsh> {
+    let s = connetti(&lab.destinazione(porta), p, r).await?;
+    let chi = s.esegui("whoami").await?.trim().to_string();
+    let metodi = s.metodi_usati.clone();
+    s.chiudi().await;
+    Ok((chi, metodi))
+}
+
+#[tokio::test]
+async fn r03_metodi_e_interruzioni() {
+    if !attivo() {
+        eprintln!("saltato: impostare OSF_SSH_LAB=1 (serve root, sshd, pam_oath, utente lab-user)");
+        return;
+    }
+    let lab = Lab::prepara();
+    let chiave = || Fattore::Chiave {
+        privata: lab.dir.join("utente"),
+        passphrase: Some(Segreto::new(lab.passphrase.clone())),
+    };
+
+    // 1. Password
+    let (_s, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &["PasswordAuthentication=yes", "AuthenticationMethods=password"],
+    );
+    let p = profilo(vec![Fattore::Password(Segreto::new(lab.password.clone()))]);
+    assert_eq!(
+        whoami(&lab, porta, &p, &mut nessuna_risposta()).await.unwrap(),
+        (UTENTE.into(), vec!["password"])
+    );
+    let sbagliata = profilo(vec![Fattore::Password(Segreto::new("non-questa"))]);
+    assert!(matches!(
+        whoami(&lab, porta, &sbagliata, &mut nessuna_risposta()).await,
+        Err(ErroreSsh::FattoreRifiutato {
+            indice: 0,
+            metodo: "password"
+        })
+    ));
+
+    // Chiave dell'host diversa da quella attesa: rifiuto prima di qualunque fattore.
+    let mut dest = lab.destinazione(porta);
+    dest.impronta_host = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into();
+    let e = connetti(&dest, &p, &mut nessuna_risposta()).await.err().unwrap();
+    assert!(
+        matches!(e, ErroreSsh::HostNonAttendibile { ref ricevuta } if *ricevuta == lab.impronta_host),
+        "{e:?}"
+    );
+
+    // 2. Richiesta interattiva (PAM, prompt della password senza eco)
+    let (_s, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &[
+            "KbdInteractiveAuthentication=yes",
+            "AuthenticationMethods=keyboard-interactive",
+        ],
+    );
+    let p = profilo(vec![Fattore::TastieraInterattiva]);
+    let mut r = Risposte {
+        valori: vec![lab.password.clone()],
+        domande: vec![],
+    };
+    assert_eq!(
+        whoami(&lab, porta, &p, &mut r).await.unwrap(),
+        (UTENTE.into(), vec!["keyboard-interactive"])
+    );
+    assert!(
+        r.domande.iter().all(|d| !d.eco),
+        "la password non va mostrata: {:?}",
+        r.domande
+    );
+    // Annullamento dall'utente.
+    assert_eq!(
+        whoami(&lab, porta, &p, &mut nessuna_risposta()).await.err(),
+        Some(ErroreSsh::Annullato)
+    );
+
+    // 3. Chiave con passphrase
+    let (_s, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &["PubkeyAuthentication=yes", "AuthenticationMethods=publickey"],
+    );
+    let p = profilo(vec![chiave()]);
+    assert_eq!(
+        whoami(&lab, porta, &p, &mut nessuna_risposta()).await.unwrap(),
+        (UTENTE.into(), vec!["publickey"])
+    );
+    let senza_pass = profilo(vec![Fattore::Chiave {
+        privata: lab.dir.join("utente"),
+        passphrase: None,
+    }]);
+    assert!(matches!(
+        whoami(&lab, porta, &senza_pass, &mut nessuna_risposta()).await,
+        Err(ErroreSsh::Chiave(_))
+    ));
+
+    // 4. Certificato OpenSSH firmato dalla CA di laboratorio (nessuna authorized_keys)
+    let ca = format!("TrustedUserCAKeys={}", lab.dir.join("ca.pub").display());
+    let (_s, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &[
+            "PubkeyAuthentication=yes",
+            "AuthenticationMethods=publickey",
+            "AuthorizedKeysFile=none",
+            &ca,
+        ],
+    );
+    let p = profilo(vec![Fattore::Certificato {
+        privata: lab.dir.join("cert"),
+        certificato: lab.dir.join("cert-cert.pub"),
+        passphrase: None,
+    }]);
+    assert_eq!(
+        whoami(&lab, porta, &p, &mut nessuna_risposta()).await.unwrap(),
+        (UTENTE.into(), vec!["publickey"])
+    );
+    // La stessa chiave senza certificato non basta.
+    let nuda = profilo(vec![Fattore::Chiave {
+        privata: lab.dir.join("cert"),
+        passphrase: None,
+    }]);
+    assert!(matches!(
+        whoami(&lab, porta, &nuda, &mut nessuna_risposta()).await,
+        Err(ErroreSsh::FattoreRifiutato { .. })
+    ));
+
+    // 5. Chiave seguita da MFA (TOTP via pam_oath)
+    let mfa = lab.dir.join("osf-lab-otp");
+    let mfa = mfa.to_str().unwrap();
+    let opzioni = [
+        "PubkeyAuthentication=yes",
+        "KbdInteractiveAuthentication=yes",
+        "AuthenticationMethods=publickey,keyboard-interactive",
+    ];
+    let (_s, porta) = lab.sshd(mfa, &opzioni);
+    let p = profilo(vec![chiave(), Fattore::TastieraInterattiva]);
+    let mut r = Risposte {
+        valori: vec![lab.otp()],
+        domande: vec![],
+    };
+    assert_eq!(
+        whoami(&lab, porta, &p, &mut r).await.unwrap(),
+        (UTENTE.into(), vec!["publickey", "keyboard-interactive"])
+    );
+
+    // Manca il secondo fattore nel profilo: interruzione esplicita.
+    let solo_chiave = profilo(vec![chiave()]);
+    let e = whoami(&lab, porta, &solo_chiave, &mut nessuna_risposta())
+        .await
+        .err()
+        .unwrap();
+    assert!(
+        matches!(e, ErroreSsh::FattoreMancante { ref richiesti } if richiesti.iter().any(|m| m == "keyboard-interactive")),
+        "{e:?}"
+    );
+
+    // OTP sbagliato: rifiutato.
+    let mut r = Risposte {
+        valori: vec!["000000".into()],
+        domande: vec![],
+    };
+    assert!(whoami(&lab, porta, &p, &mut r).await.is_err());
+}
