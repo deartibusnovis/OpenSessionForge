@@ -18,7 +18,7 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 | # | Prova | Dove | Stato |
 |---|---|---|---|
 | 1 | Core Rust: lettore `.xsh`, albero, ereditarietà R02 | container / CI | **superata** (vedi sotto) |
-| 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | PC Windows, poi Android e iOS | da eseguire |
+| 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux**, Windows in corso |
 | 3 | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio; terminale Flutter e tastiera mobile | laboratorio | da eseguire |
 | 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | laboratorio Windows | da eseguire |
 
@@ -58,6 +58,28 @@ Limiti noti del passo 1:
 - La promozione avviene solo sulla cartella di primo livello. Promuovere anche sulle
   sottocartelle è una scelta da discutere.
 - Lettura di password ed Expect/Send (R01, R10) esclusa: i segreti arriveranno con il vault.
+
+## Passo 2 · Guscio Flutter (`app/`)
+
+App `osf_app` creata con Flutter 3.50.3 (Dart 3.14.3) e integrata con `flutter_rust_bridge_codegen integrate`
+2.12.0. Il crate `osf_bridge` espone un handle opaco `Archivio` (importa, voci, rapporto, anteprima, applica)
+con chiamate sincrone; Flutter non duplica logica.
+
+Evidenze:
+
+| Piattaforma | Prova | Esito |
+|---|---|---|
+| Linux x64 (container, Xvfb) | `flutter analyze` | nessun problema |
+| Linux x64 (container, Xvfb) | `flutter test integration_test -d linux`: import, B porta 2222 locale, profilo da Azienda, porta 2200 su Azienda con anteprima e conferma, gateway non modificabile su SSH | superato |
+| Windows 11 26H2 (PC di prova, Flutter 3.50.3, Rust 1.100.1 MSVC) | stessa prova e avvio manuale | da eseguire |
+| Android, iOS | build e avvio | da eseguire (Android: licenze SDK da accettare; iOS: serve un Mac) |
+
+Osservazioni:
+
+- Flutter 3.50 usa il pacchetto `material_ui` al posto di `package:flutter/material.dart` nei progetti nuovi.
+- Il codegen richiede `flutter` nel PATH anche quando genera solo il lato Rust.
+- Le chiamate sono sincrone perché l'albero del laboratorio è piccolo; con archivi grandi misurare i tempi
+  e passare ad API asincrone se servono più di pochi millisecondi.
 
 ## Criterio di decisione
 

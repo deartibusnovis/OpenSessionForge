@@ -18,6 +18,8 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 
 `core/` contiene la logica condivisa in Rust (lettura `.xsh`, albero ed ereditarietà). Test: `cd core && cargo test`.
 
+`app/` contiene il guscio Flutter collegato al core con flutter_rust_bridge (spike). Vedi [app/README.md](app/README.md).
+
 ## Stato delle decisioni
 
 Confermati il modello open source, i profili ereditabili e il gestore integrato con provider esterni, a partire da Dashlane. Licenza adottata: [Apache-2.0](LICENSE). Nome del progetto: OpenSessionForge. Restano aperti librerie e servizio di sincronizzazione. Il precedente nome di lavoro, SessionForge, compare già [in un catalogo di strumenti remoti](https://techlosoft.com/clusters/remote-ops-workspace/). Verificare il rischio di confusione prima della pubblicazione.
