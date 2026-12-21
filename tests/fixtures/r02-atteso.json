@@ -1,0 +1,222 @@
+{
+  "caso": "R02 - ereditarieta' ricorsiva a tre livelli (REQUIREMENTS.md)",
+  "nota": "Xshell 8 non eredita tra cartelle: porta e profilo sono ripetuti in ogni .xsh. L'import li promuove ad Azienda e lascia locale solo cio' che differisce.",
+  "sorgente": "lab/xshell8-sintetico/Sessions/Azienda/Linux/Produzione",
+  "proprieta": [
+    "porta",
+    "profilo",
+    "timeout",
+    "gateway"
+  ],
+  "passi": [
+    {
+      "id": "0-dopo-import",
+      "azione": "Import e promozione: porta 22, profilo P, timeout 60 su Azienda; porta 2222 locale su B; nessun gateway",
+      "atteso": {
+        "Azienda": {
+          "porta": {
+            "valore": 22,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "P",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 60,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux": {
+          "porta": {
+            "valore": 22,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "P",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 60,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux/Produzione": {
+          "porta": {
+            "valore": 22,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "P",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 60,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux/Produzione/A": {
+          "porta": {
+            "valore": 22,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "P",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 60,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux/Produzione/B": {
+          "porta": {
+            "valore": 2222,
+            "origine": "locale"
+          },
+          "profilo": {
+            "valore": "P",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 60,
+            "origine": "Azienda"
+          }
+        }
+      }
+    },
+    {
+      "id": "1-modifica-azienda",
+      "azione": "Su Azienda: porta 2200, profilo Q, timeout 120",
+      "atteso": {
+        "Azienda/Linux": {
+          "porta": {
+            "valore": 2200,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "Q",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 120,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux/Produzione": {
+          "porta": {
+            "valore": 2200,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "Q",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 120,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux/Produzione/A": {
+          "porta": {
+            "valore": 2200,
+            "origine": "Azienda"
+          },
+          "profilo": {
+            "valore": "Q",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 120,
+            "origine": "Azienda"
+          }
+        },
+        "Azienda/Linux/Produzione/B": {
+          "porta": {
+            "valore": 2222,
+            "origine": "locale"
+          },
+          "profilo": {
+            "valore": "Q",
+            "origine": "Azienda"
+          },
+          "timeout": {
+            "valore": 120,
+            "origine": "Azienda"
+          }
+        }
+      }
+    },
+    {
+      "id": "2-ripristina-porta-b",
+      "azione": "Su B: ripristina ereditarieta' della porta",
+      "atteso": {
+        "Azienda/Linux/Produzione/B": {
+          "porta": {
+            "valore": 2200,
+            "origine": "Azienda"
+          }
+        }
+      }
+    },
+    {
+      "id": "3-profilo-locale-produzione",
+      "azione": "Su Produzione: profilo locale R",
+      "atteso": {
+        "Azienda/Linux/Produzione/A": {
+          "profilo": {
+            "valore": "R",
+            "origine": "Azienda/Linux/Produzione"
+          }
+        },
+        "Azienda/Linux/Produzione/B": {
+          "profilo": {
+            "valore": "R",
+            "origine": "Azienda/Linux/Produzione"
+          }
+        }
+      }
+    },
+    {
+      "id": "4-rd-gateway-cartella-windows",
+      "azione": "Su Azienda/Windows: RD Gateway gw-rdp.example.invalid",
+      "atteso": {
+        "Azienda/Windows/srv-rdp": {
+          "gateway": {
+            "valore": "gw-rdp.example.invalid",
+            "origine": "Azienda/Windows"
+          }
+        },
+        "Azienda/Windows/srv-ssh": {
+          "gateway": {
+            "valore": null,
+            "origine": "non applicabile (SSH)"
+          }
+        },
+        "Azienda/Linux/Produzione/A": {
+          "gateway": {
+            "valore": null,
+            "origine": "non applicabile (SSH)"
+          }
+        }
+      }
+    },
+    {
+      "id": "5-sposta-annullato",
+      "azione": "Sposta Produzione sotto Azienda/Rete, mostra l'anteprima delle variazioni e annulla",
+      "atteso": {
+        "variazioni_applicate": 0,
+        "anteprima_mostra": [
+          "identita",
+          "destinazione"
+        ]
+      }
+    }
+  ],
+  "mappatura_xshell": {
+    "porta": "CONNECTION/Port",
+    "profilo": "CONNECTION:AUTHENTICATION/AuthProfile",
+    "timeout": "CONNECTION:KEEPALIVE/SendKeepAliveInterval",
+    "gateway": "nessuna: Xshell 8 non salva l'RD Gateway; proprieta' nuova, valida solo per host RDP"
+  }
+}
