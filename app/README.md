@@ -30,6 +30,17 @@ Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una sc
 della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
 
+## Profili di autenticazione
+
+Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per RDP anche
+`DOMINIO\utente`), metodo (password, chiave, interattiva) e file della chiave privata. Nessun segreto:
+password e passphrase si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
+una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
+come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. I nomi
+usati dalle sessioni importate (AuthProfile di Xshell) compaiono come profili «da compilare». Rinominare
+un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
+che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
+
 ## Aspetto (0.1)
 
 Tema scuro del mockup della finestra principale, fisso in `lib/tema.dart` (palette, font Inter per

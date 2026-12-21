@@ -5,6 +5,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{host_completo, Variazione};
 use osf_core::import::{importa_cartella, Esito};
+use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, impronte};
 use osf_core::{
     Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
@@ -68,10 +69,32 @@ pub struct DatiConnessione {
     pub protocollo: String,
     pub host: String,
     pub porta: u16,
-    /// Utente della sessione Xshell; vuoto se arriva da un profilo di autenticazione.
+    /// Utente: dal profilo di autenticazione se definito, altrimenti dalla sessione Xshell.
     pub utente: String,
     /// Metodo suggerito: "password", "chiave" o "interattiva".
     pub metodo: String,
+    /// File della chiave privata suggerito dal profilo (vuoto se nessuno).
+    pub chiave: String,
+    /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
+    pub profilo: String,
+}
+
+/// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
+pub struct ProfiloAuth {
+    pub nome: String,
+    pub utente: String,
+    /// "password", "chiave" o "interattiva".
+    pub metodo: String,
+    pub chiave: String,
+    pub sessioni: u32,
+}
+
+fn file_profili(archivio: Option<String>) -> Result<std::path::PathBuf> {
+    Ok(profili::percorso_accanto(&percorso_archivio(archivio)?))
+}
+
+fn carica_profili(archivio: Option<String>) -> Result<Profili> {
+    Profili::carica(&file_profili(archivio)?).map_err(|e| anyhow!("{e}"))
 }
 
 fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
@@ -194,7 +217,12 @@ impl Archivio {
 
     /// Host, porta risolta, utente e metodo di una sessione.
     #[frb(sync)]
-    pub fn connessione(&self, percorso: String) -> Result<DatiConnessione> {
+    /// `archivio`: file dell'archivio (`None` = predefinito), accanto al quale stanno i profili.
+    pub fn connessione(
+        &self,
+        percorso: String,
+        archivio: Option<String>,
+    ) -> Result<DatiConnessione> {
         let n = self
             .albero
             .trova(&percorso)
@@ -233,14 +261,97 @@ impl Archivio {
             Some(Valore::Testo(s)) => Some(s),
             _ => None,
         };
-        Ok(DatiConnessione {
+        let mut dati = DatiConnessione {
             nome: n.nome.clone(),
             host: host_completo(&valore("CONNECTION", "Host"), suffisso.as_deref()),
             porta,
             utente: valore("CONNECTION:AUTHENTICATION", "UserName"),
             metodo: metodo.to_owned(),
+            chiave: String::new(),
+            profilo: String::new(),
             protocollo,
-        })
+        };
+        if let Some(Valore::Testo(nome)) = self.albero.risolvi(&n.id, Proprieta::Profilo)?.valore {
+            // Un profilo non ancora compilato (solo il nome, dall'import) non toglie l'utente
+            // della sessione: vince solo cio' che il profilo definisce.
+            if let Some(p) = carica_profili(archivio)?.voci.get(&nome) {
+                if !p.utente.is_empty() {
+                    dati.utente = p.utente.clone();
+                    dati.metodo = p.metodo.nome().to_owned();
+                    dati.chiave = p.chiave.clone();
+                }
+            }
+            dati.profilo = nome;
+        }
+        Ok(dati)
+    }
+
+    /// Profili definiti piu' quelli usati nell'albero e non ancora definiti (aggiunti vuoti e
+    /// salvati), ordinati per nome, con il numero di sessioni che li usano.
+    #[frb(sync)]
+    pub fn profili(&self, archivio: Option<String>) -> Result<Vec<ProfiloAuth>> {
+        let file = file_profili(archivio)?;
+        let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        if !p.completa_da_albero(&self.albero).is_empty() {
+            p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        }
+        let uso = profili::nomi_usati(&self.albero);
+        Ok(p.voci
+            .into_iter()
+            .map(|(nome, v)| ProfiloAuth {
+                sessioni: uso.get(&nome).copied().unwrap_or(0),
+                nome,
+                utente: v.utente,
+                metodo: v.metodo.nome().to_owned(),
+                chiave: v.chiave,
+            })
+            .collect())
+    }
+
+    /// Crea o aggiorna un profilo; con `vecchio` diverso da `nome` lo rinomina anche
+    /// nell'albero e salva l'archivio.
+    #[frb(sync)]
+    pub fn salva_profilo(
+        &mut self,
+        archivio: Option<String>,
+        vecchio: Option<String>,
+        nome: String,
+        utente: String,
+        metodo: String,
+        chiave: String,
+    ) -> Result<()> {
+        let file = file_profili(archivio.clone())?;
+        let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        let metodo =
+            Metodo::da_nome(&metodo).with_context(|| format!("metodo {metodo} sconosciuto"))?;
+        let nome = nome.trim().to_owned();
+        let profilo = Profilo {
+            utente: utente.trim().to_owned(),
+            metodo,
+            chiave: chiave.trim().to_owned(),
+        };
+        p.imposta(vecchio.as_deref(), &nome, profilo)
+            .map_err(|e| anyhow!("{e}"))?;
+        if let Some(v) = vecchio.filter(|v| *v != nome) {
+            if profili::rinomina_nell_albero(&mut self.albero, &v, &nome) > 0 {
+                self.salva_locale(archivio)?;
+            }
+        }
+        p.salva(&file).map_err(|e| anyhow!("{e}"))
+    }
+
+    /// Elimina un profilo non usato da nessuna sessione.
+    #[frb(sync)]
+    pub fn elimina_profilo(&self, archivio: Option<String>, nome: String) -> Result<()> {
+        if let Some(n) = profili::nomi_usati(&self.albero).get(&nome) {
+            bail!("il profilo {nome} e' usato da {n} sessioni: assegnane un altro prima di eliminarlo");
+        }
+        let file = file_profili(archivio)?;
+        let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        if p.voci.remove(&nome).is_none() {
+            bail!("profilo {nome} inesistente");
+        }
+        p.salva(&file).map_err(|e| anyhow!("{e}"))
     }
 
     /// Numero di sessioni (non cartelle) nell'albero.

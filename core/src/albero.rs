@@ -285,6 +285,22 @@ impl Albero {
         out
     }
 
+    /// Sostituisce il testo `vecchio` con `nuovo` nelle impostazioni locali di `p` (rinomina di
+    /// un profilo). Restituisce il numero di nodi modificati.
+    pub fn sostituisci_testo(&mut self, p: Proprieta, vecchio: &str, nuovo: &str) -> usize {
+        let mut n = 0;
+        for nodo in self.nodi.values_mut() {
+            if let Some(Impostazione::Fissa(Valore::Testo(t))) = nodo.proprieta.get_mut(&p)
+                && t == vecchio
+            {
+                *t = nuovo.to_owned();
+                nodo.revisione += 1;
+                n += 1;
+            }
+        }
+        n
+    }
+
     /// Risolve una proprieta' risalendo dal nodo alla radice.
     pub fn risolvi(&self, id: &str, p: Proprieta) -> Result<Risolto, Errore> {
         let nodo = self.nodo(id)?;

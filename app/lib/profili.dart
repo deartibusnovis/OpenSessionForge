@@ -1,0 +1,234 @@
+// Gestione dei profili di autenticazione: elenco, crea, modifica (anche rinomina), elimina.
+// Un profilo non contiene segreti: password e passphrase si chiedono alla connessione.
+
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/tema.dart';
+
+const metodiProfilo = {'password': 'Password', 'chiave': 'Chiave privata', 'interattiva': 'Interattiva (MFA)'};
+
+/// Finestra con l'elenco dei profili. Restituisce true se qualcosa e' cambiato.
+Future<bool> gestisciProfili(BuildContext context, Archivio archivio, String? percorsoArchivio) async {
+  final cambiato = await showDialog<bool>(
+    context: context,
+    builder: (_) => _GestioneProfili(archivio: archivio, percorsoArchivio: percorsoArchivio),
+  );
+  return cambiato ?? false;
+}
+
+class _GestioneProfili extends StatefulWidget {
+  const _GestioneProfili({required this.archivio, required this.percorsoArchivio});
+  final Archivio archivio;
+  final String? percorsoArchivio;
+
+  @override
+  State<_GestioneProfili> createState() => _GestioneProfiliState();
+}
+
+class _GestioneProfiliState extends State<_GestioneProfili> {
+  List<ProfiloAuth> _profili = [];
+  String? _errore;
+  bool _cambiato = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ricarica();
+  }
+
+  void _ricarica() {
+    try {
+      _profili = widget.archivio.profili(archivio: widget.percorsoArchivio);
+      _errore = null;
+    } catch (e) {
+      _errore = '$e';
+    }
+  }
+
+  Future<void> _modifica(ProfiloAuth? p) async {
+    final r = await _chiediProfilo(context, p);
+    if (r == null) return;
+    try {
+      widget.archivio.salvaProfilo(
+        archivio: widget.percorsoArchivio,
+        vecchio: p?.nome,
+        nome: r.nome,
+        utente: r.utente,
+        metodo: r.metodo,
+        chiave: r.chiave,
+      );
+      _cambiato = true;
+      setState(_ricarica);
+    } catch (e) {
+      setState(() => _errore = '$e');
+    }
+  }
+
+  void _elimina(ProfiloAuth p) {
+    try {
+      widget.archivio.eliminaProfilo(archivio: widget.percorsoArchivio, nome: p.nome);
+      _cambiato = true;
+      setState(_ricarica);
+    } catch (e) {
+      setState(() => _errore = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Profili di autenticazione'),
+      content: SizedBox(
+        width: 620,
+        height: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Utente, metodo e chiave riusabili. Si assegnano con la proprietà «profilo» di una cartella '
+              'o sessione e si ereditano lungo l\'albero. Nessun segreto: la password si chiede alla connessione.',
+              style: TextStyle(color: Osf.tenue, fontSize: 12),
+            ),
+            if (_errore case final e?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  e,
+                  key: const Key('profili-errore'),
+                  style: const TextStyle(color: Osf.errore),
+                ),
+              ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _profili.isEmpty
+                  ? const Center(
+                      child: Text('Nessun profilo', style: TextStyle(color: Osf.tenue)),
+                    )
+                  : ListView(
+                      children: [
+                        for (final p in _profili)
+                          ListTile(
+                            key: Key('profilo:${p.nome}'),
+                            dense: true,
+                            title: Text(p.nome),
+                            subtitle: Text(
+                              p.utente.isEmpty
+                                  ? 'da compilare · ${p.sessioni} sessioni'
+                                  : '${p.utente} · ${metodiProfilo[p.metodo] ?? p.metodo} · ${p.sessioni} sessioni',
+                              style: TextStyle(color: p.utente.isEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
+                            ),
+                            onTap: () => _modifica(p),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  key: Key('modifica-profilo:${p.nome}'),
+                                  iconSize: 16,
+                                  icon: const Icon(Icons.edit_outlined),
+                                  tooltip: 'Modifica',
+                                  onPressed: () => _modifica(p),
+                                ),
+                                IconButton(
+                                  key: Key('elimina-profilo:${p.nome}'),
+                                  iconSize: 16,
+                                  icon: const Icon(Icons.delete_outline),
+                                  tooltip: p.sessioni > 0 ? 'In uso: non eliminabile' : 'Elimina',
+                                  onPressed: p.sessioni > 0 ? null : () => _elimina(p),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          key: const Key('nuovo-profilo'),
+          onPressed: () => _modifica(null),
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Nuovo profilo'),
+        ),
+        FilledButton(
+          key: const Key('chiudi-profili'),
+          onPressed: () => Navigator.pop(context, _cambiato),
+          child: const Text('Chiudi'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DatiProfilo {
+  const _DatiProfilo(this.nome, this.utente, this.metodo, this.chiave);
+  final String nome;
+  final String utente;
+  final String metodo;
+  final String chiave;
+}
+
+Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
+  final nome = TextEditingController(text: p?.nome ?? '');
+  final utente = TextEditingController(text: p?.utente ?? '');
+  final chiave = TextEditingController(text: p?.chiave ?? '');
+  var metodo = p?.metodo ?? 'password';
+  void conferma(BuildContext ctx) =>
+      Navigator.pop(ctx, _DatiProfilo(nome.text.trim(), utente.text.trim(), metodo, chiave.text.trim()));
+  return showDialog<_DatiProfilo>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, aggiorna) => AlertDialog(
+        title: Text(p == null ? 'Nuovo profilo' : 'Profilo ${p.nome}'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('profilo:nome'),
+                controller: nome,
+                autofocus: p == null,
+                onSubmitted: (_) => conferma(ctx),
+                decoration: InputDecoration(
+                  labelText: 'Nome',
+                  helperText: p != null && p.sessioni > 0
+                      ? 'Rinominando si aggiornano le ${p.sessioni} sessioni'
+                      : null,
+                ),
+              ),
+              TextField(
+                key: const Key('profilo:utente'),
+                controller: utente,
+                autofocus: p != null,
+                onSubmitted: (_) => conferma(ctx),
+                decoration: const InputDecoration(labelText: 'Utente (per RDP anche DOMINIO\\utente)'),
+              ),
+              DropdownButtonFormField<String>(
+                key: const Key('profilo:metodo'),
+                initialValue: metodo,
+                decoration: const InputDecoration(labelText: 'Metodo'),
+                items: [for (final m in metodiProfilo.entries) DropdownMenuItem(value: m.key, child: Text(m.value))],
+                onChanged: (v) => aggiorna(() => metodo = v ?? metodo),
+              ),
+              if (metodo == 'chiave')
+                TextField(
+                  key: const Key('profilo:chiave'),
+                  controller: chiave,
+                  onSubmitted: (_) => conferma(ctx),
+                  decoration: const InputDecoration(labelText: 'File chiave privata (OpenSSH)'),
+                ),
+              const SizedBox(height: 8),
+              const Text('Il profilo non salva password né passphrase.', style: TextStyle(color: Osf.tenue)),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+          FilledButton(key: const Key('profilo:salva'), onPressed: () => conferma(ctx), child: const Text('Salva')),
+        ],
+      ),
+    ),
+  );
+}

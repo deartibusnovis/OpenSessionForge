@@ -1,0 +1,88 @@
+// Profili di autenticazione sul laboratorio sintetico: completamento dall'albero, modifica,
+// rinomina propagata all'albero, eliminazione e dati di connessione precompilati.
+// Esecuzione dalla cartella app/: flutter test integration_test/profili_test.dart -d linux (o windows).
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-profili-');
+  final sep = Platform.pathSeparator;
+  final archivio = '${tmp.path}${sep}archivio.json';
+  final fileProfili = File('${tmp.path}${sep}profili.json');
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  Future<void> scrivi(WidgetTester t, String chiave, String testo) async {
+    await t.enterText(find.byKey(Key(chiave)), testo);
+    await t.pump();
+  }
+
+  testWidgets('profili: elenco, modifica, rinomina, eliminazione, connessione', (t) async {
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('importa')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('conferma-import')));
+    await t.pumpAndSettle();
+
+    // Il profilo P usato dal laboratorio compare da compilare e viene salvato.
+    await t.tap(find.byKey(const Key('apri-profili')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('profilo:P')), findsOneWidget);
+    expect(find.textContaining('da compilare'), findsWidgets);
+    expect(fileProfili.existsSync(), isTrue);
+    expect(find.byKey(const Key('elimina-profilo:P')), findsOneWidget);
+    expect(t.widget<IconButton>(find.byKey(const Key('elimina-profilo:P'))).onPressed, isNull);
+
+    // Modifica e rinomina di P.
+    await t.tap(find.byKey(const Key('modifica-profilo:P')));
+    await t.pumpAndSettle();
+    await scrivi(t, 'profilo:nome', 'Lab P');
+    await scrivi(t, 'profilo:utente', 'lab-admin');
+    await t.tap(find.byKey(const Key('profilo:metodo')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chiave privata').last);
+    await t.pumpAndSettle();
+    await scrivi(t, 'profilo:chiave', '/chiavi/lab.example.invalid');
+    await t.tap(find.byKey(const Key('profilo:salva')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('profilo:Lab P')), findsOneWidget);
+    expect(find.byKey(const Key('profilo:P')), findsNothing);
+
+    // Nuovo profilo non usato: si elimina.
+    await t.tap(find.byKey(const Key('nuovo-profilo')));
+    await t.pumpAndSettle();
+    await scrivi(t, 'profilo:nome', 'Vuoto');
+    await t.tap(find.byKey(const Key('profilo:salva')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('profilo:Vuoto')), findsOneWidget);
+    await t.tap(find.byKey(const Key('elimina-profilo:Vuoto')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('profilo:Vuoto')), findsNothing);
+    await t.tap(find.byKey(const Key('chiudi-profili')));
+    await t.pumpAndSettle();
+
+    // Nessun segreto nel file dei profili.
+    final json = fileProfili.readAsStringSync();
+    expect(json, contains('lab-admin'));
+    expect(json.toLowerCase(), isNot(contains('password"')));
+    expect(json.toLowerCase(), isNot(contains('passphrase')));
+
+    // La rinomina e' salvata nell'archivio e i dati di connessione arrivano dal profilo.
+    final a = Archivio.caricaLocale(percorso: archivio)!;
+    final d = a.connessione(percorso: 'Azienda/Linux/Produzione/host-b', archivio: archivio);
+    expect(d.profilo, 'Lab P');
+    expect(d.utente, 'lab-admin');
+    expect(d.metodo, 'chiave');
+    expect(d.chiave, '/chiavi/lab.example.invalid');
+  });
+}
