@@ -36,7 +36,7 @@ fn cattura_desktop() {
     if let Ok(percorso) = std::env::var("OSF_RDP_PPM") {
         salva_ppm(&percorso, s.larghezza, s.altezza, &s.rgba);
     }
-    let colori: std::collections::HashSet<&[u8]> = s.rgba.chunks_exact(4).map(|p| &p[..3]).collect();
+    let colori: std::collections::HashSet<&[u8]> = s.rgba.as_chunks::<4>().0.iter().map(|p| &p[..3]).collect();
     assert!(colori.len() > 2, "schermata uniforme: nessun contenuto disegnato");
 }
 
@@ -99,7 +99,7 @@ fn sessione_con_input() {
 
 fn salva_ppm(percorso: &str, larghezza: u16, altezza: u16, rgba: &[u8]) {
     let mut ppm = format!("P6 {larghezza} {altezza} 255\n").into_bytes();
-    for p in rgba.chunks_exact(4) {
+    for p in rgba.as_chunks::<4>().0 {
         ppm.extend_from_slice(&p[..3]);
     }
     std::fs::write(percorso, ppm).expect("scrittura ppm");
