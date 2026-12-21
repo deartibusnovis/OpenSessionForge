@@ -76,8 +76,10 @@ pub fn leggi(byte: &[u8]) -> Result<Documento, ErroreXsh> {
         return Err(ErroreXsh::LunghezzaDispari);
     }
     let unita: Vec<u16> = corpo
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     let testo = String::from_utf16(&unita).map_err(|_| ErroreXsh::Utf16NonValido)?;
     Ok(interpreta(&testo))
