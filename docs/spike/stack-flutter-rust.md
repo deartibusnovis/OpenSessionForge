@@ -20,7 +20,7 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 | 1 | Core Rust: lettore `.xsh`, albero, ereditarietà R02 | container / CI | **superata** (vedi sotto) |
 | 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux e Windows** |
 | 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu; build e unit test sul PC Windows | **superato** |
-| 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | PC Windows, poi mobile | da eseguire |
+| 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | Linux (container); PC Windows solo build | **superato su Linux**, Windows: manca un sshd di prova; mobile da eseguire |
 | 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | laboratorio Windows | da eseguire |
 
 ## Passo 1 · Core Rust (`core/`)
@@ -124,6 +124,28 @@ Osservazioni:
 - Il servizio PAM del secondo fattore si sceglie con `PAMServiceName` dove esiste (OpenSSH recenti, runner
   Ubuntu 26.04); con OpenSSH 9.6 si usa il nome dell'eseguibile (collegamento simbolico). Solo nel laboratorio.
 - Non provati: agent forwarding, chiavi RSA e hardware (PKCS#11), jump host. Restano lacune aperte.
+
+## Passo 3b · Terminale Flutter (`app/lib/terminale.dart`)
+
+`osf-ssh` apre una shell con PTY `xterm-256color` e separa lettura e scrittura (`LetturaShell`, `ScritturaShell`).
+Il bridge espone un `Terminale` opaco: `connetti`, `uscita()` come `Stream` Dart, `scrivi`, `ridimensiona`,
+`chiudi`. Il widget è [xterm.dart](https://pub.dev/packages/xterm) 4.0.0; l'output è decodificato UTF-8 a blocchi
+per non spezzare i caratteri multibyte tra pacchetti.
+
+| Piattaforma | Prova | Esito |
+|---|---|---|
+| Linux x64 (Xvfb) | `tool/prova_terminale.sh`: login a password su sshd di laboratorio, comando, `stty size` uguale alla vista, colore ANSI e UTF-8 (`perché`), resize 100×30 visto dal PTY remoto, `exit 3` e disconnessione | superato |
+| Linux, unit di laboratorio `osf-ssh` | PTY 80×24, resize 132×40, stato di uscita | superato |
+| Windows 11 (PC di prova) | build dell'app con osf-ssh e xterm.dart, R02 ripetuto | superato; prova terminale saltata (nessun sshd raggiungibile) |
+
+Osservazioni:
+
+- **Rischio manutenzione**: xterm.dart 4.0.0 è del febbraio 2024, nessun rilascio da allora. Funziona con
+  Flutter 3.50 ma va valutato un fork o un'alternativa prima della fase 2.
+- Dopo la chiusura del canale l'interfaccia deve staccare input e resize: un resize tardivo produceva
+  «Channel send error» (corretto).
+- Ancora da provare: tastiera mobile (Ctrl, Esc, frecce, Alt/Meta), copia e incolla, accessibilità,
+  prestazioni con output abbondante, apparati di rete (R05).
 
 ## Criterio di decisione
 
