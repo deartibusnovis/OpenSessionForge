@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
+import 'package:osf_app/tema.dart';
 import 'package:xterm/xterm.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
@@ -210,7 +211,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
               terminal,
               key: const Key('terminale'),
               autofocus: true,
-              textStyle: const TerminalStyle(fontSize: 14),
+              textStyle: stileTerminale,
+              theme: temaTerminale,
+              padding: const EdgeInsets.all(6),
             ),
           ),
         ],
