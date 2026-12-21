@@ -24,8 +24,9 @@ def sessione(host: str, porta: int, profilo: str | None, descrizione: str,
              timeout: int = 60, gateway: str = "") -> dict[str, dict[str, str]]:
     """Sezioni minime di una sessione SSH, con le chiavi viste in Xshell 8.
 
-    Mappatura R02: timeout -> CONNECTION:KEEPALIVE/SendKeepAliveInterval,
-    gateway -> CONNECTION:PROXY/Proxy (nome del proxy o jump host).
+    Mappatura R02: timeout -> CONNECTION:KEEPALIVE/SendKeepAliveInterval.
+    Il gateway di R02 e' l'RD Gateway: Xshell 8 non ha una chiave per
+    salvarlo, quindi non compare nei file e nasce in OpenSessionForge.
     """
     return {
         "SessionInfo": {"Version": "8.0", "Description": descrizione},
@@ -66,6 +67,24 @@ def sessione(host: str, porta: int, profilo: str | None, descrizione: str,
     }
 
 
+def sessione_rdp(host: str, descrizione: str) -> dict[str, dict[str, str]]:
+    """Sessione RDP con le chiavi viste in Xshell 8 (nessuna chiave per l'RD Gateway)."""
+    return {
+        "SessionInfo": {"Version": "8.0", "Description": descrizione},
+        "CONNECTION": {"Host": host, "Port": "3389", "Protocol": "RDP"},
+        "CONNECTION:AUTHENTICATION": {"UserName": "lab-user", "Password": "", "UseAuthProfile": "0", "AuthProfile": ""},
+        "CONNECTION:RDP": {
+            "UseWindowsAuth": "0",
+            "WinSizeMode": "0",
+            "WindowSizeX": "1280",
+            "WindowSizeY": "800",
+            "ColorQuality": "32",
+            "ShareDrive": "0",
+            "AudioPlayback": "0",
+        },
+    }
+
+
 def serializza(sezioni: dict[str, dict[str, str]]) -> str:
     righe: list[str] = []
     for nome, chiavi in sezioni.items():
@@ -82,8 +101,12 @@ def scrivi(percorso: Path, testo: str) -> None:
 
 def genera(troppo_grande: bool) -> None:
     prod = SESSIONI / "Azienda" / "Linux" / "Produzione"
-    scrivi(prod / "host-a.xsh", serializza(sessione("host-a.example.invalid", 22, "P", "R02 host A", 60, "gw-lab")))
-    scrivi(prod / "host-b.xsh", serializza(sessione("host-b.example.invalid", 2222, "P", "R02 host B, porta locale", 60, "gw-lab")))
+    scrivi(prod / "host-a.xsh", serializza(sessione("host-a.example.invalid", 22, "P", "R02 host A", 60)))
+    scrivi(prod / "host-b.xsh", serializza(sessione("host-b.example.invalid", 2222, "P", "R02 host B, porta locale", 60)))
+    # R02 gateway: cartella Windows con un host RDP e un host SSH di controllo.
+    win = SESSIONI / "Azienda" / "Windows"
+    scrivi(win / "srv-rdp.xsh", serializza(sessione_rdp("srv-rdp.example.invalid", "R02 RDP, eredita l'RD Gateway")))
+    scrivi(win / "srv-ssh.xsh", serializza(sessione("srv-ssh.example.invalid", 22, "P", "R02 SSH, ignora l'RD Gateway", 60)))
     # Stesso nome file in un'altra cartella: l'import non deve fonderli.
     scrivi(SESSIONI / "Azienda" / "Rete" / "host-a.xsh",
            serializza(sessione("sw-a.example.invalid", 22, None, "Omonimo in altra cartella")))

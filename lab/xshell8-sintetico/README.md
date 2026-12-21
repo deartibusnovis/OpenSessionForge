@@ -12,6 +12,8 @@ Rigenerare con `python tools/genera_lab_xshell.py`. Con `--troppo-grande` si cre
 |---|---|
 | Sessions/Azienda/Linux/Produzione/host-a.xsh | R02, porta 22, profilo P |
 | Sessions/Azienda/Linux/Produzione/host-b.xsh | R02, porta 2222 locale, profilo P |
+| Sessions/Azienda/Windows/srv-rdp.xsh | R02 gateway: host RDP che eredita l'RD Gateway della cartella |
+| Sessions/Azienda/Windows/srv-ssh.xsh | R02 gateway: host SSH nella stessa cartella, lo ignora |
 | Sessions/Azienda/Rete/host-a.xsh | Omonimo in altra cartella: niente fusioni |
 | casi-limite/campi-sconosciuti.xsh | Chiavi e sezioni ignote da conservare e segnalare |
 | casi-limite/malformato.xsh | Sezione non chiusa e riga senza `=` |

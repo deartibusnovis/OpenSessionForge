@@ -11,7 +11,7 @@
   "passi": [
     {
       "id": "0-dopo-import",
-      "azione": "Import e promozione: porta 22, profilo P, timeout 60 e gateway gw-lab su Azienda; porta 2222 locale su B",
+      "azione": "Import e promozione: porta 22, profilo P, timeout 60 su Azienda; porta 2222 locale su B; nessun gateway",
       "atteso": {
         "Azienda": {
           "porta": {
@@ -25,10 +25,6 @@
           "timeout": {
             "valore": 60,
             "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab",
-            "origine": "Azienda"
           }
         },
         "Azienda/Linux": {
@@ -42,10 +38,6 @@
           },
           "timeout": {
             "valore": 60,
-            "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab",
             "origine": "Azienda"
           }
         },
@@ -61,10 +53,6 @@
           "timeout": {
             "valore": 60,
             "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab",
-            "origine": "Azienda"
           }
         },
         "Azienda/Linux/Produzione/A": {
@@ -78,10 +66,6 @@
           },
           "timeout": {
             "valore": 60,
-            "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab",
             "origine": "Azienda"
           }
         },
@@ -97,17 +81,13 @@
           "timeout": {
             "valore": 60,
             "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab",
-            "origine": "Azienda"
           }
         }
       }
     },
     {
       "id": "1-modifica-azienda",
-      "azione": "Su Azienda: porta 2200, profilo Q, timeout 120, gateway gw-lab-2",
+      "azione": "Su Azienda: porta 2200, profilo Q, timeout 120",
       "atteso": {
         "Azienda/Linux": {
           "porta": {
@@ -121,10 +101,6 @@
           "timeout": {
             "valore": 120,
             "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab-2",
-            "origine": "Azienda"
           }
         },
         "Azienda/Linux/Produzione": {
@@ -138,10 +114,6 @@
           },
           "timeout": {
             "valore": 120,
-            "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab-2",
             "origine": "Azienda"
           }
         },
@@ -157,10 +129,6 @@
           "timeout": {
             "valore": 120,
             "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab-2",
-            "origine": "Azienda"
           }
         },
         "Azienda/Linux/Produzione/B": {
@@ -174,10 +142,6 @@
           },
           "timeout": {
             "valore": 120,
-            "origine": "Azienda"
-          },
-          "gateway": {
-            "valore": "gw-lab-2",
             "origine": "Azienda"
           }
         }
@@ -214,7 +178,31 @@
       }
     },
     {
-      "id": "4-sposta-annullato",
+      "id": "4-rd-gateway-cartella-windows",
+      "azione": "Su Azienda/Windows: RD Gateway gw-rdp.example.invalid",
+      "atteso": {
+        "Azienda/Windows/srv-rdp": {
+          "gateway": {
+            "valore": "gw-rdp.example.invalid",
+            "origine": "Azienda/Windows"
+          }
+        },
+        "Azienda/Windows/srv-ssh": {
+          "gateway": {
+            "valore": null,
+            "origine": "non applicabile (SSH)"
+          }
+        },
+        "Azienda/Linux/Produzione/A": {
+          "gateway": {
+            "valore": null,
+            "origine": "non applicabile (SSH)"
+          }
+        }
+      }
+    },
+    {
+      "id": "5-sposta-annullato",
       "azione": "Sposta Produzione sotto Azienda/Rete, mostra l'anteprima delle variazioni e annulla",
       "atteso": {
         "variazioni_applicate": 0,
@@ -229,6 +217,6 @@
     "porta": "CONNECTION/Port",
     "profilo": "CONNECTION:AUTHENTICATION/AuthProfile",
     "timeout": "CONNECTION:KEEPALIVE/SendKeepAliveInterval",
-    "gateway": "CONNECTION:PROXY/Proxy"
+    "gateway": "nessuna: Xshell 8 non salva l'RD Gateway; proprieta' nuova, valida solo per host RDP"
   }
 }
