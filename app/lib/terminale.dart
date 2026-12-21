@@ -41,6 +41,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   final _passphrase = TextEditingController();
 
   final terminal = Terminal(maxLines: 10000);
+  final _vista = GlobalKey<TerminalViewState>(debugLabel: 'terminale');
+  final _focus = FocusNode(debugLabel: 'terminale');
   Terminale? _remoto;
   StreamSubscription<EventoTerminale>? _flusso;
   String _stato = 'Non connesso';
@@ -131,8 +133,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _remoto = t;
         _stato = 'Connesso a ${_host.text}';
       });
+      _vista.currentState?.requestKeyboard();
     } catch (e) {
-      setState(() => _stato = 'Errore: $e');
+      setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
     } finally {
       setState(() => _connessione = false);
     }
@@ -146,6 +149,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   void dispose() {
     _flusso?.cancel();
     _remoto?.chiudi();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -207,13 +211,19 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
               child: TextButton(onPressed: _disconnetti, child: const Text('Disconnetti')),
             ),
           Expanded(
-            child: TerminalView(
-              terminal,
-              key: const Key('terminale'),
-              autofocus: true,
-              textStyle: stileTerminale,
-              theme: temaTerminale,
-              padding: const EdgeInsets.all(6),
+            // Un clic ovunque nel terminale riprende focus e tastiera, anche se il gesto diventa
+            // una selezione o il focus era passato all'albero o a un altro campo.
+            child: Listener(
+              onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
+              child: TerminalView(
+                terminal,
+                key: _vista,
+                focusNode: _focus,
+                autofocus: true,
+                textStyle: stileTerminale,
+                theme: temaTerminale,
+                padding: const EdgeInsets.all(6),
+              ),
             ),
           ),
         ],

@@ -89,6 +89,17 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     expect(terminal.buffer.getText(), contains('albero-42'));
+
+    // Focus: dopo un clic sull'albero e sul campo cartella, un clic nel terminale lo riprende
+    // e riapre la connessione di input (bug visto su Windows).
+    final vista = find.byType(TerminalView);
+    await t.tap(find.byKey(const Key('nodo:Lab')));
+    await t.tap(find.byKey(const Key('cartella-sessions')));
+    await t.pumpAndSettle();
+    expect(t.state<TerminalViewState>(vista).hasInputConnection, isFalse, reason: 'focus al campo cartella');
+    await t.tap(vista);
+    await t.pump(const Duration(milliseconds: 200));
+    expect(t.state<TerminalViewState>(vista).hasInputConnection, isTrue, reason: 'focus tornato al terminale');
     expect(File('${tmp.path}${sep}dati${sep}known_hosts.json').readAsStringSync(), contains(PredefinitiSsh.impronta));
 
     // Chiusura della scheda (chiude la connessione) e riapertura: impronta gia' nota.

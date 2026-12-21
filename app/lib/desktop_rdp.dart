@@ -144,7 +144,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       });
       _focus.requestFocus();
     } catch (e) {
-      setState(() => _stato = 'Errore: $e');
+      setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
     } finally {
       setState(() => _connessione = false);
     }

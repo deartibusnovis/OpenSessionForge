@@ -1,6 +1,7 @@
 // Finestre comuni all'apertura di una sessione dall'albero: impronta al primo uso,
 // credenziali e domande della richiesta interattiva (MFA).
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -38,7 +39,7 @@ Future<String?> improntaConfermata(
   try {
     ricevuta = await sonda();
   } catch (e) {
-    errore?.call('$e');
+    errore?.call(testoErrore(e, host: host));
     return null;
   }
   if (!context.mounted) return null;
@@ -204,4 +205,32 @@ Future<List<String>?> rispondiDomande(BuildContext context, String istruzioni, L
       ],
     ),
   );
+}
+
+/// Errore leggibile: toglie gli involucri del bridge (`AnyhowException(Connessione("..."))`) e
+/// spiega i casi di rete piu' comuni, con il codice del sistema operativo tra parentesi.
+String testoErrore(Object e, {String? host}) {
+  var t = e is AnyhowException ? e.message : '$e';
+  final interno = RegExp(r'^\w+\("(.*)"\)$', dotAll: true).firstMatch(t.trim());
+  if (interno != null) t = interno.group(1)!.replaceAll(r'\"', '"');
+  final chi = host == null || host.isEmpty ? 'l\'host' : '«$host»';
+  final codice = RegExp(r'os error (\d+)').firstMatch(t)?.group(1);
+  final basso = t.toLowerCase();
+  if (codice == '11001' || codice == '11004' || basso.contains('failed to lookup') ||
+      basso.contains('name or service not known') || basso.contains('no such host')) {
+    final consiglio = host != null && host.isNotEmpty && !host.contains('.')
+        ? ' È un nome corto: serve il suffisso DNS della rete (VPN attiva?) oppure il nome completo.'
+        : ' Controlla il nome e la VPN.';
+    return 'Il DNS non trova $chi.$consiglio';
+  }
+  if (codice == '10061' || codice == '111' || basso.contains('connection refused')) {
+    return '$chi risponde ma la porta è chiusa (connessione rifiutata).';
+  }
+  if (codice == '10060' || codice == '110' || basso.contains('timed out') || basso == 'timeout') {
+    return 'Nessuna risposta da $chi entro il tempo limite (firewall, VPN o host spento?).';
+  }
+  if (codice == '10065' || codice == '10051' || codice == '113' || codice == '101') {
+    return '$chi non è raggiungibile da questa rete.';
+  }
+  return t;
 }

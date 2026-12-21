@@ -99,6 +99,10 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
   void requestKeyboard() {
     if (widget.focusNode.hasFocus) {
+      // OpenSessionForge: su desktop il client di input puo' risultare ancora "attached" lato
+      // Dart ma non piu' registrato nell'embedder (focus passato altrove e tornato): a ogni
+      // richiesta esplicita lo si ricollega da capo.
+      if (_isDesktop) _closeInputConnectionIfNeeded();
       _openInputConnection();
     } else {
       widget.focusNode.requestFocus();
@@ -142,12 +146,20 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
   }
 
   void _openOrCloseInputConnectionIfNeeded() {
-    if (widget.focusNode.hasFocus && widget.focusNode.consumeKeyboardToken()) {
+    // OpenSessionForge: su desktop il focus puo' tornare senza "keyboard token" (finestra
+    // riattivata, focus ripristinato dopo un dialogo): si apre comunque la connessione di input.
+    if (widget.focusNode.hasFocus && (widget.focusNode.consumeKeyboardToken() || _isDesktop)) {
       _openInputConnection();
     } else if (!widget.focusNode.hasFocus) {
       _closeInputConnectionIfNeeded();
     }
   }
+
+  static bool get _isDesktop =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.macOS);
 
   bool get _shouldCreateInputConnection => kIsWeb || !widget.readOnly;
 
