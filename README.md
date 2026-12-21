@@ -12,6 +12,11 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 - [Architettura proposta](ARCHITECTURE.md)
 - [Sicurezza e gestione delle vulnerabilità](SECURITY.md)
 - [Fasi e criteri di rilascio](ROADMAP.md)
+- [Spike fase 1: stack Flutter + Rust](docs/spike/stack-flutter-rust.md)
+
+## Codice
+
+`core/` contiene la logica condivisa in Rust (lettura `.xsh`, albero ed ereditarietà). Test: `cd core && cargo test`.
 
 ## Stato delle decisioni
 

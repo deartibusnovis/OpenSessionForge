@@ -1,0 +1,12 @@
+[package]
+name = "osf-core"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+description = "OpenSessionForge: logica condivisa (lettura .xsh, albero, ereditarieta')"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"
