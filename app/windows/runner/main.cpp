@@ -2,8 +2,28 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include <algorithm>
+
 #include "flutter_window.h"
 #include "utils.h"
+
+// Centra la finestra nell'area di lavoro del monitor che la contiene, riducendola se non ci sta.
+static void CentraFinestra(HWND finestra) {
+  MONITORINFO info = {sizeof(info)};
+  if (!::GetMonitorInfo(::MonitorFromWindow(finestra, MONITOR_DEFAULTTOPRIMARY), &info)) {
+    return;
+  }
+  RECT rett;
+  ::GetWindowRect(finestra, &rett);
+  const RECT& area = info.rcWork;
+  const LONG area_l = area.right - area.left;
+  const LONG area_a = area.bottom - area.top;
+  const LONG l = (std::min)(rett.right - rett.left, area_l * 95 / 100);
+  const LONG a = (std::min)(rett.bottom - rett.top, area_a * 95 / 100);
+  ::SetWindowPos(finestra, nullptr, area.left + (area_l - l) / 2,
+                 area.top + (area_a - a) / 2, l, a,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+}
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
@@ -26,10 +46,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
-  if (!window.Create(L"osf_app", origin, size)) {
+  Win32Window::Size size(1440, 880);
+  if (!window.Create(L"OpenSessionForge", origin, size)) {
     return EXIT_FAILURE;
   }
+  CentraFinestra(window.GetHandle());
   window.SetQuitOnClose(true);
 
   ::MSG msg;

@@ -56,8 +56,16 @@ void main() {
     fail('timeout: $cosa');
   }
 
+  /// Il pulsante ▶ compare sulla riga selezionata (o al passaggio del mouse).
+  Future<void> apri(WidgetTester t, String percorso) async {
+    await t.tap(find.byKey(Key('nodo:$percorso')));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key('apri:$percorso')));
+  }
+
   Future<Terminal> apriEdAccedi(WidgetTester t, {required bool primaVolta}) async {
-    await t.tap(find.byKey(const Key('apri:Lab/sshd')));
+    await apri(t, 'Lab/sshd');
     await t.pump();
     if (primaVolta) {
       await attendi(t, find.byKey(const Key('conferma-impronta')), 'conferma impronta');
@@ -118,7 +126,7 @@ void main() {
 
     // Due aperture di una RDP che fallisce non toccano la scheda SSH gia' connessa.
     for (var n = 0; n < 2; n++) {
-      await t.tap(find.byKey(const Key('apri:Lab/rdp-ko')));
+      await apri(t, 'Lab/rdp-ko');
       await attendi(t, find.textContaining('Errore'), 'errore RDP');
     }
     await t.tap(find.byKey(const Key('scheda:sshd')));

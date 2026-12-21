@@ -708,79 +708,57 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       );
     }
     final voci = _visibili;
+    final guide = _guide(voci);
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: voci.length,
-      itemExtent: 28,
+      itemExtent: _RigaAlbero.altezza,
       itemBuilder: (context, i) {
         final v = voci[i];
         final aperta = _aperte.contains(v.percorso);
-        final selezionata = _selezionata?.percorso == v.percorso;
-        return Material(
-          color: selezionata ? Osf.selezione : Colors.transparent,
-          child: InkWell(
-            key: Key('nodo:${v.percorso}'),
-            hoverColor: Osf.hover,
-            onTap: () {
-              setState(() => _selezionata = v);
-              // Un clic su una cartella chiusa la apre; per chiuderla si usa la freccia.
-              if (v.cartella && !aperta) _apriChiudi(v, apri: true);
-            },
-            onDoubleTap: v.cartella ? null : () => _apri(v),
-            child: Padding(
-              padding: EdgeInsets.only(left: 4.0 + 14 * v.livello, right: 4),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 22,
-                    child: v.cartella
-                        ? IconButton(
-                            key: Key('espandi:${v.percorso}'),
-                            padding: EdgeInsets.zero,
-                            iconSize: 16,
-                            constraints: const BoxConstraints.tightFor(width: 22, height: 22),
-                            tooltip: aperta ? 'Comprimi' : 'Espandi',
-                            icon: Icon(aperta ? Icons.expand_more : Icons.chevron_right),
-                            onPressed: () => _apriChiudi(v),
-                          )
-                        : null,
-                  ),
-                  Icon(
-                    v.cartella ? (aperta ? Icons.folder_open : Icons.folder) : iconaProtocollo(v.protocollo),
-                    size: 16,
-                    color: v.cartella ? Osf.cartella : coloreProtocollo(v.protocollo),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      v.nome,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: selezionata ? Osf.testo : const Color(0xFFCDD3DE),
-                        fontWeight: v.cartella ? FontWeight.w500 : FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                  if (!v.cartella) ...[
-                    Text(v.protocollo, style: const TextStyle(fontSize: 10.5, color: Osf.tenue)),
-                    IconButton(
-                      key: Key('apri:${v.percorso}'),
-                      iconSize: 16,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-                      icon: const Icon(Icons.play_arrow_rounded, color: Osf.verde),
-                      tooltip: 'Apri sessione (o doppio clic)',
-                      onPressed: () => _apri(v),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
+        return _RigaAlbero(
+          key: Key('nodo:${v.percorso}'),
+          voce: v,
+          aperta: aperta,
+          selezionata: _selezionata?.percorso == v.percorso,
+          guide: guide[i],
+          impostazioniProprie: v.cartella && v.proprieta.any((p) => p.locale),
+          onTap: () {
+            setState(() => _selezionata = v);
+            // Un clic su una cartella chiusa la apre; per chiuderla si usa il quadratino.
+            if (v.cartella && !aperta) _apriChiudi(v, apri: true);
+          },
+          onDoppioTap: v.cartella ? null : () => _apri(v),
+          onEspandi: () => _apriChiudi(v),
+          onApri: () => _apri(v),
         );
       },
     );
+  }
+
+  /// Per ogni riga: quali livelli antenati proseguono sotto (linea verticale) e se il nodo e'
+  /// l'ultimo tra i fratelli (la sua linea si ferma a meta').
+  static List<_Guide> _guide(List<VoceAlbero> voci) {
+    final ultimo = List.filled(voci.length, true);
+    for (var i = 0; i < voci.length; i++) {
+      final l = voci[i].livello;
+      for (var j = i + 1; j < voci.length && voci[j].livello >= l; j++) {
+        if (voci[j].livello == l) {
+          ultimo[i] = false;
+          break;
+        }
+      }
+    }
+    final prosegue = <bool>[];
+    final out = <_Guide>[];
+    for (var i = 0; i < voci.length; i++) {
+      final l = voci[i].livello;
+      prosegue.length = l;
+      final figli = i + 1 < voci.length && voci[i + 1].livello > l;
+      out.add(_Guide(List.unmodifiable(prosegue), ultimo[i], figli));
+      prosegue.add(!ultimo[i]);
+    }
+    return out;
   }
 
   Widget _dettaglio() {
@@ -877,6 +855,213 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ),
     );
   }
+}
+
+class _Guide {
+  const _Guide(this.antenati, this.ultimo, this.figli);
+
+  /// Per ogni livello sopra il nodo: true se la linea verticale prosegue.
+  final List<bool> antenati;
+  final bool ultimo;
+
+  /// Cartella aperta con figli visibili: la linea scende verso il primo figlio.
+  final bool figli;
+}
+
+/// Riga dell'albero compatta, stile Xshell: linee guida, quadratino +/-, icona, nome.
+class _RigaAlbero extends StatefulWidget {
+  const _RigaAlbero({
+    super.key,
+    required this.voce,
+    required this.aperta,
+    required this.selezionata,
+    required this.guide,
+    required this.impostazioniProprie,
+    required this.onTap,
+    required this.onDoppioTap,
+    required this.onEspandi,
+    required this.onApri,
+  });
+
+  static const altezza = 22.0;
+  static const passo = 16.0;
+
+  final VoceAlbero voce;
+  final bool aperta;
+  final bool selezionata;
+  final _Guide guide;
+  final bool impostazioniProprie;
+  final VoidCallback onTap;
+  final VoidCallback? onDoppioTap;
+  final VoidCallback onEspandi;
+  final VoidCallback onApri;
+
+  @override
+  State<_RigaAlbero> createState() => _RigaAlberoState();
+}
+
+class _RigaAlberoState extends State<_RigaAlbero> {
+  bool _sopra = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = widget.voce;
+    final livello = v.livello;
+    final rientro = 4 + _RigaAlbero.passo * (livello + 1);
+    final Widget icona = v.cartella
+        ? Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(widget.aperta ? Icons.folder_open : Icons.folder, size: 16, color: Osf.cartella),
+              if (widget.impostazioniProprie)
+                const Positioned(
+                  right: -3,
+                  bottom: -2,
+                  child: Icon(Icons.settings, size: 10, color: Osf.accento),
+                ),
+            ],
+          )
+        : Icon(iconaProtocollo(v.protocollo), size: 15, color: coloreProtocollo(v.protocollo));
+    return MouseRegion(
+      onEnter: (_) => setState(() => _sopra = true),
+      onExit: (_) => setState(() => _sopra = false),
+      child: Material(
+        color: widget.selezionata ? Osf.selezione : Colors.transparent,
+        child: InkWell(
+          hoverColor: Osf.hover,
+          onTap: widget.onTap,
+          onDoubleTap: widget.onDoppioTap,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(painter: _PittoreGuide(widget.guide, livello)),
+              ),
+              if (v.cartella)
+                Positioned(
+                  left: 4 + _RigaAlbero.passo * livello,
+                  top: 0,
+                  width: _RigaAlbero.passo,
+                  height: _RigaAlbero.altezza,
+                  child: GestureDetector(
+                    key: Key('espandi:${v.percorso}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onEspandi,
+                    child: Center(child: _Quadratino(aperta: widget.aperta)),
+                  ),
+                ),
+              Padding(
+                padding: EdgeInsets.only(left: rientro + 2, right: 2),
+                child: Row(
+                  children: [
+                    icona,
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        v.nome,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.1,
+                          color: widget.selezionata ? Osf.testo : const Color(0xFFCDD3DE),
+                        ),
+                      ),
+                    ),
+                    if (!v.cartella && (_sopra || widget.selezionata))
+                      IconButton(
+                        key: Key('apri:${v.percorso}'),
+                        iconSize: 15,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(width: 22, height: 20),
+                        icon: const Icon(Icons.play_arrow_rounded, color: Osf.verde),
+                        tooltip: 'Apri sessione (o doppio clic)',
+                        onPressed: widget.onApri,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quadratino +/- per espandere o comprimere una cartella.
+class _Quadratino extends StatelessWidget {
+  const _Quadratino({required this.aperta});
+
+  final bool aperta;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 9,
+      height: 9,
+      decoration: BoxDecoration(
+        color: Osf.pannello,
+        border: Border.all(color: Osf.tenue, width: 1),
+      ),
+      child: CustomPaint(painter: _PittoreSegno(aperta)),
+    );
+  }
+}
+
+class _PittoreSegno extends CustomPainter {
+  _PittoreSegno(this.aperta);
+  final bool aperta;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = Osf.testo
+      ..strokeWidth = 1;
+    final c = size.center(Offset.zero);
+    canvas.drawLine(Offset(1.5, c.dy), Offset(size.width - 1.5, c.dy), p);
+    if (!aperta) canvas.drawLine(Offset(c.dx, 1.5), Offset(c.dx, size.height - 1.5), p);
+  }
+
+  @override
+  bool shouldRepaint(_PittoreSegno old) => old.aperta != aperta;
+}
+
+/// Linee guida punteggiate dell'albero.
+class _PittoreGuide extends CustomPainter {
+  _PittoreGuide(this.guide, this.livello);
+  final _Guide guide;
+  final int livello;
+
+  static final _penna = Paint()
+    ..color = Osf.bordoMenu
+    ..strokeWidth = 1;
+
+  void _verticale(Canvas c, double x, double y0, double y1) {
+    for (var y = y0; y < y1; y += 2) {
+      c.drawLine(Offset(x, y), Offset(x, y + 1), _penna);
+    }
+  }
+
+  void _orizzontale(Canvas c, double x0, double x1, double y) {
+    for (var x = x0; x < x1; x += 2) {
+      c.drawLine(Offset(x, y), Offset(x + 1, y), _penna);
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    double colonna(int l) => (4 + _RigaAlbero.passo * l + _RigaAlbero.passo / 2).floorToDouble() + 0.5;
+    for (var l = 0; l < guide.antenati.length; l++) {
+      if (guide.antenati[l]) _verticale(canvas, colonna(l), 0, size.height);
+    }
+    final x = colonna(livello);
+    final meta = (size.height / 2).floorToDouble() + 0.5;
+    _verticale(canvas, x, 0, guide.ultimo ? meta : size.height);
+    _orizzontale(canvas, x, x + _RigaAlbero.passo / 2 + 2, meta);
+    if (guide.figli) _verticale(canvas, colonna(livello + 1), meta + 6, size.height);
+  }
+
+  @override
+  bool shouldRepaint(_PittoreGuide old) => old.guide != guide || old.livello != livello;
 }
 
 /// Maniglia verticale per ridimensionare un pannello trascinandola.
