@@ -1991,6 +1991,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",
+ "futures",
  "osf-core",
  "osf-rdp",
  "osf-ssh",

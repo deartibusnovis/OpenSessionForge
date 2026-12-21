@@ -1,0 +1,207 @@
+// Finestre comuni all'apertura di una sessione dall'albero: impronta al primo uso,
+// credenziali e domande della richiesta interattiva (MFA).
+
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/terminale.dart';
+
+/// Credenziali inserite per una connessione: non vengono salvate.
+class Credenziali {
+  const Credenziali({
+    required this.utente,
+    required this.metodo,
+    this.password = '',
+    this.chiave = '',
+    this.passphrase = '',
+  });
+  final String utente;
+  final String metodo;
+  final String password;
+  final String chiave;
+  final String passphrase;
+}
+
+/// Restituisce l'impronta attesa: quella gia' confermata, oppure la ricevuta dal server dopo conferma.
+/// `null` se l'utente rifiuta o la sonda fallisce (l'errore va in `errore`).
+Future<String?> improntaConfermata(
+  BuildContext context, {
+  required String tipo,
+  required String host,
+  required int porta,
+  required String? archivio,
+  required Future<String> Function() sonda,
+  void Function(String)? errore,
+}) async {
+  final nota = improntaNota(archivio: archivio, tipo: tipo, host: host, porta: porta);
+  if (nota != null) return nota;
+  final String ricevuta;
+  try {
+    ricevuta = await sonda();
+  } catch (e) {
+    errore?.call('$e');
+    return null;
+  }
+  if (!context.mounted) return null;
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: Text(tipo == 'ssh' ? 'Nuovo host SSH' : 'Nuovo certificato RDP'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Prima connessione a $host:$porta. Impronta presentata dal server:'),
+          const SizedBox(height: 8),
+          SelectableText(
+            ricevuta,
+            key: const Key('impronta-ricevuta'),
+            style: const TextStyle(fontFamily: 'monospace'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Confrontala con quella del server prima di confermare. Verra\' ricordata: '
+            'se in futuro cambia, la connessione sara\' rifiutata.',
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('conferma-impronta'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Mi fido'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return null;
+  ricordaImpronta(archivio: archivio, tipo: tipo, host: host, porta: porta, impronta: ricevuta);
+  return ricevuta;
+}
+
+/// Chiede le credenziali; `metodo` e' "password", "chiave" o "interattiva".
+Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) {
+  final utente = TextEditingController(text: d.utente);
+  final password = TextEditingController();
+  final chiave = TextEditingController();
+  final passphrase = TextEditingController();
+  var metodo = d.metodo;
+  return showDialog<Credenziali>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, aggiorna) => AlertDialog(
+        title: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('cred:utente'),
+                controller: utente,
+                autofocus: d.utente.isEmpty,
+                decoration: const InputDecoration(labelText: 'Utente'),
+              ),
+              if (d.protocollo == 'SSH')
+                DropdownButtonFormField<String>(
+                  key: const Key('cred:metodo'),
+                  initialValue: metodo,
+                  decoration: const InputDecoration(labelText: 'Metodo'),
+                  items: const [
+                    DropdownMenuItem(value: 'password', child: Text('Password')),
+                    DropdownMenuItem(value: 'chiave', child: Text('Chiave privata')),
+                    DropdownMenuItem(value: 'interattiva', child: Text('Richiesta interattiva (MFA)')),
+                  ],
+                  onChanged: (v) => aggiorna(() => metodo = v ?? metodo),
+                ),
+              if (metodo == 'password' || d.protocollo != 'SSH')
+                TextField(
+                  key: const Key('cred:password'),
+                  controller: password,
+                  obscureText: true,
+                  autofocus: d.utente.isNotEmpty,
+                  decoration: const InputDecoration(labelText: 'Password'),
+                ),
+              if (metodo == 'chiave') ...[
+                TextField(
+                  key: const Key('cred:chiave'),
+                  controller: chiave,
+                  decoration: const InputDecoration(labelText: 'File chiave privata (OpenSSH)'),
+                ),
+                TextField(
+                  key: const Key('cred:passphrase'),
+                  controller: passphrase,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Passphrase'),
+                ),
+              ],
+              const SizedBox(height: 8),
+              const Text('Le credenziali non vengono salvate.'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+          FilledButton(
+            key: const Key('cred:connetti'),
+            onPressed: () => Navigator.pop(
+              ctx,
+              Credenziali(
+                utente: utente.text.trim(),
+                metodo: metodo,
+                password: password.text,
+                chiave: chiave.text.trim(),
+                passphrase: passphrase.text,
+              ),
+            ),
+            child: const Text('Connetti'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Domande della richiesta interattiva (OTP, password, conferme). `null` = annulla.
+Future<List<String>?> rispondiDomande(BuildContext context, String istruzioni, List<DomandaSsh> domande) {
+  if (!context.mounted) return Future.value(null);
+  final campi = [for (final _ in domande) TextEditingController()];
+  return showDialog<List<String>>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Richiesta del server'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (istruzioni.isNotEmpty) Text(istruzioni),
+            for (var i = 0; i < domande.length; i++)
+              TextField(
+                key: Key('domanda:$i'),
+                controller: campi[i],
+                obscureText: !domande[i].eco,
+                autofocus: i == 0,
+                decoration: InputDecoration(labelText: domande[i].testo.trim()),
+                onSubmitted: (_) {
+                  if (i == domande.length - 1) Navigator.pop(ctx, [for (final c in campi) c.text]);
+                },
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('domanda:invia'),
+          onPressed: () => Navigator.pop(ctx, [for (final c in campi) c.text]),
+          child: const Text('Invia'),
+        ),
+      ],
+    ),
+  );
+}

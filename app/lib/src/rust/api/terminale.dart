@@ -7,8 +7,12 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `rispondi`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `RispostaDart`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `rispondi`, `rispondi`
+
+/// Ricava l'impronta della chiave host senza autenticarsi, per la conferma al primo uso.
+Future<String> sondaImprontaSsh({required String host, required int porta}) =>
+    RustLib.instance.api.crateApiTerminaleSondaImprontaSsh(host: host, porta: porta);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>>
 abstract class Terminale implements RustOpaqueInterface {
@@ -19,11 +23,9 @@ abstract class Terminale implements RustOpaqueInterface {
     required ParametriSsh p,
     required int colonne,
     required int righe,
-  }) => RustLib.instance.api.crateApiTerminaleTerminaleConnetti(
-    p: p,
-    colonne: colonne,
-    righe: righe,
-  );
+    required FutureOr<List<String>?> Function(String, List<DomandaSsh>) rispondi,
+  }) =>
+      RustLib.instance.api.crateApiTerminaleTerminaleConnetti(p: p, colonne: colonne, righe: righe, rispondi: rispondi);
 
   Future<void> ridimensiona({required int colonne, required int righe});
 
@@ -31,6 +33,24 @@ abstract class Terminale implements RustOpaqueInterface {
 
   /// Flusso dell'output remoto; va chiamato una sola volta.
   Stream<EventoTerminale> uscita();
+}
+
+/// Domanda della richiesta interattiva, verso Dart.
+class DomandaSsh {
+  final String testo;
+
+  /// Falso per le risposte da nascondere (password, OTP).
+  final bool eco;
+
+  const DomandaSsh({required this.testo, required this.eco});
+
+  @override
+  int get hashCode => testo.hashCode ^ eco.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DomandaSsh && runtimeType == other.runtimeType && testo == other.testo && eco == other.eco;
 }
 
 /// Evento del terminale verso Dart (struttura piatta: niente enum con dati lato Dart).
@@ -43,11 +63,7 @@ class EventoTerminale {
   /// Vero sull'ultimo evento: il canale e' chiuso.
   final bool chiuso;
 
-  const EventoTerminale({
-    required this.dati,
-    this.uscita,
-    required this.chiuso,
-  });
+  const EventoTerminale({required this.dati, this.uscita, required this.chiuso});
 
   @override
   int get hashCode => dati.hashCode ^ uscita.hashCode ^ chiuso.hashCode;
@@ -74,6 +90,10 @@ class ParametriSsh {
   final String? chiave;
   final String? passphrase;
 
+  /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
+  /// copre i server solo interattivi e la MFA dopo chiave o password.
+  final bool interattiva;
+
   const ParametriSsh({
     required this.host,
     required this.porta,
@@ -82,6 +102,7 @@ class ParametriSsh {
     this.password,
     this.chiave,
     this.passphrase,
+    required this.interattiva,
   });
 
   @override
@@ -92,7 +113,8 @@ class ParametriSsh {
       utente.hashCode ^
       password.hashCode ^
       chiave.hashCode ^
-      passphrase.hashCode;
+      passphrase.hashCode ^
+      interattiva.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -105,5 +127,6 @@ class ParametriSsh {
           utente == other.utente &&
           password == other.password &&
           chiave == other.chiave &&
-          passphrase == other.passphrase;
+          passphrase == other.passphrase &&
+          interattiva == other.interattiva;
 }

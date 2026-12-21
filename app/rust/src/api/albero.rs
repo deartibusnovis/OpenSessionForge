@@ -4,7 +4,7 @@
 use anyhow::{Context, Result, anyhow, bail};
 use flutter_rust_bridge::frb;
 use osf_core::albero::Variazione;
-use osf_core::archivio;
+use osf_core::{archivio, impronte};
 use osf_core::import::{Esito, importa_cartella};
 use osf_core::{Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore};
 
@@ -55,6 +55,35 @@ fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
 #[frb(sync)]
 pub fn percorso_archivio_locale(percorso: Option<String>) -> Result<String> {
     Ok(percorso_archivio(percorso)?.to_string_lossy().into_owned())
+}
+
+/// Dati per aprire una sessione dall'albero (valori ereditati compresi).
+pub struct DatiConnessione {
+    pub nome: String,
+    /// "SSH", "RDP" o altro.
+    pub protocollo: String,
+    pub host: String,
+    pub porta: u16,
+    /// Utente della sessione Xshell; vuoto se arriva da un profilo di autenticazione.
+    pub utente: String,
+    /// Metodo suggerito: "password", "chiave" o "interattiva".
+    pub metodo: String,
+}
+
+fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
+    Ok(impronte::percorso_accanto(&percorso_archivio(archivio)?))
+}
+
+/// Impronta gia' confermata per `tipo` ("ssh" o "rdp"), host e porta.
+#[frb(sync)]
+pub fn impronta_nota(archivio: Option<String>, tipo: String, host: String, porta: u16) -> Result<Option<String>> {
+    Ok(impronte::nota(&file_impronte(archivio)?, &tipo, &host, porta)?)
+}
+
+/// Registra un'impronta confermata dall'utente.
+#[frb(sync)]
+pub fn ricorda_impronta(archivio: Option<String>, tipo: String, host: String, porta: u16, impronta: String) -> Result<()> {
+    Ok(impronte::registra(&file_impronte(archivio)?, &tipo, &host, porta, &impronta)?)
 }
 
 /// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
@@ -121,6 +150,44 @@ impl Archivio {
     #[frb(sync)]
     pub fn conteggi(&self) -> ConteggiImport {
         ConteggiImport { importate: self.conteggi.0, parziali: self.conteggi.1, escluse: self.conteggi.2 }
+    }
+
+    /// Host, porta risolta, utente e metodo di una sessione.
+    #[frb(sync)]
+    pub fn connessione(&self, percorso: String) -> Result<DatiConnessione> {
+        let n = self.albero.trova(&percorso).with_context(|| format!("sessione {percorso} inesistente"))?;
+        let protocollo = match &n.tipo {
+            Tipo::Cartella => bail!("{percorso} e' una cartella"),
+            Tipo::Sessione(Protocollo::Ssh) => "SSH".to_owned(),
+            Tipo::Sessione(Protocollo::Rdp) => "RDP".to_owned(),
+            Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
+        };
+        let valore = |sezione: &str, chiave: &str| {
+            n.originale
+                .iter()
+                .filter(|s| s.nome == sezione)
+                .flat_map(|s| &s.chiavi)
+                .find(|(k, _)| k == chiave)
+                .map(|(_, v)| v.trim().to_owned())
+                .unwrap_or_default()
+        };
+        let porta = match self.albero.risolvi(&n.id, Proprieta::Porta)?.valore {
+            Some(Valore::Intero(p)) => u16::try_from(p).context("porta fuori intervallo")?,
+            _ => if protocollo == "RDP" { 3389 } else { 22 },
+        };
+        let metodo = match valore("CONNECTION:AUTHENTICATION", "Method").as_str() {
+            "1" => "chiave",
+            "2" => "interattiva",
+            _ => "password",
+        };
+        Ok(DatiConnessione {
+            nome: n.nome.clone(),
+            host: valore("CONNECTION", "Host"),
+            porta,
+            utente: valore("CONNECTION:AUTHENTICATION", "UserName"),
+            metodo: metodo.to_owned(),
+            protocollo,
+        })
     }
 
     /// Numero di sessioni (non cartelle) nell'albero.

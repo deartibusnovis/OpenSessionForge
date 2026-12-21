@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
-use flutter_rust_bridge::frb;
+use flutter_rust_bridge::{DartFnFuture, frb};
 use osf_ssh::{Destinazione, Domanda, EventoShell, Fattore, LetturaShell, Profilo, Risponditore, ScritturaShell, Segreto, Sessione};
 use tokio::sync::Mutex;
 
@@ -22,6 +22,27 @@ pub struct ParametriSsh {
     pub password: Option<String>,
     pub chiave: Option<String>,
     pub passphrase: Option<String>,
+    /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
+    /// copre i server solo interattivi e la MFA dopo chiave o password.
+    pub interattiva: bool,
+}
+
+/// Domanda della richiesta interattiva, verso Dart.
+pub struct DomandaSsh {
+    pub testo: String,
+    /// Falso per le risposte da nascondere (password, OTP).
+    pub eco: bool,
+}
+
+/// Ricava l'impronta della chiave host senza autenticarsi, per la conferma al primo uso.
+pub async fn sonda_impronta_ssh(host: String, porta: u16) -> Result<String> {
+    let dest = Destinazione { host, porta, impronta_host: String::new(), timeout: Duration::from_secs(15) };
+    let profilo = Profilo { utente: String::new(), fattori: Vec::new() };
+    match osf_ssh::connetti(&dest, &profilo, &mut NessunaRisposta).await {
+        Err(osf_ssh::ErroreSsh::HostNonAttendibile { ricevuta }) => Ok(ricevuta),
+        Err(e) => Err(anyhow!("{e}")),
+        Ok(_) => Err(anyhow!("il server non ha presentato una chiave host")),
+    }
 }
 
 /// Evento del terminale verso Dart (struttura piatta: niente enum con dati lato Dart).
@@ -35,6 +56,21 @@ pub struct EventoTerminale {
 
 #[frb(ignore)]
 struct NessunaRisposta;
+
+/// Inoltra le domande a Dart e attende le risposte (il thread di connessione puo' attendere).
+#[frb(ignore)]
+struct RispostaDart<F>(F);
+
+impl<F> Risponditore for RispostaDart<F>
+where
+    F: Fn(String, Vec<DomandaSsh>) -> DartFnFuture<Option<Vec<String>>> + Send,
+{
+    fn rispondi(&mut self, istruzioni: &str, domande: &[Domanda]) -> Option<Vec<Segreto>> {
+        let d = domande.iter().map(|d| DomandaSsh { testo: d.testo.clone(), eco: d.eco }).collect();
+        let risposte = futures::executor::block_on((self.0)(istruzioni.to_owned(), d))?;
+        Some(risposte.into_iter().map(Segreto::new).collect())
+    }
+}
 
 impl Risponditore for NessunaRisposta {
     fn rispondi(&mut self, _: &str, _: &[Domanda]) -> Option<Vec<Segreto>> {
@@ -51,7 +87,12 @@ pub struct Terminale {
 
 impl Terminale {
     /// Connette, autentica e apre una shell `xterm-256color`.
-    pub async fn connetti(p: ParametriSsh, colonne: u32, righe: u32) -> Result<Terminale> {
+    pub async fn connetti(
+        p: ParametriSsh,
+        colonne: u32,
+        righe: u32,
+        rispondi: impl Fn(String, Vec<DomandaSsh>) -> DartFnFuture<Option<Vec<String>>> + Send + Sync + 'static,
+    ) -> Result<Terminale> {
         let mut fattori = Vec::new();
         if let Some(c) = p.chiave.filter(|c| !c.is_empty()) {
             fattori.push(Fattore::Chiave {
@@ -62,6 +103,9 @@ impl Terminale {
         if let Some(pw) = p.password.filter(|s| !s.is_empty()) {
             fattori.push(Fattore::Password(Segreto::new(pw)));
         }
+        if p.interattiva {
+            fattori.push(Fattore::TastieraInterattiva);
+        }
         let dest = Destinazione {
             host: p.host,
             porta: p.porta,
@@ -69,7 +113,7 @@ impl Terminale {
             timeout: Duration::from_secs(15),
         };
         let profilo = Profilo { utente: p.utente, fattori };
-        let sessione = osf_ssh::connetti(&dest, &profilo, &mut NessunaRisposta).await.map_err(|e| anyhow!("{e}"))?;
+        let sessione = osf_ssh::connetti(&dest, &profilo, &mut RispostaDart(rispondi)).await.map_err(|e| anyhow!("{e}"))?;
         let (lettura, scrittura) =
             sessione.apri_shell("xterm-256color", colonne, righe).await.map_err(|e| anyhow!("{e}"))?;
         Ok(Terminale {

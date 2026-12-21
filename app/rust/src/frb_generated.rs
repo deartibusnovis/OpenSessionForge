@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1142964340;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -722144036;
 
 // Section: executor
 
@@ -187,6 +187,56 @@ fn wire__crate__api__albero__Archivio_carica_locale_impl(
             transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                 (move || {
                     let output_ok = crate::api::albero::Archivio::carica_locale(api_percorso)?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__albero__Archivio_connessione_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_connessione",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_percorso = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::albero::Archivio::connessione(&*api_that_guard, api_percorso)?;
                     Ok(output_ok)
                 })(),
             )
@@ -992,6 +1042,10 @@ fn wire__crate__api__terminale__Terminale_connetti_impl(
             let api_p = <crate::api::terminale::ParametriSsh>::sse_decode(&mut deserializer);
             let api_colonne = <u32>::sse_decode(&mut deserializer);
             let api_righe = <u32>::sse_decode(&mut deserializer);
+            let api_rispondi =
+                decode_DartFn_Inputs_String_list_domanda_ssh_Output_opt_list_String_AnyhowException(
+                    <flutter_rust_bridge::DartOpaque>::sse_decode(&mut deserializer),
+                );
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -1000,6 +1054,7 @@ fn wire__crate__api__terminale__Terminale_connetti_impl(
                             api_p,
                             api_colonne,
                             api_righe,
+                            api_rispondi,
                         )
                         .await?;
                         Ok(output_ok)
@@ -1221,6 +1276,46 @@ fn wire__crate__api__albero__cartella_xshell_predefinita_impl(
         },
     )
 }
+fn wire__crate__api__albero__impronta_nota_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "impronta_nota",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_tipo = <String>::sse_decode(&mut deserializer);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_porta = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::albero::impronta_nota(
+                        api_archivio,
+                        api_tipo,
+                        api_host,
+                        api_porta,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__albero__init_app_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1287,9 +1382,170 @@ fn wire__crate__api__albero__percorso_archivio_locale_impl(
         },
     )
 }
+fn wire__crate__api__albero__ricorda_impronta_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ricorda_impronta",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_tipo = <String>::sse_decode(&mut deserializer);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_porta = <u16>::sse_decode(&mut deserializer);
+            let api_impronta = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::albero::ricorda_impronta(
+                        api_archivio,
+                        api_tipo,
+                        api_host,
+                        api_porta,
+                        api_impronta,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__rdp__sonda_impronta_rdp_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sonda_impronta_rdp",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_porta = <u16>::sse_decode(&mut deserializer);
+            let api_nla = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok =
+                            crate::api::rdp::sonda_impronta_rdp(api_host, api_porta, api_nla)?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__terminale__sonda_impronta_ssh_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "sonda_impronta_ssh",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_host = <String>::sse_decode(&mut deserializer);
+            let api_porta = <u16>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::terminale::sonda_impronta_ssh(api_host, api_porta).await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 
 // Section: related_funcs
 
+fn decode_DartFn_Inputs_String_list_domanda_ssh_Output_opt_list_String_AnyhowException(
+    dart_opaque: flutter_rust_bridge::DartOpaque,
+) -> impl Fn(
+    String,
+    Vec<crate::api::terminale::DomandaSsh>,
+) -> flutter_rust_bridge::DartFnFuture<Option<Vec<String>>> {
+    use flutter_rust_bridge::IntoDart;
+
+    async fn body(
+        dart_opaque: flutter_rust_bridge::DartOpaque,
+        arg0: String,
+        arg1: Vec<crate::api::terminale::DomandaSsh>,
+    ) -> Option<Vec<String>> {
+        let args = vec![
+            arg0.into_into_dart().into_dart(),
+            arg1.into_into_dart().into_dart(),
+        ];
+        let message = FLUTTER_RUST_BRIDGE_HANDLER
+            .dart_fn_invoke(dart_opaque, args)
+            .await;
+
+        let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+        let action = deserializer.cursor.read_u8().unwrap();
+        let ans = match action {
+            0 => std::result::Result::Ok(<Option<Vec<String>>>::sse_decode(&mut deserializer)),
+            1 => std::result::Result::Err(
+                <flutter_rust_bridge::for_generated::anyhow::Error>::sse_decode(&mut deserializer),
+            ),
+            _ => unreachable!(),
+        };
+        deserializer.end();
+        let ans = ans.expect("Dart throws exception but Rust side assume it is not failable");
+        ans
+    }
+
+    move |arg0: String, arg1: Vec<crate::api::terminale::DomandaSsh>| {
+        flutter_rust_bridge::for_generated::convert_into_dart_fn_future(body(
+            dart_opaque.clone(),
+            arg0,
+            arg1,
+        ))
+    }
+}
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>
 );
@@ -1337,6 +1593,14 @@ impl SseDecode for Terminale {
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for flutter_rust_bridge::DartOpaque {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return unsafe { flutter_rust_bridge::for_generated::sse_decode_dart_opaque(inner) };
     }
 }
 
@@ -1422,6 +1686,38 @@ impl SseDecode for crate::api::albero::ConteggiImport {
     }
 }
 
+impl SseDecode for crate::api::albero::DatiConnessione {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_nome = <String>::sse_decode(deserializer);
+        let mut var_protocollo = <String>::sse_decode(deserializer);
+        let mut var_host = <String>::sse_decode(deserializer);
+        let mut var_porta = <u16>::sse_decode(deserializer);
+        let mut var_utente = <String>::sse_decode(deserializer);
+        let mut var_metodo = <String>::sse_decode(deserializer);
+        return crate::api::albero::DatiConnessione {
+            nome: var_nome,
+            protocollo: var_protocollo,
+            host: var_host,
+            porta: var_porta,
+            utente: var_utente,
+            metodo: var_metodo,
+        };
+    }
+}
+
+impl SseDecode for crate::api::terminale::DomandaSsh {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_testo = <String>::sse_decode(deserializer);
+        let mut var_eco = <bool>::sse_decode(deserializer);
+        return crate::api::terminale::DomandaSsh {
+            testo: var_testo,
+            eco: var_eco,
+        };
+    }
+}
+
 impl SseDecode for crate::api::terminale::EventoTerminale {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1461,6 +1757,13 @@ impl SseDecode for i16 {
     }
 }
 
+impl SseDecode for isize {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_i64::<NativeEndian>().unwrap() as _
+    }
+}
+
 impl SseDecode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1468,6 +1771,20 @@ impl SseDecode for Vec<String> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<String>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::terminale::DomandaSsh> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::terminale::DomandaSsh>::sse_decode(
+                deserializer,
+            ));
         }
         return ans_;
     }
@@ -1544,6 +1861,17 @@ impl SseDecode for Option<u32> {
     }
 }
 
+impl SseDecode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<String>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::rdp::ParametriRdp {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1576,6 +1904,7 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
         let mut var_password = <Option<String>>::sse_decode(deserializer);
         let mut var_chiave = <Option<String>>::sse_decode(deserializer);
         let mut var_passphrase = <Option<String>>::sse_decode(deserializer);
+        let mut var_interattiva = <bool>::sse_decode(deserializer);
         return crate::api::terminale::ParametriSsh {
             host: var_host,
             porta: var_porta,
@@ -1584,6 +1913,7 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
             password: var_password,
             chiave: var_chiave,
             passphrase: var_passphrase,
+            interattiva: var_interattiva,
         };
     }
 }
@@ -1673,22 +2003,26 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        11 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        20 => {
+        12 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        21 => {
             wire__crate__api__terminale__Terminale_connetti_impl(port, ptr, rust_vec_len, data_len)
         }
-        21 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
+        22 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
+        31 => {
+            wire__crate__api__terminale__sonda_impronta_ssh_impl(port, ptr, rust_vec_len, data_len)
+        }
         _ => unreachable!(),
     }
 }
@@ -1704,22 +2038,25 @@ fn pde_ffi_dispatcher_sync_impl(
         1 => wire__crate__api__albero__Archivio_anteprima_impl(ptr, rust_vec_len, data_len),
         2 => wire__crate__api__albero__Archivio_applica_impl(ptr, rust_vec_len, data_len),
         3 => wire__crate__api__albero__Archivio_carica_locale_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__albero__Archivio_conteggi_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__albero__Archivio_importa_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__albero__Archivio_rapporto_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__albero__Archivio_salva_locale_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__albero__Archivio_sessioni_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__albero__Archivio_sorgente_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__albero__Archivio_voci_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
-        24 => {
+        4 => wire__crate__api__albero__Archivio_connessione_impl(ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__albero__Archivio_conteggi_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__albero__Archivio_importa_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__albero__Archivio_rapporto_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__albero__Archivio_salva_locale_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__albero__Archivio_sessioni_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__albero__Archivio_sorgente_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__albero__Archivio_voci_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
+        25 => {
             wire__crate__api__albero__cartella_xshell_predefinita_impl(ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1790,6 +2127,52 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::albero::ConteggiImport>
     for crate::api::albero::ConteggiImport
 {
     fn into_into_dart(self) -> crate::api::albero::ConteggiImport {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::albero::DatiConnessione {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.nome.into_into_dart().into_dart(),
+            self.protocollo.into_into_dart().into_dart(),
+            self.host.into_into_dart().into_dart(),
+            self.porta.into_into_dart().into_dart(),
+            self.utente.into_into_dart().into_dart(),
+            self.metodo.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::albero::DatiConnessione
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::albero::DatiConnessione>
+    for crate::api::albero::DatiConnessione
+{
+    fn into_into_dart(self) -> crate::api::albero::DatiConnessione {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::terminale::DomandaSsh {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.testo.into_into_dart().into_dart(),
+            self.eco.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::terminale::DomandaSsh
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::DomandaSsh>
+    for crate::api::terminale::DomandaSsh
+{
+    fn into_into_dart(self) -> crate::api::terminale::DomandaSsh {
         self
     }
 }
@@ -1873,6 +2256,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::terminale::ParametriSsh {
             self.password.into_into_dart().into_dart(),
             self.chiave.into_into_dart().into_dart(),
             self.passphrase.into_into_dart().into_dart(),
+            self.interattiva.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1965,6 +2349,13 @@ impl SseEncode for Terminale {
     }
 }
 
+impl SseEncode for flutter_rust_bridge::DartOpaque {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <usize>::sse_encode(self.encode(), serializer);
+    }
+}
+
 impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>>
 {
@@ -2042,6 +2433,26 @@ impl SseEncode for crate::api::albero::ConteggiImport {
     }
 }
 
+impl SseEncode for crate::api::albero::DatiConnessione {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.nome, serializer);
+        <String>::sse_encode(self.protocollo, serializer);
+        <String>::sse_encode(self.host, serializer);
+        <u16>::sse_encode(self.porta, serializer);
+        <String>::sse_encode(self.utente, serializer);
+        <String>::sse_encode(self.metodo, serializer);
+    }
+}
+
+impl SseEncode for crate::api::terminale::DomandaSsh {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.testo, serializer);
+        <bool>::sse_encode(self.eco, serializer);
+    }
+}
+
 impl SseEncode for crate::api::terminale::EventoTerminale {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2069,12 +2480,32 @@ impl SseEncode for i16 {
     }
 }
 
+impl SseEncode for isize {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer
+            .cursor
+            .write_i64::<NativeEndian>(self as _)
+            .unwrap();
+    }
+}
+
 impl SseEncode for Vec<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <String>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::terminale::DomandaSsh> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::terminale::DomandaSsh>::sse_encode(item, serializer);
         }
     }
 }
@@ -2139,6 +2570,16 @@ impl SseEncode for Option<u32> {
     }
 }
 
+impl SseEncode for Option<Vec<String>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<String>>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::rdp::ParametriRdp {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2162,6 +2603,7 @@ impl SseEncode for crate::api::terminale::ParametriSsh {
         <Option<String>>::sse_encode(self.password, serializer);
         <Option<String>>::sse_encode(self.chiave, serializer);
         <Option<String>>::sse_encode(self.passphrase, serializer);
+        <bool>::sse_encode(self.interattiva, serializer);
     }
 }
 

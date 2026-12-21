@@ -7,36 +7,49 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `descrivi`, `modifica`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `descrivi`, `file_impronte`, `modifica`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
-String percorsoArchivioLocale({String? percorso}) => RustLib.instance.api
-    .crateApiAlberoPercorsoArchivioLocale(percorso: percorso);
+String percorsoArchivioLocale({String? percorso}) =>
+    RustLib.instance.api.crateApiAlberoPercorsoArchivioLocale(percorso: percorso);
+
+/// Impronta gia' confermata per `tipo` ("ssh" o "rdp"), host e porta.
+String? improntaNota({String? archivio, required String tipo, required String host, required int porta}) =>
+    RustLib.instance.api.crateApiAlberoImprontaNota(archivio: archivio, tipo: tipo, host: host, porta: porta);
+
+/// Registra un'impronta confermata dall'utente.
+void ricordaImpronta({
+  String? archivio,
+  required String tipo,
+  required String host,
+  required int porta,
+  required String impronta,
+}) => RustLib.instance.api.crateApiAlberoRicordaImpronta(
+  archivio: archivio,
+  tipo: tipo,
+  host: host,
+  porta: porta,
+  impronta: impronta,
+);
 
 /// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
-String? cartellaXshellPredefinita() =>
-    RustLib.instance.api.crateApiAlberoCartellaXshellPredefinita();
+String? cartellaXshellPredefinita() => RustLib.instance.api.crateApiAlberoCartellaXshellPredefinita();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>>
 abstract class Archivio implements RustOpaqueInterface {
   /// Variazioni che produrrebbe l'impostazione, senza applicarla.
   /// `valore`: `None` = eredita, `Some("")` = disattiva, altrimenti il valore.
-  List<String> anteprima({
-    required String percorso,
-    required String proprieta,
-    String? valore,
-  });
+  List<String> anteprima({required String percorso, required String proprieta, String? valore});
 
   /// Applica l'impostazione in un'unica transazione.
-  List<String> applica({
-    required String percorso,
-    required String proprieta,
-    String? valore,
-  });
+  List<String> applica({required String percorso, required String proprieta, String? valore});
 
   /// Carica l'archivio locale; `None` se non esiste ancora.
-  static Archivio? caricaLocale({String? percorso}) => RustLib.instance.api
-      .crateApiAlberoArchivioCaricaLocale(percorso: percorso);
+  static Archivio? caricaLocale({String? percorso}) =>
+      RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);
+
+  /// Host, porta risolta, utente e metodo di una sessione.
+  DatiConnessione connessione({required String percorso});
 
   ConteggiImport conteggi();
 
@@ -64,11 +77,7 @@ class ConteggiImport {
   final int parziali;
   final int escluse;
 
-  const ConteggiImport({
-    required this.importate,
-    required this.parziali,
-    required this.escluse,
-  });
+  const ConteggiImport({required this.importate, required this.parziali, required this.escluse});
 
   @override
   int get hashCode => importate.hashCode ^ parziali.hashCode ^ escluse.hashCode;
@@ -81,6 +90,47 @@ class ConteggiImport {
           importate == other.importate &&
           parziali == other.parziali &&
           escluse == other.escluse;
+}
+
+/// Dati per aprire una sessione dall'albero (valori ereditati compresi).
+class DatiConnessione {
+  final String nome;
+
+  /// "SSH", "RDP" o altro.
+  final String protocollo;
+  final String host;
+  final int porta;
+
+  /// Utente della sessione Xshell; vuoto se arriva da un profilo di autenticazione.
+  final String utente;
+
+  /// Metodo suggerito: "password", "chiave" o "interattiva".
+  final String metodo;
+
+  const DatiConnessione({
+    required this.nome,
+    required this.protocollo,
+    required this.host,
+    required this.porta,
+    required this.utente,
+    required this.metodo,
+  });
+
+  @override
+  int get hashCode =>
+      nome.hashCode ^ protocollo.hashCode ^ host.hashCode ^ porta.hashCode ^ utente.hashCode ^ metodo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DatiConnessione &&
+          runtimeType == other.runtimeType &&
+          nome == other.nome &&
+          protocollo == other.protocollo &&
+          host == other.host &&
+          porta == other.porta &&
+          utente == other.utente &&
+          metodo == other.metodo;
 }
 
 /// Una proprieta' risolta, pronta da mostrare.
@@ -96,16 +146,10 @@ class ValoreRisolto {
   /// Vero se fissata sul nodo stesso.
   final bool locale;
 
-  const ValoreRisolto({
-    required this.nome,
-    this.valore,
-    required this.origine,
-    required this.locale,
-  });
+  const ValoreRisolto({required this.nome, this.valore, required this.origine, required this.locale});
 
   @override
-  int get hashCode =>
-      nome.hashCode ^ valore.hashCode ^ origine.hashCode ^ locale.hashCode;
+  int get hashCode => nome.hashCode ^ valore.hashCode ^ origine.hashCode ^ locale.hashCode;
 
   @override
   bool operator ==(Object other) =>

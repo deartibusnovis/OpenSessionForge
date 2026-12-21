@@ -32,6 +32,24 @@ pub struct FotogrammaRdp {
     pub errore: Option<String>,
 }
 
+/// Ricava l'impronta del certificato TLS senza inviare credenziali, per la conferma al primo uso.
+/// `nla` deve coincidere con la connessione vera: un server che richiede NLA rifiuta il solo TLS.
+pub fn sonda_impronta_rdp(host: String, porta: u16, nla: bool) -> Result<String> {
+    let dest = DestinazioneRdp {
+        host,
+        porta,
+        impronta_certificato: "SHA256:sonda".into(),
+        nla,
+        timeout: std::time::Duration::from_secs(15),
+    };
+    let cred = CredenzialiRdp { utente: String::new(), password: String::new(), dominio: None };
+    match osf_rdp::cattura(&dest, &cred, 800, 600, std::time::Duration::ZERO) {
+        Err(osf_rdp::ErroreRdp::CertificatoNonAttendibile { ricevuto }) => Ok(ricevuto),
+        Err(e) => Err(anyhow!("{e}")),
+        Ok(_) => Err(anyhow!("il server non ha presentato un certificato")),
+    }
+}
+
 #[frb(ignore)]
 #[derive(Default)]
 struct Uscita {

@@ -4,6 +4,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/sessione.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:xterm/xterm.dart';
 
@@ -17,7 +19,12 @@ class PredefinitiSsh {
 }
 
 class PaginaTerminale extends StatefulWidget {
-  const PaginaTerminale({super.key});
+  /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
+  /// (impronta al primo uso, credenziali chieste alla connessione).
+  const PaginaTerminale({super.key, this.dati, this.archivio});
+
+  final DatiConnessione? dati;
+  final String? archivio;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -38,6 +45,46 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   String _stato = 'Non connesso';
   bool _connessione = false;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero());
+  }
+
+  /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
+  Future<void> _avviaDaAlbero() async {
+    final d = widget.dati!;
+    setState(() => _stato = 'Verifica host...');
+    final impronta = await improntaConfermata(
+      context,
+      tipo: 'ssh',
+      host: d.host,
+      porta: d.porta,
+      archivio: widget.archivio,
+      sonda: () => sondaImprontaSsh(host: d.host, porta: d.porta),
+      errore: (e) => setState(() => _stato = 'Errore: $e'),
+    );
+    if (impronta == null || !mounted) {
+      if (_stato == 'Verifica host...') setState(() => _stato = 'Annullato');
+      return;
+    }
+    final c = await chiediCredenziali(context, d);
+    if (c == null) {
+      setState(() => _stato = 'Annullato');
+      return;
+    }
+    _host.text = d.host;
+    _porta.text = '${d.porta}';
+    _impronta.text = impronta;
+    _utente.text = c.utente;
+    _password.text = c.metodo == 'password' ? c.password : '';
+    _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
+    _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
+    await _connetti();
+    _password.clear();
+    _passphrase.clear();
+  }
+
   Future<void> _connetti() async {
     setState(() {
       _connessione = true;
@@ -53,13 +100,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           password: _password.text,
           chiave: _chiave.text.trim(),
           passphrase: _passphrase.text,
+          // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
+          // oppure server solo interattivi).
+          interattiva: true,
         ),
         colonne: terminal.viewWidth,
         righe: terminal.viewHeight,
+        rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
       );
       // I byte UTF-8 possono arrivare spezzati tra due pacchetti: decodifica a blocchi.
-      final decodifica = const Utf8Decoder(allowMalformed: true)
-          .startChunkedConversion(_SinkTerminale(terminal));
+      final decodifica = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_SinkTerminale(terminal));
       _flusso = t.uscita().listen((ev) {
         if (ev.dati.isNotEmpty) decodifica.add(ev.dati);
         if (ev.uscita != null) setState(() => _stato = 'Uscita ${ev.uscita}');
@@ -113,26 +163,42 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Terminale SSH · $_stato', key: const Key('stato-ssh'))),
+      appBar: AppBar(
+        title: Text(
+          widget.dati == null ? 'Terminale SSH · $_stato' : '${widget.dati!.nome} · $_stato',
+          key: const Key('stato-ssh'),
+        ),
+        automaticallyImplyLeading: widget.dati == null,
+      ),
       body: Column(
         children: [
-          if (_remoto == null)
+          if (_remoto == null && widget.dati != null)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+            )
+          else if (_remoto == null)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.end, children: [
-                _campo(_host, 'host', larghezza: 200),
-                _campo(_porta, 'porta', larghezza: 70),
-                _campo(_impronta, 'impronta host', larghezza: 380),
-                _campo(_utente, 'utente', larghezza: 120),
-                _campo(_password, 'password', segreto: true),
-                _campo(_chiave, 'file chiave', larghezza: 220),
-                _campo(_passphrase, 'passphrase', segreto: true),
-                FilledButton(
-                  key: const Key('connetti'),
-                  onPressed: _connessione ? null : _connetti,
-                  child: const Text('Connetti'),
-                ),
-              ]),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                children: [
+                  _campo(_host, 'host', larghezza: 200),
+                  _campo(_porta, 'porta', larghezza: 70),
+                  _campo(_impronta, 'impronta host', larghezza: 380),
+                  _campo(_utente, 'utente', larghezza: 120),
+                  _campo(_password, 'password', segreto: true),
+                  _campo(_chiave, 'file chiave', larghezza: 220),
+                  _campo(_passphrase, 'passphrase', segreto: true),
+                  FilledButton(
+                    key: const Key('connetti'),
+                    onPressed: _connessione ? null : _connetti,
+                    child: const Text('Connetti'),
+                  ),
+                ],
+              ),
             )
           else
             Align(

@@ -67,6 +67,82 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Cartelle aperte nell'albero, ricordate in `ui.json` accanto all'archivio.
   Set<String> _aperte = {};
 
+  /// Schede delle sessioni aperte; la scheda 0 e' sempre Proprieta'.
+  final List<_Scheda> _schede = [];
+  int _attiva = 0;
+  int _contatore = 0;
+
+  /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
+  void _apri(VoceAlbero v) {
+    final a = _archivio;
+    if (a == null || v.cartella) return;
+    final DatiConnessione d;
+    try {
+      d = a.connessione(percorso: v.percorso);
+    } catch (e) {
+      _mostraErrore('$e');
+      return;
+    }
+    if (d.host.isEmpty) {
+      _mostraErrore('${v.percorso}: host mancante');
+      return;
+    }
+    final Widget corpo = switch (d.protocollo) {
+      'SSH' => PaginaTerminale(dati: d, archivio: widget.percorsoArchivio),
+      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio),
+      _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
+    };
+    setState(() {
+      _schede.add(_Scheda('scheda-${_contatore++}', d.nome, d.protocollo, corpo));
+      _attiva = _schede.length;
+    });
+  }
+
+  void _chiudiScheda(int i) {
+    setState(() {
+      _schede.removeAt(i);
+      if (_attiva > i + 1 || _attiva > _schede.length) _attiva--;
+    });
+  }
+
+  Widget _barraSchede() {
+    Widget scheda(int indice, String titolo, {IconData? icona, VoidCallback? chiudi, Key? chiave}) {
+      final attiva = indice == _attiva;
+      return Padding(
+        padding: const EdgeInsets.only(right: 4),
+        child: InputChip(
+          key: chiave,
+          selected: attiva,
+          showCheckmark: false,
+          avatar: icona == null ? null : Icon(icona, size: 16),
+          label: Text(titolo),
+          onPressed: () => setState(() => _attiva = indice),
+          onDeleted: chiudi,
+          deleteIcon: chiudi == null ? null : Icon(Icons.close, size: 16, key: Key('chiudi:$titolo')),
+          deleteButtonTooltipMessage: 'Chiudi',
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          scheda(0, 'Proprietà', icona: Icons.tune, chiave: const Key('scheda:proprieta')),
+          for (var i = 0; i < _schede.length; i++)
+            scheda(
+              i + 1,
+              _schede[i].titolo,
+              icona: _schede[i].protocollo == 'RDP' ? Icons.desktop_windows : Icons.terminal,
+              chiudi: () => _chiudiScheda(i),
+              chiave: Key('scheda:${_schede[i].titolo}'),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -337,7 +413,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               children: [
                 Expanded(flex: 2, child: _albero()),
                 const VerticalDivider(width: 1),
-                Expanded(flex: 3, child: _dettaglio()),
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    children: [
+                      _barraSchede(),
+                      const Divider(height: 1),
+                      Expanded(
+                        child: IndexedStack(
+                          index: _attiva,
+                          children: [
+                            _dettaglio(),
+                            for (final sc in _schede) KeyedSubtree(key: ValueKey(sc.chiave), child: sc.corpo),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -361,7 +454,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       itemBuilder: (context, i) {
         final v = voci[i];
         final aperta = _aperte.contains(v.percorso);
-        return ListTile(
+        final riga = ListTile(
           key: Key('nodo:${v.percorso}'),
           dense: true,
           selected: _selezionata?.percorso == v.percorso,
@@ -387,12 +480,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           title: Text(v.nome),
           subtitle: v.cartella ? null : Text(v.protocollo),
+          trailing: v.cartella
+              ? null
+              : IconButton(
+                  key: Key('apri:${v.percorso}'),
+                  icon: const Icon(Icons.play_arrow),
+                  tooltip: 'Apri sessione (o doppio clic)',
+                  onPressed: () => _apri(v),
+                ),
           onTap: () {
-            setState(() => _selezionata = v);
+            setState(() {
+              _selezionata = v;
+              _attiva = 0;
+            });
             // Un clic su una cartella chiusa la apre; per chiuderla si usa la freccia.
             if (v.cartella && !aperta) _apriChiudi(v, apri: true);
           },
         );
+        return v.cartella ? riga : GestureDetector(onDoubleTap: () => _apri(v), child: riga);
       },
     );
   }
@@ -422,6 +527,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ],
     );
   }
+}
+
+class _Scheda {
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo);
+  final String chiave;
+  final String titolo;
+  final String protocollo;
+  final Widget corpo;
 }
 
 class _Scelta {

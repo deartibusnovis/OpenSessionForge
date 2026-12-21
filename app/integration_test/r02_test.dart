@@ -21,6 +21,8 @@ void main() {
       await t.pumpAndSettle();
     }
     await t.tap(find.byKey(Key('nodo:$percorso')));
+    // Sulle sessioni il clic singolo attende lo scadere del doppio clic.
+    await t.pump(const Duration(milliseconds: 400));
     await t.pumpAndSettle();
   }
 
