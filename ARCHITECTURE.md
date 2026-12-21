@@ -26,6 +26,10 @@ Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https:/
 - Filtro dei segreti: il terminale marca le regioni digitate con eco disattivato e i passi Expect/Send nascosti; il modulo le sostituisce con un segnaposto prima di rispondere.
 - Consenso e audit: livello risolto come le altre proprietà R02 (globale, cartella, sessione), con la finestra aperta che può solo restringerlo; ogni `send_input` passa da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi viene scritto nel log di audit.
 
+## Passaggio delle sessioni a mobile (R18)
+
+Il PC genera una coppia di chiavi effimera X25519 e un codice monouso, e mostra un QR con versione, codice, chiave pubblica e indirizzo (IP locale e porta, oppure id di una casella sul server di sync). Il telefono si collega, completa lo scambio di chiavi e entrambi mostrano un codice di verifica di 6 cifre derivato dalla chiave di sessione. Solo dopo la conferma su entrambi i lati il PC invia, con cifratura autenticata, un pacchetto con id stabili delle sessioni, layout e metadati delle finestre e, se scelti, scrollback e history. Il telefono riapre le connessioni con le proprie credenziali. Il canale si chiude dopo il trasferimento e le chiavi effimere vengono cancellate. Libreria di riferimento da valutare: Noise (pattern con PSK dal QR) o un PAKE come SPAKE2, scelti con la stessa verifica di licenza e manutenzione delle altre dipendenze.
+
 ## Sincronizzazione
 
 Prima proposta con WebDAV via HTTPS e cifratura autenticata lato client. Sincronizzare identificatori, gerarchia e sole proprietà esplicite. Escludere i segreti per impostazione iniziale. Usare un archivio nativo separato dagli originali Xshell.
