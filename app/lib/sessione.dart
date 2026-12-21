@@ -130,11 +130,11 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                   onChanged: (v) => aggiorna(() => metodo = v ?? metodo),
                 ),
               if (metodo == 'password' || d.protocollo != 'SSH')
-                TextField(
+                CampoTesto(
                   key: const Key('cred:password'),
                   controller: password,
                   onSubmitted: (_) => conferma(ctx),
-                  obscureText: true,
+                  segreto: true,
                   autofocus: d.utente.isNotEmpty,
                   decoration: const InputDecoration(labelText: 'Password'),
                 ),
@@ -145,11 +145,11 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                   onSubmitted: (_) => conferma(ctx),
                   decoration: const InputDecoration(labelText: 'File chiave privata (OpenSSH)'),
                 ),
-                TextField(
+                CampoTesto(
                   key: const Key('cred:passphrase'),
                   controller: passphrase,
                   onSubmitted: (_) => conferma(ctx),
-                  obscureText: true,
+                  segreto: true,
                   decoration: const InputDecoration(labelText: 'Passphrase'),
                 ),
               ],
@@ -188,10 +188,10 @@ Future<List<String>?> rispondiDomande(BuildContext context, String istruzioni, L
           children: [
             if (istruzioni.isNotEmpty) Text(istruzioni),
             for (var i = 0; i < domande.length; i++)
-              TextField(
+              CampoTesto(
                 key: Key('domanda:$i'),
                 controller: campi[i],
-                obscureText: !domande[i].eco,
+                segreto: !domande[i].eco,
                 autofocus: i == 0,
                 decoration: InputDecoration(labelText: domande[i].testo.trim()),
                 onSubmitted: (_) {
@@ -239,4 +239,60 @@ String testoErrore(Object e, {String? host}) {
     return '$chi non è raggiungibile da questa rete.';
   }
   return t;
+}
+
+/// Campo di testo; se `segreto`, nasconde il valore e offre l'occhio per mostrarlo.
+class CampoTesto extends StatefulWidget {
+  const CampoTesto({
+    super.key,
+    required this.controller,
+    this.segreto = false,
+    this.autofocus = false,
+    this.decoration = const InputDecoration(),
+    this.onSubmitted,
+  });
+
+  final TextEditingController controller;
+  final bool segreto;
+  final bool autofocus;
+  final InputDecoration decoration;
+  final ValueChanged<String>? onSubmitted;
+
+  @override
+  State<CampoTesto> createState() => _CampoTestoState();
+}
+
+class _CampoTestoState extends State<CampoTesto> {
+  bool _visibile = false;
+  // Fuori dall'ordine di tabulazione: Tab passa da un campo all'altro.
+  final _occhio = FocusNode(skipTraversal: true);
+
+  @override
+  void dispose() {
+    _occhio.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nascosto = widget.segreto && !_visibile;
+    return TextField(
+      controller: widget.controller,
+      obscureText: nascosto,
+      autofocus: widget.autofocus,
+      onSubmitted: widget.onSubmitted,
+      decoration: widget.segreto
+          ? widget.decoration.copyWith(
+              suffixIcon: IconButton(
+                key: const Key('mostra-segreto'),
+                tooltip: nascosto ? 'Mostra' : 'Nascondi',
+                iconSize: 18,
+                focusNode: _occhio,
+                icon: Icon(nascosto ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                onPressed: () => setState(() => _visibile = !_visibile),
+              ),
+            )
+          : widget.decoration,
+    );
+  }
 }
