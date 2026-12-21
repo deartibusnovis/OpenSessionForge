@@ -345,6 +345,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       setState(() => _errore = 'Salvataggio non riuscito: $e');
       return;
     }
+    // Profili di autenticazione di Xshell (senza segreti): se la cartella non c'e', si va avanti.
+    try {
+      nuovo.importaProfiliXshell(archivio: widget.percorsoArchivio);
+    } catch (_) {}
     setState(() => _mostra(nuovo));
   }
 

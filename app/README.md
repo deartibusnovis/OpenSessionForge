@@ -36,8 +36,12 @@ Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per R
 `DOMINIO\utente`), metodo (password, chiave, interattiva) e file della chiave privata. Nessun segreto:
 password e passphrase si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
 una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
-come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. I nomi
-usati dalle sessioni importate (AuthProfile di Xshell) compaiono come profili «da compilare». Rinominare
+come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. L'import
+legge anche i profili di Xshell (`Common\Credential\*.xcrf`, cercata sopra la cartella Sessions): utente e
+metodo, mai la password; anche «Importa da Xshell» nella finestra dei profili, senza toccare quelli già
+compilati nell'app. Le chiavi di Xshell stanno nel suo gestore in formato proprio: vanno esportate in
+formato OpenSSH e indicate nel profilo. I nomi usati dalle sessioni ma assenti in Xshell compaiono come
+profili «da compilare». Rinominare
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
 

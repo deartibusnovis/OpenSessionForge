@@ -340,6 +340,43 @@ impl Archivio {
         p.salva(&file).map_err(|e| anyhow!("{e}"))
     }
 
+    /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
+    /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
+    /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
+    #[frb(sync)]
+    pub fn importa_profili_xshell(&mut self, archivio: Option<String>) -> Result<Vec<String>> {
+        let cartella = profili::cartella_credenziali(std::path::Path::new(&self.sorgente))
+            .with_context(|| {
+                format!(
+                    "cartella Common/Credential di Xshell non trovata sopra {}",
+                    self.sorgente
+                )
+            })?;
+        let imp = profili::importa_xshell(&cartella)
+            .with_context(|| format!("lettura di {}", cartella.display()))?;
+        let file = file_profili(archivio)?;
+        let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        let cambiati = p.unisci(&imp.profili);
+        p.completa_da_albero(&self.albero);
+        p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        let mut righe = vec![format!(
+            "profili Xshell: {} letti, {} aggiunti o completati",
+            imp.profili.len(),
+            cambiati.len()
+        )];
+        let mancanti: Vec<String> = profili::nomi_usati(&self.albero)
+            .into_iter()
+            .filter(|(n, _)| !imp.profili.contains_key(n))
+            .map(|(n, uso)| {
+                format!("profilo {n}: usato da {uso} sessioni ma assente in Xshell, da compilare")
+            })
+            .collect();
+        righe.extend(imp.note);
+        righe.extend(mancanti);
+        self.rapporto.extend(righe.iter().cloned());
+        Ok(righe)
+    }
+
     /// Elimina un profilo non usato da nessuna sessione.
     #[frb(sync)]
     pub fn elimina_profilo(&self, archivio: Option<String>, nome: String) -> Result<()> {

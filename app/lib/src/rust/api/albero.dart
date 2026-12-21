@@ -61,6 +61,11 @@ abstract class Archivio implements RustOpaqueInterface {
   static Archivio importa({required String percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioImporta(percorso: percorso);
 
+  /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
+  /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
+  /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
+  List<String> importaProfiliXshell({String? archivio});
+
   /// Profili definiti piu' quelli usati nell'albero e non ancora definiti (aggiunti vuoti e
   /// salvati), ordinati per nome, con il numero di sessioni che li usano.
   List<ProfiloAuth> profili({String? archivio});

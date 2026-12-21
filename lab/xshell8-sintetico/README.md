@@ -17,3 +17,12 @@ Rigenerare con `python tools/genera_lab_xshell.py`. Con `--troppo-grande` si cre
 | Sessions/Azienda/Rete/host-a.xsh | Omonimo in altra cartella: niente fusioni |
 | casi-limite/campi-sconosciuti.xsh | Chiavi e sezioni ignote da conservare e segnalare |
 | casi-limite/malformato.xsh | Sezione non chiusa e riga senza `=` |
+
+## Profili di autenticazione (`Common/Credential`)
+
+Xshell 8 salva i profili di autenticazione (AuthProfile) in `Documents\NetSarang Computer\8\Common\Credential`,
+un file `<nome profilo>.xcrf` per profilo: UTF-16 LE con BOM, INI con `Version` prima di un'unica sezione
+`[SECTION]` (USERNAME, METHOD = `Password` / `Public Key`, USERKEY = nome della chiave nel gestore di Xshell,
+PASSWORD, più campi PKCS, GSSAPI e validità). Le sessioni li richiamano con `UseAuthProfile=1` e
+`AuthProfile=<nome>`. Il laboratorio ha `P.xcrf` (password, con la password sintetica marcata
+`SEGRETO-SINTETICO-P`, che l'import non deve mai portare fuori) e `Q.xcrf` (chiave `lab-chiave`).
