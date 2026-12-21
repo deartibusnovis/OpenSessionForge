@@ -16,6 +16,16 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 
 Su Windows valutare la [CLI Dashlane](https://cli.dashlane.com/install). Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
 
+## Accesso per agenti AI (R17)
+
+Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
+
+- Trasporto: l'app ascolta su una named pipe Windows (socket Unix altrove) accessibile al solo utente. Un piccolo eseguibile `osf-mcp` fa da ponte stdio, così i client MCP (Claude Code, Claude Desktop) lo avviano come un normale server locale. Nessuna porta TCP aperta.
+- Abbinamento: al primo collegamento l'app mostra il nome del client e chiede conferma; il token emesso si revoca dalle impostazioni.
+- Strumenti: `list_sessions`, `open_session`, `read_screen`, `read_scrollback` (con cursore), `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Le risposte usano gli id stabili di sessione e finestra.
+- Filtro dei segreti: il terminale marca le regioni digitate con eco disattivato e i passi Expect/Send nascosti; il modulo le sostituisce con un segnaposto prima di rispondere.
+- Consenso e audit: livello risolto come le altre proprietà R02 (globale, cartella, sessione), con la finestra aperta che può solo restringerlo; ogni `send_input` passa da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi viene scritto nel log di audit.
+
 ## Sincronizzazione
 
 Prima proposta con WebDAV via HTTPS e cifratura autenticata lato client. Sincronizzare identificatori, gerarchia e sole proprietà esplicite. Escludere i segreti per impostazione iniziale. Usare un archivio nativo separato dagli originali Xshell.
