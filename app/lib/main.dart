@@ -100,8 +100,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
+    // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
+    var titolo = d.nome;
+    for (var n = 2; _schede.any((s) => s.titolo == titolo); n++) {
+      titolo = '${d.nome} ($n)';
+    }
     setState(() {
-      _schede.add(_Scheda('scheda-${_contatore++}', d.nome, d.protocollo, corpo));
+      _schede.add(_Scheda('scheda-${_contatore++}', titolo, d.protocollo, corpo));
       _attiva = _schede.length - 1;
     });
   }

@@ -15,14 +15,14 @@ import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
 
 /// File .xsh sintetico (UTF-16 LE con BOM), nessun segreto.
-Uint8List xsh(String host, String porta) {
+Uint8List xsh(String host, String porta, {String protocollo = 'SSH'}) {
   final testo = [
     '[SessionInfo]',
     'Version=8.0',
     '[CONNECTION]',
     'Host=$host',
     'Port=$porta',
-    'Protocol=SSH',
+    'Protocol=$protocollo',
     '[CONNECTION:AUTHENTICATION]',
     'UserName=lab-user',
     'Method=0',
@@ -44,6 +44,8 @@ void main() {
   final archivio = '${tmp.path}${sep}dati${sep}archivio.json';
   final sessioni = Directory('${tmp.path}${sep}Sessions${sep}Lab')..createSync(recursive: true);
   File('${sessioni.path}${sep}sshd.xsh').writeAsBytesSync(xsh(PredefinitiSsh.host, PredefinitiSsh.porta));
+  // Sessione RDP verso un host che non esiste: la connessione fallisce gia' alla sonda.
+  File('${sessioni.path}${sep}rdp-ko.xsh').writeAsBytesSync(xsh('nessuno.example.invalid', '3389', protocollo: 'RDP'));
   tearDownAll(() => tmp.deleteSync(recursive: true));
 
   Future<void> attendi(WidgetTester t, Finder f, String cosa) async {
@@ -65,7 +67,8 @@ void main() {
     await attendi(t, find.byKey(const Key('cred:password')), 'credenziali');
     expect(find.byKey(const Key('conferma-impronta')), findsNothing);
     await t.enterText(find.byKey(const Key('cred:password')), PredefinitiSsh.password);
-    await t.tap(find.byKey(const Key('cred:connetti')));
+    // Invio nel campo password equivale a Connetti.
+    await t.testTextInput.receiveAction(TextInputAction.done);
     final stato = t.state<State<PaginaTerminale>>(find.byType(PaginaTerminale));
     final terminal = (stato as dynamic).terminal as Terminal;
     for (var i = 0; i < 150; i++) {
@@ -112,6 +115,29 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     expect(terminal.buffer.getText(), contains('ancora-42'));
+
+    // Due aperture di una RDP che fallisce non toccano la scheda SSH gia' connessa.
+    for (var n = 0; n < 2; n++) {
+      await t.tap(find.byKey(const Key('apri:Lab/rdp-ko')));
+      await attendi(t, find.textContaining('Errore'), 'errore RDP');
+    }
+    await t.tap(find.byKey(const Key('scheda:sshd')));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(PaginaTerminale, skipOffstage: false), matching: find.text('Connetti', skipOffstage: false)),
+      findsNothing,
+      reason: 'SSH ancora connessa dopo le RDP fallite',
+    );
+    terminal.textInput('echo dopo-rdp\r');
+    for (var i = 0; i < 100 && !terminal.buffer.getText().contains('dopo-rdp\r\n'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(terminal.buffer.getText(), contains('dopo-rdp'));
+    expect(find.byKey(const Key('scheda:rdp-ko (2)')), findsOneWidget, reason: 'seconda apertura numerata');
+    await t.tap(find.byKey(const Key('chiudi:rdp-ko')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('chiudi:rdp-ko (2)')));
+    await t.pumpAndSettle();
     expect(File('${tmp.path}${sep}dati${sep}known_hosts.json').readAsStringSync(), contains(PredefinitiSsh.impronta));
 
     // Chiusura della scheda (chiude la connessione) e riapertura: impronta gia' nota.

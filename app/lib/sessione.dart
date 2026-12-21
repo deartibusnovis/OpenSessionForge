@@ -88,6 +88,17 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
   final chiave = TextEditingController();
   final passphrase = TextEditingController();
   var metodo = d.metodo;
+  // Invio in un campo qualsiasi equivale a Connetti.
+  void conferma(BuildContext ctx) => Navigator.pop(
+    ctx,
+    Credenziali(
+      utente: utente.text.trim(),
+      metodo: metodo,
+      password: password.text,
+      chiave: chiave.text.trim(),
+      passphrase: passphrase.text,
+    ),
+  );
   return showDialog<Credenziali>(
     context: context,
     barrierDismissible: false,
@@ -102,6 +113,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
               TextField(
                 key: const Key('cred:utente'),
                 controller: utente,
+                onSubmitted: (_) => conferma(ctx),
                 autofocus: d.utente.isEmpty,
                 decoration: const InputDecoration(labelText: 'Utente'),
               ),
@@ -121,6 +133,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                 TextField(
                   key: const Key('cred:password'),
                   controller: password,
+                  onSubmitted: (_) => conferma(ctx),
                   obscureText: true,
                   autofocus: d.utente.isNotEmpty,
                   decoration: const InputDecoration(labelText: 'Password'),
@@ -129,11 +142,13 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                 TextField(
                   key: const Key('cred:chiave'),
                   controller: chiave,
+                  onSubmitted: (_) => conferma(ctx),
                   decoration: const InputDecoration(labelText: 'File chiave privata (OpenSSH)'),
                 ),
                 TextField(
                   key: const Key('cred:passphrase'),
                   controller: passphrase,
+                  onSubmitted: (_) => conferma(ctx),
                   obscureText: true,
                   decoration: const InputDecoration(labelText: 'Passphrase'),
                 ),
@@ -147,16 +162,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
           FilledButton(
             key: const Key('cred:connetti'),
-            onPressed: () => Navigator.pop(
-              ctx,
-              Credenziali(
-                utente: utente.text.trim(),
-                metodo: metodo,
-                password: password.text,
-                chiave: chiave.text.trim(),
-                passphrase: passphrase.text,
-              ),
-            ),
+            onPressed: () => conferma(ctx),
             child: const Text('Connetti'),
           ),
         ],
