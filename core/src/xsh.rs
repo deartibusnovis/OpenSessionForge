@@ -39,7 +39,7 @@ pub struct Avviso {
     pub motivo: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Sezione {
     pub nome: String,
     /// Coppie chiave/valore nell'ordine del file.

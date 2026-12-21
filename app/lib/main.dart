@@ -1,6 +1,10 @@
-// OpenSessionForge, guscio Flutter dello spike fase 1 (passo 2).
-// Mostra l'albero importato dal laboratorio sintetico con i valori risolti dal
-// core Rust e permette di cambiare una proprieta' con anteprima e conferma.
+// OpenSessionForge, verso la 0.1 Windows.
+// All'avvio carica l'archivio locale (%APPDATA%\OpenSessionForge\archivio.json); l'import di una
+// cartella Sessions di Xshell 8 passa da un'anteprima con i conteggi e si salva solo dopo conferma.
+// L'albero mostra i valori risolti dal core Rust e permette modifiche con anteprima e conferma.
+
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -8,9 +12,12 @@ import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/terminale.dart';
 
-/// Percorso predefinito del laboratorio, relativo alla cartella `app/`
-/// da cui si lancia `flutter run`.
+/// Percorso del laboratorio sintetico, relativo alla cartella `app/` da cui si lancia
+/// `flutter run`: proposto solo se la cartella Sessions di Xshell non esiste.
 const percorsoLab = '../lab/xshell8-sintetico/Sessions';
+
+/// Archivio alternativo (solo prove), da --dart-define=OSF_ARCHIVIO=...
+const archivioDaAmbiente = String.fromEnvironment('OSF_ARCHIVIO');
 
 Future<void> main() async {
   await RustLib.init();
@@ -18,57 +25,184 @@ Future<void> main() async {
 }
 
 class OsfApp extends StatelessWidget {
-  const OsfApp({super.key, this.percorsoIniziale = percorsoLab});
+  const OsfApp({super.key, this.percorsoIniziale, this.percorsoArchivio});
 
-  final String percorsoIniziale;
+  /// Cartella proposta per l'import; `null` = Sessions di Xshell se esiste, altrimenti il laboratorio.
+  final String? percorsoIniziale;
+
+  /// File dell'archivio locale; `null` = predefinito.
+  final String? percorsoArchivio;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'OpenSessionForge',
       theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-      home: PaginaAlbero(percorsoIniziale: percorsoIniziale),
+      home: PaginaAlbero(
+        percorsoIniziale: percorsoIniziale ?? cartellaXshellPredefinita() ?? percorsoLab,
+        percorsoArchivio: percorsoArchivio ?? (archivioDaAmbiente.isEmpty ? null : archivioDaAmbiente),
+      ),
     );
   }
 }
 
 class PaginaAlbero extends StatefulWidget {
-  const PaginaAlbero({super.key, required this.percorsoIniziale});
+  const PaginaAlbero({super.key, required this.percorsoIniziale, this.percorsoArchivio});
 
   final String percorsoIniziale;
+  final String? percorsoArchivio;
 
   @override
   State<PaginaAlbero> createState() => _PaginaAlberoState();
 }
 
 class _PaginaAlberoState extends State<PaginaAlbero> {
-  late final TextEditingController _percorso =
-      TextEditingController(text: widget.percorsoIniziale);
+  late final TextEditingController _percorso = TextEditingController(text: widget.percorsoIniziale);
   Archivio? _archivio;
   List<VoceAlbero> _voci = const [];
   List<String> _rapporto = const [];
   String? _errore;
   VoceAlbero? _selezionata;
 
+  /// Cartelle aperte nell'albero, ricordate in `ui.json` accanto all'archivio.
+  Set<String> _aperte = {};
+
   @override
   void initState() {
     super.initState();
-    _importa();
+    try {
+      final a = Archivio.caricaLocale(percorso: widget.percorsoArchivio);
+      if (a != null) _mostra(a);
+    } catch (e) {
+      _errore = 'Archivio locale non leggibile: $e';
+    }
   }
 
-  void _importa() {
+  File get _fileUi {
+    final archivio = File(percorsoArchivioLocale(percorso: widget.percorsoArchivio));
+    return File('${archivio.parent.path}${Platform.pathSeparator}ui.json');
+  }
+
+  void _caricaUi() {
+    try {
+      final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
+      _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
+    } catch (_) {
+      // Primo avvio o file illeggibile: aperte solo le cartelle radice.
+      _aperte = {
+        for (final v in _voci)
+          if (v.cartella && v.livello == 0) v.percorso,
+      };
+    }
+  }
+
+  void _salvaUi() {
+    try {
+      _fileUi.writeAsStringSync(jsonEncode({'aperte': _aperte.toList()..sort()}));
+    } catch (_) {
+      // Lo stato dell'albero e' solo comodita': un errore non blocca l'app.
+    }
+  }
+
+  void _apriChiudi(VoceAlbero v, {bool? apri}) {
     setState(() {
-      try {
-        final a = Archivio.importa(percorso: _percorso.text);
-        _archivio = a;
-        _voci = a.voci();
-        _rapporto = a.rapporto();
-        _errore = null;
-        _selezionata = null;
-      } catch (e) {
-        _errore = '$e';
+      final aperta = _aperte.contains(v.percorso);
+      if (apri ?? !aperta) {
+        _aperte.add(v.percorso);
+      } else {
+        _aperte.remove(v.percorso);
       }
     });
+    _salvaUi();
+  }
+
+  /// Voci con tutte le cartelle antenate aperte.
+  List<VoceAlbero> get _visibili {
+    return [
+      for (final v in _voci)
+        if (_antenati(v.percorso).every(_aperte.contains)) v,
+    ];
+  }
+
+  static Iterable<String> _antenati(String percorso) sync* {
+    final parti = percorso.split('/');
+    for (var i = 1; i < parti.length; i++) {
+      yield parti.sublist(0, i).join('/');
+    }
+  }
+
+  void _mostra(Archivio a) {
+    _archivio = a;
+    _voci = a.voci();
+    _caricaUi();
+    _rapporto = a.rapporto();
+    _errore = null;
+    _selezionata = null;
+  }
+
+  /// Importa in memoria, mostra l'anteprima e salva l'archivio solo dopo conferma.
+  Future<void> _importa() async {
+    final Archivio nuovo;
+    try {
+      nuovo = Archivio.importa(percorso: _percorso.text.trim());
+    } catch (e) {
+      setState(() => _errore = '$e');
+      return;
+    }
+    final c = nuovo.conteggi();
+    final rapporto = nuovo.rapporto();
+    final conferma = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Anteprima import'),
+        content: SizedBox(
+          width: 620,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
+                key: const Key('conteggi-import'),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _archivio == null
+                    ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
+                    : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
+              ),
+              const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
+              const SizedBox(height: 8),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final r in rapporto.where((r) => !r.startsWith('importata:')))
+                      Text(r, style: Theme.of(ctx).textTheme.bodySmall),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+          FilledButton(
+            key: const Key('conferma-import'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Salva archivio'),
+          ),
+        ],
+      ),
+    );
+    if (conferma != true || !mounted) return;
+    try {
+      nuovo.salvaLocale(percorso: widget.percorsoArchivio);
+    } catch (e) {
+      setState(() => _errore = 'Salvataggio non riuscito: $e');
+      return;
+    }
+    setState(() => _mostra(nuovo));
   }
 
   Future<void> _modifica(VoceAlbero voce, String proprieta) async {
@@ -84,17 +218,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         content: TextField(
           key: const Key('campo-valore'),
           controller: campo,
-          decoration: const InputDecoration(
-            labelText: 'Nuovo valore',
-            helperText: 'Vuoto = disattiva esplicitamente',
-          ),
+          decoration: const InputDecoration(labelText: 'Nuovo valore', helperText: 'Vuoto = disattiva esplicitamente'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, const _Scelta(null)),
-            child: const Text('Eredita'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(ctx, const _Scelta(null)), child: const Text('Eredita')),
           FilledButton(
             key: const Key('vai-anteprima'),
             onPressed: () => Navigator.pop(ctx, _Scelta(campo.text)),
@@ -107,8 +235,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
     List<String> variazioni;
     try {
-      variazioni = a.anteprima(
-          percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
+      variazioni = a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
     } catch (e) {
       _mostraErrore('$e');
       return;
@@ -137,6 +264,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (conferma != true) return;
     try {
       a.applica(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
+      a.salvaLocale(percorso: widget.percorsoArchivio);
     } catch (e) {
       _mostraErrore('$e');
       return;
@@ -155,21 +283,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('OpenSessionForge · spike'),
+        title: Text(
+          _archivio == null
+              ? 'OpenSessionForge'
+              : 'OpenSessionForge · ${_archivio!.sessioni()} sessioni da ${_archivio!.sorgente()}',
+          key: const Key('titolo-archivio'),
+        ),
         actions: [
           IconButton(
             key: const Key('apri-terminale'),
             icon: const Icon(Icons.terminal),
             tooltip: 'Terminale SSH',
-            onPressed: () => Navigator.push(
-                context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
           ),
           IconButton(
             key: const Key('apri-rdp'),
             icon: const Icon(Icons.desktop_windows),
             tooltip: 'Desktop RDP',
-            onPressed: () => Navigator.push(
-                context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
           ),
         ],
       ),
@@ -177,17 +308,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         children: [
           Padding(
             padding: const EdgeInsets.all(8),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _percorso,
-                  decoration: const InputDecoration(labelText: 'Cartella Sessions (sola lettura)'),
-                  onSubmitted: (_) => _importa(),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _percorso,
+                    decoration: const InputDecoration(labelText: 'Cartella Sessions (sola lettura)'),
+                    onSubmitted: (_) => _importa(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              FilledButton(onPressed: _importa, child: const Text('Importa')),
-            ]),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const Key('importa'),
+                  onPressed: _importa,
+                  child: Text(_archivio == null ? 'Importa' : 'Reimporta'),
+                ),
+              ],
+            ),
           ),
           if (_errore != null)
             Padding(
@@ -204,30 +341,59 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               ],
             ),
           ),
-          ExpansionTile(
-            title: Text('Rapporto import (${_rapporto.length} file)'),
-            children: [for (final r in _rapporto) ListTile(dense: true, title: Text(r))],
-          ),
+          if (_rapporto.isNotEmpty)
+            ExpansionTile(
+              title: Text('Rapporto import (${_rapporto.length} file)'),
+              children: [for (final r in _rapporto) ListTile(dense: true, title: Text(r))],
+            ),
         ],
       ),
     );
   }
 
   Widget _albero() {
-    return ListView(
-      children: [
-        for (final v in _voci)
-          ListTile(
-            key: Key('nodo:${v.percorso}'),
-            dense: true,
-            selected: _selezionata?.percorso == v.percorso,
-            contentPadding: EdgeInsets.only(left: 12.0 + 16 * v.livello, right: 8),
-            leading: Icon(v.cartella ? Icons.folder : Icons.terminal),
-            title: Text(v.nome),
-            subtitle: v.cartella ? null : Text(v.protocollo),
-            onTap: () => setState(() => _selezionata = v),
+    if (_archivio == null) {
+      return const Center(child: Text('Nessun archivio: scegli la cartella Sessions di Xshell e premi Importa.'));
+    }
+    final voci = _visibili;
+    return ListView.builder(
+      itemCount: voci.length,
+      itemBuilder: (context, i) {
+        final v = voci[i];
+        final aperta = _aperte.contains(v.percorso);
+        return ListTile(
+          key: Key('nodo:${v.percorso}'),
+          dense: true,
+          selected: _selezionata?.percorso == v.percorso,
+          contentPadding: EdgeInsets.only(left: 4.0 + 16 * v.livello, right: 8),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 28,
+                child: v.cartella
+                    ? IconButton(
+                        key: Key('espandi:${v.percorso}'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 20,
+                        tooltip: aperta ? 'Comprimi' : 'Espandi',
+                        icon: Icon(aperta ? Icons.expand_more : Icons.chevron_right),
+                        onPressed: () => _apriChiudi(v),
+                      )
+                    : null,
+              ),
+              Icon(v.cartella ? (aperta ? Icons.folder_open : Icons.folder) : Icons.terminal),
+            ],
           ),
-      ],
+          title: Text(v.nome),
+          subtitle: v.cartella ? null : Text(v.protocollo),
+          onTap: () {
+            setState(() => _selezionata = v);
+            // Un clic su una cartella chiusa la apre; per chiuderla si usa la freccia.
+            if (v.cartella && !aperta) _apriChiudi(v, apri: true);
+          },
+        );
+      },
     );
   }
 
