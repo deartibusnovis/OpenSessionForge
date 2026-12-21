@@ -3,9 +3,10 @@
 //! Spike della fase 1: lettura in sola lettura dei file Xshell 8 (`xsh`),
 //! albero di cartelle e sessioni con ereditarieta' delle proprieta' (`albero`)
 //! e importazione con promozione dei valori comuni (`import`).
-//! Nessuna dipendenza esterna a runtime.
+//! Archivio locale in JSON senza segreti (`archivio`). Dipendenze: solo serde.
 
 pub mod albero;
+pub mod archivio;
 pub mod import;
 pub mod xsh;
 

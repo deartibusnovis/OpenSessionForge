@@ -4,6 +4,7 @@
 use anyhow::{Context, Result, anyhow, bail};
 use flutter_rust_bridge::frb;
 use osf_core::albero::Variazione;
+use osf_core::archivio;
 use osf_core::import::{Esito, importa_cartella};
 use osf_core::{Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore};
 
@@ -27,11 +28,41 @@ pub struct VoceAlbero {
     pub proprieta: Vec<ValoreRisolto>,
 }
 
+/// Conteggi del rapporto di importazione (R01).
+pub struct ConteggiImport {
+    pub importate: u32,
+    pub parziali: u32,
+    pub escluse: u32,
+}
+
 /// Albero importato, tenuto lato Rust e manipolato da Flutter tramite handle opaco.
 #[frb(opaque)]
 pub struct Archivio {
     albero: Albero,
     rapporto: Vec<String>,
+    conteggi: (u32, u32, u32),
+    sorgente: String,
+}
+
+fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
+    match percorso.filter(|p| !p.is_empty()) {
+        Some(p) => Ok(p.into()),
+        None => archivio::percorso_predefinito().context("cartella dei dati dell'utente non trovata"),
+    }
+}
+
+/// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
+#[frb(sync)]
+pub fn percorso_archivio_locale(percorso: Option<String>) -> Result<String> {
+    Ok(percorso_archivio(percorso)?.to_string_lossy().into_owned())
+}
+
+/// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
+#[frb(sync)]
+pub fn cartella_xshell_predefinita() -> Option<String> {
+    let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+    let c = std::path::Path::new(&casa).join("Documents/NetSarang Computer/8/Xshell/Sessions");
+    c.is_dir().then(|| c.to_string_lossy().into_owned())
 }
 
 impl Archivio {
@@ -41,6 +72,14 @@ impl Archivio {
         let imp = importa_cartella(std::path::Path::new(&percorso))
             .map_err(|e| anyhow!("{e:?}"))
             .with_context(|| format!("import di {percorso}"))?;
+        let mut conteggi = (0, 0, 0);
+        for r in &imp.rapporto {
+            match r.esito {
+                Esito::Importata => conteggi.0 += 1,
+                Esito::Parziale(_) => conteggi.1 += 1,
+                Esito::Esclusa(_) => conteggi.2 += 1,
+            }
+        }
         let rapporto = imp
             .rapporto
             .iter()
@@ -50,7 +89,42 @@ impl Archivio {
                 Esito::Esclusa(m) => format!("esclusa: {} ({m})", r.file),
             })
             .collect();
-        Ok(Archivio { albero: imp.albero, rapporto })
+        Ok(Archivio { albero: imp.albero, rapporto, conteggi, sorgente: percorso })
+    }
+
+    /// Carica l'archivio locale; `None` se non esiste ancora.
+    #[frb(sync)]
+    pub fn carica_locale(percorso: Option<String>) -> Result<Option<Archivio>> {
+        let p = percorso_archivio(percorso)?;
+        if !p.exists() {
+            return Ok(None);
+        }
+        let a = archivio::carica(&p).map_err(|e| anyhow!("{e}"))?;
+        Ok(Some(Archivio { albero: a.albero, rapporto: Vec::new(), conteggi: (0, 0, 0), sorgente: a.sorgente }))
+    }
+
+    /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
+    #[frb(sync)]
+    pub fn salva_locale(&self, percorso: Option<String>) -> Result<String> {
+        let p = percorso_archivio(percorso)?;
+        archivio::salva(&p, &self.albero, &self.sorgente).map_err(|e| anyhow!("{e}"))?;
+        Ok(p.to_string_lossy().into_owned())
+    }
+
+    #[frb(sync)]
+    pub fn sorgente(&self) -> String {
+        self.sorgente.clone()
+    }
+
+    #[frb(sync)]
+    pub fn conteggi(&self) -> ConteggiImport {
+        ConteggiImport { importate: self.conteggi.0, parziali: self.conteggi.1, escluse: self.conteggi.2 }
+    }
+
+    /// Numero di sessioni (non cartelle) nell'albero.
+    #[frb(sync)]
+    pub fn sessioni(&self) -> u32 {
+        self.albero.nodi().filter(|n| n.tipo != Tipo::Cartella).count() as u32
     }
 
     #[frb(sync)]

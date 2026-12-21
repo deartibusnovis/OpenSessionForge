@@ -9,6 +9,15 @@ delle variazioni prima di applicarle.
 - `lib/src/rust/`: codice Dart generato, non modificare a mano.
 - `rust_builder/`: cargokit, compila il crate Rust dentro la build Flutter.
 
+## Archivio locale
+
+All'avvio l'app carica `%APPDATA%\OpenSessionForge\archivio.json` (su Linux `~/.config/opensessionforge/`).
+Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti (o il laboratorio sintetico) e importa
+in sola lettura: l'anteprima mostra sessioni importate, parziali ed escluse e il file si scrive solo dopo
+«Salva archivio». Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (restano
+le chiavi, con valore vuoto). «Reimporta» sostituisce l'archivio: per ora le modifiche fatte nell'app
+su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano subito.
+
 ## Comandi (dalla cartella `app/`)
 
 ```

@@ -1,6 +1,8 @@
 // Prova end-to-end Flutter -> flutter_rust_bridge -> osf-core sul laboratorio sintetico.
 // Esecuzione dalla cartella app/: flutter test integration_test -d windows (o linux).
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -23,9 +25,23 @@ void main() {
     return '$titolo | $sotto';
   }
 
-  testWidgets('R02: import, valori risolti e modifica con anteprima', (t) async {
-    await t.pumpWidget(const OsfApp());
+  final tmp = Directory.systemTemp.createTempSync('osf-r02-');
+  final archivio = '${tmp.path}${Platform.pathSeparator}archivio.json';
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  testWidgets('R02: import con anteprima, valori risolti e modifica salvata', (t) async {
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
+    expect(find.textContaining('Nessun archivio'), findsOneWidget);
+
+    // Import: anteprima con conteggi, poi salvataggio dell'archivio.
+    await t.tap(find.byKey(const Key('importa')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('escluse 0'), findsOneWidget);
+    expect(File(archivio).existsSync(), isFalse, reason: 'niente scrittura prima della conferma');
+    await t.tap(find.byKey(const Key('conferma-import')));
+    await t.pumpAndSettle();
+    expect(File(archivio).existsSync(), isTrue);
 
     const b = 'Azienda/Linux/Produzione/host-b';
     const a = 'Azienda/Linux/Produzione/host-a';
@@ -53,5 +69,16 @@ void main() {
 
     // Gateway: non modificabile su una sessione SSH.
     expect(find.byKey(const Key('modifica:gateway')), findsNothing);
+  });
+
+  testWidgets('archivio locale: riapertura con la modifica conservata', (t) async {
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Nessun archivio'), findsNothing);
+    expect(find.byKey(const Key('importa')), findsOneWidget);
+    expect(find.text('Reimporta'), findsOneWidget);
+    const a = 'Azienda/Linux/Produzione/host-a';
+    await seleziona(t, a);
+    expect(testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
   });
 }

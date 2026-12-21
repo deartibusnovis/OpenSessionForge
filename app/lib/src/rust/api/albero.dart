@@ -7,7 +7,15 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `descrivi`, `modifica`, `nome_proprieta`, `origine`, `testo`
+// These functions are ignored because they are not marked as `pub`: `descrivi`, `modifica`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
+
+/// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
+String percorsoArchivioLocale({String? percorso}) => RustLib.instance.api
+    .crateApiAlberoPercorsoArchivioLocale(percorso: percorso);
+
+/// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
+String? cartellaXshellPredefinita() =>
+    RustLib.instance.api.crateApiAlberoCartellaXshellPredefinita();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>>
 abstract class Archivio implements RustOpaqueInterface {
@@ -26,14 +34,53 @@ abstract class Archivio implements RustOpaqueInterface {
     String? valore,
   });
 
+  /// Carica l'archivio locale; `None` se non esiste ancora.
+  static Archivio? caricaLocale({String? percorso}) => RustLib.instance.api
+      .crateApiAlberoArchivioCaricaLocale(percorso: percorso);
+
+  ConteggiImport conteggi();
+
   /// Importa in sola lettura una cartella `Sessions` di Xshell 8.
   static Archivio importa({required String percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioImporta(percorso: percorso);
 
   List<String> rapporto();
 
+  /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
+  String salvaLocale({String? percorso});
+
+  /// Numero di sessioni (non cartelle) nell'albero.
+  int sessioni();
+
+  String sorgente();
+
   /// Nodi in ordine di percorso, con le proprieta' risolte.
   List<VoceAlbero> voci();
+}
+
+/// Conteggi del rapporto di importazione (R01).
+class ConteggiImport {
+  final int importate;
+  final int parziali;
+  final int escluse;
+
+  const ConteggiImport({
+    required this.importate,
+    required this.parziali,
+    required this.escluse,
+  });
+
+  @override
+  int get hashCode => importate.hashCode ^ parziali.hashCode ^ escluse.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConteggiImport &&
+          runtimeType == other.runtimeType &&
+          importate == other.importate &&
+          parziali == other.parziali &&
+          escluse == other.escluse;
 }
 
 /// Una proprieta' risolta, pronta da mostrare.

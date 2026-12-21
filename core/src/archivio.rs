@@ -1,0 +1,166 @@
+//! Archivio locale: l'albero importato salvato in JSON sul dispositivo.
+//!
+//! Regola di sicurezza: nell'archivio non finiscono segreti. Prima della scrittura si svuotano
+//! i valori delle chiavi segrete conservate dal file originale (password, passphrase, PIN,
+//! righe inviate da Expect/Send), che arriveranno nel vault (R01, R04, R10).
+//! La scrittura passa da un file temporaneo rinominato, cosi' un'interruzione non lascia
+//! un archivio troncato.
+
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::albero::{Albero, Errore, Nodo};
+
+/// Versione del formato del file.
+pub const VERSIONE: u32 = 1;
+
+#[derive(Serialize, Deserialize)]
+struct FileArchivio {
+    versione: u32,
+    /// Cartella o file da cui e' stato importato l'albero.
+    sorgente: String,
+    /// Nodi ordinati dalla radice verso le foglie.
+    nodi: Vec<Nodo>,
+}
+
+#[derive(Debug)]
+pub struct Archivio {
+    pub albero: Albero,
+    pub sorgente: String,
+}
+
+#[derive(Debug)]
+pub enum ErroreArchivio {
+    Io(io::Error),
+    Formato(String),
+    VersioneNonSupportata(u32),
+    Albero(Errore),
+}
+
+impl fmt::Display for ErroreArchivio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "archivio: {e}"),
+            Self::Formato(e) => write!(f, "archivio non leggibile: {e}"),
+            Self::VersioneNonSupportata(v) => write!(f, "archivio in formato {v}, supportato fino a {VERSIONE}"),
+            Self::Albero(e) => write!(f, "archivio incoerente: {e:?}"),
+        }
+    }
+}
+
+impl std::error::Error for ErroreArchivio {}
+
+impl From<io::Error> for ErroreArchivio {
+    fn from(e: io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+/// Vero per le chiavi il cui valore e' un segreto e non deve uscire dal vault.
+pub fn chiave_segreta(chiave: &str) -> bool {
+    let c = chiave.to_ascii_lowercase();
+    c.contains("password") || c.contains("passphrase") || c.ends_with("pin") || c.starts_with("expectsend_send_")
+}
+
+/// Copia del nodo con i valori segreti dell'originale svuotati (le chiavi restano).
+pub fn senza_segreti(nodo: &Nodo) -> Nodo {
+    let mut n = nodo.clone();
+    for s in &mut n.originale {
+        for (k, v) in &mut s.chiavi {
+            if chiave_segreta(k) {
+                v.clear();
+            }
+        }
+    }
+    n
+}
+
+/// Percorso predefinito: `%APPDATA%\OpenSessionForge\archivio.json` su Windows,
+/// `$XDG_CONFIG_HOME/opensessionforge/archivio.json` (o `~/.config/...`) altrove.
+pub fn percorso_predefinito() -> Option<PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if cfg!(windows) {
+        return var("APPDATA").map(|d| d.join("OpenSessionForge").join("archivio.json"));
+    }
+    let base = var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))?;
+    Some(base.join("opensessionforge").join("archivio.json"))
+}
+
+/// Salva l'albero senza segreti.
+pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), ErroreArchivio> {
+    let mut nodi: Vec<Nodo> = Vec::with_capacity(albero.len());
+    let mut livello: Vec<Option<String>> = vec![None];
+    while !livello.is_empty() {
+        let mut prossimo = Vec::new();
+        for g in &livello {
+            for n in albero.nodi().filter(|n| n.genitore == *g) {
+                nodi.push(senza_segreti(n));
+                prossimo.push(Some(n.id.clone()));
+            }
+        }
+        livello = prossimo;
+    }
+    let file = FileArchivio {
+        versione: VERSIONE,
+        sorgente: sorgente.to_owned(),
+        nodi,
+    };
+    let json = serde_json::to_vec_pretty(&file).map_err(|e| ErroreArchivio::Formato(e.to_string()))?;
+    if let Some(cartella) = percorso.parent() {
+        fs::create_dir_all(cartella)?;
+    }
+    let temporaneo = percorso.with_extension("json.tmp");
+    fs::write(&temporaneo, json)?;
+    fs::rename(&temporaneo, percorso)?;
+    Ok(())
+}
+
+/// Carica l'archivio, ricostruendo l'albero con gli stessi controlli dell'importazione.
+pub fn carica(percorso: &Path) -> Result<Archivio, ErroreArchivio> {
+    let dati = fs::read(percorso)?;
+    let file: FileArchivio = serde_json::from_slice(&dati).map_err(|e| ErroreArchivio::Formato(e.to_string()))?;
+    if file.versione > VERSIONE {
+        return Err(ErroreArchivio::VersioneNonSupportata(file.versione));
+    }
+    let mut albero = Albero::new();
+    for n in file.nodi {
+        albero.aggiungi(senza_segreti(&n)).map_err(ErroreArchivio::Albero)?;
+    }
+    Ok(Archivio {
+        albero,
+        sorgente: file.sorgente,
+    })
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn chiavi_segrete() {
+        for k in [
+            "Password",
+            "Passphrase",
+            "Pkcs11Pin",
+            "ProxyPassword",
+            "ExpectSend_Send_0",
+        ] {
+            assert!(chiave_segreta(k), "{k}");
+        }
+        for k in [
+            "UserName",
+            "Host",
+            "ExpectSend_Expect_0",
+            "ExpectSend_Hide_0",
+            "Port",
+            "AuthProfile",
+            "KeepAlivePing",
+        ] {
+            assert!(!chiave_segreta(k), "{k}");
+        }
+    }
+}
