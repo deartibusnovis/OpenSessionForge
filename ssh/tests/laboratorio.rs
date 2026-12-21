@@ -5,6 +5,8 @@
 //! Password, passphrase, chiavi, CA e segreto TOTP sono generati a ogni esecuzione
 //! in una cartella temporanea: nulla di tutto cio' finisce nel repository.
 
+#![cfg(unix)]
+
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
