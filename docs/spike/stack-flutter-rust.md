@@ -106,8 +106,10 @@ utente `lab-user`; password, passphrase, chiavi ed25519, CA e segreto TOTP gener
 
 Osservazioni:
 
-- russh 0.66 usa per impostazione predefinita `aws-lc-rs`; la compilazione per Windows è verificata in CI e sul PC
-  di prova, per Android e iOS resta da verificare (alternativa: feature `ring`).
+- russh 0.66 usa per impostazione predefinita `aws-lc-rs`, che su Windows richiede NASM: la build sul PC di prova
+  falliva con «NASM command not found». Scelto il backend `ring` (feature esplicite, stessi algoritmi, ML-KEM
+  incluso): nessuna dipendenza da NASM/CMake e toolchain più semplice per Android e iOS. Le prove di laboratorio
+  passano identiche con `ring`.
 - Con OpenSSH 9.6 non esiste `PAMServiceName`: il servizio PAM del secondo fattore si sceglie col nome
   dell'eseguibile (collegamento simbolico), solo nel laboratorio.
 - Non provati: agent forwarding, chiavi RSA e hardware (PKCS#11), jump host. Restano lacune aperte.

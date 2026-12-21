@@ -7,7 +7,22 @@ description = "OpenSessionForge: SSH dietro un'interfaccia propria (spike R03, r
 publish = false
 
 [dependencies]
-russh = "0.66"
+# Backend crittografico ring al posto di aws-lc-rs (predefinito): niente NASM/CMake
+# su Windows e toolchain piu' semplice per Android e iOS. Stesse famiglie di algoritmi.
+russh = { version = "0.66", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "kex-mlkem-nistp",
+    "key-ecdsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
 tokio = { version = "1", features = ["net", "rt", "macros", "time", "sync"] }
 zeroize = "1"
 
