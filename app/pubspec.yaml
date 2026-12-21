@@ -66,6 +66,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  assets:
+    - assets/icona/osf-64.png
+
   # Font del mockup (licenza SIL OFL 1.1, testi in assets/fonts/OFL-*.txt).
   fonts:
     - family: Inter

@@ -41,7 +41,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -722144036;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 640953456;
 
 // Section: executor
 
@@ -856,6 +856,62 @@ fn wire__crate__api__rdp__DesktopRdp_rotella_impl(
                 let api_that_guard = api_that_guard.unwrap();
                 let output_ok = Result::<_, ()>::Ok({
                     crate::api::rdp::DesktopRdp::rotella(&*api_that_guard, api_verticale);
+                })?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__rdp__DesktopRdp_scancode_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "DesktopRdp_scancode",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>,
+            >>::sse_decode(&mut deserializer);
+            let api_codice = <u8>::sse_decode(&mut deserializer);
+            let api_esteso = <bool>::sse_decode(&mut deserializer);
+            let api_premuto = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok({
+                    crate::api::rdp::DesktopRdp::scancode(
+                        &*api_that_guard,
+                        api_codice,
+                        api_esteso,
+                        api_premuto,
+                    );
                 })?;
                 Ok(output_ok)
             })())
@@ -1740,12 +1796,14 @@ impl SseDecode for crate::api::rdp::FotogrammaRdp {
         let mut var_rgba = <Vec<u8>>::sse_decode(deserializer);
         let mut var_chiuso = <bool>::sse_decode(deserializer);
         let mut var_errore = <Option<String>>::sse_decode(deserializer);
+        let mut var_puntatore = <Option<crate::api::rdp::PuntatoreRdp>>::sse_decode(deserializer);
         return crate::api::rdp::FotogrammaRdp {
             larghezza: var_larghezza,
             altezza: var_altezza,
             rgba: var_rgba,
             chiuso: var_chiuso,
             errore: var_errore,
+            puntatore: var_puntatore,
         };
     }
 }
@@ -1850,6 +1908,17 @@ impl SseDecode for Option<Archivio> {
     }
 }
 
+impl SseDecode for Option<crate::api::rdp::PuntatoreRdp> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::rdp::PuntatoreRdp>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1914,6 +1983,28 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
             chiave: var_chiave,
             passphrase: var_passphrase,
             interattiva: var_interattiva,
+        };
+    }
+}
+
+impl SseDecode for crate::api::rdp::PuntatoreRdp {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_nascosto = <bool>::sse_decode(deserializer);
+        let mut var_predefinito = <bool>::sse_decode(deserializer);
+        let mut var_larghezza = <u16>::sse_decode(deserializer);
+        let mut var_altezza = <u16>::sse_decode(deserializer);
+        let mut var_x = <u16>::sse_decode(deserializer);
+        let mut var_y = <u16>::sse_decode(deserializer);
+        let mut var_rgba = <Vec<u8>>::sse_decode(deserializer);
+        return crate::api::rdp::PuntatoreRdp {
+            nascosto: var_nascosto,
+            predefinito: var_predefinito,
+            larghezza: var_larghezza,
+            altezza: var_altezza,
+            x: var_x,
+            y: var_y,
+            rgba: var_rgba,
         };
     }
 }
@@ -2006,21 +2097,21 @@ fn pde_ffi_dispatcher_primary_impl(
         12 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
         13 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
         14 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        21 => {
+        21 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        22 => {
             wire__crate__api__terminale__Terminale_connetti_impl(port, ptr, rust_vec_len, data_len)
         }
-        22 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
+        23 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
-        31 => {
+        24 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
+        32 => {
             wire__crate__api__terminale__sonda_impronta_ssh_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -2049,14 +2140,15 @@ fn pde_ffi_dispatcher_sync_impl(
         15 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
         16 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
         17 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
-        25 => {
+        18 => wire__crate__api__rdp__DesktopRdp_scancode_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
+        26 => {
             wire__crate__api__albero__cartella_xshell_predefinita_impl(ptr, rust_vec_len, data_len)
         }
-        26 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2207,6 +2299,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::rdp::FotogrammaRdp {
             self.rgba.into_into_dart().into_dart(),
             self.chiuso.into_into_dart().into_dart(),
             self.errore.into_into_dart().into_dart(),
+            self.puntatore.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -2269,6 +2362,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::ParametriSsh>
     for crate::api::terminale::ParametriSsh
 {
     fn into_into_dart(self) -> crate::api::terminale::ParametriSsh {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::rdp::PuntatoreRdp {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.nascosto.into_into_dart().into_dart(),
+            self.predefinito.into_into_dart().into_dart(),
+            self.larghezza.into_into_dart().into_dart(),
+            self.altezza.into_into_dart().into_dart(),
+            self.x.into_into_dart().into_dart(),
+            self.y.into_into_dart().into_dart(),
+            self.rgba.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::rdp::PuntatoreRdp {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::rdp::PuntatoreRdp>
+    for crate::api::rdp::PuntatoreRdp
+{
+    fn into_into_dart(self) -> crate::api::rdp::PuntatoreRdp {
         self
     }
 }
@@ -2470,6 +2586,7 @@ impl SseEncode for crate::api::rdp::FotogrammaRdp {
         <Vec<u8>>::sse_encode(self.rgba, serializer);
         <bool>::sse_encode(self.chiuso, serializer);
         <Option<String>>::sse_encode(self.errore, serializer);
+        <Option<crate::api::rdp::PuntatoreRdp>>::sse_encode(self.puntatore, serializer);
     }
 }
 
@@ -2560,6 +2677,16 @@ impl SseEncode for Option<Archivio> {
     }
 }
 
+impl SseEncode for Option<crate::api::rdp::PuntatoreRdp> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::rdp::PuntatoreRdp>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -2604,6 +2731,19 @@ impl SseEncode for crate::api::terminale::ParametriSsh {
         <Option<String>>::sse_encode(self.chiave, serializer);
         <Option<String>>::sse_encode(self.passphrase, serializer);
         <bool>::sse_encode(self.interattiva, serializer);
+    }
+}
+
+impl SseEncode for crate::api::rdp::PuntatoreRdp {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.nascosto, serializer);
+        <bool>::sse_encode(self.predefinito, serializer);
+        <u16>::sse_encode(self.larghezza, serializer);
+        <u16>::sse_encode(self.altezza, serializer);
+        <u16>::sse_encode(self.x, serializer);
+        <u16>::sse_encode(self.y, serializer);
+        <Vec<u8>>::sse_encode(self.rgba, serializer);
     }
 }
 

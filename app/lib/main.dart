@@ -475,7 +475,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.hub_outlined, size: 18, color: Osf.accento),
+          Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
           const SizedBox(width: 8),
           const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(width: 16),

@@ -76,6 +76,22 @@ pub struct Schermata {
     pub rgba: Vec<u8>,
 }
 
+/// Forma del puntatore remoto, da disegnare sul client al posto del cursore locale.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Puntatore {
+    /// Freccia di sistema del client.
+    Predefinito,
+    Nascosto,
+    /// Immagine RGBA (alpha non premoltiplicato) con il punto attivo in (`x`, `y`).
+    Immagine {
+        larghezza: u16,
+        altezza: u16,
+        x: u16,
+        y: u16,
+        rgba: Vec<u8>,
+    },
+}
+
 /// Impronta nel formato usato da OpenSessionForge.
 pub fn impronta(der: &[u8]) -> String {
     let h = Sha256::digest(der);
@@ -174,6 +190,13 @@ pub enum Ingresso {
         codice: u8,
         esteso: bool,
     },
+    /// Singolo evento di tastiera per scancode (set 1): pressione o rilascio, come mstsc.
+    /// Il layout lo applica il server, quindi lettere, simboli e modificatori arrivano tutti.
+    Scancode {
+        codice: u8,
+        esteso: bool,
+        premuto: bool,
+    },
 }
 
 enum Comando {
@@ -194,6 +217,8 @@ const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
 pub enum EventoRdp {
     /// Desktop intero, consegnato quando cambia (al massimo ~15 volte al secondo).
     Fotogramma(Schermata),
+    /// Il server ha cambiato la forma del puntatore (freccia, ridimensiona, testo...).
+    Puntatore(Puntatore),
     /// Ultimo evento: sessione finita, con l'eventuale errore.
     Fine(Option<ErroreRdp>),
 }
@@ -216,7 +241,7 @@ pub fn avvia(
     let filo = thread::Builder::new()
         .name("osf-rdp".into())
         .spawn(move || {
-            let esito = ciclo(risultato, framed, ricevi, |s| su_evento(EventoRdp::Fotogramma(s)));
+            let esito = ciclo(risultato, framed, ricevi, &mut su_evento);
             su_evento(EventoRdp::Fine(esito.clone().err()));
             esito
         })
@@ -279,6 +304,18 @@ fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
             let s = Scancode::from_u8(esteso, codice);
             vec![Operation::KeyPressed(s), Operation::KeyReleased(s)]
         }
+        Ingresso::Scancode {
+            codice,
+            esteso,
+            premuto,
+        } => {
+            let s = Scancode::from_u8(esteso, codice);
+            vec![if premuto {
+                Operation::KeyPressed(s)
+            } else {
+                Operation::KeyReleased(s)
+            }]
+        }
     }
 }
 
@@ -286,7 +323,7 @@ fn ciclo(
     risultato: ConnectionResult,
     mut framed: Incorniciato,
     comandi: mpsc::Receiver<Comando>,
-    mut su_fotogramma: impl FnMut(Schermata) -> bool,
+    su_evento: &mut impl FnMut(EventoRdp) -> bool,
 ) -> Result<(), ErroreRdp> {
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
     let (mut attivo, mut immagine) = fase_attiva(risultato);
@@ -331,6 +368,28 @@ fn ciclo(
                 ActiveStageOutput::ResponseFrame(f) => framed.write_all(&f).map_err(|e| p(&e))?,
                 ActiveStageOutput::GraphicsUpdate(_) => cambiato = true,
                 ActiveStageOutput::Terminate(_) => return Ok(()),
+                ActiveStageOutput::PointerDefault => {
+                    if !su_evento(EventoRdp::Puntatore(Puntatore::Predefinito)) {
+                        return Ok(());
+                    }
+                }
+                ActiveStageOutput::PointerHidden => {
+                    if !su_evento(EventoRdp::Puntatore(Puntatore::Nascosto)) {
+                        return Ok(());
+                    }
+                }
+                ActiveStageOutput::PointerBitmap(b) => {
+                    let forma = Puntatore::Immagine {
+                        larghezza: b.width,
+                        altezza: b.height,
+                        x: b.hotspot_x,
+                        y: b.hotspot_y,
+                        rgba: b.bitmap_data.clone(),
+                    };
+                    if !su_evento(EventoRdp::Puntatore(forma)) {
+                        return Ok(());
+                    }
+                }
                 _ => {}
             }
         }
@@ -342,7 +401,7 @@ fn ciclo(
                 altezza: immagine.height(),
                 rgba: immagine.data().to_vec(),
             };
-            if !su_fotogramma(s) {
+            if !su_evento(EventoRdp::Fotogramma(s)) {
                 return Ok(());
             }
         }
@@ -575,7 +634,9 @@ fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, larghezza: u16,
         platform: MajorPlatformType::ANDROID,
         #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
         platform: MajorPlatformType::UNIX,
-        enable_server_pointer: false,
+        // Forma del puntatore dal server (ridimensiona, testo...), disegnata dal client
+        // sopra il desktop: niente rendering software dentro l'immagine.
+        enable_server_pointer: true,
         request_data: None,
         autologon: true,
         enable_audio_playback: false,
@@ -583,7 +644,7 @@ fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, larghezza: u16,
         redirect_multiple_audio_devices: false,
         audio_playback_mode: None,
         compression_type: None,
-        pointer_software_rendering: true,
+        pointer_software_rendering: false,
         multitransport_flags: None,
         support_dyn_vc_gfx_protocol: false,
         rdp_version: ironrdp::pdu::gcc::RdpVersion::V5_PLUS,

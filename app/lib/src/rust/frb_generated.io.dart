@@ -98,6 +98,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ParametriSsh dco_decode_box_autoadd_parametri_ssh(dynamic raw);
 
   @protected
+  PuntatoreRdp dco_decode_box_autoadd_puntatore_rdp(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -149,6 +152,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PuntatoreRdp? dco_decode_opt_box_autoadd_puntatore_rdp(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -159,6 +165,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ParametriSsh dco_decode_parametri_ssh(dynamic raw);
+
+  @protected
+  PuntatoreRdp dco_decode_puntatore_rdp(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -261,6 +270,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ParametriSsh sse_decode_box_autoadd_parametri_ssh(SseDeserializer deserializer);
 
   @protected
+  PuntatoreRdp sse_decode_box_autoadd_puntatore_rdp(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -312,6 +324,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  PuntatoreRdp? sse_decode_opt_box_autoadd_puntatore_rdp(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
@@ -322,6 +337,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ParametriSsh sse_decode_parametri_ssh(SseDeserializer deserializer);
+
+  @protected
+  PuntatoreRdp sse_decode_puntatore_rdp(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -444,6 +462,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_parametri_ssh(ParametriSsh self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
@@ -495,6 +516,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_puntatore_rdp(PuntatoreRdp? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
 
   @protected
@@ -505,6 +529,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_parametri_ssh(ParametriSsh self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
