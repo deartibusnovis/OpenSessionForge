@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/terminale.dart';
 
 /// Percorso predefinito del laboratorio, relativo alla cartella `app/`
 /// da cui si lancia `flutter run`.
@@ -152,7 +153,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('OpenSessionForge · spike')),
+      appBar: AppBar(
+        title: const Text('OpenSessionForge · spike'),
+        actions: [
+          IconButton(
+            key: const Key('apri-terminale'),
+            icon: const Icon(Icons.terminal),
+            tooltip: 'Terminale SSH',
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

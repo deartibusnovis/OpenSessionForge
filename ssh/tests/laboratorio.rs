@@ -268,6 +268,36 @@ async fn r03_metodi_e_interruzioni() {
         })
     ));
 
+    // Shell interattiva con PTY: dimensioni iniziali, resize e uscita.
+    let s = connetti(&lab.destinazione(porta), &p, &mut nessuna_risposta())
+        .await
+        .unwrap();
+    let (mut lettura, scrittura) = s.apri_shell("xterm-256color", 80, 24).await.unwrap();
+    scrittura.scrivi(b"stty size; echo fine-$((6*7))\n").await.unwrap();
+    let mut testo = String::new();
+    while !testo.contains("fine-42") {
+        match tokio::time::timeout(Duration::from_secs(10), lettura.leggi())
+            .await
+            .unwrap()
+        {
+            Some(osf_ssh::EventoShell::Dati(d)) => testo.push_str(&String::from_utf8_lossy(&d)),
+            altro => panic!("evento inatteso {altro:?}, finora {testo:?}"),
+        }
+    }
+    assert!(testo.contains("24 80"), "{testo:?}");
+    scrittura.ridimensiona(132, 40).await.unwrap();
+    scrittura.scrivi(b"stty size; exit 3\n").await.unwrap();
+    let mut uscita = None;
+    while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(10), lettura.leggi()).await {
+        match ev {
+            osf_ssh::EventoShell::Dati(d) => testo.push_str(&String::from_utf8_lossy(&d)),
+            osf_ssh::EventoShell::Uscita(c) => uscita = Some(c),
+        }
+    }
+    assert!(testo.contains("40 132"), "{testo:?}");
+    assert_eq!(uscita, Some(3));
+    s.chiudi().await;
+
     // Chiave dell'host diversa da quella attesa: rifiuto prima di qualunque fattore.
     let mut dest = lab.destinazione(porta);
     dest.impronta_host = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into();
