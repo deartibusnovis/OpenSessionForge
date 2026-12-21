@@ -19,6 +19,7 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 `core/` contiene la logica condivisa in Rust (lettura `.xsh`, albero ed ereditarietà). Test: `cd core && cargo test`.
 
 `ssh/` contiene l'autenticazione SSH a fattori sopra russh (spike R03), vedi [ssh/README.md](ssh/README.md).
+`rdp/` contiene la connessione RDP sopra IronRDP con certificato a impronta fissata (spike R06, fase A), vedi [rdp/README.md](rdp/README.md).
 
 `app/` contiene il guscio Flutter collegato al core con flutter_rust_bridge (spike). Vedi [app/README.md](app/README.md).
 

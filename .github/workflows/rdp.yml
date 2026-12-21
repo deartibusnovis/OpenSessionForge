@@ -1,0 +1,46 @@
+name: rdp
+
+on:
+  push:
+    paths: ["rdp/**", ".github/workflows/rdp.yml"]
+  pull_request:
+    paths: ["rdp/**", ".github/workflows/rdp.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  laboratorio:
+    # osf-rdp contro xrdp di laboratorio: password e certificato generati a ogni esecuzione.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rdp
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup component add clippy rustfmt
+      - run: sudo apt-get update -q && sudo apt-get install -y -q xrdp xorgxrdp xterm x11-xserver-utils
+      - run: sudo useradd -m -s /bin/sh lab-user
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      # sudo azzera HOME: rustup e cargo vanno indicati esplicitamente.
+      - run: sudo env "PATH=$PATH" "RUSTUP_HOME=$HOME/.rustup" "CARGO_HOME=$HOME/.cargo" tool/laboratorio.sh
+
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rdp
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test
+
+  audit:
+    # Advisory RustSec (CVE) sulle dipendenze di osf-rdp.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --file rdp/Cargo.lock

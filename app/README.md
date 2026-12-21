@@ -15,6 +15,8 @@ delle variazioni prima di applicarle.
 flutter run -d windows                          # avvia l'app sul laboratorio ../lab/xshell8-sintetico/Sessions
 flutter test integration_test -d windows        # prova end-to-end R02 (anche -d linux)
 ./tool/prova_terminale.sh                       # terminale SSH contro sshd di laboratorio (Linux, root)
+./tool/prova_rdp.sh                             # desktop RDP contro xrdp di laboratorio (Linux, root)
+pwsh tool/prova_rdp.ps1                         # desktop RDP su Windows contro xrdp in Docker (127.0.0.1:3390)
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust
 ```
 

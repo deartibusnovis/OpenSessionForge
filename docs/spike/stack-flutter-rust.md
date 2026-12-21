@@ -21,7 +21,7 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 | 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux e Windows** |
 | 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu; build e unit test sul PC Windows | **superato** |
 | 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | Linux (container), PC Windows | **superato su Linux e Windows**; mobile da eseguire |
-| 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | laboratorio Windows | da eseguire |
+| 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | xrdp di laboratorio (fase A); VM Windows Server (fase B) | **fase A superata su Linux e Windows**; fase B (NLA, RD Gateway) e Dashlane da eseguire |
 
 ## Passo 1 · Core Rust (`core/`)
 
@@ -149,6 +149,42 @@ Osservazioni:
   «Channel send error» (corretto).
 - Ancora da provare: tastiera mobile (Ctrl, Esc, frecce, Alt/Meta), copia e incolla, accessibilità,
   prestazioni con output abbondante, apparati di rete (R05).
+
+## Passo 4 fase A · RDP diretto con IronRDP (`rdp/`, `app/lib/desktop_rdp.dart`)
+
+Nessun RD Gateway di prova disponibile: la fase A verifica IronRDP contro **xrdp 0.9.24** (TLS, senza NLA),
+in locale sul container e in Docker sul PC Windows (solo 127.0.0.1, utente `lab-user`, password e
+certificato generati a ogni esecuzione, container rimosso a fine prova). NLA, certificati Windows e
+RD Gateway restano alla fase B (VM Windows Server 2025 di valutazione).
+
+Scelte:
+
+- IronRDP 0.19 in modalità bloccante (`ironrdp-blocking`), un thread per sessione; i fotogrammi RGBA
+  interi arrivano a Dart al massimo ~15 al secondo e vengono disegnati con `decodeImageFromPixels`.
+- TLS con rustls e backend **ring** (come osf-ssh, niente AWS-LC né NASM); il certificato del server è
+  accettato solo se la sua impronta SHA256 coincide con quella attesa, come la chiave host SSH.
+  rustls 0.23.48 segna `ring::default_provider` come deprecato solo per l'assenza di scambio chiavi
+  post-quantistico, che i server RDP oggi non negoziano.
+- CredSSP senza accesso di rete (niente KDC Kerberos): basta NTLM; da rivedere in fase B con il dominio.
+
+| Piattaforma | Prova | Esito |
+|---|---|---|
+| Linux (container), `rdp/tool/laboratorio.sh` | cattura del desktop 1024×768; impronta sbagliata rifiutata con l'impronta ricevuta nell'errore; sessione con mouse e testo Unicode + Invio in un xterm remoto, chiusura pulita | superato |
+| Linux x64 (Xvfb), `app/tool/prova_rdp.sh` | Flutter: connessione, primo fotogramma 1280×800, tastiera e mouse dalla vista, fotogrammi aggiornati, disconnessione | superato |
+| Windows 11 (PC di prova) | build di osf-rdp in 40 s senza NASM; test Rust di laboratorio contro xrdp in Docker | superato |
+| Windows 11 (PC di prova), `app/tool/prova_rdp.ps1` | stessa prova Flutter contro xrdp in Docker su 127.0.0.1:3390 | superato |
+
+Osservazioni:
+
+- **Incompatibilità IronRDP 0.19 con xrdp**: dalla 0.12.0 `ironrdp-pdu` rifiuta le chiavi di licenza con
+  meno di 512 bit significativi, e xrdp invia una chiave fissa da 64 byte con modulo a 511 bit
+  («RSA public key modulus is shorter than 512 bits»). Corretto in una copia locale
+  (`rdp/third_party/ironrdp-pdu`, vedi `OSF-PATCH.md`) che controlla la larghezza dichiarata. Da
+  proporre upstream; con server Windows il problema non dovrebbe presentarsi (da verificare in fase B).
+- Fotogrammi interi a ogni aggiornamento: semplici ma pesanti (4 MB a 1280×800). Per la fase 2 vanno
+  inviati solo i rettangoli cambiati e valutato il canale grafico RDPGFX/H.264.
+- Ancora da provare: NLA, certificati non attendibili di Windows, RD Gateway, ridimensionamento
+  dinamico, appunti, tastiera mobile, layout di tastiera non US per gli scancode.
 
 ## Criterio di decisione
 

@@ -1,0 +1,23 @@
+# osf-rdp · RDP con IronRDP (spike fase 1, passo 4)
+
+Connessione RDP dietro un'interfaccia propria di OpenSessionForge:
+
+- `cattura`: si connette e restituisce il desktop come immagine RGBA.
+- `avvia`: sessione con thread dedicato; consegna fotogrammi (al massimo ~15/s) e riceve mouse,
+  rotella, testo Unicode e tasti per scancode.
+- Il certificato TLS del server è accettato solo se la sua impronta SHA256 coincide con quella attesa
+  (`CertificatoNonAttendibile` riporta l'impronta ricevuta). Backend crittografico: rustls con ring.
+- `nla: true` attiva CredSSP (NTLM, senza accesso a un KDC Kerberos).
+
+`third_party/ironrdp-pdu` è una copia di ironrdp-pdu 0.12.0 con una correzione per la chiave di
+licenza di xrdp (vedi `OSF-PATCH.md`).
+
+## Test
+
+```
+cargo test                    # unit test; i test di laboratorio si saltano senza OSF_RDP_*
+sudo tool/laboratorio.sh      # Linux, root: xrdp di laboratorio con password e certificato generati
+```
+
+Variabili dei test di laboratorio: `OSF_RDP_HOST`, `OSF_RDP_PORTA`, `OSF_RDP_UTENTE`, `OSF_RDP_PASSWORD`,
+`OSF_RDP_IMPRONTA`, opzionale `OSF_RDP_PPM` per salvare le schermate.
