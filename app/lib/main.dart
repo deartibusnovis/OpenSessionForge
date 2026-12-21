@@ -633,7 +633,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         Expanded(
           child: IndexedStack(
             index: _attiva,
-            children: [for (final sc in _schede) KeyedSubtree(key: ValueKey(sc.chiave), child: sc.corpo)],
+            children: [for (final sc in _schede) KeyedSubtree(key: sc.globale, child: sc.corpo)],
           ),
         ),
       ],
@@ -912,6 +912,9 @@ class _ManigliaState extends State<_Maniglia> {
 class _Scheda {
   _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo);
   final String chiave;
+
+  /// Chiave globale: la scheda conserva stato e connessione anche se il layout attorno cambia.
+  final GlobalKey globale = GlobalKey();
   final String titolo;
   final String protocollo;
   final Widget corpo;
