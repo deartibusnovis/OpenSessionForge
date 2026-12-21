@@ -355,14 +355,29 @@ async fn r03_metodi_e_interruzioni() {
     ));
 
     // 5. Chiave seguita da MFA (TOTP via pam_oath)
-    let mfa = lab.dir.join("osf-lab-otp");
-    let mfa = mfa.to_str().unwrap();
-    let opzioni = [
+    // Servizio PAM dedicato al TOTP. OpenSSH >= 9.8 (es. Ubuntu 26.04) ha PAMServiceName;
+    // OpenSSH 9.6 no: li' il nome del servizio e' quello dell'eseguibile, quindi basta un collegamento.
+    let collegamento = lab.dir.join("osf-lab-otp");
+    let pam_service_name = Command::new("/usr/sbin/sshd")
+        .args(["-T", "-f", "/dev/null", "-o", "PAMServiceName=osf-lab-otp", "-o"])
+        .arg(format!("HostKey={}", lab.dir.join("host").display()))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap()
+        .success();
+    let mut opzioni = vec![
         "PubkeyAuthentication=yes",
         "KbdInteractiveAuthentication=yes",
         "AuthenticationMethods=publickey,keyboard-interactive",
     ];
-    let (_s, porta) = lab.sshd(mfa, &opzioni);
+    let eseguibile = if pam_service_name {
+        opzioni.push("PAMServiceName=osf-lab-otp");
+        "/usr/sbin/sshd"
+    } else {
+        collegamento.to_str().unwrap()
+    };
+    let (_s, porta) = lab.sshd(eseguibile, &opzioni);
     let p = profilo(vec![chiave(), Fattore::TastieraInterattiva]);
     let mut r = Risposte {
         valori: vec![lab.otp()],

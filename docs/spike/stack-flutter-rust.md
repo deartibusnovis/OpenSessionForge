@@ -121,8 +121,8 @@ Osservazioni:
   Con `ring` la superficie è minore e lo storico più pulito; se servirà la conformità FIPS si potrà
   rivalutare. Disattivati anche `cipher-aes-cbc` (modalità CBC, deprecata in SSH) e le chiavi ML-DSA.
   La CI esegue `cargo audit` sui lockfile. Le prove di laboratorio passano identiche con `ring`.
-- Con OpenSSH 9.6 non esiste `PAMServiceName`: il servizio PAM del secondo fattore si sceglie col nome
-  dell'eseguibile (collegamento simbolico), solo nel laboratorio.
+- Il servizio PAM del secondo fattore si sceglie con `PAMServiceName` dove esiste (OpenSSH recenti, runner
+  Ubuntu 26.04); con OpenSSH 9.6 si usa il nome dell'eseguibile (collegamento simbolico). Solo nel laboratorio.
 - Non provati: agent forwarding, chiavi RSA e hardware (PKCS#11), jump host. Restano lacune aperte.
 
 ## Criterio di decisione
