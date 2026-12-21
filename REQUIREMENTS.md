@@ -1,0 +1,33 @@
+# OpenSessionForge · Requisiti e collaudo
+
+Ogni prova parte nello stato «da eseguire». Registrare versione, sistema operativo, esito ed evidenza anonimizzata. Una prova superata su Windows lascia aperte le corrispondenti prove su Android e iOS.
+
+## Requisiti per la migrazione
+
+| ID | Funzione | Prova di accettazione |
+|---|---|---|
+| R01 | Importazione Xshell 8 in sola lettura | Classificare tutte le sessioni in importate, parziali o escluse. Indicare campo e motivo per ogni perdita. Ripetere senza duplicati e verificare che gli originali siano invariati. |
+| R02 | Ereditarietà ricorsiva | Eseguire il caso a tre livelli sotto descritto per porta, profilo, timeout e gateway. |
+| R03 | Profili di autenticazione | Verificare password, richiesta interattiva, chiave con passphrase, certificato e chiave seguita da MFA su server configurati per ciascun metodo. Interrompere se manca un fattore. |
+| R04 | Vault interno e Dashlane | Selezionare il provider per profilo. Cambiare password nel provider e riconnettersi. Verificare annullamento, blocco e assenza di copie persistenti indesiderate. |
+| R05 | SSH e apparati di rete | Provare host Linux e apparati rappresentativi con prompt, resize, sequenze di controllo, copia e incolla e disconnessione. |
+| R06 | RDP diretto e tramite RD Gateway | Usare identità distinte per gateway e host. Verificare NLA, riconnessione e rifiuto di certificati non attendibili su entrambe le tratte. |
+| R07 | Quick Commands e Highlight Sets | Confrontare su un campione Xshell 8 cartelle, ordine, testo inviato, espressioni regolari e colori. Evidenziare le incompatibilità. |
+| R08 | Trasferimenti tipo Xftp | Verificare SFTP e SCP su file binari e nomi Unicode, integrità, interruzione e gestione delle sovrascritture. Precisare le ulteriori funzioni Xftp usate. |
+| R09 | Sincronizzazione e uso offline | Modificare offline la stessa proprietà su due dispositivi. Conservare entrambe le varianti fino alla risoluzione. Verificare ripristino da backup su dispositivo nuovo. |
+
+## Caso di prova per R02
+
+Creare Azienda / Linux / Produzione con host A e B. Impostare porta 22 e profilo P su Azienda, porta 2222 su B. Cambiare su Azienda porta in 2200 e profilo in Q.
+
+| Oggetto | Porta attesa | Profilo atteso |
+|---|---|---|
+| Linux e Produzione | 2200 | Q |
+| A | 2200 | Q |
+| B | 2222 locale | Q |
+
+Ripristinare l'ereditarietà della porta su B e verificare 2200. Impostare un profilo locale su Produzione e verificare che prevalga su entrambi gli host. Prima di spostare la cartella mostrare tutte le variazioni di identità e destinazione. Annullando, nessun valore deve cambiare.
+
+## Copertura da completare
+
+Confrontare il [catalogo Xshell 8](https://www.netsarang.com/en/xshell-all-features/) con l'uso effettivo. Includere schede, pannelli, input simultaneo, logging, tunnel, jump host, proxy, tastiera, agent, seriale, Telnet e X11. Per gli script chiarire linguaggi e compatibilità richiesta. Tenerli disattivati durante la migrazione. Ogni lacuna resta aperta fino a verifica o esclusione concordata. La somiglianza grafica con Xshell è facoltativa.

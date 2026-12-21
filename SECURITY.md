@@ -1,0 +1,19 @@
+# OpenSessionForge · Piano di sicurezza
+
+Stato preliminare. Nessuna versione è stata sottoposta ad audit. Prima del rilascio definire versioni supportate, responsabili e canale privato di segnalazione. Evitare segreti e dati reali nelle issue pubbliche.
+
+| Rischio | Controllo progettato | Verifica richiesta |
+|---|---|---|
+| File Xshell alterato | Importazione limitata, senza esecuzione di script, percorsi esterni o comandi | File malformati, troppo grandi o con percorsi fuori cartella vengono isolati |
+| Destinazione sostituita | Controllo chiave host SSH e certificati RDP e gateway prima dell'invio di credenziali | Cambio inatteso interrompe la connessione |
+| Profilo propagato per errore | Anteprima delle identità effettive e approvazione delle nuove associazioni host-credenziale | Spostamento di una cartella o modifica remota non invia segreti a nuovi host senza consenso |
+| Dispositivo perso | Protezione delle chiavi locali tramite DPAPI, Android Keystore o Keychain, blocco per inattività e revoca sincronizzazione | Verificare blocco e revoca. Una revoca non cancella le copie offline già presenti |
+| Server compromesso | Cifratura autenticata lato client con librerie consolidate e backup separati | Rifiutare dati alterati. Testare ripristino e rilevamento di revisioni precedenti rispetto allo stato locale |
+| Esposizione accidentale | Escludere segreti da log, parametri CLI, diagnostica e archivio sincronizzato | Cercare valori sintetici marcati negli artefatti di prova |
+| Dipendenza compromessa | Versioni bloccate, inventario software, verifica avvisi e firma dei pacchetti | Controllare ogni build distribuita e rifiutare aggiornamenti con firma errata |
+
+## Condizioni prima dell'uso reale
+
+Progettare e far revisionare gestione delle chiavi, recupero, associazione del nuovo dispositivo e protezione dai ripristini fraudolenti. Una copia locale appena installata può non riconoscere da sola un archivio vecchio ma autentico. Documentare il rischio residuo.
+
+Per ogni difetto registrare impatto, sistemi coinvolti, correzione e prova di regressione. Richiedere revisione indipendente e nuova verifica dei rilievi critici o alti prima della migrazione. Un audit riguarda la versione esaminata e non garantisce assenza di vulnerabilità.

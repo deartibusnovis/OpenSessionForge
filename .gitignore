@@ -1,0 +1,24 @@
+# Solo dati sintetici nel repository: escludere configurazioni reali, segreti e log
+*.xsh
+*.xfp
+*.log
+*.pem
+*.key
+*.ppk
+id_rsa*
+id_ed25519*
+.env
+.env.*
+secrets/
+real-data/
+logs/
+
+# Build e strumenti
+target/
+build/
+.dart_tool/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

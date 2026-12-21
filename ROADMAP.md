@@ -1,0 +1,21 @@
+# OpenSessionForge · Piano di lavoro
+
+Le fasi descrivono risultati attesi. Nessun collaudo è stato eseguito.
+
+| Fase | Attività | Condizione per avanzare |
+|---|---|---|
+| 0 · Inventario | Preparare esempi sintetici Xshell 8 e censire le funzioni usate | Matrice per piattaforma con priorità, lacune e casi di test |
+| 1 · Prove tecniche | Validare R03, R04 e R06 prima di scegliere le librerie | Evidenze per autenticazione combinata, Dashlane e RD Gateway sui tre sistemi, con limiti documentati |
+| 2 · Prototipo 0.1.0 | Importazione locale, albero, profili, anteprima e terminale SSH di laboratorio | R01 su dati sintetici, R02 completo e R05 di base. Nessuna scrittura negli originali |
+| 3 · Funzioni operative | Completare R03–R08, strumenti di terminale e funzioni aggiuntive concordate | Confronto ripetibile con Xshell e Xftp, compresi i casi di errore |
+| 4 · Sincronizzazione | Implementare R09, recupero e gestione dispositivi | Conflitti, revoca, perdita del dispositivo e ripristino verificati |
+| 5 · Qualifica | Audit indipendente, test di durata e importazione su copie locali delle sessioni | Rendiconto completo, nessuna perdita silenziosa e nessun rilievo critico o alto aperto |
+| 6 · Migrazione facoltativa | Uso parallelo con Xshell per un periodo proposto di 60 giorni | Tutti i requisiti necessari superati, nessun blocco irrisolto e decisione esplicita del responsabile |
+
+## Primo esperimento ripetibile
+
+Preparare una cartella di laboratorio con due sessioni fittizie, un override di porta e un profilo senza segreti. Eseguire il caso R02, ripetere l'importazione, confrontare i file sorgente e registrare il risultato. Estendere poi a nomi duplicati in cartelle diverse e a campi sconosciuti.
+
+## Ritorno a Xshell
+
+Conservare gli originali e una copia verificata. Durante il pilota registrare le modifiche apportate solo in OpenSessionForge. In caso di errore sospendere la sincronizzazione, tornare a Xshell e riconciliare manualmente le differenze. L'esportazione inversa resta da validare.

@@ -1,0 +1,20 @@
+# OpenSessionForge
+
+Gestore open source di connessioni remote per Windows, Android e iOS. Progetto in fase di specifica, con primo prototipo previsto per la versione 0.1.0. Nessun client è ancora disponibile.
+
+## Obiettivo
+
+Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve poter cambiare il profilo di una cartella, controllare quali host erediteranno la modifica e conservare le eccezioni locali. Xshell resta in produzione durante lo sviluppo.
+
+## Guida alla lettura
+
+- [Requisiti e prove di accettazione](REQUIREMENTS.md)
+- [Architettura proposta](ARCHITECTURE.md)
+- [Sicurezza e gestione delle vulnerabilità](SECURITY.md)
+- [Fasi e criteri di rilascio](ROADMAP.md)
+
+## Stato delle decisioni
+
+Confermati il modello open source, i profili ereditabili e il gestore integrato con provider esterni, a partire da Dashlane. Licenza adottata: [Apache-2.0](LICENSE). Nome del progetto: OpenSessionForge. Restano aperti librerie e servizio di sincronizzazione. Il precedente nome di lavoro, SessionForge, compare già [in un catalogo di strumenti remoti](https://techlosoft.com/clusters/remote-ops-workspace/). Verificare il rischio di confusione prima della pubblicazione.
+
+Per contribuire usare solo dati sintetici. Escludere configurazioni reali, chiavi, log e indirizzi interni da repository, segnalazioni e test condivisi.
