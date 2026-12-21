@@ -13,7 +13,13 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => await RustLib.init());
 
+  /// Seleziona un nodo aprendo le cartelle antenate (un clic su una cartella chiusa la apre).
   Future<void> seleziona(WidgetTester t, String percorso) async {
+    final parti = percorso.split('/');
+    for (var i = 1; i < parti.length; i++) {
+      await t.tap(find.byKey(Key('nodo:${parti.sublist(0, i).join('/')}')));
+      await t.pumpAndSettle();
+    }
     await t.tap(find.byKey(Key('nodo:$percorso')));
     await t.pumpAndSettle();
   }
@@ -78,6 +84,13 @@ void main() {
     expect(find.byKey(const Key('importa')), findsOneWidget);
     expect(find.text('Reimporta'), findsOneWidget);
     const a = 'Azienda/Linux/Produzione/host-a';
+    // Le cartelle aperte nella prova precedente restano aperte.
+    expect(find.byKey(const Key('nodo:$a')), findsOneWidget);
+    // Chiudendo Azienda spariscono i discendenti, e lo stato si salva.
+    await t.tap(find.byKey(const Key('espandi:Azienda')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('nodo:$a')), findsNothing);
+    expect(find.byKey(const Key('nodo:Azienda')), findsOneWidget);
     await seleziona(t, a);
     expect(testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
   });

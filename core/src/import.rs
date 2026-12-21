@@ -49,6 +49,14 @@ const CHIAVI_CONNECTION: &[&str] = &[
     "AutoReconnectInterval",
     "AutoReconnectLimit",
     "IPV",
+    // Censite il 2026-12-21 sull'import reale (solo nomi): aspetto, descrizione e opzioni di rete
+    // senza effetto sulle proprieta' R02; restano conservate nell'originale.
+    "Description",
+    "CustomIcon",
+    "UseCustomIcon",
+    "DefaultIcon",
+    "FtpPort",
+    "UseNaglesAlgorithm",
 ];
 
 const PROMUOVIBILI: [Proprieta; 3] = [Proprieta::Porta, Proprieta::Profilo, Proprieta::Timeout];

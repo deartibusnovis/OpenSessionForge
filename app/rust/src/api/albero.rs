@@ -61,7 +61,9 @@ pub fn percorso_archivio_locale(percorso: Option<String>) -> Result<String> {
 #[frb(sync)]
 pub fn cartella_xshell_predefinita() -> Option<String> {
     let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
-    let c = std::path::Path::new(&casa).join("Documents/NetSarang Computer/8/Xshell/Sessions");
+    let c = ["Documents", "NetSarang Computer", "8", "Xshell", "Sessions"]
+        .iter()
+        .fold(std::path::PathBuf::from(&casa), |p, parte| p.join(parte));
     c.is_dir().then(|| c.to_string_lossy().into_owned())
 }
 

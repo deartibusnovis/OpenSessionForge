@@ -3,6 +3,9 @@
 // cartella Sessions di Xshell 8 passa da un'anteprima con i conteggi e si salva solo dopo conferma.
 // L'albero mostra i valori risolti dal core Rust e permette modifiche con anteprima e conferma.
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
@@ -61,6 +64,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   String? _errore;
   VoceAlbero? _selezionata;
 
+  /// Cartelle aperte nell'albero, ricordate in `ui.json` accanto all'archivio.
+  Set<String> _aperte = {};
+
   @override
   void initState() {
     super.initState();
@@ -72,9 +78,63 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
+  File get _fileUi {
+    final archivio = File(percorsoArchivioLocale(percorso: widget.percorsoArchivio));
+    return File('${archivio.parent.path}${Platform.pathSeparator}ui.json');
+  }
+
+  void _caricaUi() {
+    try {
+      final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
+      _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
+    } catch (_) {
+      // Primo avvio o file illeggibile: aperte solo le cartelle radice.
+      _aperte = {
+        for (final v in _voci)
+          if (v.cartella && v.livello == 0) v.percorso,
+      };
+    }
+  }
+
+  void _salvaUi() {
+    try {
+      _fileUi.writeAsStringSync(jsonEncode({'aperte': _aperte.toList()..sort()}));
+    } catch (_) {
+      // Lo stato dell'albero e' solo comodita': un errore non blocca l'app.
+    }
+  }
+
+  void _apriChiudi(VoceAlbero v, {bool? apri}) {
+    setState(() {
+      final aperta = _aperte.contains(v.percorso);
+      if (apri ?? !aperta) {
+        _aperte.add(v.percorso);
+      } else {
+        _aperte.remove(v.percorso);
+      }
+    });
+    _salvaUi();
+  }
+
+  /// Voci con tutte le cartelle antenate aperte.
+  List<VoceAlbero> get _visibili {
+    return [
+      for (final v in _voci)
+        if (_antenati(v.percorso).every(_aperte.contains)) v,
+    ];
+  }
+
+  static Iterable<String> _antenati(String percorso) sync* {
+    final parti = percorso.split('/');
+    for (var i = 1; i < parti.length; i++) {
+      yield parti.sublist(0, i).join('/');
+    }
+  }
+
   void _mostra(Archivio a) {
     _archivio = a;
     _voci = a.voci();
+    _caricaUi();
     _rapporto = a.rapporto();
     _errore = null;
     _selezionata = null;
@@ -295,20 +355,45 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_archivio == null) {
       return const Center(child: Text('Nessun archivio: scegli la cartella Sessions di Xshell e premi Importa.'));
     }
-    return ListView(
-      children: [
-        for (final v in _voci)
-          ListTile(
-            key: Key('nodo:${v.percorso}'),
-            dense: true,
-            selected: _selezionata?.percorso == v.percorso,
-            contentPadding: EdgeInsets.only(left: 12.0 + 16 * v.livello, right: 8),
-            leading: Icon(v.cartella ? Icons.folder : Icons.terminal),
-            title: Text(v.nome),
-            subtitle: v.cartella ? null : Text(v.protocollo),
-            onTap: () => setState(() => _selezionata = v),
+    final voci = _visibili;
+    return ListView.builder(
+      itemCount: voci.length,
+      itemBuilder: (context, i) {
+        final v = voci[i];
+        final aperta = _aperte.contains(v.percorso);
+        return ListTile(
+          key: Key('nodo:${v.percorso}'),
+          dense: true,
+          selected: _selezionata?.percorso == v.percorso,
+          contentPadding: EdgeInsets.only(left: 4.0 + 16 * v.livello, right: 8),
+          leading: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 28,
+                child: v.cartella
+                    ? IconButton(
+                        key: Key('espandi:${v.percorso}'),
+                        padding: EdgeInsets.zero,
+                        iconSize: 20,
+                        tooltip: aperta ? 'Comprimi' : 'Espandi',
+                        icon: Icon(aperta ? Icons.expand_more : Icons.chevron_right),
+                        onPressed: () => _apriChiudi(v),
+                      )
+                    : null,
+              ),
+              Icon(v.cartella ? (aperta ? Icons.folder_open : Icons.folder) : Icons.terminal),
+            ],
           ),
-      ],
+          title: Text(v.nome),
+          subtitle: v.cartella ? null : Text(v.protocollo),
+          onTap: () {
+            setState(() => _selezionata = v);
+            // Un clic su una cartella chiusa la apre; per chiuderla si usa la freccia.
+            if (v.cartella && !aperta) _apriChiudi(v, apri: true);
+          },
+        );
+      },
     );
   }
 
