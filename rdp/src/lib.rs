@@ -1,0 +1,629 @@
+//! OpenSessionForge RDP: connessione con IronRDP e cattura dello schermo (spike R06, fase A).
+//!
+//! Il certificato TLS del server va sempre confermato con l'impronta SHA256 attesa
+//! (come la chiave host SSH): niente "accetta qualsiasi certificato". Se l'impronta non
+//! corrisponde la connessione si interrompe con [`ErroreRdp::CertificatoNonAttendibile`],
+//! che riporta l'impronta ricevuta perche' l'interfaccia possa mostrarla.
+//! Backend crittografico: rustls con ring, come osf-ssh.
+
+use std::fmt;
+use std::io::{self, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use ironrdp::connector::{self, ConnectionResult, Credentials};
+use ironrdp::input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
+use ironrdp::pdu::gcc::{ConnectionType, KeyboardType};
+use ironrdp::pdu::rdp::capability_sets::MajorPlatformType;
+use ironrdp::session::image::DecodedImage;
+use ironrdp::session::{ActiveStageBuilder, ActiveStageOutput};
+use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::{DigitallySignedStruct, SignatureScheme};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug, Clone)]
+pub struct DestinazioneRdp {
+    pub host: String,
+    pub porta: u16,
+    /// Impronta SHA256 attesa del certificato TLS del server (`SHA256:` + esadecimale).
+    pub impronta_certificato: String,
+    /// NLA (CredSSP). Va attivata verso Windows; xrdp non la supporta.
+    pub nla: bool,
+    pub timeout: Duration,
+}
+
+#[derive(Clone)]
+pub struct CredenzialiRdp {
+    pub utente: String,
+    pub password: String,
+    pub dominio: Option<String>,
+}
+
+impl fmt::Debug for CredenzialiRdp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CredenzialiRdp")
+            .field("utente", &self.utente)
+            .field("password", &"***")
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErroreRdp {
+    Connessione(String),
+    CertificatoNonAttendibile { ricevuto: String },
+    Protocollo(String),
+    NessunaGrafica,
+}
+
+impl fmt::Display for ErroreRdp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for ErroreRdp {}
+
+/// Immagine RGBA del desktop remoto.
+#[derive(Clone)]
+pub struct Schermata {
+    pub larghezza: u16,
+    pub altezza: u16,
+    pub rgba: Vec<u8>,
+}
+
+/// Impronta nel formato usato da OpenSessionForge.
+pub fn impronta(der: &[u8]) -> String {
+    let h = Sha256::digest(der);
+    let hex: String = h.iter().map(|b| format!("{b:02x}")).collect();
+    format!("SHA256:{hex}")
+}
+
+/// Si connette, attende la prima grafica e restituisce il desktop dopo `assestamento`.
+pub fn cattura(
+    dest: &DestinazioneRdp,
+    cred: &CredenzialiRdp,
+    larghezza: u16,
+    altezza: u16,
+    assestamento: Duration,
+) -> Result<Schermata, ErroreRdp> {
+    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza)?;
+    let (mut attivo, mut immagine) = fase_attiva(risultato);
+
+    let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
+    let mut grafica = false;
+    let mut scadenza = Instant::now() + dest.timeout;
+    framed
+        .get_inner_mut()
+        .0
+        .get_mut()
+        .timeout(Some(Duration::from_millis(300)));
+    while Instant::now() < scadenza {
+        let (azione, dati) = match framed.read_pdu() {
+            Ok(x) => x,
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => continue,
+            Err(e) => return Err(ErroreRdp::Connessione(e.to_string())),
+        };
+        let uscite = attivo
+            .process(&mut immagine, azione, &dati, framed.last_read_at())
+            .map_err(|e| p(&e))?;
+        for u in uscite {
+            match u {
+                ActiveStageOutput::ResponseFrame(f) => framed.write_all(&f).map_err(|e| p(&e))?,
+                ActiveStageOutput::GraphicsUpdate(_) if !grafica => {
+                    grafica = true;
+                    scadenza = Instant::now() + assestamento;
+                }
+                ActiveStageOutput::Terminate(_) => scadenza = Instant::now(),
+                _ => {}
+            }
+        }
+    }
+    if !grafica {
+        return Err(ErroreRdp::NessunaGrafica);
+    }
+    Ok(Schermata {
+        larghezza: immagine.width(),
+        altezza: immagine.height(),
+        rgba: immagine.data().to_vec(),
+    })
+}
+
+fn fase_attiva(risultato: ConnectionResult) -> (ironrdp::session::ActiveStage, DecodedImage) {
+    let immagine = DecodedImage::new(
+        ironrdp_graphics::image_processing::PixelFormat::RgbA32,
+        risultato.desktop_size.width,
+        risultato.desktop_size.height,
+    );
+    let attivo = ActiveStageBuilder {
+        static_channels: risultato.static_channels,
+        user_channel_id: risultato.user_channel_id,
+        io_channel_id: risultato.io_channel_id,
+        message_channel_id: risultato.message_channel_id,
+        share_id: risultato.share_id,
+        compression_type: risultato.compression_type,
+        enable_server_pointer: risultato.enable_server_pointer,
+        pointer_software_rendering: risultato.pointer_software_rendering,
+    }
+    .build();
+    (attivo, immagine)
+}
+
+/// Input inviato al desktop remoto. Coordinate in pixel del desktop remoto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ingresso {
+    Mouse {
+        x: u16,
+        y: u16,
+    },
+    Pulsante {
+        destro: bool,
+        premuto: bool,
+    },
+    Rotella {
+        verticale: i16,
+    },
+    /// Testo digitato, inviato come tasti Unicode.
+    Testo(String),
+    /// Tasto per scancode (Invio, Backspace, frecce...), premuto e rilasciato.
+    Tasto {
+        codice: u8,
+        esteso: bool,
+    },
+}
+
+enum Comando {
+    Ingresso(Ingresso),
+    Chiudi,
+}
+
+/// Sessione RDP attiva: un thread legge il server e consegna i fotogrammi alla callback.
+pub struct SessioneRdp {
+    comandi: mpsc::Sender<Comando>,
+    filo: Option<thread::JoinHandle<Result<(), ErroreRdp>>>,
+}
+
+/// Intervallo minimo tra due fotogrammi consegnati (circa 15 al secondo).
+const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
+
+/// Evento consegnato dalla sessione.
+pub enum EventoRdp {
+    /// Desktop intero, consegnato quando cambia (al massimo ~15 volte al secondo).
+    Fotogramma(Schermata),
+    /// Ultimo evento: sessione finita, con l'eventuale errore.
+    Fine(Option<ErroreRdp>),
+}
+
+/// Si connette e avvia la sessione. Se `su_evento` restituisce `false` la sessione si chiude.
+pub fn avvia(
+    dest: &DestinazioneRdp,
+    cred: &CredenzialiRdp,
+    larghezza: u16,
+    altezza: u16,
+    mut su_evento: impl FnMut(EventoRdp) -> bool + Send + 'static,
+) -> Result<SessioneRdp, ErroreRdp> {
+    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza)?;
+    framed
+        .get_inner_mut()
+        .0
+        .get_mut()
+        .timeout(Some(Duration::from_millis(15)));
+    let (comandi, ricevi) = mpsc::channel();
+    let filo = thread::Builder::new()
+        .name("osf-rdp".into())
+        .spawn(move || {
+            let esito = ciclo(risultato, framed, ricevi, |s| su_evento(EventoRdp::Fotogramma(s)));
+            su_evento(EventoRdp::Fine(esito.clone().err()));
+            esito
+        })
+        .map_err(|e| ErroreRdp::Connessione(e.to_string()))?;
+    Ok(SessioneRdp {
+        comandi,
+        filo: Some(filo),
+    })
+}
+
+impl SessioneRdp {
+    pub fn invia(&self, ingresso: Ingresso) {
+        let _ = self.comandi.send(Comando::Ingresso(ingresso));
+    }
+
+    /// Chiude la sessione e attende la fine del thread; restituisce l'eventuale errore di sessione.
+    pub fn chiudi(mut self) -> Result<(), ErroreRdp> {
+        self.ferma()
+    }
+
+    fn ferma(&mut self) -> Result<(), ErroreRdp> {
+        let _ = self.comandi.send(Comando::Chiudi);
+        match self.filo.take() {
+            Some(f) => f
+                .join()
+                .unwrap_or_else(|_| Err(ErroreRdp::Protocollo("thread RDP terminato con panic".into()))),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for SessioneRdp {
+    fn drop(&mut self) {
+        let _ = self.ferma();
+    }
+}
+
+fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
+    match ingresso {
+        Ingresso::Mouse { x, y } => vec![Operation::MouseMove(MousePosition { x, y })],
+        Ingresso::Pulsante { destro, premuto } => {
+            let b = if destro { MouseButton::Right } else { MouseButton::Left };
+            vec![if premuto {
+                Operation::MouseButtonPressed(b)
+            } else {
+                Operation::MouseButtonReleased(b)
+            }]
+        }
+        Ingresso::Rotella { verticale } => {
+            vec![Operation::WheelRotations(WheelRotations {
+                is_vertical: true,
+                rotation_units: verticale,
+            })]
+        }
+        Ingresso::Testo(t) => t
+            .chars()
+            .flat_map(|c| [Operation::UnicodeKeyPressed(c), Operation::UnicodeKeyReleased(c)])
+            .collect(),
+        Ingresso::Tasto { codice, esteso } => {
+            let s = Scancode::from_u8(esteso, codice);
+            vec![Operation::KeyPressed(s), Operation::KeyReleased(s)]
+        }
+    }
+}
+
+fn ciclo(
+    risultato: ConnectionResult,
+    mut framed: Incorniciato,
+    comandi: mpsc::Receiver<Comando>,
+    mut su_fotogramma: impl FnMut(Schermata) -> bool,
+) -> Result<(), ErroreRdp> {
+    let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
+    let (mut attivo, mut immagine) = fase_attiva(risultato);
+    let mut stato_input = Database::new();
+    let mut cambiato = false;
+    let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
+    loop {
+        let mut uscite = Vec::new();
+        match framed.read_pdu() {
+            Ok((azione, dati)) => uscite.extend(
+                attivo
+                    .process(&mut immagine, azione, &dati, framed.last_read_at())
+                    .map_err(|e| p(&e))?,
+            ),
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {}
+            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+            Err(e) => return Err(ErroreRdp::Connessione(e.to_string())),
+        }
+        loop {
+            match comandi.try_recv() {
+                Ok(Comando::Ingresso(i)) => {
+                    let eventi = stato_input.apply(operazioni(i));
+                    uscite.extend(
+                        attivo
+                            .process_fastpath_input(&mut immagine, &eventi)
+                            .map_err(|e| p(&e))?,
+                    );
+                }
+                Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
+                    for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
+                        if let ActiveStageOutput::ResponseFrame(f) = u {
+                            let _ = framed.write_all(&f);
+                        }
+                    }
+                    return Ok(());
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+            }
+        }
+        for u in uscite {
+            match u {
+                ActiveStageOutput::ResponseFrame(f) => framed.write_all(&f).map_err(|e| p(&e))?,
+                ActiveStageOutput::GraphicsUpdate(_) => cambiato = true,
+                ActiveStageOutput::Terminate(_) => return Ok(()),
+                _ => {}
+            }
+        }
+        if cambiato && ultimo.elapsed() >= INTERVALLO_FOTOGRAMMI {
+            cambiato = false;
+            ultimo = Instant::now();
+            let s = Schermata {
+                larghezza: immagine.width(),
+                altezza: immagine.height(),
+                rgba: immagine.data().to_vec(),
+            };
+            if !su_fotogramma(s) {
+                return Ok(());
+            }
+        }
+    }
+}
+
+type Flusso = rustls::StreamOwned<rustls::ClientConnection, Timeout>;
+type Incorniciato = ironrdp_blocking::Framed<Flusso>;
+
+/// TcpStream con timeout di lettura regolabile.
+struct Timeout(TcpStream);
+
+impl Timeout {
+    fn timeout(&mut self, t: Option<Duration>) {
+        let _ = self.0.set_read_timeout(t);
+    }
+}
+
+impl Read for Timeout {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for Timeout {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.write(buf)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
+}
+
+fn connetti(
+    dest: &DestinazioneRdp,
+    cred: &CredenzialiRdp,
+    larghezza: u16,
+    altezza: u16,
+) -> Result<(ConnectionResult, Incorniciato), ErroreRdp> {
+    let c = |e: &dyn fmt::Display| ErroreRdp::Connessione(e.to_string());
+    let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
+    let indirizzo = (dest.host.as_str(), dest.porta)
+        .to_socket_addrs()
+        .map_err(|e| c(&e))?
+        .next()
+        .ok_or_else(|| ErroreRdp::Connessione("indirizzo non risolto".into()))?;
+    let tcp = TcpStream::connect_timeout(&indirizzo, dest.timeout).map_err(|e| c(&e))?;
+    tcp.set_read_timeout(Some(dest.timeout)).map_err(|e| c(&e))?;
+    let locale = tcp.local_addr().map_err(|e| c(&e))?;
+
+    let mut framed = ironrdp_blocking::Framed::new(tcp);
+    let mut connettore = connector::ClientConnector::new(configurazione(dest, cred, larghezza, altezza), locale);
+    let da_aggiornare =
+        ironrdp_blocking::connect_begin(&mut framed, &mut connettore).map_err(|e| ErroreRdp::Protocollo(catena(&e)))?;
+    let tcp = framed.into_inner_no_leftover();
+
+    // TLS con impronta del certificato fissata.
+    let ricevuta = Arc::new(Mutex::new(None));
+    let verificatore = Arc::new(Impronta {
+        attesa: dest.impronta_certificato.clone(),
+        ricevuta: ricevuta.clone(),
+    });
+    let config = rustls::ClientConfig::builder_with_provider(Arc::new(fornitore()))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| p(&e))?
+        .dangerous()
+        .with_custom_certificate_verifier(verificatore)
+        .with_no_client_auth();
+    let nome = ServerName::try_from(dest.host.clone()).map_err(|e| c(&e))?;
+    let client = rustls::ClientConnection::new(Arc::new(config), nome).map_err(|e| p(&e))?;
+    let mut tls = rustls::StreamOwned::new(client, Timeout(tcp));
+    if let Err(e) = tls.flush() {
+        if let Some(r) = ricevuta.lock().expect("mutex").clone()
+            && r != dest.impronta_certificato
+        {
+            return Err(ErroreRdp::CertificatoNonAttendibile { ricevuto: r });
+        }
+        return Err(c(&e));
+    }
+    let certificato = tls
+        .conn
+        .peer_certificates()
+        .and_then(|v| v.first())
+        .ok_or_else(|| ErroreRdp::Protocollo("certificato del server assente".into()))?
+        .to_vec();
+    let chiave_pubblica = chiave_pubblica(&certificato)?;
+
+    let aggiornato = ironrdp_blocking::mark_as_upgraded(da_aggiornare, &mut connettore);
+    let mut framed = ironrdp_blocking::Framed::new(tls);
+    let risultato = ironrdp_blocking::connect_finalize(
+        aggiornato,
+        connettore,
+        &mut framed,
+        &mut SenzaRete,
+        dest.host.clone().into(),
+        chiave_pubblica,
+        None,
+    )
+    .and_then(connector::ConnectionOutcome::into_connected)
+    .map_err(|e| ErroreRdp::Protocollo(catena(&e)))?;
+    Ok((risultato, framed))
+}
+
+/// Messaggio di errore con tutte le cause annidate.
+fn catena(e: &dyn std::error::Error) -> String {
+    let mut testo = e.to_string();
+    let mut causa = e.source();
+    while let Some(c) = causa {
+        testo.push_str(": ");
+        testo.push_str(&c.to_string());
+        causa = c.source();
+    }
+    testo
+}
+
+fn chiave_pubblica(der: &[u8]) -> Result<Vec<u8>, ErroreRdp> {
+    use x509_cert::der::Decode as _;
+    let cert = x509_cert::Certificate::from_der(der).map_err(|e| ErroreRdp::Protocollo(e.to_string()))?;
+    cert.tbs_certificate()
+        .subject_public_key_info()
+        .subject_public_key
+        .as_bytes()
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| ErroreRdp::Protocollo("chiave pubblica non allineata".into()))
+}
+
+/// rustls con ring. Deprecato dalla 0.23.48 solo perche' ring non offre lo scambio
+/// chiavi post-quantistico: i server RDP (Windows, xrdp) oggi non lo negoziano comunque.
+#[expect(deprecated, reason = "ring scelto per il profilo CVE, vedi docs/spike")]
+fn fornitore() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+/// Nessun accesso di rete per CredSSP (niente KDC Kerberos): basta NTLM.
+struct SenzaRete;
+
+impl sspi::network_client::NetworkClient for SenzaRete {
+    fn send(&self, _: &sspi::generator::NetworkRequest) -> sspi::Result<Vec<u8>> {
+        Err(sspi::Error::new(
+            sspi::ErrorKind::NoAuthenticatingAuthority,
+            "KDC non configurato",
+        ))
+    }
+}
+
+#[derive(Debug)]
+struct Impronta {
+    attesa: String,
+    ricevuta: Arc<Mutex<Option<String>>>,
+}
+
+impl ServerCertVerifier for Impronta {
+    fn verify_server_cert(
+        &self,
+        cert: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        let i = impronta(cert.as_ref());
+        let ok = i == self.attesa;
+        *self.ricevuta.lock().expect("mutex") = Some(i);
+        if ok {
+            Ok(ServerCertVerified::assertion())
+        } else {
+            Err(rustls::Error::General(
+                "impronta del certificato diversa da quella attesa".into(),
+            ))
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        msg: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        let alg = fornitore().signature_verification_algorithms;
+        rustls::crypto::verify_tls12_signature(msg, cert, dss, &alg)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        msg: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        let alg = fornitore().signature_verification_algorithms;
+        rustls::crypto::verify_tls13_signature(msg, cert, dss, &alg)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        fornitore().signature_verification_algorithms.supported_schemes()
+    }
+}
+
+#[expect(deprecated, reason = "un letterale di Config deve nominare anche il campo deprecato")]
+fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, larghezza: u16, altezza: u16) -> connector::Config {
+    connector::Config {
+        credentials: Credentials::UsernamePassword {
+            username: cred.utente.clone(),
+            password: cred.password.clone(),
+        },
+        domain: cred.dominio.clone(),
+        enable_tls: true,
+        enable_credssp: dest.nla,
+        enable_standard_rdp_security: false,
+        keyboard_type: KeyboardType::IBM_ENHANCED,
+        keyboard_subtype: 0,
+        keyboard_layout: 0,
+        keyboard_functional_keys_count: 12,
+        connection_type: ConnectionType::Lan,
+        ime_file_name: String::new(),
+        dig_product_id: String::new(),
+        desktop_size: connector::DesktopSize {
+            width: larghezza,
+            height: altezza,
+        },
+        monitor_layout: None,
+        bitmap: None,
+        client_build: 0,
+        client_name: "opensessionforge".to_owned(),
+        client_dir: "C:\\Windows\\System32\\mstscax.dll".to_owned(),
+        #[cfg(windows)]
+        platform: MajorPlatformType::WINDOWS,
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        platform: MajorPlatformType::MACINTOSH,
+        #[cfg(target_os = "android")]
+        platform: MajorPlatformType::ANDROID,
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "android")))]
+        platform: MajorPlatformType::UNIX,
+        enable_server_pointer: false,
+        request_data: None,
+        autologon: true,
+        enable_audio_playback: false,
+        enable_audio_capture: false,
+        redirect_multiple_audio_devices: false,
+        audio_playback_mode: None,
+        compression_type: None,
+        pointer_software_rendering: true,
+        multitransport_flags: None,
+        support_dyn_vc_gfx_protocol: false,
+        rdp_version: ironrdp::pdu::gcc::RdpVersion::V5_PLUS,
+        performance_flags: PerformanceFlags::default(),
+        desktop_scale_factor: 0,
+        desktop_physical_size: None,
+        desktop_orientation: None,
+        device_scale_factor: None,
+        monitor_extended_layout: None,
+        relative_mouse_input: false,
+        hardware_id: None,
+        license_cache: None,
+        timezone_info: TimezoneInfo::default(),
+        dynamic_time_zone: None,
+        alternate_shell: String::new(),
+        work_dir: String::new(),
+        remote_application_mode: false,
+        rail_support_level: ironrdp_pdu::rdp::capability_sets::RailSupportLevel::empty(),
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn impronta_sha256_esadecimale() {
+        assert_eq!(
+            impronta(b"abc"),
+            "SHA256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn password_non_nel_debug() {
+        let c = CredenzialiRdp {
+            utente: "lab-user".into(),
+            password: "segreta".into(),
+            dominio: None,
+        };
+        assert!(!format!("{c:?}").contains("segreta"));
+    }
+}

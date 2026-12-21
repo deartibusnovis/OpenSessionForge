@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/terminale.dart';
 
 /// Percorso predefinito del laboratorio, relativo alla cartella `app/`
@@ -162,6 +163,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             tooltip: 'Terminale SSH',
             onPressed: () => Navigator.push(
                 context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
+          ),
+          IconButton(
+            key: const Key('apri-rdp'),
+            icon: const Icon(Icons.desktop_windows),
+            tooltip: 'Desktop RDP',
+            onPressed: () => Navigator.push(
+                context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
           ),
         ],
       ),

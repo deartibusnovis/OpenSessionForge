@@ -1,0 +1,151 @@
+//! API per il desktop remoto RDP: connessione, fotogrammi verso Dart, mouse e tastiera.
+//! Spike: credenziali dalla schermata di prova; arriveranno dal vault (R04).
+
+use std::sync::{Arc, Mutex};
+
+use anyhow::{Result, anyhow};
+use flutter_rust_bridge::frb;
+use osf_rdp::{CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Schermata, SessioneRdp};
+
+use crate::frb_generated::StreamSink;
+
+/// Parametri di connessione inseriti nella schermata di prova.
+pub struct ParametriRdp {
+    pub host: String,
+    pub porta: u16,
+    /// Impronta attesa del certificato TLS del server, `SHA256:...`.
+    pub impronta_certificato: String,
+    pub utente: String,
+    pub password: String,
+    pub dominio: Option<String>,
+    /// NLA (CredSSP): attiva verso Windows, spenta verso xrdp.
+    pub nla: bool,
+}
+
+/// Fotogramma verso Dart (struttura piatta). Con `chiuso` vero e' l'ultimo evento.
+pub struct FotogrammaRdp {
+    pub larghezza: u16,
+    pub altezza: u16,
+    /// Pixel RGBA, riga per riga.
+    pub rgba: Vec<u8>,
+    pub chiuso: bool,
+    pub errore: Option<String>,
+}
+
+#[frb(ignore)]
+#[derive(Default)]
+struct Uscita {
+    sink: Option<StreamSink<FotogrammaRdp>>,
+    /// Ultimo fotogramma arrivato prima che Dart apra il flusso.
+    in_attesa: Option<FotogrammaRdp>,
+}
+
+#[frb(ignore)]
+impl Uscita {
+    fn consegna(&mut self, f: FotogrammaRdp) -> bool {
+        match &self.sink {
+            Some(s) => s.add(f).is_ok(),
+            None => {
+                self.in_attesa = Some(f);
+                true
+            }
+        }
+    }
+}
+
+fn fotogramma(s: Schermata) -> FotogrammaRdp {
+    FotogrammaRdp { larghezza: s.larghezza, altezza: s.altezza, rgba: s.rgba, chiuso: false, errore: None }
+}
+
+#[frb(opaque)]
+pub struct DesktopRdp {
+    sessione: Mutex<Option<SessioneRdp>>,
+    uscita: Arc<Mutex<Uscita>>,
+}
+
+impl DesktopRdp {
+    /// Connette (TLS con impronta fissata) e avvia la sessione.
+    pub fn connetti(p: ParametriRdp, larghezza: u16, altezza: u16) -> Result<DesktopRdp> {
+        let dest = DestinazioneRdp {
+            host: p.host,
+            porta: p.porta,
+            impronta_certificato: p.impronta_certificato,
+            nla: p.nla,
+            timeout: std::time::Duration::from_secs(20),
+        };
+        let cred = CredenzialiRdp { utente: p.utente, password: p.password, dominio: p.dominio.filter(|d| !d.is_empty()) };
+        let uscita = Arc::new(Mutex::new(Uscita::default()));
+        let u = uscita.clone();
+        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, move |e| {
+            let mut u = u.lock().expect("mutex");
+            match e {
+                EventoRdp::Fotogramma(s) => u.consegna(fotogramma(s)),
+                EventoRdp::Fine(errore) => {
+                    u.consegna(FotogrammaRdp {
+                        larghezza: 0,
+                        altezza: 0,
+                        rgba: Vec::new(),
+                        chiuso: true,
+                        errore: errore.map(|e| e.to_string()),
+                    });
+                    false
+                }
+            }
+        })
+        .map_err(|e| anyhow!("{e}"))?;
+        Ok(DesktopRdp { sessione: Mutex::new(Some(sessione)), uscita })
+    }
+
+    /// Flusso dei fotogrammi; va chiamato una sola volta.
+    pub fn fotogrammi(&self, sink: StreamSink<FotogrammaRdp>) -> Result<()> {
+        let mut u = self.uscita.lock().expect("mutex");
+        if u.sink.is_some() {
+            return Err(anyhow!("flusso gia' aperto"));
+        }
+        if let Some(f) = u.in_attesa.take() {
+            let _ = sink.add(f);
+        }
+        u.sink = Some(sink);
+        Ok(())
+    }
+
+    fn invia(&self, i: Ingresso) {
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.invia(i);
+        }
+    }
+
+    #[frb(sync)]
+    pub fn mouse(&self, x: u16, y: u16) {
+        self.invia(Ingresso::Mouse { x, y });
+    }
+
+    #[frb(sync)]
+    pub fn pulsante(&self, destro: bool, premuto: bool) {
+        self.invia(Ingresso::Pulsante { destro, premuto });
+    }
+
+    #[frb(sync)]
+    pub fn rotella(&self, verticale: i16) {
+        self.invia(Ingresso::Rotella { verticale });
+    }
+
+    #[frb(sync)]
+    pub fn testo(&self, testo: String) {
+        self.invia(Ingresso::Testo(testo));
+    }
+
+    /// Tasto per scancode PC/AT (set 1), ad esempio 0x1c Invio, 0x0e Backspace.
+    #[frb(sync)]
+    pub fn tasto(&self, codice: u8, esteso: bool) {
+        self.invia(Ingresso::Tasto { codice, esteso });
+    }
+
+    pub fn chiudi(&self) -> Result<()> {
+        let sessione = self.sessione.lock().expect("mutex").take();
+        match sessione {
+            Some(s) => s.chiudi().map_err(|e| anyhow!("{e}")),
+            None => Ok(()),
+        }
+    }
+}
