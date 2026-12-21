@@ -17,4 +17,5 @@ flutter test integration_test -d windows        # prova end-to-end R02 (anche -d
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust
 ```
 
-Requisiti: Flutter stable 3.50, Rust stable, su Windows Visual Studio Build Tools con C++.
+Requisiti: Flutter stable 3.50, Rust stable, su Windows Visual Studio Build Tools con C++ e Modalità sviluppatore
+attiva (Impostazioni › Sistema › Per sviluppatori), necessaria per i symlink dei plugin.
