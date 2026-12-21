@@ -20,7 +20,7 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 | 1 | Core Rust: lettore `.xsh`, albero, ereditarietà R02 | container / CI | **superata** (vedi sotto) |
 | 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux e Windows** |
 | 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu; build e unit test sul PC Windows | **superato** |
-| 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | Linux (container); PC Windows solo build | **superato su Linux**, Windows: manca un sshd di prova; mobile da eseguire |
+| 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | Linux (container), PC Windows | **superato su Linux e Windows**; mobile da eseguire |
 | 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | laboratorio Windows | da eseguire |
 
 ## Passo 1 · Core Rust (`core/`)
@@ -136,12 +136,15 @@ per non spezzare i caratteri multibyte tra pacchetti.
 |---|---|---|
 | Linux x64 (Xvfb) | `tool/prova_terminale.sh`: login a password su sshd di laboratorio, comando, `stty size` uguale alla vista, colore ANSI e UTF-8 (`perché`), resize 100×30 visto dal PTY remoto, `exit 3` e disconnessione | superato |
 | Linux, unit di laboratorio `osf-ssh` | PTY 80×24, resize 132×40, stato di uscita | superato |
-| Windows 11 (PC di prova) | build dell'app con osf-ssh e xterm.dart, R02 ripetuto | superato; prova terminale saltata (nessun sshd raggiungibile) |
+| Windows 11 (PC di prova) | `tool/prova_terminale.ps1`: stessa prova contro sshd Alpine in Docker su 127.0.0.1:2222, container rimosso a fine prova | superato |
 
 Osservazioni:
 
 - **Rischio manutenzione**: xterm.dart 4.0.0 è del febbraio 2024, nessun rilascio da allora. Funziona con
   Flutter 3.50 ma va valutato un fork o un'alternativa prima della fase 2.
+- xterm.dart 4.0.0 non passa `viewId` al client di input: su Windows con Flutter 3.50 la tastiera non arrivava
+  al terminale («Could not set client, view ID is null»). Corretto in una copia locale
+  (`app/third_party/xterm`, MIT, vedi `OSF-PATCH.md`).
 - Dopo la chiusura del canale l'interfaccia deve staccare input e resize: un resize tardivo produceva
   «Channel send error» (corretto).
 - Ancora da provare: tastiera mobile (Ctrl, Esc, frecce, Alt/Meta), copia e incolla, accessibilità,
