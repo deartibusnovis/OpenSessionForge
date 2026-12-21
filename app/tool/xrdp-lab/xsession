@@ -1,0 +1,4 @@
+#!/bin/sh
+# Desktop di prova: sfondo a tinta unita e un xterm in alto a sinistra.
+xsetroot -solid "#2a6f97"
+exec xterm -geometry 80x24+40+40 -e sh -c "echo OpenSessionForge lab; exec sh"

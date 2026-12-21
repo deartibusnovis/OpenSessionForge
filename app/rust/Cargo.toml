@@ -11,7 +11,12 @@ anyhow = "1"
 flutter_rust_bridge = "=2.12.0"
 osf-core = { path = "../../core" }
 osf-ssh = { path = "../../ssh" }
+osf-rdp = { path = "../../rdp" }
 tokio = { version = "1", features = ["sync", "rt"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+[patch.crates-io]
+# xrdp: chiave di licenza da 511 bit, vedi rdp/third_party/ironrdp-pdu/OSF-PATCH.md
+ironrdp-pdu = { path = "../../rdp/third_party/ironrdp-pdu" }

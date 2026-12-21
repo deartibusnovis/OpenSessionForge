@@ -190,14 +190,21 @@ pub struct SessioneRdp {
 /// Intervallo minimo tra due fotogrammi consegnati (circa 15 al secondo).
 const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
 
-/// Si connette e avvia la sessione. `su_fotogramma` riceve il desktop intero ogni volta che
-/// cambia (al massimo ~15 volte al secondo); se restituisce `false` la sessione si chiude.
+/// Evento consegnato dalla sessione.
+pub enum EventoRdp {
+    /// Desktop intero, consegnato quando cambia (al massimo ~15 volte al secondo).
+    Fotogramma(Schermata),
+    /// Ultimo evento: sessione finita, con l'eventuale errore.
+    Fine(Option<ErroreRdp>),
+}
+
+/// Si connette e avvia la sessione. Se `su_evento` restituisce `false` la sessione si chiude.
 pub fn avvia(
     dest: &DestinazioneRdp,
     cred: &CredenzialiRdp,
     larghezza: u16,
     altezza: u16,
-    su_fotogramma: impl FnMut(Schermata) -> bool + Send + 'static,
+    mut su_evento: impl FnMut(EventoRdp) -> bool + Send + 'static,
 ) -> Result<SessioneRdp, ErroreRdp> {
     let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza)?;
     framed
@@ -208,7 +215,11 @@ pub fn avvia(
     let (comandi, ricevi) = mpsc::channel();
     let filo = thread::Builder::new()
         .name("osf-rdp".into())
-        .spawn(move || ciclo(risultato, framed, ricevi, su_fotogramma))
+        .spawn(move || {
+            let esito = ciclo(risultato, framed, ricevi, |s| su_evento(EventoRdp::Fotogramma(s)));
+            su_evento(EventoRdp::Fine(esito.clone().err()));
+            esito
+        })
         .map_err(|e| ErroreRdp::Connessione(e.to_string()))?;
     Ok(SessioneRdp {
         comandi,

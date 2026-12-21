@@ -54,11 +54,15 @@ fn impronta_sbagliata_rifiutata() {
 
 #[test]
 fn sessione_con_input() {
-    use osf_rdp::{Ingresso, avvia};
+    use osf_rdp::{EventoRdp, Ingresso, avvia};
     use std::sync::mpsc;
     let Some((dest, cred)) = ambiente() else { return };
     let (tx, rx) = mpsc::channel();
-    let sessione = avvia(&dest, &cred, 1024, 768, move |s| tx.send(s.rgba).is_ok()).expect("avvio");
+    let sessione = avvia(&dest, &cred, 1024, 768, move |e| match e {
+        EventoRdp::Fotogramma(s) => tx.send(s.rgba).is_ok(),
+        EventoRdp::Fine(_) => false,
+    })
+    .expect("avvio");
     let attesa = Duration::from_secs(15);
     rx.recv_timeout(attesa).expect("primo fotogramma");
     // Lascia assestare il desktop, poi prende l'ultimo fotogramma come riferimento.
