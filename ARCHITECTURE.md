@@ -24,7 +24,7 @@ Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https:/
 - Abbinamento: al primo collegamento l'app mostra il nome del client e chiede conferma; il token emesso si revoca dalle impostazioni.
 - Strumenti: `list_sessions`, `open_session`, `read_screen`, `read_scrollback` (con cursore), `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Le risposte usano gli id stabili di sessione e finestra.
 - Filtro dei segreti: il terminale marca le regioni digitate con eco disattivato e i passi Expect/Send nascosti; il modulo le sostituisce con un segnaposto prima di rispondere.
-- Consenso e audit: livello per finestra ereditato lungo l'albero (R02); ogni `send_input` passa da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi viene scritto nel log di audit.
+- Consenso e audit: livello risolto come le altre proprietà R02 (globale, cartella, sessione), con la finestra aperta che può solo restringerlo; ogni `send_input` passa da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi viene scritto nel log di audit.
 
 ## Sincronizzazione
 
