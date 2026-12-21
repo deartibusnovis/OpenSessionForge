@@ -106,10 +106,21 @@ utente `lab-user`; password, passphrase, chiavi ed25519, CA e segreto TOTP gener
 
 Osservazioni:
 
-- russh 0.66 usa per impostazione predefinita `aws-lc-rs`, che su Windows richiede NASM: la build sul PC di prova
-  falliva con «NASM command not found». Scelto il backend `ring` (feature esplicite, stessi algoritmi, ML-KEM
-  incluso): nessuna dipendenza da NASM/CMake e toolchain più semplice per Android e iOS. Le prove di laboratorio
-  passano identiche con `ring`.
+- **Backend crittografico: `ring`** (deciso il 2026-12-21, criterio richiesto: minore esposizione a CVE).
+  russh 0.66 usa per impostazione predefinita `aws-lc-rs`; con `ring` si attivano solo le feature necessarie.
+  Confronto sugli advisory OSV/RustSec al 2026-12-21:
+
+  | | ring 0.17 | aws-lc-sys (AWS-LC) |
+  |---|---|---|
+  | Advisory | 1: CVE-2025-4432 / RUSTSEC-2025-0009, panic in AES con overflow-checks, solo QUIC; corretto in 0.17.12 (in uso 0.17.14) | 6 nel 2026: CVE-2026-3336/3337/3338/4428 (PKCS7, CRL, AES-CCM timing), RUSTSEC-2026-0044 (name constraints X.509); più il bollettino AWS 2026-196 su una scrittura fuori limiti nella decifratura a blocchi con padding |
+  | Superficie | sole primitive usate da TLS/SSH, poco C/asm | libcrypto completa (X.509, PKCS7, CRL, CBC...) |
+  | Build | nessun requisito extra su Windows, Android, iOS | NASM su Windows (la build sul PC falliva), CMake per alcuni target |
+  | A favore di AWS-LC | | modulo validato FIPS 140-3, parti con verifica formale |
+
+  Quasi tutti gli advisory AWS-LC toccano funzioni che SSH non usa, ma restano codice compilato nell'app.
+  Con `ring` la superficie è minore e lo storico più pulito; se servirà la conformità FIPS si potrà
+  rivalutare. Disattivati anche `cipher-aes-cbc` (modalità CBC, deprecata in SSH) e le chiavi ML-DSA.
+  La CI esegue `cargo audit` sui lockfile. Le prove di laboratorio passano identiche con `ring`.
 - Con OpenSSH 9.6 non esiste `PAMServiceName`: il servizio PAM del secondo fattore si sceglie col nome
   dell'eseguibile (collegamento simbolico), solo nel laboratorio.
 - Non provati: agent forwarding, chiavi RSA e hardware (PKCS#11), jump host. Restano lacune aperte.

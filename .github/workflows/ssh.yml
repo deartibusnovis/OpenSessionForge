@@ -23,7 +23,8 @@ jobs:
       - run: sudo useradd -m -s /bin/bash lab-user
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: sudo -E env "PATH=$PATH" OSF_SSH_LAB=1 cargo test
+      # sudo azzera HOME: rustup e cargo vanno indicati esplicitamente.
+      - run: sudo env "PATH=$PATH" "RUSTUP_HOME=$HOME/.rustup" "CARGO_HOME=$HOME/.cargo" OSF_SSH_LAB=1 cargo test
 
   build-windows:
     # Solo compilazione e unit test: verifica la toolchain crittografica su MSVC.
@@ -34,3 +35,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: cargo test
+
+  audit:
+    # Advisory RustSec (CVE) sulle dipendenze di core e ssh.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --file ssh/Cargo.lock
+      - run: cargo audit --file core/Cargo.lock
