@@ -1,0 +1,25 @@
+OpenSessionForge 0.1 per Windows (x64)
+=====================================
+
+Avvio: estrai la cartella dove vuoi e lancia OpenSessionForge.exe. Non serve installare nulla.
+
+Primo avvio
+- Premi «Importa»: l'app legge in sola lettura la cartella Sessions di Xshell 8 (Documenti\NetSarang
+  Computer\8\Xshell\Sessions), mostra l'anteprima e salva l'archivio solo dopo la conferma.
+- Password, passphrase, PIN e righe Expect/Send di Xshell NON vengono importati.
+
+Uso
+- Doppio clic su una sessione per aprirla in una scheda (SSH o RDP).
+- Al primo collegamento l'app mostra l'impronta del server: confermala solo se è quella attesa.
+- Le credenziali si chiedono a ogni connessione e non vengono salvate.
+- «suffisso DNS» su una cartella completa i nomi host corti delle sessioni che contiene.
+
+Dove sono i dati
+- %APPDATA%\OpenSessionForge\archivio.json   archivio delle sessioni (senza segreti)
+- %APPDATA%\OpenSessionForge\known_hosts.json impronte confermate
+- %APPDATA%\OpenSessionForge\ui.json          stato dell'interfaccia
+Per disinstallare basta cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
+
+Non ancora nella 0.1: vault/Dashlane, RD Gateway, SFTP, Quick Commands, finestre divise.
+
+Licenza Apache 2.0 (LICENSE). Font Inter e JetBrains Mono: SIL Open Font License 1.1.

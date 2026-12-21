@@ -109,6 +109,13 @@ void main() {
     await seleziona(t, a);
     expect(testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
 
+    // Il pannello proprieta' segue il clic subito, senza attendere lo scadere del doppio clic.
+    await seleziona(t, 'Azienda');
+    await t.tap(find.byKey(const Key('nodo:$a')));
+    await t.pump(const Duration(milliseconds: 20));
+    expect(find.byKey(const Key('valore:$a:porta')), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 400));
+
     // Pannelli richiudibili: nascosto il pannello proprieta', la scelta si ricorda.
     await t.tap(find.byKey(const Key('nascondi-proprieta')));
     await t.pumpAndSettle();

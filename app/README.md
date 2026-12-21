@@ -26,6 +26,10 @@ salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificat
 credenziali si chiedono a ogni connessione e non si salvano (il vault arriva dopo la 0.1). Per RDP un
 utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è attivo di default.
 
+Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
+della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
+aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
+
 ## Aspetto (0.1)
 
 Tema scuro del mockup della finestra principale, fisso in `lib/tema.dart` (palette, font Inter per
@@ -44,7 +48,11 @@ flutter test integration_test -d windows        # prova end-to-end R02 (anche -d
 ./tool/prova_rdp.sh                             # desktop RDP contro xrdp di laboratorio (Linux, root)
 pwsh tool/prova_rdp.ps1                         # desktop RDP su Windows contro xrdp in Docker (127.0.0.1:3390)
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust
+pwsh tool/rilascio.ps1                          # zip di rilascio Windows in dist/ (+ .sha256), app chiusa
 ```
+
+Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ copiati da System32,
+`LICENSE` e `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`). La versione viene da `pubspec.yaml`.
 
 Requisiti: Flutter stable 3.50, Rust stable, su Windows Visual Studio Build Tools con C++ e Modalità sviluppatore
 attiva (Impostazioni › Sistema › Per sviluppatori), necessaria per i symlink dei plugin.
