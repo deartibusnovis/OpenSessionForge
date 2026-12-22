@@ -29,7 +29,8 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
       if (condizione()) return;
     }
-    fail('timeout: $cosa');
+    final stato = find.byKey(const Key('stato-rdp')).evaluate();
+    fail('timeout: $cosa (${stato.isEmpty ? '' : (stato.single.widget as Text).data})');
   }
 
   /// Pixel del desktop remoto mostrato.
