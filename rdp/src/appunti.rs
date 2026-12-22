@@ -35,6 +35,11 @@ const MASSIMO_MESSAGGIO: usize = 64 * 1024 * 1024;
 /// appena iniziati (Ctrl+C e subito Alt+Tab).
 const CODA: Duration = Duration::from_secs(2);
 
+/// Il server puo' rifiutare un annuncio, per esempio se in quel momento un suo programma usa gli
+/// appunti: si ripete dopo una pausa, per una decina di secondi.
+const PAUSA_ANNUNCIO: Duration = Duration::from_millis(500);
+const ANNUNCI_RIPETUTI: u32 = 20;
+
 /// Cosa deve fare il ciclo della sessione dopo aver elaborato un messaggio del server.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Azione {
@@ -71,6 +76,10 @@ pub(crate) struct Canale {
     /// Richiesta arrivata prima che il canale sia pronto: fino ad allora non si puo' rispondere.
     /// Capita con xrdp ricollegandosi a un desktop gia' aperto.
     anticipata: Option<FormatDataRequest>,
+    /// L'ultimo annuncio, e quante volte il server l'ha rifiutato.
+    annuncio: bool,
+    rifiuti: u32,
+    da_ripetere: Option<Instant>,
     azioni: Vec<Azione>,
 }
 
@@ -85,11 +94,18 @@ impl Canale {
             pronto: false,
             in_attesa: false,
             anticipata: None,
+            annuncio: false,
+            rifiuti: 0,
+            da_ripetere: None,
             azioni: Vec::new(),
         }
     }
 
     pub(crate) fn azioni(&mut self) -> Vec<Azione> {
+        if self.da_ripetere.is_some_and(|t| Instant::now() >= t) {
+            self.da_ripetere = None;
+            self.azioni.push(Azione::Annuncia(self.annuncio));
+        }
         std::mem::take(&mut self.azioni)
     }
 
@@ -100,10 +116,17 @@ impl Canale {
         self.attiva = attiva;
     }
 
+    fn annuncia(&mut self, testo: bool) {
+        self.annuncio = testo;
+        self.rifiuti = 0;
+        self.da_ripetere = None;
+        self.azioni.push(Azione::Annuncia(testo));
+    }
+
     /// Sul PC c'e' del testo nuovo.
     pub(crate) fn offri(&mut self) {
         if self.pronto {
-            self.azioni.push(Azione::Annuncia(true));
+            self.annuncia(true);
         } else {
             self.in_attesa = true;
         }
@@ -166,7 +189,7 @@ impl CliprdrBackend for Canale {
     fn on_ready(&mut self) {
         self.pronto = true;
         if std::mem::take(&mut self.in_attesa) {
-            self.azioni.push(Azione::Annuncia(true));
+            self.annuncia(true);
         }
         if let Some(r) = self.anticipata.take() {
             self.on_format_data_request(r);
@@ -175,7 +198,23 @@ impl CliprdrBackend for Canale {
 
     fn on_request_format_list(&mut self) {
         // Il primo annuncio completa l'avvio del canale e non dice nulla del PC.
-        self.azioni.push(Azione::Annuncia(false));
+        self.annuncia(false);
+    }
+
+    fn on_format_list_response(&mut self, accettato: bool) {
+        {
+            use std::io::Write as _;
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:\\osf-diag\\log.txt") {
+                let _ = writeln!(f, "  risposta all'annuncio: {accettato}");
+            }
+        }
+        if accettato {
+            self.rifiuti = 0;
+            self.da_ripetere = None;
+        } else if self.rifiuti < ANNUNCI_RIPETUTI {
+            self.rifiuti += 1;
+            self.da_ripetere = Some(Instant::now() + PAUSA_ANNUNCIO);
+        }
     }
 
     fn on_process_negotiated_capabilities(&mut self, _: ClipboardGeneralCapabilityFlags) {}
@@ -263,6 +302,30 @@ mod test {
         c.on_remote_copy(&testo);
         c.on_format_data_response(FormatDataResponse::new_unicode_string("x"));
         assert_eq!(c.azioni(), []);
+    }
+
+    #[test]
+    fn un_annuncio_rifiutato_si_ripete_finche_il_server_lo_accetta() {
+        let mut c = Canale::new(Appunti::DueVersi);
+        c.on_ready();
+        c.offri();
+        assert_eq!(c.azioni(), [Azione::Annuncia(true)]);
+        c.on_format_list_response(false);
+        assert_eq!(c.azioni(), [], "non subito");
+        c.da_ripetere = Some(Instant::now());
+        assert_eq!(c.azioni(), [Azione::Annuncia(true)]);
+        c.on_format_list_response(true);
+        assert_eq!(c.da_ripetere, None);
+
+        for _ in 0..ANNUNCI_RIPETUTI {
+            c.on_format_list_response(false);
+            assert!(c.da_ripetere.take().is_some());
+        }
+        c.on_format_list_response(false);
+        assert_eq!(c.da_ripetere, None, "non all'infinito");
+        c.offri();
+        c.on_format_list_response(false);
+        assert!(c.da_ripetere.is_some(), "un testo nuovo ricomincia");
     }
 
     #[test]

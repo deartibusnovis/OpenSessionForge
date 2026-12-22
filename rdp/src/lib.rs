@@ -508,6 +508,7 @@ fn ciclo(
             }
         }
         for a in appunti(&mut attivo).map(Canale::azioni).unwrap_or_default() {
+            diag!("  {:6.1} appunti {a:?}", inizio.elapsed().as_secs_f32());
             let c = attivo
                 .get_svc_processor_mut::<CliprdrClient>()
                 .expect("canale presente");
