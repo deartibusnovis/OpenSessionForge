@@ -23,6 +23,7 @@ import 'package:osf_app/aree.dart';
 import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/diretta.dart';
@@ -82,7 +83,23 @@ class _OsfAppState extends State<OsfApp> {
   final _blocco = BloccoApp();
 
   @override
+  void initState() {
+    super.initState();
+    caratteri.addListener(_cambiatiCaratteri);
+  }
+
+  /// All'avvio li legge la pagina mentre si costruisce: il tema si rifa' appena finito.
+  void _cambiatiCaratteri() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      })
+      ..scheduleFrame();
+  }
+
+  @override
   void dispose() {
+    caratteri.removeListener(_cambiatiCaratteri);
     dimenticaBlocco(chiave: BloccoApp.chiave);
     _blocco.dispose();
     super.dispose();
@@ -527,7 +544,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       items: [
         PopupMenuItem(
           key: const Key('area-menu:blocca'),
-          height: 36,
+          height: altezzaVoceMenu(),
           enabled: area.schede.any((s) => !s.bloccata),
           value: () => _bloccaSchede('l\'area «${area.nome}»', () => area.schede),
           child: const Text('Blocca area...'),
@@ -535,27 +552,27 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         if (area.schede.any((s) => s.bloccata))
           PopupMenuItem(
             key: const Key('area-menu:sblocca'),
-            height: 36,
+            height: altezzaVoceMenu(),
             value: () => _sbloccaInsieme('l\'area «${area.nome}»', area.schede),
             child: const Text('Sblocca area...'),
           ),
         PopupMenuItem(
           key: const Key('area-menu:rinomina'),
-          height: 36,
+          height: altezzaVoceMenu(),
           value: () => _rinominaArea(area),
           child: const Text('Rinomina...'),
         ),
         if (_aree.length > 1)
           PopupMenuItem(
             key: const Key('area-menu:elimina'),
-            height: 36,
+            height: altezzaVoceMenu(),
             value: () => _eliminaArea(area),
             child: const Text('Elimina, le schede restano aperte'),
           )
         else
           PopupMenuItem(
             key: const Key('area-menu:nascondi'),
-            height: 36,
+            height: altezzaVoceMenu(),
             value: () {
               setState(() => _mostraAree = false);
               _salvaUi();
@@ -603,7 +620,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Voce «Colore» del menu di una scheda, con i colori a cascata.
   PopupMenuEntry<VoceMenu> _voceColore(_Scheda s) => VoceColore(
     key: const Key('scheda-menu:colore'),
-    height: 36,
+    height: altezzaVoceMenu(),
     eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
     attuale: s.colore,
     effettivo: _coloreDi(s),
@@ -810,10 +827,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   static PopupMenuEntry<Object> _voceStruttura(_Struttura s) =>
-      PopupMenuItem(key: Key('menu:${s.name}'), height: _altezzaVoce, value: s, child: Text(s.testo));
-
-  /// Le voci di menu dell'albero sono tante: compatte entrano anche in una finestra bassa.
-  static const _altezzaVoce = 36.0;
+      PopupMenuItem(key: Key('menu:${s.name}'), height: altezzaVoceMenu(), value: s, child: Text(s.testo));
 
   /// Menu del tasto destro nello spazio vuoto sotto l'albero.
   Future<void> _menuSfondo(Offset dove) async {
@@ -823,13 +837,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       items: [
         PopupMenuItem(
           key: const Key('menu:nuovaCartella'),
-          height: _altezzaVoce,
+          height: altezzaVoceMenu(),
           value: _nuovaCartella,
           child: Text(_Struttura.nuovaCartella.testo),
         ),
         PopupMenuItem(
           key: const Key('menu:cestino'),
-          height: _altezzaVoce,
+          height: altezzaVoceMenu(),
           value: _apriCestino,
           child: const Text('Cestino...'),
         ),
@@ -973,13 +987,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceColore(
         key: const Key('menu:colore'),
         eredita: 'Eredita dalla cartella sopra',
-        height: _altezzaVoce,
+        height: altezzaVoceMenu(),
         attuale: colore.locale ? colore.valore ?? '' : null,
         effettivo: colore.valore,
         valore: (scelta) => _Scelta(scelta.valore),
       ),
-      const PopupMenuItem(key: Key('menu:gruppo'), height: _altezzaVoce, value: 'gruppo', child: Text('Gruppo...')),
-      const PopupMenuItem(key: Key('menu:area'), height: _altezzaVoce, value: 'area', child: Text('Area di lavoro...')),
+      PopupMenuItem(
+        key: const Key('menu:gruppo'),
+        height: altezzaVoceMenu(),
+        value: 'gruppo',
+        child: const Text('Gruppo...'),
+      ),
+      PopupMenuItem(
+        key: const Key('menu:area'),
+        height: altezzaVoceMenu(),
+        value: 'area',
+        child: const Text('Area di lavoro...'),
+      ),
     ];
   }
 
@@ -997,26 +1021,26 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, schermo),
       items: [
-        const PopupMenuItem(height: _altezzaVoce, value: _Apertura.normale, child: Text('Connetti')),
-        const PopupMenuItem(
-          key: Key('menu:altre'),
-          height: _altezzaVoce,
+        PopupMenuItem(height: altezzaVoceMenu(), value: _Apertura.normale, child: const Text('Connetti')),
+        PopupMenuItem(
+          key: const Key('menu:altre'),
+          height: altezzaVoceMenu(),
           value: _Apertura.altre,
-          child: Text('Connetti con altre credenziali...'),
+          child: const Text('Connetti con altre credenziali...'),
         ),
         if (v.protocollo == 'SSH')
-          const PopupMenuItem(
-            key: Key('menu:sftp'),
-            height: _altezzaVoce,
+          PopupMenuItem(
+            key: const Key('menu:sftp'),
+            height: altezzaVoceMenu(),
             value: _Apertura.file,
-            child: Text('Apri SFTP'),
+            child: const Text('Apri SFTP'),
           ),
         if (_haPassi(v))
-          const PopupMenuItem(
-            key: Key('menu:senza-passi'),
-            height: _altezzaVoce,
+          PopupMenuItem(
+            key: const Key('menu:senza-passi'),
+            height: altezzaVoceMenu(),
             value: _Apertura.senzaPassi,
-            child: Text('Connetti senza eseguire i passi'),
+            child: const Text('Connetti senza eseguire i passi'),
           ),
         const PopupMenuDivider(),
         for (final s in _Struttura.values)
@@ -1357,7 +1381,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           v.voce ??
               PopupMenuItem(
                 key: Key('scheda-menu:${v.id ?? v.testo}'),
-                height: 36,
+                height: altezzaVoceMenu(),
                 value: v,
                 enabled: v.azione != null,
                 child: Text(v.testo),
@@ -1713,6 +1737,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       incollaDestro: _incollaDestro,
       bloccoDopo: _bloccoDopo,
       vaultDopo: _vaultDopo,
+      caratteri: caratteri.value,
     ), vault: _vault.esiste);
     if (scelta == null || !mounted) return;
     setState(() {
@@ -1723,6 +1748,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _incollaDestro = scelta.incollaDestro;
       _bloccoDopo = scelta.bloccoDopo;
       _vaultDopo = scelta.vaultDopo;
+      caratteri.value = scelta.caratteri;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -2337,6 +2363,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _caricaUi() {
     try {
       final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
+      caratteri.value = caratteriDaJson(dati['caratteri']);
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
       if (_tutte.isEmpty) _leggiAree(dati);
@@ -2417,6 +2444,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'incollaDestro': _incollaDestro,
           'bloccoDopo': _bloccoDopo,
           'vaultDopo': _vaultDopo,
+          'caratteri': caratteriInJson(caratteri.value),
           'hello': helloAttivo.value,
           'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
@@ -2636,8 +2664,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scorriAlbero.hasClients) return;
       final p = _scorriAlbero.position;
-      final riga = _visibili.indexWhere((v) => v.percorso == percorso) * _RigaAlbero.altezza;
-      if (riga >= p.pixels && riga + _RigaAlbero.altezza <= p.pixels + p.viewportDimension) return;
+      final riga = _visibili.indexWhere((v) => v.percorso == percorso) * altezzaRigaElenco();
+      if (riga >= p.pixels && riga + altezzaRigaElenco() <= p.pixels + p.viewportDimension) return;
       p.jumpTo((riga - p.viewportDimension / 2).clamp(0, p.maxScrollExtent));
     });
   }
@@ -3050,6 +3078,33 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
+  /// Le sessioni restano dove sono: basta «Annulla», senza chiedere conferma.
+  void _svuotaRecenti() {
+    final prima = _recenti;
+    void metti(Iterable<String> percorsi) {
+      setState(() => _recenti = percorsi.take(_maxRecenti).toList());
+      _salvaUi();
+    }
+
+    metti(const []);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Recenti svuotati.'),
+          duration: const Duration(seconds: 6),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Annulla',
+            // Quelle aperte nel frattempo restano in cima.
+            onPressed: () {
+              if (mounted) metti({..._recenti, ...prima});
+            },
+          ),
+        ),
+      );
+  }
+
   /// Ultime sessioni aperte, in cima all'albero: clic seleziona, doppio clic o ▶ riapre.
   Widget _sezioneRecenti() {
     if (_archivio == null) return const SizedBox.shrink();
@@ -3071,19 +3126,30 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               _salvaUi();
             },
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+              padding: const EdgeInsets.fromLTRB(8, 4, 2, 2),
               child: Row(
                 children: [
                   Icon(_mostraRecenti ? Icons.expand_more : Icons.chevron_right, size: 14, color: Osf.tenue),
                   const SizedBox(width: 4),
-                  Text(
-                    'RECENTI · ${voci.length}',
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.8,
-                      color: Osf.tenue,
+                  Expanded(
+                    child: Text(
+                      'RECENTI · ${voci.length}',
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.8,
+                        color: Osf.tenue,
+                      ),
                     ),
+                  ),
+                  IconButton(
+                    key: const Key('svuota-recenti'),
+                    iconSize: 14,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 22, height: 18),
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Svuota i recenti',
+                    onPressed: _svuotaRecenti,
                   ),
                 ],
               ),
@@ -3104,7 +3170,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                     onDoubleTap: () => _apri(v),
                     onSecondaryTapUp: (e) => _menuSessione(v, e.globalPosition),
                     child: SizedBox(
-                      height: _RigaAlbero.altezza,
+                      height: altezzaRigaElenco(),
                       child: Padding(
                         padding: const EdgeInsets.only(left: 26, right: 2),
                         child: Row(
@@ -3115,7 +3181,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                               child: Text(
                                 v.nome,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 13, height: 1.1, color: Color(0xFFCDD3DE)),
+                                style: stileCarattere(caratteri.value.elenco)
+                                    .copyWith(height: 1.1, color: const Color(0xFFCDD3DE)),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -3123,7 +3190,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                               child: Text(
                                 v.percorso.contains('/') ? v.percorso.substring(0, v.percorso.lastIndexOf('/')) : '',
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 11, color: Osf.tenue),
+                                style: stileCarattere(caratteri.value.elenco)
+                                    .copyWith(fontSize: caratteri.value.elenco.dimensione - 2, color: Osf.tenue),
                               ),
                             ),
                             IconButton(
@@ -3395,7 +3463,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       controller: _scorriAlbero,
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: voci.length,
-      itemExtent: _RigaAlbero.altezza,
+      itemExtent: altezzaRigaElenco(),
       itemBuilder: (context, i) {
         final v = voci[i];
         final aperta = _aperte.contains(v.percorso);
@@ -3668,7 +3736,6 @@ class _RigaAlbero extends StatefulWidget {
     this.colore,
   });
 
-  static const altezza = 22.0;
   static const passo = 16.0;
 
   final VoceAlbero voce;
@@ -3730,7 +3797,7 @@ class _RigaAlberoState extends State<_RigaAlbero> {
                     left: 4 + _RigaAlbero.passo * livello,
                     top: 0,
                     width: _RigaAlbero.passo,
-                    height: _RigaAlbero.altezza,
+                    height: altezzaRigaElenco(),
                     child: GestureDetector(
                       key: Key('espandi:${v.percorso}'),
                       behavior: HitTestBehavior.opaque,
@@ -3748,11 +3815,8 @@ class _RigaAlberoState extends State<_RigaAlbero> {
                         child: Text(
                           v.nome,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            height: 1.1,
-                            color: widget.selezionata ? Osf.testo : const Color(0xFFCDD3DE),
-                          ),
+                          style: stileCarattere(caratteri.value.elenco)
+                              .copyWith(height: 1.1, color: widget.selezionata ? Osf.testo : const Color(0xFFCDD3DE)),
                         ),
                       ),
                       if (widget.colore case final c?)

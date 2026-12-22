@@ -81,6 +81,7 @@ utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è att
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
 della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
+La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
 
 ## File con SFTP (0.1.29)
 
@@ -480,7 +481,13 @@ l'interfaccia e JetBrains Mono per terminale e valori, licenza SIL OFL in `asset
 albero a sinistra, schede delle sessioni al centro, proprietà a destra con l'origine di ogni valore
 (locale, da cartella, predefinito). I pannelli laterali si nascondono dalla barra in alto (Albero, Proprietà) o con le doppie frecce,
 si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
-La personalizzazione dell'aspetto (R16) arriva dopo la 0.1.
+Colori e misure sono fissi.
+
+Dalla 0.1.38 si scelgono i caratteri (prima parte di R16), in Strumenti › Opzioni: famiglia e dimensione per menu,
+elenco delle sessioni e terminali, per tutta l'app, salvati in `ui.json`. L'altezza delle righe segue la dimensione. Su
+Windows l'elenco viene da DirectWrite (`windows/runner/fonts.cpp`), la stessa fonte da cui Flutter risolve i nomi; per i
+terminali mostra solo i caratteri a larghezza fissa. Un carattere disinstallato lascia il posto a quello incluso
+nell'app. Mancano tema, colori, sfondo e i valori per cartella, sessione e scheda.
 
 ## Comandi (dalla cartella `app/`)
 

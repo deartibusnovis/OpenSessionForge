@@ -4,6 +4,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/blocco.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
@@ -361,7 +362,7 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
     onPressed: () => Navigator.pop(context, widget.valore((valore: valore))),
     child: SizedBox(
       width: _larghezza - 90,
-      child: Text(testo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+      child: Text(testo, overflow: TextOverflow.ellipsis),
     ),
   );
 
@@ -396,7 +397,7 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
           padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
           child: Row(
             children: [
-              const Expanded(child: Text('Colore')),
+              Expanded(child: Text('Colore', style: stileCarattere(caratteri.value.menu))),
               if (widget.effettivo != null) Campione(widget.effettivo, lato: 12),
               const SizedBox(width: 8),
               const Icon(Icons.arrow_right, size: 20, color: Osf.attenuato),

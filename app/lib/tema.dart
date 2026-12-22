@@ -1,7 +1,8 @@
 // Tema scuro della 0.1, preso dal mockup della finestra principale (palette, font, misure).
-// La personalizzazione dell'aspetto (R16) arriva dopo la 0.1: per ora i valori sono fissi qui.
+// Della personalizzazione dell'aspetto (R16) ci sono i caratteri (caratteri.dart); colori e misure sono fissi qui.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:xterm/xterm.dart';
 
 /// Colori del mockup.
@@ -53,7 +54,9 @@ IconData iconaProtocollo(String protocollo) => switch (protocollo) {
   _ => Icons.terminal,
 };
 
+/// Segue i caratteri scelti in Opzioni: va ricreato quando cambiano.
 ThemeData temaOsf() {
+  final stileMenu = stileCarattere(caratteri.value.menu);
   final schema = ColorScheme.fromSeed(seedColor: Osf.primario, brightness: Brightness.dark).copyWith(
     primary: Osf.primario,
     onPrimary: Colors.white,
@@ -158,8 +161,24 @@ ThemeData temaOsf() {
       backgroundColor: Osf.rialzato,
       contentTextStyle: TextStyle(fontFamily: Osf.ui, fontSize: 13, color: Osf.testo),
     ),
+    menuTheme: const MenuThemeData(
+      style: MenuStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4))),
+    ),
+    menuButtonTheme: MenuButtonThemeData(
+      style: ButtonStyle(
+        textStyle: WidgetStatePropertyAll(stileMenu),
+        minimumSize: WidgetStatePropertyAll(Size(0, altezzaVoceMenu())),
+        // L'altezza e' gia' quella voluta: la densita' compatta la ridurrebbe ancora.
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
     popupMenuTheme: PopupMenuThemeData(
       color: Osf.pannello,
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (stati) => stileMenu.copyWith(color: stati.contains(WidgetState.disabled) ? Osf.tenue : Osf.testo),
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Osf.raggio),
         side: const BorderSide(color: Osf.bordoMenu),
@@ -172,9 +191,6 @@ ThemeData temaOsf() {
     ),
   );
 }
-
-/// Stile del terminale: JetBrains Mono su sfondo del centro.
-const stileTerminale = TerminalStyle(fontSize: 13.5, fontFamily: Osf.mono);
 
 const temaTerminale = TerminalTheme(
   cursor: Osf.accento,

@@ -2,16 +2,20 @@
 // Nessun server: le sessioni sintetiche puntano a host inesistenti, le schede restano aperte.
 // Esecuzione dalla cartella app/: flutter test integration_test/menu_test.dart -d linux (o windows).
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/tema.dart';
 import 'package:osf_app/vista.dart';
+import 'package:xterm/xterm.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -189,5 +193,98 @@ void main() {
     await t.pumpAndSettle();
     await t.binding.setSurfaceSize(null);
     await t.pumpAndSettle();
+  });
+
+  testWidgets('menu compatti, caratteri scelti in Opzioni, Recenti svuotati e ripresi', (t) async {
+    addTearDown(() => caratteri.value = caratteriPredefiniti);
+    final cartella = Directory.systemTemp.createTempSync('osf-caratteri-');
+    addTearDown(() => cartella.deleteSync(recursive: true));
+    final sep = Platform.pathSeparator;
+    String salvate() => File('${cartella.path}${sep}ui.json').readAsStringSync();
+    final host = find.byKey(const Key('nodo:Azienda/Rete/host-a'));
+    final recente = find.byKey(const Key('recente:Azienda/Rete/host-a'));
+
+    // I caratteri del sistema arrivano davvero, con la larghezza fissa riconosciuta.
+    final sistema = {for (final c in await leggiCaratteriDiSistema()) c.nome: c.fisso};
+    expect(sistema, isNotEmpty);
+    if (Platform.isWindows) {
+      expect(sistema['Consolas'], isTrue);
+      expect(sistema['Arial'], isFalse);
+    }
+    final fisso = sistema.entries.firstWhere((c) => c.value && c.key != Osf.mono).key;
+
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: '${cartella.path}${sep}archivio.json'));
+    await t.pumpAndSettle();
+    await menu(t, ['File', 'Importa', 'importa-sessioni']);
+    await t.tap(find.byKey(const Key('conferma-import')));
+    await t.pumpAndSettle();
+
+    await menu(t, ['Visualizza']);
+    double alta(String voce) => t.getSize(find.byKey(Key('menu:$voce'))).height;
+    expect((alta('Albero'), alta('Proprietà')), (26, 26));
+    await menu(t, ['Albero']);
+    await menu(t, ['Visualizza', 'Albero']);
+
+    for (final p in ['Azienda', 'Azienda/Rete']) {
+      if (host.evaluate().isNotEmpty) break;
+      if (p == 'Azienda' && find.byKey(const Key('nodo:Azienda/Rete')).evaluate().isNotEmpty) continue;
+      await t.tap(find.byKey(Key('nodo:$p')));
+      await t.pumpAndSettle();
+    }
+    expect(t.getSize(host).height, 22);
+    await t.tap(host);
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.byKey(const Key('apri:Azienda/Rete/host-a')));
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+
+    // I recenti si svuotano senza chiedere, e «Annulla» li riporta.
+    expect(recente, findsOneWidget);
+    await t.tap(find.byKey(const Key('svuota-recenti')));
+    await t.pumpAndSettle();
+    expect(recente, findsNothing);
+    expect(host, findsOneWidget);
+    expect(salvate(), contains('"recenti":[]'));
+    await t.tap(find.descendant(of: find.byType(SnackBar), matching: find.text('Annulla')));
+    await t.pumpAndSettle();
+    expect(recente, findsOneWidget);
+    expect(salvate(), contains('"recenti":["Azienda/Rete/host-a"]'));
+
+    // Scelti in Opzioni, i caratteri valgono subito, anche nella scheda gia' aperta.
+    await menu(t, ['Strumenti', 'Opzioni...']);
+    Future<void> scegli(Finder campo, String testo) async {
+      await t.ensureVisible(campo);
+      await t.pumpAndSettle();
+      await t.tap(campo);
+      await t.pumpAndSettle();
+      final voce = find.text(testo).last;
+      await t.ensureVisible(voce);
+      await t.pumpAndSettle();
+      await t.tap(voce);
+      await t.pumpAndSettle();
+    }
+
+    await scegli(find.byKey(const ValueKey('dimensione:menu:13.0')), '16');
+    await scegli(find.byKey(const ValueKey('dimensione:elenco:13.0')), '16');
+    final campo = find.byKey(const Key('carattere:terminale'));
+    await t.ensureVisible(campo);
+    await t.enterText(find.descendant(of: campo, matching: find.byType(TextField)), fisso);
+    await t.pumpAndSettle();
+    await t.tap(find.widgetWithText(MenuItemButton, fisso).hitTestable().first);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('opzioni:salva')));
+    await t.pumpAndSettle();
+    expect(t.widget<TerminalView>(find.byType(TerminalView)).textStyle.fontFamily, fisso);
+    expect(t.getSize(host).height, 27);
+    expect(caratteriDaJson((jsonDecode(salvate()) as Map)['caratteri']).terminale.famiglia, fisso);
+    await menu(t, ['Visualizza']);
+    expect(alta('Proprietà'), 32);
+
+    // Lo zoom resta della scheda; la dimensione normale e' quella di Opzioni.
+    double terminale() => t.widget<TerminalView>(find.byType(TerminalView)).textStyle.fontSize;
+    await menu(t, ['Ingrandisci carattere']);
+    expect(terminale(), 14.5);
+    await menu(t, ['Visualizza', 'Dimensione normale']);
+    expect(terminale(), 13.5);
   });
 }

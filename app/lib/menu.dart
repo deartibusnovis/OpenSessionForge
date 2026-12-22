@@ -5,12 +5,13 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/blocco.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.34';
+const versioneApp = '0.1.38';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -34,6 +35,7 @@ typedef Opzioni = ({
 
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int vaultDopo,
+  Caratteri caratteri,
 });
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
@@ -94,7 +96,7 @@ class BarraMenu extends StatelessWidget {
 
   Widget _voce(VoceMenu v) {
     final chiave = Key('menu:${v.id ?? v.testo}');
-    final testo = Text(v.testo, style: const TextStyle(fontSize: 13));
+    final testo = Text(v.testo);
     if (v.figli case final figli?) {
       return SubmenuButton(key: chiave, menuChildren: [for (final f in figli) _voce(f)], child: testo);
     }
@@ -112,7 +114,7 @@ class BarraMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 28,
+      height: altezzaVoceMenu() + 2,
       width: double.infinity,
       color: Osf.barra,
       // Finestra molto stretta: i menu scorrono invece di uscire dallo spazio.
@@ -144,6 +146,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     bool? avvisaVersioni,
     int? bloccoDopo,
     int? vaultDopo,
+    Caratteri? caratteri,
   }) => (
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
@@ -152,6 +155,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
     bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
     vaultDopo: vaultDopo ?? scelta.vaultDopo,
+    caratteri: caratteri ?? scelta.caratteri,
   );
   return showDialog<Opzioni>(
     context: context,
@@ -243,6 +247,11 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Avvisa quando esce una versione nuova'),
                 subtitle: const Text('Controlla su GitHub all\'avvio e ogni ora, senza inviare dati tuoi.'),
+              ),
+              const Divider(height: 24),
+              SceltaCaratteri(
+                valore: scelta.caratteri,
+                onCambia: (c) => aggiorna(() => scelta = con(caratteri: c)),
               ),
             ],
           ),
