@@ -25,6 +25,7 @@ import 'package:osf_app/profili.dart';
 import 'package:osf_app/riepilogo.dart';
 import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/src/rust/api/rdp.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:osf_app/vault.dart';
@@ -153,6 +154,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
     final id = 'scheda-${_contatore++}';
     final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
+    final registratore = comandi ?? (d.protocollo == 'RDP' ? ComandiRegistrazione() : null);
     final connessa = ValueNotifier(false);
     // Menu e pallino di registrazione seguono lo stato della scheda.
     void aggiornaMenu() {
@@ -160,7 +162,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     connessa.addListener(aggiornaMenu);
-    comandi?.registrazione.addListener(aggiornaMenu);
+    registratore?.registrazione.addListener(aggiornaMenu);
     comandi?.passi.addListener(aggiornaMenu);
     final Widget corpo = switch (d.protocollo) {
       'SSH' => PaginaTerminale(
@@ -182,6 +184,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         rileggi: rileggi,
         altre: altre,
         connessa: connessa,
+        registratore: registratore,
       ),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
@@ -191,7 +194,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi, connessa));
+      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, registratore, connessa));
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -236,22 +239,29 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  /// Avvia la registrazione dell'output di una scheda SSH, o la ferma se e' in corso.
-  Future<void> _registraOutput(_Scheda s) async {
-    final c = s.comandi;
+  /// Avvia la registrazione di una scheda (testo per SSH, video per RDP), o la ferma se e' in corso.
+  Future<void> _registra(_Scheda s) async {
+    final c = s.registratore;
     if (c == null) return;
+    final video = s.protocollo == 'RDP';
     final attuale = c.registrazione.value;
     if (attuale != null) {
-      c.fermaRegistrazione?.call();
-      _mostraErrore('Registrazione salvata in $attuale');
+      if (c.fermaRegistrazione?.call() ?? true) _mostraErrore('Registrazione salvata in $attuale');
       return;
     }
     try {
-      final dove = await getSaveLocation(suggestedName: nomeRegistrazione(s.titolo, DateTime.now()));
+      final dove = await getSaveLocation(
+        suggestedName: nomeRegistrazione(s.titolo, DateTime.now(), estensione: video ? 'mp4' : 'log'),
+      );
       // Nel frattempo la scheda puo' essersi chiusa o scollegata.
       if (dove == null || !mounted || !_schede.contains(s) || !s.connessa.value) return;
-      c.registra?.call(dove.path);
-      _mostraErrore('Registrazione avviata. Il file è in chiaro e può contenere dati sensibili: ${dove.path}');
+      await c.registra?.call(dove.path);
+      if (!mounted) return;
+      _mostraErrore(
+        video
+            ? 'Registrazione avviata. Il video mostra tutto ciò che passa sul desktop remoto: ${dove.path}'
+            : 'Registrazione avviata. Il file è in chiaro e può contenere dati sensibili: ${dove.path}',
+      );
     } catch (e) {
       if (mounted) _mostraErrore('Registrazione non avviata: $e');
     }
@@ -259,12 +269,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   VoceMenu _voceRegistra(_Scheda? s) {
-    final inCorso = s?.comandi?.registrazione.value != null;
-    final possibile = s != null && s.comandi != null && s.connessa.value;
+    final inCorso = s?.registratore?.registrazione.value != null;
+    final possibile = s?.registratore?.registra != null && s!.connessa.value;
+    final avvia = s?.protocollo != 'RDP'
+        ? 'Registra output...'
+        : (videoDisponibile() ? 'Registra video...' : 'Registra video (solo Windows)');
     return VoceMenu(
-      inCorso ? 'Ferma registrazione' : (s?.protocollo == 'RDP' ? 'Registra output (solo SSH)' : 'Registra output...'),
+      inCorso ? 'Ferma registrazione' : avvia,
       id: 'registra',
-      azione: possibile ? () => _registraOutput(s) : null,
+      azione: possibile ? () => _registra(s) : null,
     );
   }
 
@@ -338,12 +351,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   void _fermaRegistrazioni() {
     for (final s in _schede) {
-      s.comandi?.fermaRegistrazione?.call();
+      s.registratore?.fermaRegistrazione?.call();
     }
   }
 
   void _chiudiScheda(int i) {
     final chiusa = _schede[i];
+    // Subito, non quando la pagina si smonta: con l'ultima scheda puo' chiudersi anche l'app.
+    chiusa.registratore?.fermaRegistrazione?.call();
     setState(() {
       _schede.removeAt(i);
       if (_attiva > i || _attiva >= _schede.length) _attiva--;
@@ -667,7 +682,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                     onPressed: () => _chiudiScheda(i),
                   ),
                   const SizedBox(width: 4),
-                  if (sc.comandi?.registrazione.value case final file?)
+                  if (sc.registratore?.registrazione.value case final file?)
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
                       child: Tooltip(
@@ -1910,15 +1925,20 @@ class _ManigliaState extends State<_Maniglia> {
 }
 
 class _Scheda {
-  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi, this.connessa);
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.registratore, this.connessa);
 
   final ValueNotifier<bool> connessa;
 
   /// Ogni scheda ha il suo ambito: cambiando scheda la tastiera passa a quella in primo piano.
   final FocusScopeNode fuoco = FocusScopeNode(debugLabel: 'scheda');
 
+  final ComandiRegistrazione? registratore;
+
   /// Comandi del terminale, solo per le schede SSH.
-  final ComandiTerminale? comandi;
+  ComandiTerminale? get comandi => switch (registratore) {
+    final ComandiTerminale t => t,
+    _ => null,
+  };
   final String chiave;
 
   /// Chiave globale: la scheda conserva stato e connessione anche se il layout attorno cambia.

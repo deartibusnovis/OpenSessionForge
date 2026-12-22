@@ -170,3 +170,16 @@ fn registrazione_con_thread() {
     assert!((5..=40).contains(&e.fotogrammi), "{}", dati(&e));
     assert!(s < 12.0, "testo poco nitido: {s}");
 }
+
+/// Rilegge il file in OSF_VIDEO_FILE, registrato dall'app (app/tool/prova_video_rdp.ps1).
+#[test]
+fn file_indicato() {
+    let Ok(f) = std::env::var("OSF_VIDEO_FILE") else {
+        return;
+    };
+    let e = esamina(f.as_ref()).unwrap();
+    println!("{}", dati(&e));
+    assert_eq!((e.larghezza, e.altezza), (1280, 800));
+    assert!(e.fotogrammi >= 1 && e.durata_ms >= 1000, "{}", dati(&e));
+    assert!(e.ultimo.iter().any(|p| *p > 60), "l'ultimo fotogramma non e' nero");
+}

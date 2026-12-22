@@ -2032,6 +2032,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "osf-video"
+version = "0.1.0"
+dependencies = [
+ "windows",
+]
+
+[[package]]
 name = "osf_bridge"
 version = "0.1.0"
 dependencies = [
@@ -2044,6 +2051,7 @@ dependencies = [
  "osf-rdp",
  "osf-ssh",
  "osf-vault",
+ "osf-video",
  "tokio",
  "zeroize",
 ]
