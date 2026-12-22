@@ -5,6 +5,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/profili.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/tema.dart';
@@ -125,6 +126,7 @@ Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Creden
     }
     if (c.salvaNelProfilo) {
       compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
+      profiliCambiati.value++;
     }
     final passphrase = d.protocollo == 'SSH' && c.metodo == 'chiave';
     final segreto = passphrase ? c.passphrase : c.password;

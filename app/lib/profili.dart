@@ -9,6 +9,44 @@ import 'package:osf_app/tema.dart';
 
 const metodiProfilo = {'password': 'Password', 'chiave': 'Chiave privata', 'interattiva': 'Interattiva (MFA)'};
 
+IconData iconaMetodo(String metodo) => switch (metodo) {
+  'chiave' => Icons.key,
+  'interattiva' => Icons.phonelink_lock,
+  _ => Icons.password,
+};
+
+/// Utente, tipo di accesso e cosa manca, su una riga.
+String descriviProfilo(ProfiloAuth p) => [
+  if (p.utente.isNotEmpty) p.utente,
+  metodiProfilo[p.metodo] ?? p.metodo,
+  if (p.manca.isNotEmpty) 'manca ${p.manca}',
+].join(' · ');
+
+/// Cambia a ogni profilo creato, modificato o eliminato: chi li mostra li rilegge.
+final profiliCambiati = ValueNotifier<int>(0);
+
+/// Chiede i dati di un profilo (nuovo se `p` e' null) e lo salva. Restituisce il nome salvato, o
+/// null se annullato; se il salvataggio non riesce solleva l'errore di Rust.
+Future<String?> modificaProfilo(
+  BuildContext context,
+  Archivio archivio,
+  String? percorsoArchivio,
+  ProfiloAuth? p,
+) async {
+  final r = await _chiediProfilo(context, p, percorsoArchivio);
+  if (r == null) return null;
+  archivio.salvaProfilo(
+    archivio: percorsoArchivio,
+    vecchio: p?.nome,
+    nome: r.nome,
+    utente: r.utente,
+    metodo: r.metodo,
+    chiave: r.chiave,
+  );
+  profiliCambiati.value++;
+  return r.nome;
+}
+
 /// Finestra con l'elenco dei profili. Restituisce true se qualcosa e' cambiato.
 Future<bool> gestisciProfili(BuildContext context, Archivio archivio, String? percorsoArchivio) async {
   final cambiato = await showDialog<bool>(
@@ -49,17 +87,8 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   }
 
   Future<void> _modifica(ProfiloAuth? p) async {
-    final r = await _chiediProfilo(context, p, widget.percorsoArchivio);
-    if (r == null) return;
     try {
-      widget.archivio.salvaProfilo(
-        archivio: widget.percorsoArchivio,
-        vecchio: p?.nome,
-        nome: r.nome,
-        utente: r.utente,
-        metodo: r.metodo,
-        chiave: r.chiave,
-      );
+      if (await modificaProfilo(context, widget.archivio, widget.percorsoArchivio, p) == null) return;
       _cambiato = true;
       setState(_ricarica);
     } catch (e) {
@@ -141,12 +170,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                           dense: true,
                           title: Text(p.nome),
                           subtitle: Text(
-                            [
-                              if (p.utente.isNotEmpty) p.utente,
-                              metodiProfilo[p.metodo] ?? p.metodo,
-                              if (p.manca.isNotEmpty) 'manca ${p.manca}',
-                              '${p.sessioni} sessioni',
-                            ].join(' · '),
+                            '${descriviProfilo(p)} · ${p.sessioni} sessioni',
                             style: TextStyle(color: p.manca.isNotEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
                           ),
                           onTap: () => _modifica(p),
