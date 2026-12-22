@@ -18,6 +18,9 @@ const tinte = {
   'rosa': Color(0xFFF778BA),
 };
 
+/// Proprietà dell'albero che riguardano le schede e non la connessione.
+const proprietaScheda = {'colore', 'gruppo', 'area'};
+
 /// Lunghezza massima del nome di un gruppo, di un'area o di una scheda, come nel core.
 const nomeMax = 40;
 
