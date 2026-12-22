@@ -59,8 +59,8 @@ class SelettoreAree extends StatelessWidget {
     required this.onRilascio,
   });
 
-  /// `caduta`: una connessione dell'area e' caduta mentre era nascosta.
-  final List<({String nome, int schede, bool attiva, bool caduta})> aree;
+  /// `caduta`: una connessione dell'area e' caduta mentre era nascosta. `bloccata`: lo sono tutte le sue schede.
+  final List<({String nome, int schede, bool attiva, bool caduta, bool bloccata})> aree;
   final ValueChanged<int> onScegli;
   final void Function(int area, Offset dove) onMenu;
   final VoidCallback onNuova;
@@ -95,7 +95,7 @@ class SelettoreAree extends StatelessWidget {
     ),
   );
 
-  Widget _voce(int i, ({String nome, int schede, bool attiva, bool caduta}) a, bool sopra) {
+  Widget _voce(int i, ({String nome, int schede, bool attiva, bool caduta, bool bloccata}) a, bool sopra) {
     final colore = a.attiva ? Osf.testo : Osf.attenuato;
     return Material(
       color: sopra || a.attiva ? Osf.selezione : Colors.transparent,
@@ -121,6 +121,11 @@ class SelettoreAree extends StatelessWidget {
                 ),
               ),
               if (a.schede > 0) Text('  ${a.schede}', style: const TextStyle(fontSize: 11.5, color: Osf.tenue)),
+              if (a.bloccata)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Icon(Icons.lock_outline, key: Key('area-bloccata:${a.nome}'), size: 13, color: colore),
+                ),
               if (a.caduta)
                 Padding(
                   padding: const EdgeInsets.only(left: 6),

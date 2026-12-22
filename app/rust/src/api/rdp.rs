@@ -8,8 +8,8 @@ use anyhow::{anyhow, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER};
 use osf_rdp::{
-    Appunti, CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata,
-    SessioneRdp,
+    Appunti, CredenzialiRdp, DestinazioneRdp, Dimensioni, EventoRdp, Ingresso, Puntatore,
+    Schermata, SessioneRdp,
 };
 #[cfg(any(windows, test))]
 use osf_video::Codificatore;
@@ -268,8 +268,14 @@ pub struct DesktopRdp {
 }
 
 impl DesktopRdp {
-    /// Connette (TLS con impronta fissata) e avvia la sessione.
-    pub fn connetti(p: ParametriRdp, larghezza: u16, altezza: u16) -> Result<DesktopRdp> {
+    /// Connette (TLS con impronta fissata) e avvia la sessione. Misure in pixel fisici, `scala` in
+    /// percentuale: l'ingrandimento di testi e icone dello schermo locale.
+    pub fn connetti(
+        p: ParametriRdp,
+        larghezza: u16,
+        altezza: u16,
+        scala: u16,
+    ) -> Result<DesktopRdp> {
         let password = match p.vault {
             Some(v) => v.password("RDP", &p.host, p.porta)?.esponi().to_owned(),
             None => p.password,
@@ -293,10 +299,9 @@ impl DesktopRdp {
         };
         let uscita = Arc::new(Mutex::new(Uscita::default()));
         let u = uscita.clone();
-        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, appunti, move |e| {
-            evento(&u, e)
-        })
-        .map_err(|e| anyhow!("{e}"))?;
+        let dimensioni = Dimensioni::nuove(larghezza, altezza, scala);
+        let sessione = osf_rdp::avvia(&dest, &cred, dimensioni, appunti, move |e| evento(&u, e))
+            .map_err(|e| anyhow!("{e}"))?;
         Ok(DesktopRdp {
             sessione: Mutex::new(Some(sessione)),
             bloccato: AtomicBool::new(false),
@@ -315,6 +320,21 @@ impl DesktopRdp {
         }
         u.sink = Some(sink);
         Ok(())
+    }
+
+    /// Chiede al server un'altra risoluzione senza riconnettersi; se non la supporta non cambia nulla.
+    /// Durante un video la richiesta aspetta che finisca.
+    #[frb(sync)]
+    pub fn ridimensiona(&self, larghezza: u16, altezza: u16, scala: u16) {
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.ridimensiona(Dimensioni::nuove(larghezza, altezza, scala));
+        }
+    }
+
+    fn tieni_risoluzione(&self, si: bool) {
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.tieni_risoluzione(si);
+        }
     }
 
     /// Con `si` tastiera, mouse e appunti non arrivano piu' al desktop remoto; immagini e video continuano.
@@ -421,7 +441,11 @@ impl DesktopRdp {
     pub fn avvia_video(&self, file: String) -> Result<()> {
         #[cfg(windows)]
         {
-            avvia_video::<osf_video::Registratore>(&self.uscita, file)?;
+            self.tieni_risoluzione(true);
+            if let Err(e) = avvia_video::<osf_video::Registratore>(&self.uscita, file) {
+                self.tieni_risoluzione(false);
+                return Err(e);
+            }
             if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
                 s.richiedi_fotogramma();
             }
@@ -437,7 +461,9 @@ impl DesktopRdp {
     /// Completa il file. Sincrona, perche' serve anche mentre l'app si chiude.
     #[frb(sync)]
     pub fn ferma_video(&self) -> Result<()> {
-        ferma(&self.uscita)
+        let esito = ferma(&self.uscita);
+        self.tieni_risoluzione(false);
+        esito
     }
 
     pub fn chiudi(&self) -> Result<()> {

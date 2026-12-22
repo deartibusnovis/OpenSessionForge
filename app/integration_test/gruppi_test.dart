@@ -151,7 +151,7 @@ void main() {
     await t.enterText(find.byKey(const Key('campo-nome')), 'log');
     await t.pump();
     await tocca(t, 'conferma-nome');
-    await destro(t, 'scheda:log', 'scheda-menu:Colore...');
+    await destro(t, 'scheda:log', 'scheda-menu:colore');
     await tocca(t, 'colore:viola');
     await destro(t, 'scheda:log', 'scheda-menu:Gruppo...');
     await tocca(t, 'nome:nessuno');
@@ -160,6 +160,18 @@ void main() {
     expect(bordo(t, 'host-a'), tinte['rosso']);
     expect(find.textContaining('log · '), findsOneWidget);
     expect(find.byKey(const Key('nodo:$linux/host-b')), findsOneWidget);
+
+    // I colori si aprono accanto alla voce, senza coprirla; un clic fuori chiude tutto.
+    await destro(t, 'scheda:log', 'scheda-menu:colore');
+    final voce = t.getRect(find.byKey(const Key('scheda-menu:colore')));
+    final viola = t.getRect(find.byKey(const Key('colore:viola')));
+    expect(voce.overlaps(viola), isFalse);
+    expect(find.text('Annulla'), findsNothing);
+    await t.tapAt(const Offset(5, 870));
+    await attendi(t);
+    expect(find.byKey(const Key('colore:viola')), findsNothing);
+    expect(find.byKey(const Key('scheda-menu:colore')), findsNothing);
+    expect(bordo(t, 'log'), tinte['viola']);
 
     // Riaperta dopo la chiusura, la disposizione riporta anche l'aspetto delle schede.
     for (final s in ['srv-ssh', 'host-a', 'log']) {
@@ -174,10 +186,16 @@ void main() {
       {'nome': 'log', 'colore': 'viola', 'gruppo': ''},
     ]);
 
+    // Duplicata, la copia ha nome, colore e gruppo dati alla sola scheda.
+    await destro(t, 'scheda:log', 'scheda-menu:Duplica');
+    expect(barra(t), ['gruppo:Produzione', 'host-a', 'log', 'log (2)']);
+    expect(bordo(t, 'log (2)'), tinte['viola']);
+    await tocca(t, 'chiudi:log (2)');
+
     // Tornata alla sessione, la scheda riprende nome, colore e gruppo ereditati.
     await destro(t, 'scheda:log', 'scheda-menu:Nome...');
     await tocca(t, 'nome:eredita');
-    await destro(t, 'scheda:host-b', 'scheda-menu:Colore...');
+    await destro(t, 'scheda:host-b', 'scheda-menu:colore');
     await tocca(t, 'colore:eredita');
     await destro(t, 'scheda:host-b', 'scheda-menu:Gruppo...');
     await tocca(t, 'nome:eredita');

@@ -156,13 +156,24 @@ void main() {
     // «Invia a» si ferma all'area che si vede; qui nessuna e' collegata, quindi nessuna riceve.
     await menu(t, ['Schede', 'invia']);
     await tocca(t, 'invia:tutte');
+    expect(find.text('Nessuna sessione riceve'), findsOneWidget);
+    final escluse = t.widget<Text>(find.byKey(const Key('invia:escluse'))).data!;
+    expect(escluse, startsWith('Escluse 3: '));
     for (final nome in schede(t)) {
-      expect(find.byKey(Key('riceve:$nome')), findsOneWidget);
+      expect(escluse, contains('$nome (non collegata)'));
     }
-    expect(find.text('Nessuna sessione riceve · escluse: 3'), findsOneWidget);
     expect(find.text('Invia a · area Casa'), findsOneWidget);
-    await t.tap(find.text('Annulla'));
-    await attendi(t);
+
+    // Il testo resta chiudendo e riaprendo il riquadro, e non finisce su disco.
+    await t.enterText(find.byKey(const Key('invia:testo')), 'testo-in-corso');
+    await tocca(t, 'componi:chiudi');
+    expect(find.byKey(const Key('componi')), findsNothing);
+    await menu(t, ['Visualizza', 'componi']);
+    expect(find.text('testo-in-corso'), findsOneWidget);
+    await tocca(t, 'componi:chiudi');
+    for (final f in Directory(File(archivio).parent.path).listSync(recursive: true).whereType<File>()) {
+      expect(String.fromCharCodes(f.readAsBytesSync()), isNot(contains('testo-in-corso')), reason: f.path);
+    }
 
     // Rinominata, l'area resta collegata alla cartella; collegata, non si elimina.
     await destro(t, 'area:Lavoro', 'area-menu:rinomina');
@@ -194,5 +205,32 @@ void main() {
     await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
     expect(visibili(t), hasLength(3));
     expect(salvato()['areaAttiva'], 'Casa');
+  });
+
+  testWidgets('eliminata un\'area, l\'ultima resta in vista anche vuota', (t) async {
+    t.view.physicalSize = const Size(1440, 880);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final cartella = Directory('${tmp.path}${Platform.pathSeparator}sola')..createSync();
+    final file = '${cartella.path}${Platform.pathSeparator}archivio.json';
+    Future<void> avvia() async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: file));
+      await attendi(t);
+    }
+
+    await avvia();
+    expect(aree(t), isEmpty, reason: 'senza aree il selettore non compare');
+    await menu(t, ['Visualizza', 'aree', 'nuova-area']);
+    await scrivi(t, 'Casa');
+    expect(aree(t), ['Principale', 'Casa']);
+    await destro(t, 'area:Principale', 'area-menu:elimina');
+    expect(aree(t), ['Casa']);
+    await avvia();
+    expect(aree(t), ['Casa']);
+    await destro(t, 'area:Casa', 'area-menu:nascondi');
+    expect(aree(t), isEmpty);
+    await avvia();
+    expect(aree(t), isEmpty);
   });
 }

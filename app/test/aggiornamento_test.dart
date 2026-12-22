@@ -62,7 +62,7 @@ Future<void> mostra(WidgetTester t, ControlloVersione? c, {bool fermo = false}) 
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            NumeroVersione(installata: '9.9.8', controllo: c),
+            AvvisoVersione(installata: '9.9.8', controllo: c),
             const SizedBox(height: 400),
             const TextField(),
             if (c != null)
@@ -108,14 +108,14 @@ void main() {
   /// Con il timer orario acceso la prova non finirebbe.
   void spegni(ControlloVersione c) => c.automatico(false);
 
-  testWidgets('nessuna novità, o build che non si aggiorna: numero semplice', (t) async {
+  testWidgets('nessuna novità, o build che non si aggiorna: nessun avviso', (t) async {
     motore.nuova = null;
     final c = await avviata(t);
-    expect(find.text('9.9.8'), findsOneWidget);
+    expect(find.byKey(const Key('versione')), findsNothing);
     expect(colorato, findsNothing);
     spegni(c);
     await mostra(t, null);
-    expect(find.text('9.9.8'), findsOneWidget);
+    expect(find.byKey(const Key('versione')), findsNothing);
   });
 
   testWidgets('novità: lampeggia una volta, poi resta colorato; popup con le note', (t) async {
@@ -129,6 +129,7 @@ void main() {
     expect(opacita(t), lessThan(0.3), reason: 'a metà del primo lampeggio');
     await t.pumpAndSettle();
     expect(opacita(t), 1);
+    expect(t.widget<Text>(find.byKey(const Key('versione'))).data, 'Disponibile la 9.9.10');
     expect(t.widget<Text>(find.byKey(const Key('versione'))).style!.color, Osf.sovrascritto);
     expect(find.text('Prima novità finta'), findsOneWidget);
     expect(find.text('Seconda novità finta'), findsOneWidget);

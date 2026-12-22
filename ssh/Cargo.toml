@@ -23,7 +23,10 @@ russh = { version = "0.66", default-features = false, features = [
     "key-encryption",
     "hash-sha1",
 ] }
-tokio = { version = "1", features = ["net", "rt", "macros", "time", "sync"] }
+# raw-string: i nomi remoti restano byte, un server non e' tenuto a usare UTF-8.
+russh-sftp = { version = "4", features = ["raw-string"] }
+tokio = { version = "1", features = ["net", "rt", "macros", "time", "sync", "fs", "io-util"] }
+tokio-util = "0.7"
 zeroize = "1"
 
 [dev-dependencies]

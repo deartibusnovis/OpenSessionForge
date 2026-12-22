@@ -3,10 +3,13 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
+import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
 import 'package:osf_app/sessioni_profilo.dart';
+import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 
 const metodiProfilo = {'password': 'Password', 'chiave': 'Chiave privata', 'interattiva': 'Interattiva (MFA)'};
@@ -90,6 +93,9 @@ class _GestioneProfili extends StatefulWidget {
 
 class _GestioneProfiliState extends State<_GestioneProfili> {
   List<ProfiloAuth> _profili = [];
+
+  /// Titolo della voce di Dashlane, per nome del profilo. Vuoto a vault chiuso.
+  Map<String, String> _daDashlane = const {};
   String? _errore;
   bool _cambiato = false;
 
@@ -102,6 +108,10 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   void _ricarica() {
     try {
       _profili = widget.archivio.profili(archivio: widget.percorsoArchivio);
+      _daDashlane = {
+        for (final p in _profili)
+          if (p.metodo == 'password') p.nome: ?voceCollegata(_riferimento(p)),
+      };
       _errore = null;
     } catch (e) {
       _errore = '$e';
@@ -136,6 +146,22 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
     widget.onVai(percorso);
     Navigator.pop(context, _cambiato);
   }
+
+  Future<void> _dashlane(ProfiloAuth p) async {
+    try {
+      await collegaProfilo(context, p.nome, widget.percorsoArchivio);
+      if (mounted) setState(_ricarica);
+    } catch (e) {
+      if (mounted) setState(() => _errore = testoErrore(e));
+    }
+  }
+
+  /// Da dove arriva la password, se il vault aperto lo dice.
+  String _descrivi(ProfiloAuth p) =>
+      [descriviProfilo(p), if (_daDashlane[p.nome] case final voce?) 'da Dashlane, voce «$voce»'].join(' · ');
+
+  RiferimentoVault _riferimento(ProfiloAuth p) =>
+      RiferimentoVault(archivio: widget.percorsoArchivio, profilo: p.nome, sessione: '');
 
   void _elimina(ProfiloAuth p) {
     try {
@@ -188,7 +214,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                           dense: true,
                           title: Text(p.nome),
                           subtitle: Text(
-                            descriviProfilo(p),
+                            _descrivi(p),
                             style: TextStyle(color: p.manca.isNotEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
                           ),
                           onTap: () => _modifica(p),
@@ -203,6 +229,14 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                                   style: const TextStyle(fontSize: 12),
                                 ),
                               ),
+                              if (p.metodo == 'password')
+                                IconButton(
+                                  key: Key('dashlane-profilo:${p.nome}'),
+                                  iconSize: 16,
+                                  icon: const Icon(Icons.cloud_outlined),
+                                  tooltip: 'Leggi la password da Dashlane',
+                                  onPressed: () => _dashlane(p),
+                                ),
                               IconButton(
                                 key: Key('modifica-profilo:${p.nome}'),
                                 iconSize: 16,

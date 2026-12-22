@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
@@ -43,11 +43,16 @@ jobs:
       - run: flutter test integration_test/finestra_test.dart -d windows
       - run: flutter test integration_test/accesso_test.dart -d windows
       - run: flutter test integration_test/menu_test.dart -d windows
+      - run: flutter test integration_test/riconnetti_test.dart -d windows
+      - run: flutter test integration_test/sftp_test.dart -d windows
       - run: flutter test integration_test/viste_test.dart -d windows
       - run: flutter test integration_test/gruppi_test.dart -d windows
       - run: flutter test integration_test/aree_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
+      - run: flutter test integration_test/dashlane_test.dart -d windows
       - run: flutter test integration_test/blocco_test.dart -d windows
+      - run: flutter test integration_test/blocco_gruppo_test.dart -d windows
+      - run: flutter test integration_test/vault_timer_test.dart -d windows
       - run: flutter test integration_test/passi_test.dart -d windows
       - run: flutter test integration_test/aggiornamento_test.dart -d windows
       - run: cargo test

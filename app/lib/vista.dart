@@ -15,6 +15,39 @@ class SchedaTrascinata {
   final String chiave;
 }
 
+/// Rende `child` un appiglio per trascinare una scheda nella barra o su un riquadro.
+class SchedaTrascinabile extends StatelessWidget {
+  const SchedaTrascinabile({super.key, required this.chiave, required this.titolo, required this.child});
+
+  final String chiave;
+  final String titolo;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Draggable<SchedaTrascinata>(
+      data: SchedaTrascinata(chiave),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      hitTestBehavior: HitTestBehavior.opaque,
+      feedback: Transform.translate(
+        offset: const Offset(12, 8),
+        child: Material(
+          color: Osf.rialzato,
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: Osf.accento),
+            borderRadius: BorderRadius.circular(Osf.raggio),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Text(titolo, style: const TextStyle(fontSize: 13)),
+          ),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// Come la pagina di una sessione disegna la sua intestazione, secondo il riquadro in cui sta.
 class TestataRiquadro extends InheritedWidget {
   const TestataRiquadro({
@@ -24,6 +57,7 @@ class TestataRiquadro extends InheritedWidget {
     required this.nascosta,
     required this.azioni,
     this.nome,
+    this.trascina,
     required super.child,
   });
 
@@ -39,6 +73,9 @@ class TestataRiquadro extends InheritedWidget {
 
   /// Nome dato alla scheda, al posto di quello della sessione.
   final String? nome;
+
+  /// Scheda da spostare trascinando l'intestazione; `null` se le schede sono bloccate.
+  final ({String chiave, String titolo})? trascina;
 
   static TestataRiquadro? of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<TestataRiquadro>();
 
@@ -57,7 +94,8 @@ class TestataRiquadro extends InheritedWidget {
       divisa != old.divisa ||
       nascosta != old.nascosta ||
       azioni.length != old.azioni.length ||
-      nome != old.nome;
+      nome != old.nome ||
+      trascina != old.trascina;
 }
 
 /// Intestazione della pagina di una sessione; `null` a schermo intero.
@@ -71,7 +109,23 @@ PreferredSizeWidget? testataPagina(
   if (t?.nascosta ?? false) return null;
   final divisa = t?.divisa ?? false;
   return AppBar(
-    title: titolo,
+    title: switch (t?.trascina) {
+      null => titolo,
+      // Si afferra tutta la barra, non solo le parole.
+      (:final chiave, titolo: final nome) => SchedaTrascinabile(
+        key: Key('trascina-riquadro:$nome'),
+        chiave: chiave,
+        titolo: nome,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: SizedBox(
+            width: double.infinity,
+            height: divisa ? 30 : 40,
+            child: Align(alignment: Alignment.centerLeft, child: titolo),
+          ),
+        ),
+      ),
+    },
     automaticallyImplyLeading: indietro,
     toolbarHeight: divisa ? 30 : null,
     titleSpacing: divisa ? 10 : null,
@@ -96,6 +150,7 @@ class VistaRiquadri extends StatefulWidget {
     super.key,
     required this.disposizione,
     required this.sessioni,
+    required this.trascinabili,
     required this.aSchermoIntero,
     required this.vuoto,
     required this.onAttiva,
@@ -112,6 +167,9 @@ class VistaRiquadri extends StatefulWidget {
   /// `azioni` si aggiungono ai pulsanti dell'intestazione, per primi.
   /// `nome` solo se la scheda ne ha uno proprio, `colore` colora il bordo del riquadro.
   final Map<String, ({String titolo, String? nome, Color? colore, Widget corpo, List<Widget> azioni})> sessioni;
+
+  /// Un riquadro si sposta trascinandone l'intestazione.
+  final bool trascinabili;
 
   /// Scheda che occupa da sola tutta l'area.
   final String? aSchermoIntero;
@@ -170,6 +228,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                 divisa: widget.disposizione.divisa,
                 nascosta: intera,
                 nome: nome,
+                trascina: r != null && widget.trascinabili ? (chiave: chiave, titolo: titolo) : null,
                 azioni: [
                   if (r != null) ...[
                     ...azioni,

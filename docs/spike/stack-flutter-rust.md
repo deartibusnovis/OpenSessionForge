@@ -21,7 +21,7 @@ Stato iniziale di ogni prova: «da eseguire». Solo dati sintetici.
 | 2 | Guscio Flutter + flutter_rust_bridge che mostra l'albero risolto | Linux (container), PC Windows, poi Android e iOS | **superato su Linux e Windows** |
 | 3a | SSH con russh: i cinque metodi di R03 su OpenSSH di laboratorio | container / CI Ubuntu; build e unit test sul PC Windows | **superato** |
 | 3b | Terminale Flutter collegato a russh, tastiera fisica e mobile | Linux (container), PC Windows | **superato su Linux e Windows**; mobile da eseguire |
-| 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | xrdp di laboratorio (fase A); VM Windows Server (fase B) | **fase A superata su Linux e Windows**; fase B (NLA, RD Gateway) e Dashlane da eseguire |
+| 4 | RDP con IronRDP diretto e via RD Gateway (R06); CLI Dashlane su Windows (R04) | xrdp di laboratorio (fase A); VM Windows Server (fase B) | **fase A superata su Linux e Windows**; fase B (NLA, RD Gateway) da eseguire; Dashlane nell'app dalla 0.1.28, da provare con un account vero |
 
 ## Passo 1 · Core Rust (`core/`)
 

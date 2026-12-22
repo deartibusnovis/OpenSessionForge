@@ -4,6 +4,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -61,6 +62,7 @@ void main() {
         timeout: 30,
         portata: 'cartella',
       )
+      ..applica(percorso: 'Lab', proprieta: 'gruppo', valore: 'Lab', portata: 'cartella')
       ..salvaLocale(percorso: archivio);
     await t.pumpWidget(OsfApp(percorsoIniziale: tmp.path, percorsoArchivio: archivio));
     await t.pumpAndSettle();
@@ -94,7 +96,7 @@ void main() {
       await t.enterText(k('cred:password'), PredefinitiSsh.password);
       await t.testTextInput.receiveAction(TextInputAction.done);
       await t.pump(const Duration(milliseconds: 100));
-      return (t.state<State<PaginaTerminale>>(find.byType(PaginaTerminale)) as dynamic).terminal as Terminal;
+      return (t.state<State<PaginaTerminale>>(find.byType(PaginaTerminale).last) as dynamic).terminal as Terminal;
     }
 
     var term = await apri('uno');
@@ -149,9 +151,9 @@ void main() {
     }
     // «Invia a» la mostra tra chi resta fuori.
     await menu(['invia']);
-    expect(find.text('bloccata'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('invia:escluse'))).data, contains('(bloccata)'));
     expect(find.text('Attendi...'), findsNothing);
-    await t.tap(find.text('Annulla'));
+    await t.tap(find.byKey(const Key('componi:chiudi')));
     await t.pumpAndSettle();
 
     // Anche chi scavalca la copertura si ferma prima del server.
@@ -241,5 +243,71 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(testo(), isNot(contains('passo-partito')));
     expect(t.widget<Text>(k('passi:stato')).data, contains('fermata'));
+
+    // Il gruppo intero: nessuna delle due sessioni riceve, poi si riaprono insieme.
+    final due = term;
+    due.textInput('x\r');
+    nome = 'uno';
+    term = await apri('uno');
+    await attendi(() => testo().contains('\$'), 'seconda shell');
+    Future<void> gruppo(String voce) async {
+      await t.tap(k('gruppo:Lab'), buttons: kSecondaryMouseButton);
+      await t.pumpAndSettle();
+      await t.tap(k('scheda-menu:$voce'));
+      await t.pumpAndSettle();
+    }
+
+    await gruppo('blocca-gruppo');
+    await t.enterText(k('blocco:password'), 'temp-2');
+    await t.enterText(k('blocco:ripeti'), 'temp-2');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => bloccata() && k('bloccata:due').evaluate().isNotEmpty, 'gruppo bloccato');
+    await t.pumpAndSettle();
+    for (final x in [term, due]) {
+      x.textInput('echo scartato-\$((6*7))\r');
+    }
+    await t.pump(const Duration(seconds: 1));
+    await gruppo('sblocca-gruppo');
+    await t.enterText(k('sblocco:insieme'), 'temp-2');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => !bloccata() && k('bloccata:due').evaluate().isEmpty, 'gruppo sbloccato');
+    for (final x in [term, due]) {
+      x.textInput('echo arriva-\$((6*7))\r');
+      await attendi(() => x.buffer.getText().contains('arriva-42'), 'sessione sbloccata');
+      expect(x.buffer.getText(), isNot(contains('scartato')));
+    }
+
+    // Un'area intera, bloccata mentre se ne guarda un'altra: le sue sessioni restano vive ma non ricevono.
+    Future<void> tocca(String chiave, {int pulsante = kPrimaryButton}) async {
+      await t.tap(k(chiave), buttons: pulsante);
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    await menu(['Visualizza', 'aree', 'nuova-area']);
+    await t.enterText(k('campo-nome'), 'Casa');
+    await t.pump();
+    await tocca('conferma-nome');
+    await tocca('area:Principale', pulsante: kSecondaryMouseButton);
+    await tocca('area-menu:blocca');
+    await t.enterText(k('blocco:password'), 'temp-3');
+    await t.enterText(k('blocco:ripeti'), 'temp-3');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('area-bloccata:Principale').evaluate().isNotEmpty, 'area bloccata');
+    await t.pumpAndSettle();
+    for (final x in [term, due]) {
+      x.textInput('echo scartato-\$((6*7))\r');
+    }
+    await t.pump(const Duration(seconds: 1));
+    await tocca('area:Principale', pulsante: kSecondaryMouseButton);
+    await tocca('area-menu:sblocca');
+    await t.enterText(k('sblocco:insieme'), 'temp-3');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('area-bloccata:Principale').evaluate().isEmpty, 'area sbloccata');
+    for (final x in [term, due]) {
+      x.textInput('echo riapre-\$((6*7))\r');
+      await attendi(() => x.buffer.getText().contains('riapre-42'), 'sessione dell\'area sbloccata');
+      expect(x.buffer.getText(), isNot(contains('scartato')));
+    }
   }, skip: PredefinitiSsh.impronta.isEmpty);
 }

@@ -10,7 +10,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.18';
+const versioneApp = '0.1.29';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -31,6 +31,9 @@ typedef Opzioni = ({
 
   /// Minuti di inattività prima di bloccare l'app, 0 = mai.
   int bloccoDopo,
+
+  /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
+  int vaultDopo,
 });
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
@@ -70,7 +73,7 @@ const scZoomNormale = SingleActivator(LogicalKeyboardKey.digit0, control: true);
 
 /// Una voce di menu; senza `azione` e' disattivata, con `figli` apre un sottomenu.
 class VoceMenu {
-  const VoceMenu(this.testo, {this.id, this.azione, this.scorciatoia, this.spunta, this.figli});
+  const VoceMenu(this.testo, {this.id, this.azione, this.scorciatoia, this.spunta, this.figli, this.voce});
   final String testo;
   final String? id;
   final VoidCallback? azione;
@@ -79,6 +82,9 @@ class VoceMenu {
   /// Acceso o spento, per le voci che si commutano.
   final bool? spunta;
   final List<VoceMenu>? figli;
+
+  /// Voce gia' pronta, solo per i menu del tasto destro.
+  final PopupMenuEntry<VoceMenu>? voce;
 }
 
 class BarraMenu extends StatelessWidget {
@@ -137,6 +143,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     bool? incollaDestro,
     bool? avvisaVersioni,
     int? bloccoDopo,
+    int? vaultDopo,
   }) => (
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
@@ -144,6 +151,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     incollaDestro: incollaDestro ?? scelta.incollaDestro,
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
     bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
+    vaultDopo: vaultDopo ?? scelta.vaultDopo,
   );
   return showDialog<Opzioni>(
     context: context,
@@ -209,6 +217,22 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
                   for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
                 ],
                 onChanged: vault ? (v) => aggiorna(() => scelta = con(bloccoDopo: v)) : null,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                key: const Key('opzione:vault-dopo'),
+                initialValue: scelta.vaultDopo,
+                decoration: InputDecoration(
+                  labelText: 'Chiudi il vault dopo l\'ultimo uso',
+                  helperText: vault
+                      ? 'Anche mentre lavori: app e sessioni restano aperte.'
+                      : 'Serve un vault: crealo in Strumenti › Vault.',
+                ),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('Mai')),
+                  for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
+                ],
+                onChanged: vault ? (v) => aggiorna(() => scelta = con(vaultDopo: v)) : null,
               ),
               const SizedBox(height: 8),
               CheckboxListTile(

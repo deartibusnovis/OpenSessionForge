@@ -16,6 +16,7 @@ use osf_vault::{Ambito, Segreto};
 use super::albero::{
     carica_profili, leggi_portata, percorso_archivio, Archivio, ConteggiPropagazione,
 };
+use super::esterni;
 use super::vault::{
     carica_albero, con_vault, destinazioni, host_da_approvare, stato_vault, EsitoVault, HostVault,
     RiferimentoVault,
@@ -393,7 +394,7 @@ pub(crate) fn sequenza(c: PassiConnessione, host: &str, porta: u16) -> Result<Op
                 Fonte::Passo => Ambito::Passo(id.to_owned()),
                 Fonte::Profilo => profilo.ambito().ok()??,
             };
-            con_vault(archivio.clone(), |v| v.password(&ambito, &destinazione)).ok()
+            esterni::attendi(|| esterni::password(archivio.clone(), &ambito, &destinazione)).ok()
         }),
     }))
 }

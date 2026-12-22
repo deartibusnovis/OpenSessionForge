@@ -3,6 +3,7 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
+use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::albero::{
     host_completo, Portata, Variazione, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
 };
@@ -10,7 +11,6 @@ use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte, unione};
-use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::{
     Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -87,7 +87,7 @@ pub fn percorso_archivio_locale(percorso: Option<String>) -> Result<String> {
 /// Dati per aprire una sessione dall'albero (valori ereditati compresi).
 pub struct DatiConnessione {
     pub nome: String,
-    /// "SSH", "RDP" o altro.
+    /// "SSH", "RDP", "SFTP" o altro.
     pub protocollo: String,
     pub host: String,
     pub porta: u16,
@@ -131,9 +131,7 @@ pub struct DatoModificabile {
 pub(crate) fn destinazione(albero: &Albero, n: &Nodo) -> Result<(String, String, u16)> {
     let protocollo = match &n.tipo {
         Tipo::Cartella => bail!("{} e' una cartella", n.nome),
-        Tipo::Sessione(Protocollo::Ssh) => "SSH".to_owned(),
-        Tipo::Sessione(Protocollo::Rdp) => "RDP".to_owned(),
-        Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
+        Tipo::Sessione(p) => p.nome().to_owned(),
     };
     let porta = match albero.risolvi(&n.id, Proprieta::Porta)?.valore {
         Some(Valore::Intero(p)) => u16::try_from(p).context("porta fuori intervallo")?,
@@ -480,7 +478,7 @@ impl Archivio {
             if let Some(u) = &n.propri.utente {
                 p.utente = u.clone();
             }
-            dati.profilo_manca = p.manca(dati.protocollo == "SSH").to_owned();
+            dati.profilo_manca = p.manca(dati.protocollo != "RDP").to_owned();
             dati.profilo_sessioni = profili::nomi_usati(&self.albero)
                 .get(&nome_profilo)
                 .copied()
@@ -608,8 +606,7 @@ impl Archivio {
             }],
             "protocollo" => {
                 let nuovo = match valore.as_deref() {
-                    Some("SSH") => Protocollo::Ssh,
-                    Some("RDP") => Protocollo::Rdp,
+                    Some(nome @ ("SSH" | "RDP" | "SFTP")) => Protocollo::da_nome(nome),
                     _ => bail!("protocollo non supportato"),
                 };
                 self.albero.cambio_protocollo(&nodo, nuovo)?
@@ -802,9 +799,7 @@ impl Archivio {
                 cartella: n.tipo == Tipo::Cartella,
                 protocollo: match &n.tipo {
                     Tipo::Cartella => String::new(),
-                    Tipo::Sessione(Protocollo::Ssh) => "SSH".into(),
-                    Tipo::Sessione(Protocollo::Rdp) => "RDP".into(),
-                    Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
+                    Tipo::Sessione(p) => p.nome().to_owned(),
                 },
                 proprieta,
             });

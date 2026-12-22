@@ -186,9 +186,7 @@ fn importa_file(
         .map(|a| format!("riga {}: {}", a.riga, a.motivo))
         .collect();
     let protocollo = match doc.valore("CONNECTION", "Protocol") {
-        Some("SSH") => Protocollo::Ssh,
-        Some("RDP") => Protocollo::Rdp,
-        Some(altro) => Protocollo::Altro(altro.to_string()),
+        Some(nome) => Protocollo::da_nome(nome),
         None => return Ok(Esito::Esclusa("manca CONNECTION/Protocol".into())),
     };
     for s in &doc.sezioni {
@@ -234,12 +232,7 @@ fn estrai_proprieta(doc: &Documento, protocollo: &Protocollo) -> (BTreeMap<Propr
         }
         None => None,
     };
-    let predefinita = match protocollo {
-        Protocollo::Ssh => Some(22),
-        Protocollo::Rdp => Some(3389),
-        Protocollo::Altro(_) => None,
-    };
-    if let Some(p) = porta.or(predefinita) {
+    if let Some(p) = porta.or(protocollo.porta()) {
         out.insert(Proprieta::Porta, Impostazione::Fissa(Valore::Intero(p)));
     }
 

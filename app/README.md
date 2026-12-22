@@ -32,10 +32,13 @@ copiare. L'altezza si trascina e il pannello si nasconde da Visualizza › Riepi
 Dalla 0.1.11 un clic modifica il valore sul posto: Invio salva, Esc annulla, e un valore non valido resta nel campo
 con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell non cambiano.
 
-- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH e RDP; accesso apre la scelta
+- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH, RDP e SFTP; accesso apre la scelta
   del profilo. Di una cartella si cambia il nome; le sue proprietà si aprono nella finestra con la propagazione.
 - Porta e utente ereditati cambiano solo per quella sessione. La freccia accanto al campo, o il tasto destro, torna al
   valore ereditato o a quello di Xshell; per porta e utente basta anche svuotare il campo.
+- Dalla 0.1.19 un pallino segna host, utente e descrizione modificati a mano. Gli stessi dati stanno in cima alle
+  proprietà con la loro origine (da Xshell, dal profilo, modificato a mano), il valore sostituito e il pulsante per
+  ripristinarlo. La porta mostra «locale» nella sua riga: può essere propria anche perché importata così.
 - Cambiando protocollo, la porta standard diventa quella del protocollo nuovo; una porta scelta resta. Se la sessione ha
   passi dopo il login o un gateway propri, che il protocollo nuovo non ammette, l'app chiede di toglierli prima.
 - L'utente scritto nella sessione vince su quello del profilo. La password salvata per il profilo allora non si usa: la
@@ -46,11 +49,11 @@ con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell no
 - Con host, utente o descrizione cambiati l'archivio passa alla versione 3, che la 0.1.10 non legge. La copia
   precedente è `archivio.v1.json` o `archivio.v2.json`.
 
-La versione dell'app è accanto al nome, nella barra e nel titolo della finestra.
+La versione dell'app è nel titolo della finestra e in Aiuto › Informazioni, raggiungibile anche a schermo intero.
 
 ## Aprire le sessioni
 
-Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH o RDP. Al primo collegamento
+Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH, RDP o SFTP. Al primo collegamento
 l'app mostra l'impronta della chiave host (SSH) o del certificato (RDP) e chiede di fidarsi; l'impronta si
 salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere.
 Password e passphrase si chiedono alla connessione, oppure arrivano dal vault (sotto). Per RDP un
@@ -59,6 +62,35 @@ utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è att
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
 della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
+
+## File con SFTP (0.1.29)
+
+Una scheda SFTP ha due pannelli: il PC a sinistra, il server a destra (uno sopra l'altro se il riquadro è stretto). Si apre
+in tre modi:
+
+- da una scheda SSH, con «Apri SFTP» nel tasto destro o nel menu Schede: usa la connessione già autenticata. Se il server
+  non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
+- da una sessione SSH dell'albero, tasto destro › «Apri SFTP»: una connessione sua;
+- da una sessione di tipo SFTP, che si ottiene cambiando Protocollo nel riepilogo. L'archivio passa alla versione 8, che le
+  app precedenti non leggono, e torna alla 7 o meno quando di sessioni SFTP non ce ne sono più.
+
+Profili, chiavi, impronte dell'host e password del vault sono quelli di SSH: per il vault è la stessa destinazione.
+
+- Doppio clic o Invio apre una cartella, Backspace risale, F5 rilegge, Ctrl e Maiusc estendono la selezione, Ctrl+A prende
+  tutto. Il percorso si può scrivere; sul PC, vuoto mostra i dischi.
+- Prima si prepara l'elenco completo, senza scrivere nulla. Per ogni file già presente si sceglie se sovrascrivere, saltare
+  o copiare con un altro nome; si parte da «Salta».
+- Ogni file arriva come `.osf-….parte` accanto alla destinazione e ne prende il posto solo quando è completo. Annullando il
+  provvisorio si toglie; se cade la connessione può restare sul server e si può cancellare.
+- Sovrascrivendo sul server restano proprietario e permessi. Se il proprietario non si può mantenere, il file non si tocca e
+  finisce tra quelli non copiati, con il motivo.
+- I nomi arrivati dal server che Windows non ammette si adattano, e nessun nome può uscire dalla cartella scelta. Dentro una
+  cartella copiata i collegamenti a cartelle e i file speciali si saltano, e l'esito li elenca.
+- A scheda bloccata non parte nulla di nuovo; una copia già avviata finisce. Chiudere la scheda durante una copia chiede
+  conferma.
+
+Una copia alla volta per scheda. Non ancora: rinomina, eliminazione, nuova cartella, trascinamento, ripresa, SCP. Il motore è
+in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 
 ## Profili di autenticazione
 
@@ -90,11 +122,29 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
   «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
   connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
+- «Chiudi il vault dopo l'ultimo uso» (0.1.27), in Opzioni: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
+  chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
+  non scorre, perché leggono le risposte al loro turno. Di serie è spento.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
-- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Mancano ancora Windows Hello (R15)
-  e Dashlane.
+- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Manca ancora Windows Hello (R15).
 - Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
+
+## Password da Dashlane (0.1.28)
+
+Una password può restare in Dashlane: il vault conserva solo il collegamento alla voce, cifrato, e l'app rilegge la
+password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, regole e limiti sono in
+[esterni/README.md](../esterni/README.md).
+
+- Si collega dalla finestra di connessione («Leggi la password da Dashlane...») o dalla nuvola nell'elenco dei profili.
+  Si cerca per titolo, URL o utente. Il collegamento sostituisce la password salvata nel vault, se c'è.
+- Il vault deve essere aperto e l'host approvato, come per le altre password. Se il vault si chiude mentre Dashlane
+  risponde, la connessione si ferma.
+- Se `dcli` manca, Dashlane è bloccato o il server rifiuta la password, si apre la finestra con il motivo: si scrive la
+  password a mano per quella volta, oppure «Aggiorna da Dashlane e riprova».
+- Per scollegare: Strumenti › Vault › Segreti salvati, oppure una password nuova con «Ricorda nel vault».
+- `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
+- Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
 
 ## Passi dopo il login (0.1.8)
 
@@ -128,6 +178,8 @@ schede resta unica, e quelle visibili hanno il bordo blu.
   «Affianca sotto») o trascinandola sul bordo di un riquadro; al centro ne prende il posto.
 - «Griglia» (Ctrl+Maiusc+G) dispone tutte le schede aperte. Quelle che non entrano restano nella barra.
   «Riquadro singolo» torna alla vista normale.
+- Un riquadro si sposta trascinandone la barra del titolo, con gli stessi punti di rilascio di una scheda: al centro di un
+  altro riquadro i due si scambiano, su un bordo lo divide (0.1.24).
 - Il divisore si trascina; il doppio clic riporta a metà i due vicini, Ctrl+Maiusc+Alt+frecce lo sposta da tastiera.
 - Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
   scheda che non si vede la mette lì.
@@ -136,12 +188,24 @@ schede resta unica, e quelle visibili hanno il bordo blu.
 - Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
   (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
   RDP, o portando il mouse sul bordo in alto.
-- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» le tiene ferme.
+- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» tiene fermi schede e riquadri.
 - L'ultima disposizione con almeno due sessioni si salva in `ui.json` (percorsi e proporzioni, nessun segreto).
   «Riapri ultima disposizione» la ricostruisce, usa le schede già aperte e collega le altre; l'avvio non apre nulla da solo.
 
-Limiti: il desktop RDP è fisso a 1280×800 e viene solo scalato. Di R11 manca la scelta fra divisori della griglia
-indipendenti per riga o per colonna (oggi per riga).
+Limite: di R11 manca la scelta fra divisori della griglia indipendenti per riga o per colonna (oggi per riga).
+
+## Risoluzione del desktop RDP (0.1.23)
+
+- Il desktop si apre con i pixel del suo riquadro e li segue a sessione aperta, 0,3 secondi dopo che ci si ferma
+  (canale Display Control, MS-RDPEDISP). La larghezza è sempre pari; ogni lato sta fra 200 e 8192 pixel.
+- Con la risoluzione giusta ogni pixel remoto ne occupa uno dello schermo, quindi il testo è nitido.
+- La scala dello schermo locale arriva al server alla connessione e a ogni cambio; xrdp la ignora.
+- Una scheda nascosta o una finestra ridotta a icona conserva la risoluzione.
+- Durante un video la richiesta aspetta la fine della registrazione. Un video avviato mentre il cambio è ancora in
+  corso può interrompersi per la risoluzione cambiata: basta riavviarlo.
+- Dopo l'accesso, mentre prepara il desktop, Windows ignora i cambi: l'app li ripete per circa due minuti e mezzo.
+- Un server senza Display Control, o con il ridimensionamento spento, tiene la risoluzione iniziale e l'immagine si
+  scala.
 
 ## Colori e gruppi (0.1.15)
 
@@ -150,20 +214,25 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 
 - Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
 - Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
-  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo» e «Chiudi il gruppo».
+  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
+  «Blocca gruppo» e «Chiudi il gruppo».
 - Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
   all'ereditato. La sessione nell'albero non cambia.
+- «Colore» ha una freccia a destra che apre i colori accanto al menu, con la spunta su quello scelto (0.1.21). Una scheda
+  duplicata tiene nome, colore e gruppo dati alla scheda di partenza.
 - «Riapri ultima disposizione» riporta anche nome, colore e gruppo dati alle singole schede (`ultimiAspetti` in `ui.json`).
 - Con almeno un colore o un gruppo nell'albero l'archivio passa alla versione 5, che le app precedenti non leggono. La copia
   di prima resta accanto, con il numero della sua versione (per esempio `archivio.v3.json`).
 
 ## Aree di lavoro (0.1.16)
 
-Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché ce n'è una sola il
-selettore non compare e tutto resta com'era.
+Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché non se ne crea una il
+selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quella resta in vista anche vuota (0.1.26); il
+suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
-  un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.
+  un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
+  le schede passano alla prima area che resta.
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
 - «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
@@ -173,17 +242,34 @@ selettore non compare e tutto resta com'era.
   `ui.json`; l'avvio non apre nulla da solo.
 - Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
 
-## Invia a (0.1.17)
+## Componi e invia (0.1.17, riquadro dalla 0.1.22)
 
-Schede › «Invia a...» (Ctrl+Maiusc+I, o tasto destro su una scheda o su un gruppo) manda lo stesso testo a più sessioni SSH.
+Ctrl+Maiusc+I, Visualizza › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un riquadro sotto i
+terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
 
-- I destinatari si scelgono per sessione, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti. Valgono
-  solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
-- L'elenco di chi riceve e di chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade.
-  Desktop RDP, sessioni non collegate e sessioni con i passi dopo il login in corso non ricevono mai.
-- Prima dell'invio una conferma ripete testo e destinatari; parte da «Annulla», così un Invio di troppo non invia. Chi si
-  scollega durante la conferma non riceve, e un messaggio lo dice. Nessuna scheda si aggiunge dopo la conferma.
-- Il testo passa dalla stessa pulizia dell'incolla e non viene salvato. «Premi Invio alla fine» si può togliere.
+- Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
+  parte solo quella. Il testo resta nel riquadro anche chiudendolo, fino alla chiusura dell'app, e non finisce mai su disco.
+- I destinatari si scelgono per scheda attiva, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti.
+  Valgono solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
+- Chi riceve e chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade. Desktop RDP,
+  sessioni non collegate, bloccate o con i passi dopo il login in corso non ricevono mai.
+- La conferma, con testo e destinatari, arriva al primo invio e ogni volta che cambia chi riceve; parte da «Annulla». Verso
+  la sola scheda attiva non c'è. Chi si scollega durante la conferma non riceve, e l'esito lo dice.
+- Il testo passa dalla stessa pulizia dell'incolla. «Premi Invio alla fine» si può togliere.
+
+### Digitazione in diretta (0.1.22)
+
+Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma. Il
+riquadro si riduce e la tastiera passa al terminale (0.1.26); il testo già composto non parte e torna con il riquadro
+quando la diretta si ferma.
+
+- Una barra rossa con i nomi resta sopra i terminali, anche a schermo intero; schede e riquadri che ricevono hanno
+  un'icona rossa. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».
+- Si ferma con Ctrl+Maiusc+I o «Ferma», cambiando area, bloccando l'app o dopo 5 minuti senza tasti. Chi cade, si blocca o
+  cambia area esce e non rientra da solo; le schede nuove non si aggiungono. Con una sola sessione la diretta finisce.
+- Si ripetono i tasti e non i byte: ogni terminale li traduce per il programma che ha davanti (`app/lib/diretta.dart`).
+  Mouse, rotella e risposte automatiche non si ripetono.
+- Una password digitata va a tutte, e chi non è alla richiesta della password la mostra in chiaro. La conferma lo ricorda.
 
 ## Blocco di sessione e app (0.1.18)
 
@@ -191,11 +277,16 @@ Schede › «Invia a...» (Ctrl+Maiusc+I, o tasto destro su una scheda o su un g
 scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra e chiude il vault.
 
 - La connessione resta aperta: i comandi in corso continuano e una registrazione già avviata prosegue. Tastiera, mouse,
-  incolla, appunti RDP e «Invia a» non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
+  incolla, appunti RDP, «Invia a» e nuove copie SFTP non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
   dopo il login ancora da inviare si fermano e si rilanciano a mano.
 - Si sblocca con la password temporanea scelta al momento (almeno 4 caratteri) o con quella principale, che vale sempre.
   Della temporanea resta in memoria solo un'impronta Argon2id: non si salva e sparisce chiudendo l'app. Se si dimentica
   e non c'è un vault, resta solo chiudere la scheda, con conferma.
+- «Blocca area» (0.1.26), nel tasto destro sulla linguetta di un'area di lavoro, copre tutte le sue schede con una sola
+  password temporanea, anche se l'area non è quella che si vede. «Blocca gruppo» fa lo stesso dall'etichetta di un
+  gruppo. «Sblocca area» e «Sblocca gruppo» riaprono le schede che hanno la password scritta, o tutte con la
+  principale; dalla singola scheda se ne sblocca una sola. Chi era già bloccato tiene la sua password, e i tentativi
+  errati si contano insieme. Una scheda che entra dopo non è bloccata.
 - Blocco automatico dopo 1, 5 o 15 minuti senza tastiera né mouse: per l'app in Opzioni, per sessione con la proprietà
   «blocco per inattività», ereditabile dalla cartella. Serve un vault, perché si sblocca con la password principale.
   Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.
@@ -215,8 +306,20 @@ i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero.
 scheda», spenta di serie, salvata in `ui.json`.
 
 Dalla 0.1.7 il doppio clic su una scheda chiede se duplicarla o chiuderla; in Opzioni si può fissare una delle
-due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) riapre la stessa sessione con una
-connessione nuova.
+due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) apre un'altra scheda della stessa
+sessione.
+
+Dalla 0.1.20 «Duplica» in SSH usa la connessione già autenticata, come «Duplicate SSH Channel» di Xshell: apre un'altra
+shell senza chiedere password né MFA, e nessun segreto resta in memoria per questo. I passi dopo il login si eseguono
+anche nella copia.
+
+- Le schede che condividono la connessione cadono insieme se la rete si interrompe. Chiuderne una non tocca le altre: la
+  connessione si chiude con l'ultima.
+- Serve un accesso normale se la connessione è caduta, se il server non accetta altre shell (`MaxSessions` di OpenSSH,
+  di serie 10) o se host, porta o utente della sessione sono cambiati. L'app lo fa da sé.
+- «Duplica con nuova connessione» apre una scheda indipendente. È la scelta giusta con gli apparati di rete che ammettono
+  un solo canale, perché alcuni chiudono tutta la connessione alla richiesta di un secondo.
+- Una scheda bloccata non si duplica. In RDP ogni desktop richiede il suo accesso, come prima.
 
 La proprietà «profilo» si sceglie da un elenco con ricerca: ogni riga dice utente, tipo di accesso (password,
 chiave privata, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale
@@ -226,12 +329,12 @@ modifica un profilo. Utente e tipo di accesso compaiono anche nelle proprietà, 
 ## Aggiornamenti (0.1.10)
 
 All'avvio e ogni ora l'app cerca una versione nuova nel repo pubblico delle release; in Aiuto › Controlla nuova
-versione lo fa subito. Se c'è, il numero accanto al nome lampeggia per qualche secondo e resta colorato, e sotto si apre
+versione lo fa subito. Se c'è, nella barra in alto «Disponibile la X» lampeggia per qualche secondo e resta, e sotto si apre
 un riquadro con le novità, che non toglie il focus al terminale:
 
 - «Aggiorna» scarica, verifica la firma, copia i dati, sostituisce l'app e riavvia. Con sessioni collegate chiede
   prima di chiuderle. Se la versione nuova non parte torna quella di prima.
-- «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sul numero lo riapre.
+- «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sull'avviso lo riapre.
 - «Salta versione» tace fino alla versione successiva (`versioneSaltata` in `ui.json`).
 
 Si spegne in Opzioni. Le build di sviluppo non controllano nulla. Dettagli e pubblicazione: [aggiornamento/](../aggiornamento/README.md).
@@ -306,7 +409,8 @@ si controlla dall'intestazione: se manca, è pubblico o ha un formato non ricono
 blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
-entro 2 secondi, resta aperta con l'output. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
+da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
+rifà la connessione nella stessa scheda SSH o RDP. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
 Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensionano e ricordano la dimensione
 (`finestre.json`).
 

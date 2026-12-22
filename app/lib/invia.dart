@@ -1,6 +1,8 @@
-// «Invia a» (R13): lo stesso testo a più sessioni dell'area che si vede. L'elenco di chi riceve e di
-// chi resta fuori è sempre in vista, e prima dell'invio c'è una conferma.
+// «Invia a» (R13): lo stesso testo a più sessioni dell'area che si vede, dal riquadro sotto i
+// terminali. Chi riceve e chi resta fuori è sempre in vista; se l'elenco cambia si chiede conferma.
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/finestra.dart';
@@ -40,204 +42,336 @@ List<Destinatario> scelte(List<Destinatario> schede, Ambito ambito, String? valo
 
 String _sessioni(int n) => n == 1 ? '1 sessione' : '$n sessioni';
 
-/// Chiede testo e destinatari. `schede` si rilegge a ogni cambio di `stato`: una connessione può
-/// cadere mentre si scrive. `riferimento` è la scheda di «Solo questa sessione».
-Future<Invio?> chiediInvio(
-  BuildContext context, {
-  required List<Destinatario> Function() schede,
-  required Listenable stato,
-  required String riferimento,
-  required Ambito ambito,
-  String? area,
-}) => showDialog<Invio>(
-  context: context,
-  builder: (_) => _FinestraInvio(schede: schede, stato: stato, riferimento: riferimento, ambito: ambito, area: area),
-);
+/// Ciò che si sta componendo. Vive quanto l'app: chiudere il riquadro o cambiare scheda non perde
+/// il testo, che non finisce mai su disco.
+class Composizione {
+  final testo = TextEditingController();
+  final filtro = TextEditingController();
+  final fuoco = FocusNode(debugLabel: 'componi');
+  Ambito ambito = Ambito.una;
+  String? gruppo;
+  String? colore;
+  bool conInvio = true;
 
-class _FinestraInvio extends StatefulWidget {
-  const _FinestraInvio({
+  /// Destinatari dell'ultima conferma: finché restano questi non si richiede.
+  Set<String> confermate = {};
+
+  /// Esito dell'ultimo invio.
+  String? esito;
+
+  void dispose() {
+    testo.dispose();
+    filtro.dispose();
+    fuoco.dispose();
+  }
+}
+
+/// Riquadro sotto i terminali: testo su più righe, destinatari in vista, invio o digitazione in diretta.
+class RiquadroComponi extends StatefulWidget {
+  const RiquadroComponi({
+    super.key,
+    required this.composizione,
     required this.schede,
-    required this.stato,
-    required this.riferimento,
-    required this.ambito,
+    required this.attiva,
     required this.area,
+    required this.inDiretta,
+    required this.onInvia,
+    required this.onDiretta,
+    required this.onFermaDiretta,
+    required this.onChiudi,
   });
 
-  final List<Destinatario> Function() schede;
-  final Listenable stato;
-  final String riferimento;
-  final Ambito ambito;
+  final Composizione composizione;
+  final List<Destinatario> schede;
+
+  /// Chiave della scheda attiva: «Solo questa» segue lei.
+  final String? attiva;
 
   /// Nome dell'area attiva, se ce n'è più di una.
   final String? area;
+  final bool inDiretta;
+
+  /// Manda il testo e dice com'è andata.
+  final String Function(Invio) onInvia;
+  final void Function(List<String> chiavi) onDiretta;
+  final VoidCallback onFermaDiretta;
+  final VoidCallback onChiudi;
 
   @override
-  State<_FinestraInvio> createState() => _FinestraInvioState();
+  State<RiquadroComponi> createState() => _RiquadroComponiState();
 }
 
-class _FinestraInvioState extends State<_FinestraInvio> {
-  final _testo = TextEditingController();
-  final _filtro = TextEditingController();
-  late Ambito _ambito = widget.ambito;
-  late String? _gruppo;
-  late String? _colore;
-  bool _conInvio = true;
+class _RiquadroComponiState extends State<RiquadroComponi> {
+  Composizione get _c => widget.composizione;
+  bool _chiede = false;
 
-  @override
-  void initState() {
-    super.initState();
-    final schede = widget.schede();
-    final rif = schede.where((d) => d.chiave == widget.riferimento).firstOrNull;
-    _gruppo = rif?.gruppo ?? schede.map((d) => d.gruppo).nonNulls.firstOrNull;
-    _colore = rif?.colore ?? schede.map((d) => d.colore).nonNulls.firstOrNull;
-  }
-
-  @override
-  void dispose() {
-    _testo.dispose();
-    _filtro.dispose();
-    super.dispose();
-  }
-
-  String? get _valore => switch (_ambito) {
-    Ambito.una => widget.riferimento,
-    Ambito.gruppo => _gruppo,
-    Ambito.colore => _colore,
-    Ambito.nome => _filtro.text,
+  String? get _valore => switch (_c.ambito) {
+    Ambito.una => widget.attiva,
+    Ambito.gruppo => _c.gruppo,
+    Ambito.colore => _c.colore,
+    Ambito.nome => _c.filtro.text,
     Ambito.tutte => null,
   };
 
-  /// Senza l'a capo finale: l'ultimo Invio lo decide la casella.
-  String get _pulito => testoDaIncollare(_testo.text).replaceFirst(RegExp(r'\r+$'), '');
+  bool get _selezione => _c.testo.selection.isValid && !_c.testo.selection.isCollapsed;
 
-  Future<void> _continua() async {
-    final (testo, conInvio) = (_pulito, _conInvio);
-    final chi = scelte(widget.schede(), _ambito, _valore).where((d) => d.motivo == null).toList();
-    if (testo.isEmpty || chi.isEmpty) return;
-    final si = await _conferma(context, testo: testo, conInvio: conInvio, chi: chi);
-    if (si && mounted) {
-      Navigator.pop(context, (testo: testo, conInvio: conInvio, chiavi: [for (final d in chi) d.chiave]));
+  /// Il testo, o la sola parte selezionata, senza l'a capo finale: l'ultimo Invio lo decide la casella.
+  String get _pulito {
+    final v = _c.testo.value;
+    return testoDaIncollare(_selezione ? v.selection.textInside(v.text) : v.text).replaceFirst(RegExp(r'\r+$'), '');
+  }
+
+  List<Destinatario> get _ricevono => scelte(widget.schede, _c.ambito, _valore).where((d) => d.motivo == null).toList();
+
+  void _scegli(Ambito a) => setState(() {
+    final rif = widget.schede.where((d) => d.chiave == widget.attiva).firstOrNull;
+    if (!widget.schede.any((d) => d.gruppo == _c.gruppo)) _c.gruppo = null;
+    if (!widget.schede.any((d) => d.colore == _c.colore)) _c.colore = null;
+    _c
+      ..ambito = a
+      ..esito = null
+      ..gruppo ??= rif?.gruppo ?? widget.schede.map((d) => d.gruppo).nonNulls.firstOrNull
+      ..colore ??= rif?.colore ?? widget.schede.map((d) => d.colore).nonNulls.firstOrNull;
+  });
+
+  /// Conferma al primo invio e ogni volta che cambia chi riceve; mai verso la sola scheda attiva.
+  Future<void> _invia() async {
+    final (testo, conInvio, chi) = (_pulito, _c.conInvio, _ricevono);
+    if (_chiede || testo.isEmpty || chi.isEmpty) return;
+    final chiavi = {for (final d in chi) d.chiave};
+    if (_c.ambito != Ambito.una && !setEquals(chiavi, _c.confermate)) {
+      _chiede = true;
+      final si = await _conferma(context, testo: testo, conInvio: conInvio, chi: chi);
+      _chiede = false;
+      if (!si || !mounted) return;
+      _c.confermate = chiavi;
     }
+    final esito = widget.onInvia((testo: testo, conInvio: conInvio, chiavi: chiavi.toList()));
+    setState(() => _c.esito = esito);
+  }
+
+  Future<void> _inDiretta() async {
+    final chi = _ricevono;
+    if (_chiede || chi.length < 2) return;
+    _chiede = true;
+    final si = await _confermaDiretta(context, chi, conTesto: _pulito.isNotEmpty);
+    _chiede = false;
+    if (!mounted) return;
+    if (si) return widget.onDiretta([for (final d in chi) d.chiave]);
+    setState(() => _c.esito = 'Diretta non avviata.');
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.stato, _testo, _filtro]),
-    builder: (context, _) {
-      final schede = widget.schede();
-      final gruppi = {for (final d in schede) ?d.gruppo}.toList()..sort();
-      final colori = [
-        for (final c in tinte.keys)
-          if (schede.any((d) => d.colore == c)) c,
-      ];
-      final chi = scelte(schede, _ambito, _valore);
-      final riceve = chi.where((d) => d.motivo == null).length;
-      final esclusi = chi.length - riceve;
-      final una = schede.where((d) => d.chiave == widget.riferimento).firstOrNull;
-      Widget ambito(Ambito a, String testo, {bool attivo = true}) => ChoiceChip(
-        key: Key('invia:${a.name}'),
-        label: Text(testo),
-        selected: _ambito == a,
-        onSelected: attivo ? (_) => setState(() => _ambito = a) : null,
-      );
-      return FinestraRidimensionabile(
-        chiave: 'invia-a',
-        larghezza: 620,
-        altezza: 560,
-        larghezzaMin: 420,
-        altezzaMin: 440,
-        titolo: Text(widget.area == null ? 'Invia a' : 'Invia a · area ${widget.area}'),
-        contenuto: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 104,
+    listenable: Listenable.merge([_c.testo, _c.filtro]),
+    builder: (context, _) => LayoutBuilder(builder: _riquadro),
+  );
+
+  Widget _riquadro(BuildContext context, BoxConstraints spazio) {
+    final schede = widget.schede;
+    final gruppi = {for (final d in schede) ?d.gruppo}.toList()..sort();
+    final colori = [
+      for (final c in tinte.keys)
+        if (schede.any((d) => d.colore == c)) c,
+    ];
+    final chi = scelte(schede, _c.ambito, _valore);
+    final ricevono = [
+      for (final d in chi)
+        if (d.motivo == null) d.titolo,
+    ];
+    final escluse = [
+      for (final d in chi)
+        if (d.motivo case final m?) '${d.titolo} ($m)',
+    ];
+    final una = schede.where((d) => d.chiave == widget.attiva).firstOrNull;
+    final largo = spazio.maxWidth >= 620;
+    Widget ambito(Ambito a, String testo, {bool attivo = true}) => ChoiceChip(
+      key: Key('invia:${a.name}'),
+      visualDensity: VisualDensity.compact,
+      label: Text(testo),
+      selected: _c.ambito == a,
+      onSelected: attivo ? (_) => _scegli(a) : null,
+    );
+    Iterable<Widget> valori(List<String> voci, String? scelta, String cosa, void Function(String) imposta) => [
+      for (final v in voci)
+        ChoiceChip(
+          key: Key('invia:$cosa:$v'),
+          visualDensity: VisualDensity.compact,
+          avatar: cosa == 'colore' ? Campione(v) : null,
+          label: Text(v),
+          selected: v == scelta,
+          onSelected: (_) => setState(() => imposta(v)),
+        ),
+    ];
+    return Container(
+      key: const Key('componi'),
+      color: Osf.pannello,
+      padding: const EdgeInsets.fromLTRB(10, 4, 6, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Con tante scelte e poco spazio le scelte scorrono: testo e pulsanti restano in vista.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: spazio.maxHeight * 0.4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          widget.area == null ? 'Invia a' : 'Invia a · area ${widget.area}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        ambito(Ambito.una, 'Solo ${una?.titolo ?? 'la scheda attiva'}', attivo: una != null),
+                        ambito(Ambito.gruppo, 'Gruppo', attivo: gruppi.isNotEmpty),
+                        ambito(Ambito.colore, 'Colore', attivo: colori.isNotEmpty),
+                        ambito(Ambito.nome, 'Nome'),
+                        ambito(Ambito.tutte, widget.area == null ? 'Tutte' : 'Tutte quelle dell\'area'),
+                        if (_c.ambito == Ambito.gruppo) ...[
+                          const Text('›'),
+                          ...valori(gruppi, _c.gruppo, 'gruppo', (v) => _c.gruppo = v),
+                        ] else if (_c.ambito == Ambito.colore) ...[
+                          const Text('›'),
+                          ...valori(colori, _c.colore, 'colore', (v) => _c.colore = v),
+                        ] else if (_c.ambito == Ambito.nome)
+                          SizedBox(
+                            width: 200,
+                            child: Tooltip(
+                              message: '* vale qualsiasi testo, ? un carattere',
+                              child: TextField(
+                                key: const Key('invia:filtro'),
+                                controller: _c.filtro,
+                                decoration: const InputDecoration(isDense: true, hintText: 'per esempio web-*'),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                IconButton(
+                  key: const Key('componi:chiudi'),
+                  tooltip: 'Chiudi (Ctrl+Maiusc+I)',
+                  iconSize: 16,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: widget.onChiudi,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 4),
+          _riga(
+            const Key('invia:conteggio'),
+            ricevono.isEmpty
+                ? 'Nessuna sessione riceve'
+                : '${ricevono.length == 1 ? 'Riceve 1' : 'Ricevono ${ricevono.length}'}: ${ricevono.join(', ')}',
+            ricevono,
+            const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          if (escluse.isNotEmpty)
+            _riga(
+              const Key('invia:escluse'),
+              'Escluse ${escluse.length}: ${escluse.join(', ')}',
+              escluse,
+              const TextStyle(color: Osf.tenue),
+            ),
+          const SizedBox(height: 4),
+          Expanded(
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.enter, control: true, includeRepeats: false): _invia,
+                const SingleActivator(LogicalKeyboardKey.numpadEnter, control: true, includeRepeats: false): _invia,
+              },
               child: TextField(
                 key: const Key('invia:testo'),
-                controller: _testo,
-                autofocus: true,
+                controller: _c.testo,
+                focusNode: _c.fuoco,
                 expands: true,
                 maxLines: null,
                 textAlignVertical: TextAlignVertical.top,
                 style: const TextStyle(fontFamily: Osf.mono, fontSize: 13),
-                decoration: const InputDecoration(labelText: 'Testo o comando', alignLabelWithHint: true),
-              ),
-            ),
-            CheckboxListTile(
-              key: const Key('invia:con-invio'),
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _conInvio,
-              onChanged: (v) => setState(() => _conInvio = v!),
-              title: const Text('Premi Invio alla fine, cioè esegui il comando'),
-            ),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                ambito(Ambito.una, 'Solo ${una?.titolo ?? 'questa sessione'}', attivo: una != null),
-                ambito(Ambito.gruppo, 'Gruppo', attivo: gruppi.isNotEmpty),
-                ambito(Ambito.colore, 'Colore', attivo: colori.isNotEmpty),
-                ambito(Ambito.nome, 'Nome'),
-                ambito(Ambito.tutte, widget.area == null ? 'Tutte' : 'Tutte quelle dell\'area'),
-              ],
-            ),
-            if (_ambito == Ambito.gruppo)
-              _valori(gruppi, _gruppo, 'gruppo', (v) => _gruppo = v)
-            else if (_ambito == Ambito.colore)
-              _valori(colori, _colore, 'colore', (v) => _colore = v)
-            else if (_ambito == Ambito.nome)
-              TextField(
-                key: const Key('invia:filtro'),
-                controller: _filtro,
                 decoration: const InputDecoration(
                   isDense: true,
-                  labelText: 'Nome della scheda',
-                  helperText: '* vale qualsiasi testo, ? un carattere. Per esempio web-*',
+                  hintText: 'Scrivi o incolla qui. Invio va a capo, Ctrl+Invio invia.',
                 ),
               ),
-            const SizedBox(height: 10),
-            Text(
-              [
-                riceve == 0 ? 'Nessuna sessione riceve' : 'Ricevono: ${_sessioni(riceve)}',
-                if (esclusi > 0) 'escluse: $esclusi',
-              ].join(' · '),
-              key: const Key('invia:conteggio'),
-              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 4),
-            Expanded(child: _Elenco(chi)),
-          ],
-        ),
-        azioni: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('invia:continua'),
-            onPressed: riceve == 0 || _pulito.isEmpty ? null : _continua,
-            child: Text(riceve == 0 ? 'Invia...' : 'Invia a ${_sessioni(riceve)}...'),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Checkbox(
+                key: const Key('invia:con-invio'),
+                visualDensity: VisualDensity.compact,
+                value: _c.conInvio,
+                onChanged: (v) => setState(() => _c.conInvio = v!),
+              ),
+              Tooltip(
+                message: 'Preme Invio dopo l\'ultima riga, cioè esegue il comando',
+                child: Text(largo ? 'Premi Invio alla fine' : 'Invio'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Tooltip(
+                  message: _c.esito ?? '',
+                  child: Text(
+                    _c.esito ?? '',
+                    key: const Key('invia:esito'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Osf.attenuato),
+                  ),
+                ),
+              ),
+              Tooltip(
+                message: 'Ogni tasto va subito a tutte le sessioni che ricevono',
+                child: OutlinedButton(
+                  key: const Key('invia:diretta'),
+                  onPressed: widget.inDiretta ? widget.onFermaDiretta : (ricevono.length < 2 ? null : _inDiretta),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(widget.inDiretta ? Icons.stop : Icons.keyboard, size: 16),
+                      if (largo) ...[
+                        const SizedBox(width: 6),
+                        Text(widget.inDiretta ? 'Ferma la diretta' : 'Digita in diretta...'),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: largo ? 260 : 140),
+                child: FilledButton(
+                  key: const Key('invia:continua'),
+                  onPressed: ricevono.isEmpty || _pulito.isEmpty ? null : _invia,
+                  child: Text(
+                    overflow: TextOverflow.ellipsis,
+                    [
+                      'Invia',
+                      if (_selezione) 'la selezione',
+                      if (ricevono.isNotEmpty) 'a ${ricevono.length}',
+                    ].join(' '),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 
-  Widget _valori(List<String> voci, String? scelta, String cosa, void Function(String) imposta) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final v in voci)
-          ChoiceChip(
-            key: Key('invia:$cosa:$v'),
-            avatar: cosa == 'colore' ? Campione(v) : null,
-            label: Text(v),
-            selected: v == scelta,
-            onSelected: (_) => setState(() => imposta(v)),
-          ),
-      ],
-    ),
+  /// Una riga sola, con l'elenco intero passandoci sopra.
+  Widget _riga(Key chiave, String testo, List<String> tutte, TextStyle stile) => Tooltip(
+    message: tutte.join('\n'),
+    child: Text(testo, key: chiave, maxLines: 1, overflow: TextOverflow.ellipsis, style: stile),
   );
 }
 
@@ -279,6 +413,49 @@ class _Elenco extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Conferma prima di digitare in diretta, con i rischi. Anche qui la tastiera parte da «Annulla».
+Future<bool> _confermaDiretta(BuildContext context, List<Destinatario> chi, {required bool conTesto}) async {
+  final si = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => FinestraRidimensionabile(
+      chiave: 'conferma-diretta',
+      larghezza: 560,
+      altezza: 480,
+      altezzaMin: 400,
+      titolo: Text('Digitare in diretta su ${chi.length} sessioni?'),
+      contenuto: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Ogni tasto e ogni incolla va subito a tutte, finché non fermi la diretta.'),
+          const SizedBox(height: 6),
+          Text(
+            'Il riquadro si riduce e scrivi in uno dei terminali.'
+            '${conTesto ? ' Il testo già composto non parte e lo ritrovi quando la fermi.' : ''}',
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Anche le password: chi non è alla richiesta della password la mostra in chiaro.',
+            style: TextStyle(color: Osf.errore, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          const Text('Si ferma da sola cambiando area, bloccando l\'app o dopo 5 minuti senza tasti.'),
+          const SizedBox(height: 8),
+          Expanded(child: _Elenco(chi)),
+        ],
+      ),
+      azioni: [
+        TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('conferma-diretta'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Digita in diretta'),
+        ),
+      ],
+    ),
+  );
+  return si ?? false;
 }
 
 /// Ultimo sguardo a testo e destinatari. La tastiera parte da «Annulla»: un Invio di troppo non invia.

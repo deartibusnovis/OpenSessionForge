@@ -29,7 +29,20 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  String testoProp(WidgetTester t, String percorso, String prop) {
+  /// Porta in vista una riga delle proprieta': in una finestra bassa puo' stare sotto il bordo.
+  Future<void> inVista(WidgetTester t, String chiave) async {
+    final pannello = find.descendant(
+      of: find.byKey(const Key('pannello-proprieta')),
+      matching: find.byType(Scrollable),
+    );
+    t.state<ScrollableState>(pannello.first).position.jumpTo(0);
+    await t.pump();
+    await t.scrollUntilVisible(find.byKey(Key(chiave)), 80, scrollable: pannello.first);
+    await t.pumpAndSettle();
+  }
+
+  Future<String> testoProp(WidgetTester t, String percorso, String prop) async {
+    await inVista(t, 'origine:$percorso:$prop');
     final valore = t.widget<Text>(find.byKey(Key('valore:$percorso:$prop'))).data!;
     final origine = t.widget<Etichetta>(find.byKey(Key('origine:$percorso:$prop'))).testo;
     return '$prop: $valore | $origine';
@@ -57,8 +70,8 @@ void main() {
     const a = 'Azienda/Linux/Produzione/host-a';
 
     await seleziona(t, b);
-    expect(testoProp(t, b, 'porta'), 'porta: 2222 | locale');
-    expect(testoProp(t, b, 'profilo'), 'profilo: P | da Azienda');
+    expect(await testoProp(t, b, 'porta'), 'porta: 2222 | locale');
+    expect(await testoProp(t, b, 'profilo'), 'profilo: P | da Azienda');
     // Riepilogo sotto l'albero: valori effettivi, tasto destro per copiare.
     String riepilogo(String nome) => t.widget<Text>(find.byKey(Key('riepilogo-valore:$nome'))).data!;
     expect(riepilogo('Nome'), 'host-b');
@@ -80,6 +93,7 @@ void main() {
 
     // Su Azienda: porta 2200, con anteprima e conferma.
     await seleziona(t, 'Azienda');
+    await inVista(t, 'modifica:porta');
     await t.tap(find.byKey(const Key('modifica:porta')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('campo-valore')), '2200');
@@ -91,9 +105,9 @@ void main() {
     await t.pumpAndSettle();
 
     await seleziona(t, a);
-    expect(testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
+    expect(await testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
     await seleziona(t, b);
-    expect(testoProp(t, b, 'porta'), 'porta: 2222 | locale');
+    expect(await testoProp(t, b, 'porta'), 'porta: 2222 | locale');
 
     // Propagazione: di serie solo la cartella; su tutto il ramo B torna a ereditare.
     await seleziona(t, 'Azienda');
@@ -114,12 +128,12 @@ void main() {
     await t.tap(find.byKey(const Key('applica')));
     await t.pumpAndSettle();
     await seleziona(t, b);
-    expect(testoProp(t, b, 'porta'), 'porta: 2201 | da Azienda');
+    expect(await testoProp(t, b, 'porta'), 'porta: 2201 | da Azienda');
 
     // Annulla riporta sia la cartella sia il valore proprio di B, anche su disco.
     await t.tap(find.byKey(const Key('annulla-modifica')));
     await t.pumpAndSettle();
-    expect(testoProp(t, b, 'porta'), 'porta: 2222 | locale');
+    expect(await testoProp(t, b, 'porta'), 'porta: 2222 | locale');
     expect(find.byKey(const Key('annulla-modifica')), findsNothing);
     expect(File(archivio).readAsStringSync(), isNot(contains('2201')));
 
@@ -129,6 +143,7 @@ void main() {
     // Suffisso DNS impostato sulla cartella Windows ed ereditato dalle sessioni sotto.
     const w = 'Azienda/Windows';
     await seleziona(t, w);
+    await inVista(t, 'modifica:suffisso DNS');
     await t.tap(find.byKey(const Key('modifica:suffisso DNS')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('campo-valore')), 'lab.example.invalid');
@@ -137,11 +152,12 @@ void main() {
     await t.tap(find.byKey(const Key('applica')));
     await t.pumpAndSettle();
     await seleziona(t, '$w/srv-rdp');
-    expect(testoProp(t, '$w/srv-rdp', 'suffisso DNS'), 'suffisso DNS: lab.example.invalid | da $w');
+    expect(await testoProp(t, '$w/srv-rdp', 'suffisso DNS'), 'suffisso DNS: lab.example.invalid | da $w');
 
     // Appunti: due versi di partenza per RDP, spenti dalla cartella; non riguardano SSH.
-    expect(testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: due versi | predefinito');
+    expect(await testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: due versi | predefinito');
     await seleziona(t, w);
+    await inVista(t, 'modifica:appunti');
     await t.tap(find.byKey(const Key('modifica:appunti')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('appunti:spenti')));
@@ -149,7 +165,7 @@ void main() {
     await t.tap(find.byKey(const Key('applica')));
     await t.pumpAndSettle();
     await seleziona(t, '$w/srv-rdp');
-    expect(testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: — | da $w');
+    expect(await testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: — | da $w');
     expect(File(archivio).readAsStringSync(), contains('"versione": 4'));
     await seleziona(t, '$w/srv-ssh');
     expect(find.byKey(const Key('modifica:appunti')), findsNothing);
@@ -169,7 +185,7 @@ void main() {
     expect(find.byKey(const Key('nodo:$a')), findsNothing);
     expect(find.byKey(const Key('nodo:Azienda')), findsOneWidget);
     await seleziona(t, a);
-    expect(testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
+    expect(await testoProp(t, a, 'porta'), 'porta: 2200 | da Azienda');
 
     // Il pannello proprieta' segue il clic subito, senza attendere lo scadere del doppio clic.
     await seleziona(t, 'Azienda');

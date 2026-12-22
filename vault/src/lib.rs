@@ -30,8 +30,9 @@ use cifra::Chiave;
 pub use cifra::Kdf;
 use disco::FileVault;
 
-/// Versione del formato del file.
-pub const VERSIONE: u32 = 1;
+/// Versione piu' recente del formato: la 2 aggiunge i collegamenti a un vault esterno. Senza
+/// collegamenti si scrive ancora la 1, cosi' si puo' tornare a una versione precedente dell'app.
+pub const VERSIONE: u32 = 2;
 /// Lunghezza minima, in caratteri, della password principale.
 pub const PRINCIPALE_MINIMA: usize = 12;
 /// Dimensione massima di un segreto, in byte.
@@ -75,6 +76,31 @@ pub enum Tipo {
     Password,
     /// Passphrase della chiave privata: resta su questo dispositivo, quindi senza host.
     Passphrase,
+}
+
+/// Vault esterno da cui si puo' leggere una password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fornitore {
+    Dashlane,
+}
+
+/// Collegamento a una voce di un vault esterno: qui resta solo dove leggere la password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Esterno {
+    pub fornitore: Fornitore,
+    /// Identificativo della voce nel vault esterno.
+    pub voce: String,
+    /// Titolo al momento del collegamento, solo da mostrare.
+    pub titolo: String,
+}
+
+/// Da dove arriva una password approvata.
+#[derive(Debug, Clone)]
+pub enum Origine {
+    Vault(Segreto),
+    Esterno(Esterno),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -124,6 +150,9 @@ pub struct Scheda {
     pub ambito: Ambito,
     pub tipo: Tipo,
     pub approvati: BTreeSet<Destinazione>,
+    /// Presente se la password sta in un vault esterno.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub esterno: Option<Esterno>,
     /// Nonce della voce cifrata: lega l'indice a quella precisa versione del segreto.
     nonce: String,
 }
@@ -151,6 +180,8 @@ pub enum ErroreVault {
     Assente,
     /// La password esiste ma non e' approvata per questa destinazione.
     HostNonApprovato(Destinazione),
+    /// La password sta in un vault esterno: si legge con [`Vault::origine`].
+    NelVaultEsterno,
     /// Il file e' cambiato dopo l'ultima lettura (altra istanza dell'app): bloccare e risbloccare.
     ModificatoAltrove,
     Crittografia,
@@ -161,7 +192,7 @@ impl fmt::Display for ErroreVault {
         match self {
             Self::Io(e) => write!(f, "vault: {e}"),
             Self::Formato(e) => write!(f, "vault non leggibile: {e}"),
-            Self::VersioneNonSupportata(v) => write!(f, "vault in formato {v}, supportato: {VERSIONE}"),
+            Self::VersioneNonSupportata(v) => write!(f, "vault in formato {v}, supportato fino a {VERSIONE}"),
             Self::ParametriNonValidi => write!(f, "vault con parametri di protezione non accettabili"),
             Self::Esiste => write!(f, "esiste gia' un vault"),
             Self::Chiuso => write!(f, "il vault e' chiuso"),
@@ -177,6 +208,7 @@ impl fmt::Display for ErroreVault {
             Self::SegretoNonValido => write!(f, "segreto vuoto o troppo lungo"),
             Self::Assente => write!(f, "nessun segreto salvato"),
             Self::HostNonApprovato(d) => write!(f, "password non approvata per {}:{}", d.host, d.porta),
+            Self::NelVaultEsterno => write!(f, "la password sta in un vault esterno"),
             Self::ModificatoAltrove => write!(f, "il vault e' stato modificato da un'altra finestra dell'app"),
             Self::Crittografia => write!(f, "errore del modulo di cifratura"),
         }
@@ -273,13 +305,25 @@ impl Vault {
         Ok(self.stato()?.indice.values())
     }
 
-    /// Password per una destinazione. Se non e' approvata il segreto non viene nemmeno decifrato.
-    pub fn password(&self, ambito: &Ambito, destinazione: &Destinazione) -> Result<Segreto, ErroreVault> {
+    /// Password per una destinazione, oppure dove leggerla. Se la destinazione non e' approvata il
+    /// segreto non viene nemmeno decifrato, e il collegamento non esce.
+    pub fn origine(&self, ambito: &Ambito, destinazione: &Destinazione) -> Result<Origine, ErroreVault> {
         let (id, scheda) = self.trova(ambito, Tipo::Password)?;
         if !scheda.approvati.contains(destinazione) {
             return Err(ErroreVault::HostNonApprovato(destinazione.clone()));
         }
-        self.decifra(id)
+        match &scheda.esterno {
+            Some(e) => Ok(Origine::Esterno(e.clone())),
+            None => self.decifra(id).map(Origine::Vault),
+        }
+    }
+
+    /// Come [`Vault::origine`], per chi accetta solo una password custodita qui.
+    pub fn password(&self, ambito: &Ambito, destinazione: &Destinazione) -> Result<Segreto, ErroreVault> {
+        match self.origine(ambito, destinazione)? {
+            Origine::Vault(s) => Ok(s),
+            Origine::Esterno(_) => Err(ErroreVault::NelVaultEsterno),
+        }
     }
 
     pub fn passphrase(&self, ambito: &Ambito) -> Result<Segreto, ErroreVault> {
@@ -294,12 +338,25 @@ impl Vault {
         segreto: &Segreto,
         approvati: impl IntoIterator<Item = Destinazione>,
     ) -> Result<(), ErroreVault> {
-        self.salva(ambito, Tipo::Password, segreto, approvati.into_iter().collect())
+        self.salva(ambito, Tipo::Password, segreto, None, approvati.into_iter().collect())
+    }
+
+    /// Collega la password a una voce di un vault esterno. Sostituisce quella salvata qui, se c'e'.
+    pub fn collega(
+        &mut self,
+        ambito: Ambito,
+        esterno: Esterno,
+        approvati: impl IntoIterator<Item = Destinazione>,
+    ) -> Result<(), ErroreVault> {
+        // Anche un collegamento ha la sua voce cifrata: dal file non si distingue da una password.
+        let voce = Segreto::new(esterno.voce.clone());
+        let approvati = approvati.into_iter().collect();
+        self.salva(ambito, Tipo::Password, &voce, Some(esterno), approvati)
     }
 
     /// Salva o aggiorna la passphrase di una chiave privata.
     pub fn salva_passphrase(&mut self, ambito: Ambito, segreto: &Segreto) -> Result<(), ErroreVault> {
-        self.salva(ambito, Tipo::Passphrase, segreto, BTreeSet::new())
+        self.salva(ambito, Tipo::Passphrase, segreto, None, BTreeSet::new())
     }
 
     /// Approva altre destinazioni per una password gia' salvata.
@@ -395,6 +452,7 @@ impl Vault {
         ambito: Ambito,
         tipo: Tipo,
         segreto: &Segreto,
+        esterno: Option<Esterno>,
         approvati: BTreeSet<Destinazione>,
     ) -> Result<(), ErroreVault> {
         if segreto.esponi().is_empty() || segreto.esponi().len() > SEGRETO_MASSIMO {
@@ -411,9 +469,11 @@ impl Vault {
                 ambito,
                 tipo,
                 approvati: BTreeSet::new(),
+                esterno: None,
                 nonce: String::new(),
             });
             scheda.approvati.extend(approvati);
+            scheda.esterno = esterno;
             scheda.nonce = voce.nonce.clone();
             file.voci.insert(id, voce);
             Ok(())

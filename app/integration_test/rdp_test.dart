@@ -32,6 +32,15 @@ void main() {
     fail('timeout: $cosa');
   }
 
+  /// Pixel del desktop remoto mostrato.
+  (int, int) remoto(WidgetTester t) {
+    final img = t.widget<RawImage>(find.byKey(const Key('rdp-immagine'))).image!;
+    return (img.width, img.height);
+  }
+
+  // Il protocollo vuole una larghezza pari.
+  (int, int) attesa(Size fisica) => (fisica.width.floor() & ~1, fisica.height.floor());
+
   testWidgets('desktop RDP: connessione, fotogrammi, tastiera, chiusura', (t) async {
     await t.pumpWidget(const OsfApp());
     await t.pumpAndSettle();
@@ -40,8 +49,8 @@ void main() {
 
     await t.tap(find.byKey(const Key('connetti-rdp')));
     await attendi(t, () => find.byKey(const Key('rdp-immagine')).evaluate().isNotEmpty, 'primo fotogramma');
-    final img = (find.byKey(const Key('rdp-immagine')).evaluate().single.widget as RawImage).image!;
-    expect((img.width, img.height), (1280, 800));
+    // Il desktop nasce grande quanto lo spazio della pagina, senza la barra del titolo.
+    expect(remoto(t), attesa(t.getSize(find.byKey(const Key('rdp-area'))) * t.view.devicePixelRatio));
 
     // Puntatore sul desktop e testo da tastiera: lo schermo remoto deve cambiare.
     await t.pump(const Duration(seconds: 2));
@@ -76,6 +85,52 @@ void main() {
     await attendi(t, () => find.textContaining('Disconnesso').evaluate().isNotEmpty, 'chiusura');
   }, skip: PredefinitiRdp.impronta.isEmpty);
 
+  testWidgets('la risoluzione segue il riquadro a sessione aperta', (t) async {
+    final misura = ValueNotifier(const Size(900, 600));
+    await t.pumpWidget(
+      MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: ValueListenableBuilder(
+            valueListenable: misura,
+            builder: (_, m, pagina) => SizedBox.fromSize(size: m, child: pagina),
+            child: const PaginaDesktopRdp(),
+          ),
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('connetti-rdp')));
+    await attendi(t, () => find.byKey(const Key('rdp-immagine')).evaluate().isNotEmpty, 'primo fotogramma');
+    final area = find.byKey(const Key('rdp-area'));
+    expect(remoto(t), attesa(t.getSize(area) * t.view.devicePixelRatio));
+
+    // Trascinando si passa da molte misure: il server riceve l'ultima. La larghezza e' dispari.
+    for (final m in const [Size(850, 560), Size(780, 500), Size(701, 480)]) {
+      misura.value = m;
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await t.pump();
+    final finale = t.getSize(area) * t.view.devicePixelRatio;
+    await attendi(t, () => remoto(t) == attesa(finale), 'risoluzione nuova');
+    // Un pixel remoto per ogni pixel dello schermo, anche dove cadono i clic.
+    final disegnata = t.getRect(find.byKey(const Key('rdp-immagine')));
+    final (l, a) = remoto(t);
+    expect(disegnata.width * t.view.devicePixelRatio, closeTo(l, 0.01));
+    expect(disegnata.height * t.view.devicePixelRatio, closeTo(a, 0.01));
+    expect(disegnata.topLeft, t.getTopLeft(area));
+
+    // Una finestra ridotta a icona non rimpicciolisce il desktop.
+    misura.value = Size.zero;
+    await t.pump(const Duration(seconds: 2));
+    misura.value = const Size(701, 480);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(remoto(t), (l, a));
+
+    await t.tap(find.text('Disconnetti'));
+    await attendi(t, () => find.textContaining('Disconnesso').evaluate().isNotEmpty, 'chiusura');
+  }, skip: PredefinitiRdp.impronta.isEmpty);
+
   // La pagina senza la copertura che nell'app la nasconde: anche scavalcandola l'input si ferma.
   testWidgets('desktop RDP bloccato: tastiera, mouse e appunti non arrivano', (t) async {
     final chiusa = ValueNotifier(false);
@@ -88,7 +143,8 @@ void main() {
     Future<void> clic() async {
       // Dentro l'xterm di tool/xrdp-lab/xsession, che riceve i tasti solo sotto il puntatore.
       final r = t.getRect(find.byKey(const Key('rdp-immagine')));
-      await t.tapAt(r.topLeft + Offset(r.width * 200 / 1280, r.height * 200 / 800), kind: PointerDeviceKind.mouse);
+      final (l, a) = remoto(t);
+      await t.tapAt(r.topLeft + Offset(r.width * 200 / l, r.height * 200 / a), kind: PointerDeviceKind.mouse);
       await t.pump(const Duration(milliseconds: 300));
     }
 

@@ -9,7 +9,7 @@ Primo avvio
 - Password, passphrase, PIN e righe Expect/Send di Xshell NON vengono importati.
 
 Uso
-- Doppio clic su una sessione per aprirla in una scheda (SSH o RDP).
+- Doppio clic su una sessione per aprirla in una scheda (SSH, RDP o SFTP).
 - Al primo collegamento l'app mostra l'impronta del server: confermala solo se è quella attesa.
 - Le credenziali si chiedono alla connessione. Con «Ricorda nel vault» password e passphrase si salvano
   cifrate in un vault aperto da una password principale: se la dimentichi, i segreti non si recuperano.
@@ -29,7 +29,7 @@ Dove sono i dati
 - %APPDATA%\OpenSessionForge\ui.json          stato dell'interfaccia
 Per disinstallare basta cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
 
-Non ancora nella 0.1: Dashlane, RD Gateway, SFTP, Quick Commands, finestre divise.
+Non ancora nella 0.1: Dashlane, RD Gateway, Quick Commands, finestre divise.
 
 Licenza Apache 2.0 (LICENSE). Font Inter e JetBrains Mono: SIL Open Font License 1.1 (OFL-*.txt).
 Librerie Rust: LICENZE-RUST.txt. Tutti i componenti: Aiuto > Informazioni > Licenze dei componenti.

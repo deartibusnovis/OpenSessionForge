@@ -13,13 +13,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::albero::{Albero, Errore, Nodo, Proprieta};
+use crate::albero::{Albero, Errore, Nodo, Proprieta, Protocollo, Tipo};
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
 /// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede, la 6 l'area di lavoro
-/// (R13), la 7 il blocco per inattivita' (R15). Ogni numero e' di una sola aggiunta: un'app che non la
+/// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08). Ogni numero e' di una sola aggiunta: un'app che non la
 /// conosce rifiuta il file.
-pub const VERSIONE: u32 = 7;
+pub const VERSIONE: u32 = 8;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -116,7 +116,9 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
-    let versione = if usa(Proprieta::BloccoInattivita) {
+    let versione = if nodi.iter().any(|n| n.tipo == Tipo::Sessione(Protocollo::Sftp)) {
+        8
+    } else if usa(Proprieta::BloccoInattivita) {
         7
     } else if usa(Proprieta::Area) {
         6
@@ -176,7 +178,11 @@ pub fn carica(percorso: &Path) -> Result<Archivio, ErroreArchivio> {
         return Err(ErroreArchivio::VersioneNonSupportata(file.versione));
     }
     let mut albero = Albero::new();
-    for n in file.nodi {
+    for mut n in file.nodi {
+        // Importata prima che l'app conoscesse SFTP.
+        if let Tipo::Sessione(p) = &n.tipo {
+            n.tipo = Tipo::Sessione(Protocollo::da_nome(p.nome()));
+        }
         albero.aggiungi(senza_segreti(&n)).map_err(ErroreArchivio::Albero)?;
     }
     albero.verifica_passi().map_err(ErroreArchivio::Albero)?;

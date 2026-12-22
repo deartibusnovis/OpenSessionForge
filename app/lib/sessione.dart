@@ -4,12 +4,18 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
+import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
+
+extension AccessoSsh on DatiConnessione {
+  /// Si entra con SSH: vale anche per i file (SFTP), con gli stessi metodi, chiavi e host approvati.
+  bool get suSsh => protocollo == 'SSH' || protocollo == 'SFTP';
+}
 
 /// Credenziali per una connessione, digitate o prese dal vault.
 class Credenziali {
@@ -51,7 +57,7 @@ Future<bool> accedi(
   required bool altre,
   required Future<Object?> Function(Credenziali) prova,
 }) async {
-  final ssh = d.protocollo == 'SSH';
+  final ssh = d.suSsh;
   final completo = !altre && d.profilo.isNotEmpty && d.profiloManca.isEmpty;
   final aChiave = ssh && d.metodo == 'chiave';
   final chiaveValida = aChiave && avvisoChiave(percorso: d.chiave) == null;
@@ -97,7 +103,7 @@ Future<bool> accedi(
       return true;
     }
     // Rete, impronta o altro: cambiare credenziali non serve, resta il messaggio nella scheda.
-    if (!accessoRifiutato(errore)) return true;
+    if (!accessoRifiutato(errore) && !erroreDashlane(errore)) return true;
     motivo = testoErrore(errore, host: d.host);
     precedenti = c;
     soloSegreto = false;
@@ -108,6 +114,16 @@ Future<bool> accedi(
 /// Utente, metodo e chiave sono noti: manca al piu' il segreto.
 bool _bastaIlSegreto(DatiConnessione d) =>
     d.utente.isNotEmpty && d.profiloManca.isEmpty && (d.profilo.isNotEmpty || d.metodo != 'chiave');
+
+/// Cosa manca al profilo. Un campo Utente gia' compilato farebbe sembrare sbagliato «manca l'utente»:
+/// si dice da dove arriva quel nome.
+String _avvisoProfilo(DatiConnessione d) {
+  const utente = "l'utente";
+  if (d.utente.isEmpty || !d.profiloManca.startsWith(utente)) return 'Nel profilo manca ${d.profiloManca}.';
+  final altro = d.profiloManca.substring(utente.length).replaceFirst(' e ', '');
+  return 'Il profilo «${d.profilo}» non ha un utente: uso «${d.utente}», dal file di Xshell.'
+      '${altro.isEmpty ? '' : ' Manca anche $altro.'}';
+}
 
 /// Vero se l'errore dipende dalle credenziali (o dalla chiave) e non dalla rete.
 bool accessoRifiutato(Object e) {
@@ -121,14 +137,14 @@ bool accessoRifiutato(Object e) {
 /// Restituisce il messaggio da mostrare.
 Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Credenziali c, String? archivio) async {
   try {
-    if (c.metodo == 'chiave' && c.chiave.isNotEmpty && d.protocollo == 'SSH') {
+    if (c.metodo == 'chiave' && c.chiave.isNotEmpty && d.suSsh) {
       ricordaChiave(archivio: archivio, percorso: c.chiave);
     }
     if (c.salvaNelProfilo) {
       compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
       profiliCambiati.value++;
     }
-    final passphrase = d.protocollo == 'SSH' && c.metodo == 'chiave';
+    final passphrase = d.suSsh && c.metodo == 'chiave';
     final segreto = passphrase ? c.passphrase : c.password;
     if (c.ricorda && segreto.isNotEmpty) {
       return await salvaSegreto(
@@ -224,17 +240,22 @@ Future<Credenziali?> chiediCredenziali(
   Credenziali? precedenti,
   String? motivo,
 }) {
-  final note = d.protocollo == 'SSH' ? chiaviProposte(archivio) : const <ChiaveNota>[];
+  final note = d.suSsh ? chiaviProposte(archivio) : const <ChiaveNota>[];
   var ridotta = soloSegreto;
   var salvaNelProfilo = precedenti?.salvaNelProfilo ?? false;
-  // Se il server ha appena rifiutato il segreto del vault, quello nuovo lo sostituisce.
-  var ricorda = (precedenti?.ricorda ?? false) || (precedenti?.dalVault ?? false);
+  // Voce di Dashlane appena usata senza riuscirci.
+  final dashlane = (precedenti?.dalVault ?? false) && precedenti?.metodo != 'chiave'
+      ? voceCollegata(riferimento(d, archivio, passphrase: false))
+      : null;
+  // Se il server ha appena rifiutato il segreto del vault, quello nuovo lo sostituisce. Un
+  // collegamento a Dashlane invece resta, salvo richiesta.
+  var ricorda = (precedenti?.ricorda ?? false) || ((precedenti?.dalVault ?? false) && dashlane == null);
   final utente = TextEditingController(text: precedenti?.utente ?? d.utente);
   final password = TextEditingController();
   final chiave = TextEditingController(text: precedenti?.chiave ?? d.chiave);
   final passphrase = TextEditingController();
   var metodo = precedenti?.metodo ?? d.metodo;
-  bool conChiave() => metodo == 'chiave' && d.protocollo == 'SSH';
+  bool conChiave() => metodo == 'chiave' && d.suSsh;
   // Il segreto si ritrova solo se la prossima volta utente, metodo e chiave saranno questi.
   // Un utente scritto nella sessione vince anche su quello appena salvato nel profilo.
   bool altroUtente() => d.utenteProprio && utente.text.trim() != d.utente;
@@ -242,11 +263,22 @@ Future<Credenziali?> chiediCredenziali(
       (salvaNelProfilo && !altroUtente()) ||
       (_bastaIlSegreto(d) &&
           utente.text.trim() == d.utente &&
-          (d.protocollo != 'SSH' || metodo == d.metodo) &&
+          (!d.suSsh || metodo == d.metodo) &&
           (!conChiave() || chiave.text.trim() == d.chiave));
   // Un problema gia' visibile (chiave del profilo spostata o non valida) si dice subito.
+  String? errore;
   String? avviso = conChiave() && chiave.text.isNotEmpty ? avvisoChiave(percorso: chiave.text) : null;
   // Invio in un campo qualsiasi equivale a Connetti.
+  void conDashlane(BuildContext ctx) =>
+      Navigator.pop(ctx, Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave, dalVault: true));
+  Future<void> collega(BuildContext ctx, StateSetter aggiorna) async {
+    try {
+      if (await collegaConnessione(ctx, d, archivio) && ctx.mounted) conDashlane(ctx);
+    } catch (e) {
+      if (ctx.mounted) aggiorna(() => errore = testoErrore(e));
+    }
+  }
+
   void conferma(BuildContext ctx, StateSetter aggiorna) {
     // Come nel profilo: il primo Connetti mostra l'avviso sulla chiave, il secondo prova comunque.
     if (conChiave() && avviso == null) {
@@ -280,7 +312,7 @@ Future<Credenziali?> chiediCredenziali(
         key: ValueKey(ridotta),
         chiave: ridotta ? 'credenziali-segreto' : 'credenziali',
         larghezza: 460,
-        altezza: ridotta ? 290 : 590,
+        altezza: ridotta ? 350 : 630,
         larghezzaMin: 360,
         altezzaMin: ridotta ? 220 : 260,
         titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
@@ -289,12 +321,25 @@ Future<Credenziali?> chiediCredenziali(
             mainAxisSize: MainAxisSize.min,
             children: campiSpaziati([
               const SizedBox(height: 4),
-              if (d.profilo.isNotEmpty)
+              if (ridotta || d.profilo.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    ridotta ? 'Profilo: ${d.profilo} · ${d.utente}' : 'Profilo: ${d.profilo}',
-                    key: const Key('cred:profilo'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Con chi si entra: puo' non essere l'utente del profilo.
+                      if (ridotta)
+                        Text(
+                          'Utente: ${d.utente}${d.utenteProprio ? ' (modificato a mano)' : ''}',
+                          key: const Key('cred:con-utente'),
+                        ),
+                      if (d.profilo.isNotEmpty)
+                        Text(
+                          'Profilo: ${d.profilo}',
+                          key: const Key('cred:profilo'),
+                          style: ridotta ? const TextStyle(color: Osf.attenuato, fontSize: 12) : null,
+                        ),
+                    ],
                   ),
                 ),
               if (motivo != null)
@@ -306,11 +351,21 @@ Future<Credenziali?> chiediCredenziali(
                     style: const TextStyle(color: Osf.errore),
                   ),
                 ),
+              if (dashlane != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: RiprovaDashlane(voce: dashlane, archivio: archivio, riprova: () => conDashlane(ctx)),
+                ),
+              if (errore case final e?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(e, style: const TextStyle(color: Osf.errore)),
+                ),
               if (!ridotta && d.profiloManca.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Nel profilo manca ${d.profiloManca}.',
+                    _avvisoProfilo(d),
                     key: const Key('cred:da-compilare'),
                     style: const TextStyle(color: Osf.sovrascritto, fontSize: 12),
                   ),
@@ -323,7 +378,7 @@ Future<Credenziali?> chiediCredenziali(
                   autofocus: d.utente.isEmpty,
                   decoration: const InputDecoration(labelText: 'Utente'),
                 ),
-              if (!ridotta && d.protocollo == 'SSH')
+              if (!ridotta && d.suSsh)
                 DropdownButtonFormField<String>(
                   key: const Key('cred:metodo'),
                   initialValue: metodo,
@@ -338,7 +393,7 @@ Future<Credenziali?> chiediCredenziali(
                     avviso = null;
                   }),
                 ),
-              if (metodo == 'password' || d.protocollo != 'SSH')
+              if (metodo == 'password' || !d.suSsh)
                 CampoTesto(
                   key: const Key('cred:password'),
                   controller: password,
@@ -376,11 +431,11 @@ Future<Credenziali?> chiediCredenziali(
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text('Salva nel profilo se la connessione riesce'),
                   subtitle: Text(
-                    '${d.protocollo == 'SSH' ? 'Utente, metodo e percorso della chiave' : 'Solo l\'utente'}. '
+                    '${d.suSsh ? 'Utente, metodo e percorso della chiave' : 'Solo l\'utente'}. '
                     'Vale per ${d.profiloSessioni == 1 ? '1 sessione' : '${d.profiloSessioni} sessioni'}.',
                   ),
                 ),
-              if (metodo != 'interattiva' || d.protocollo != 'SSH')
+              if (metodo != 'interattiva' || !d.suSsh)
                 ListenableBuilder(
                   listenable: Listenable.merge([utente, chiave]),
                   builder: (_, _) => CheckboxListTile(
@@ -392,13 +447,31 @@ Future<Credenziali?> chiediCredenziali(
                     controlAffinity: ListTileControlAffinity.leading,
                     title: Text('Ricorda ${conChiave() ? 'la passphrase' : 'la password'} nel vault'),
                     subtitle: Text(
-                      ricordabile()
+                      ricordabile() && dashlane != null
+                          ? 'Sostituisce il collegamento a Dashlane, voce «$dashlane».'
+                          : ricordabile()
                           ? 'Cifrata con la password principale. Altrimenti non viene salvata.'
                           : altroUtente()
                           ? 'La sessione ha un utente suo: per ricordare questo, cambialo prima nel riepilogo.'
                           : d.profilo.isEmpty
                           ? 'Serve un profilo con utente e metodo da assegnare alla sessione.'
                           : 'Questi dati non sono nel profilo: scegli prima «Salva nel profilo».',
+                    ),
+                  ),
+                ),
+              // Solo per la password di questo profilo o sessione, che la prossima volta si ritrova.
+              if (metodo == 'password' || !d.suSsh)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ListenableBuilder(
+                    listenable: utente,
+                    builder: (_, _) => TextButton.icon(
+                      key: const Key('cred:dashlane'),
+                      onPressed: ricordabile() && !salvaNelProfilo ? () => collega(ctx, aggiorna) : null,
+                      icon: const Icon(Icons.cloud_outlined, size: 16),
+                      label: Text(
+                        dashlane == null ? 'Leggi la password da Dashlane...' : 'Scegli un\'altra voce di Dashlane...',
+                      ),
                     ),
                   ),
                 ),

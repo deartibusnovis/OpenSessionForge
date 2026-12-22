@@ -6,8 +6,10 @@
 import 'api/aggiornamento.dart';
 import 'api/albero.dart';
 import 'api/blocco.dart';
+import 'api/esterni.dart';
 import 'api/passi.dart';
 import 'api/rdp.dart';
+import 'api/sftp.dart';
 import 'api/terminale.dart';
 import 'api/vault.dart';
 
@@ -30,11 +32,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_ArchivioPtr =>
       wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivioPtr;
 
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_CopiaPtr =>
+      wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopiaPtr;
+
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DesktopRdpPtr =>
       wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdpPtr;
 
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_FrenoPtr =>
+      wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFrenoPtr;
+
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_LoginPromptsPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPromptsPtr;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_SftpPtr =>
+      wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpPtr;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_TerminalePtr =>
       wire._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminalePtr;
@@ -46,14 +57,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Archivio dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(dynamic raw);
 
   @protected
+  Copia dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(dynamic raw);
+
+  @protected
   DesktopRdp dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     dynamic raw,
   );
 
   @protected
+  Freno dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(dynamic raw);
+
+  @protected
   LoginPrompts dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
     dynamic raw,
   );
+
+  @protected
+  Sftp dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(dynamic raw);
 
   @protected
   Terminale dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(dynamic raw);
@@ -65,12 +85,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Archivio dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(dynamic raw);
 
   @protected
+  Copia dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(dynamic raw);
+
+  @protected
   DesktopRdp dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(dynamic raw);
+
+  @protected
+  Freno dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(dynamic raw);
 
   @protected
   LoginPrompts dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
     dynamic raw,
   );
+
+  @protected
+  Sftp dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(dynamic raw);
 
   @protected
   Terminale dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(dynamic raw);
@@ -86,13 +115,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Archivio dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(dynamic raw);
 
   @protected
+  Copia dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(dynamic raw);
+
+  @protected
   DesktopRdp dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(dynamic raw);
+
+  @protected
+  Freno dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(dynamic raw);
 
   @protected
   LoginPrompts dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(dynamic raw);
 
   @protected
+  Sftp dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(dynamic raw);
+
+  @protected
   Terminale dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(dynamic raw);
+
+  @protected
+  RustStreamSink<EventoCopia> dco_decode_StreamSink_evento_copia_Sse(dynamic raw);
 
   @protected
   RustStreamSink<EventoTerminale> dco_decode_StreamSink_evento_terminale_Sse(dynamic raw);
@@ -119,6 +160,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HostVault dco_decode_box_autoadd_host_vault(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
   ParametriRdp dco_decode_box_autoadd_parametri_rdp(dynamic raw);
@@ -148,7 +192,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VersioneTrovata dco_decode_box_autoadd_versione_trovata(dynamic raw);
 
   @protected
+  Cartella dco_decode_cartella(dynamic raw);
+
+  @protected
   ChiaveNota dco_decode_chiave_nota(dynamic raw);
+
+  @protected
+  ConflittoFile dco_decode_conflitto_file(dynamic raw);
 
   @protected
   ConfrontoImport dco_decode_confronto_import(dynamic raw);
@@ -169,10 +219,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DomandaSsh dco_decode_domanda_ssh(dynamic raw);
 
   @protected
+  ErroreCopia dco_decode_errore_copia(dynamic raw);
+
+  @protected
   EsitoSblocco dco_decode_esito_sblocco(dynamic raw);
 
   @protected
   EsitoVault dco_decode_esito_vault(dynamic raw);
+
+  @protected
+  EventoCopia dco_decode_evento_copia(dynamic raw);
 
   @protected
   EventoTerminale dco_decode_evento_terminale(dynamic raw);
@@ -199,6 +255,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_isize(dynamic raw);
 
   @protected
@@ -208,16 +267,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChiaveNota> dco_decode_list_chiave_nota(dynamic raw);
 
   @protected
+  List<ConflittoFile> dco_decode_list_conflitto_file(dynamic raw);
+
+  @protected
   List<DatoModificabile> dco_decode_list_dato_modificabile(dynamic raw);
 
   @protected
   List<DomandaSsh> dco_decode_list_domanda_ssh(dynamic raw);
 
   @protected
+  List<ErroreCopia> dco_decode_list_errore_copia(dynamic raw);
+
+  @protected
   List<GruppoPassi> dco_decode_list_gruppo_passi(dynamic raw);
 
   @protected
   List<HostVault> dco_decode_list_host_vault(dynamic raw);
+
+  @protected
+  List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
 
   @protected
   List<NovitaVersione> dco_decode_list_novita_versione(dynamic raw);
@@ -241,6 +309,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RispostaPasso> dco_decode_list_risposta_passo(dynamic raw);
 
   @protected
+  List<SceltaConflitto> dco_decode_list_scelta_conflitto(dynamic raw);
+
+  @protected
   List<SegretoPasso> dco_decode_list_segreto_passo(dynamic raw);
 
   @protected
@@ -248,6 +319,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VoceAlbero> dco_decode_list_voce_albero(dynamic raw);
+
+  @protected
+  List<VoceDashlane> dco_decode_list_voce_dashlane(dynamic raw);
+
+  @protected
+  List<VoceFile> dco_decode_list_voce_file(dynamic raw);
 
   @protected
   List<VoceVault> dco_decode_list_voce_vault(dynamic raw);
@@ -266,6 +343,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(
     dynamic raw,
   );
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
   PassiConnessione? dco_decode_opt_box_autoadd_passi_connessione(dynamic raw);
@@ -287,6 +367,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
   ParametriRdp dco_decode_parametri_rdp(dynamic raw);
@@ -319,7 +402,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RispostaPasso dco_decode_risposta_passo(dynamic raw);
 
   @protected
+  SceltaConflitto dco_decode_scelta_conflitto(dynamic raw);
+
+  @protected
   SegretoPasso dco_decode_segreto_passo(dynamic raw);
+
+  @protected
+  StatoDashlane dco_decode_stato_dashlane(dynamic raw);
 
   @protected
   StatoPassi dco_decode_stato_passi(dynamic raw);
@@ -352,6 +441,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VoceAlbero dco_decode_voce_albero(dynamic raw);
 
   @protected
+  VoceDashlane dco_decode_voce_dashlane(dynamic raw);
+
+  @protected
+  VoceFile dco_decode_voce_file(dynamic raw);
+
+  @protected
   VoceVault dco_decode_voce_vault(dynamic raw);
 
   @protected
@@ -363,12 +458,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Copia sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DesktopRdp sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     SseDeserializer deserializer,
   );
 
   @protected
+  Freno sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LoginPrompts sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Sftp sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
     SseDeserializer deserializer,
   );
 
@@ -388,12 +498,27 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Copia sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   DesktopRdp sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     SseDeserializer deserializer,
   );
 
   @protected
+  Freno sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LoginPrompts sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Sftp sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
     SseDeserializer deserializer,
   );
 
@@ -411,9 +536,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Copia sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(SseDeserializer deserializer);
+
+  @protected
   DesktopRdp sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     SseDeserializer deserializer,
   );
+
+  @protected
+  Freno sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(SseDeserializer deserializer);
 
   @protected
   LoginPrompts sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
@@ -421,9 +552,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Sftp sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(SseDeserializer deserializer);
+
+  @protected
   Terminale sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(
     SseDeserializer deserializer,
   );
+
+  @protected
+  RustStreamSink<EventoCopia> sse_decode_StreamSink_evento_copia_Sse(SseDeserializer deserializer);
 
   @protected
   RustStreamSink<EventoTerminale> sse_decode_StreamSink_evento_terminale_Sse(SseDeserializer deserializer);
@@ -450,6 +587,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   HostVault sse_decode_box_autoadd_host_vault(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   ParametriRdp sse_decode_box_autoadd_parametri_rdp(SseDeserializer deserializer);
@@ -479,7 +619,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VersioneTrovata sse_decode_box_autoadd_versione_trovata(SseDeserializer deserializer);
 
   @protected
+  Cartella sse_decode_cartella(SseDeserializer deserializer);
+
+  @protected
   ChiaveNota sse_decode_chiave_nota(SseDeserializer deserializer);
+
+  @protected
+  ConflittoFile sse_decode_conflitto_file(SseDeserializer deserializer);
 
   @protected
   ConfrontoImport sse_decode_confronto_import(SseDeserializer deserializer);
@@ -500,10 +646,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DomandaSsh sse_decode_domanda_ssh(SseDeserializer deserializer);
 
   @protected
+  ErroreCopia sse_decode_errore_copia(SseDeserializer deserializer);
+
+  @protected
   EsitoSblocco sse_decode_esito_sblocco(SseDeserializer deserializer);
 
   @protected
   EsitoVault sse_decode_esito_vault(SseDeserializer deserializer);
+
+  @protected
+  EventoCopia sse_decode_evento_copia(SseDeserializer deserializer);
 
   @protected
   EventoTerminale sse_decode_evento_terminale(SseDeserializer deserializer);
@@ -530,6 +682,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
 
   @protected
@@ -539,16 +694,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChiaveNota> sse_decode_list_chiave_nota(SseDeserializer deserializer);
 
   @protected
+  List<ConflittoFile> sse_decode_list_conflitto_file(SseDeserializer deserializer);
+
+  @protected
   List<DatoModificabile> sse_decode_list_dato_modificabile(SseDeserializer deserializer);
 
   @protected
   List<DomandaSsh> sse_decode_list_domanda_ssh(SseDeserializer deserializer);
 
   @protected
+  List<ErroreCopia> sse_decode_list_errore_copia(SseDeserializer deserializer);
+
+  @protected
   List<GruppoPassi> sse_decode_list_gruppo_passi(SseDeserializer deserializer);
 
   @protected
   List<HostVault> sse_decode_list_host_vault(SseDeserializer deserializer);
+
+  @protected
+  List<Uint8List> sse_decode_list_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   List<NovitaVersione> sse_decode_list_novita_versione(SseDeserializer deserializer);
@@ -572,6 +736,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RispostaPasso> sse_decode_list_risposta_passo(SseDeserializer deserializer);
 
   @protected
+  List<SceltaConflitto> sse_decode_list_scelta_conflitto(SseDeserializer deserializer);
+
+  @protected
   List<SegretoPasso> sse_decode_list_segreto_passo(SseDeserializer deserializer);
 
   @protected
@@ -579,6 +746,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VoceAlbero> sse_decode_list_voce_albero(SseDeserializer deserializer);
+
+  @protected
+  List<VoceDashlane> sse_decode_list_voce_dashlane(SseDeserializer deserializer);
+
+  @protected
+  List<VoceFile> sse_decode_list_voce_file(SseDeserializer deserializer);
 
   @protected
   List<VoceVault> sse_decode_list_voce_vault(SseDeserializer deserializer);
@@ -597,6 +770,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(
     SseDeserializer deserializer,
   );
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
   PassiConnessione? sse_decode_opt_box_autoadd_passi_connessione(SseDeserializer deserializer);
@@ -618,6 +794,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   ParametriRdp sse_decode_parametri_rdp(SseDeserializer deserializer);
@@ -650,7 +829,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RispostaPasso sse_decode_risposta_passo(SseDeserializer deserializer);
 
   @protected
+  SceltaConflitto sse_decode_scelta_conflitto(SseDeserializer deserializer);
+
+  @protected
   SegretoPasso sse_decode_segreto_passo(SseDeserializer deserializer);
+
+  @protected
+  StatoDashlane sse_decode_stato_dashlane(SseDeserializer deserializer);
 
   @protected
   StatoPassi sse_decode_stato_passi(SseDeserializer deserializer);
@@ -683,6 +868,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VoceAlbero sse_decode_voce_albero(SseDeserializer deserializer);
 
   @protected
+  VoceDashlane sse_decode_voce_dashlane(SseDeserializer deserializer);
+
+  @protected
+  VoceFile sse_decode_voce_file(SseDeserializer deserializer);
+
+  @protected
   VoceVault sse_decode_voce_vault(SseDeserializer deserializer);
 
   @protected
@@ -695,14 +886,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    Copia self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     DesktopRdp self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    Freno self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
     LoginPrompts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
+    Sftp self,
     SseSerializer serializer,
   );
 
@@ -725,14 +934,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    Copia self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     DesktopRdp self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    Freno self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
     LoginPrompts self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
+    Sftp self,
     SseSerializer serializer,
   );
 
@@ -758,8 +985,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    Copia self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     DesktopRdp self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    Freno self,
     SseSerializer serializer,
   );
 
@@ -770,10 +1009,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
+    Sftp self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(
     Terminale self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_StreamSink_evento_copia_Sse(RustStreamSink<EventoCopia> self, SseSerializer serializer);
 
   @protected
   void sse_encode_StreamSink_evento_terminale_Sse(RustStreamSink<EventoTerminale> self, SseSerializer serializer);
@@ -803,6 +1051,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_host_vault(HostVault self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_parametri_rdp(ParametriRdp self, SseSerializer serializer);
 
   @protected
@@ -830,7 +1081,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_versione_trovata(VersioneTrovata self, SseSerializer serializer);
 
   @protected
+  void sse_encode_cartella(Cartella self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chiave_nota(ChiaveNota self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_conflitto_file(ConflittoFile self, SseSerializer serializer);
 
   @protected
   void sse_encode_confronto_import(ConfrontoImport self, SseSerializer serializer);
@@ -851,10 +1108,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_domanda_ssh(DomandaSsh self, SseSerializer serializer);
 
   @protected
+  void sse_encode_errore_copia(ErroreCopia self, SseSerializer serializer);
+
+  @protected
   void sse_encode_esito_sblocco(EsitoSblocco self, SseSerializer serializer);
 
   @protected
   void sse_encode_esito_vault(EsitoVault self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_evento_copia(EventoCopia self, SseSerializer serializer);
 
   @protected
   void sse_encode_evento_terminale(EventoTerminale self, SseSerializer serializer);
@@ -881,6 +1144,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
   void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
 
   @protected
@@ -890,16 +1156,25 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_chiave_nota(List<ChiaveNota> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_conflitto_file(List<ConflittoFile> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_dato_modificabile(List<DatoModificabile> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_domanda_ssh(List<DomandaSsh> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_errore_copia(List<ErroreCopia> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_gruppo_passi(List<GruppoPassi> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_host_vault(List<HostVault> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_list_prim_u_8_strict(List<Uint8List> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_novita_versione(List<NovitaVersione> self, SseSerializer serializer);
@@ -923,6 +1198,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_risposta_passo(List<RispostaPasso> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_scelta_conflitto(List<SceltaConflitto> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_segreto_passo(List<SegretoPasso> self, SseSerializer serializer);
 
   @protected
@@ -930,6 +1208,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_voce_albero(List<VoceAlbero> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_voce_dashlane(List<VoceDashlane> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_voce_file(List<VoceFile> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_voce_vault(List<VoceVault> self, SseSerializer serializer);
@@ -948,6 +1232,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Archivio? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_passi_connessione(PassiConnessione? self, SseSerializer serializer);
@@ -969,6 +1256,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(Uint8List? self, SseSerializer serializer);
 
   @protected
   void sse_encode_parametri_rdp(ParametriRdp self, SseSerializer serializer);
@@ -1001,7 +1291,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_risposta_passo(RispostaPasso self, SseSerializer serializer);
 
   @protected
+  void sse_encode_scelta_conflitto(SceltaConflitto self, SseSerializer serializer);
+
+  @protected
   void sse_encode_segreto_passo(SegretoPasso self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stato_dashlane(StatoDashlane self, SseSerializer serializer);
 
   @protected
   void sse_encode_stato_passi(StatoPassi self, SseSerializer serializer);
@@ -1032,6 +1328,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_voce_albero(VoceAlbero self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_voce_dashlane(VoceDashlane self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_voce_file(VoceFile self, SseSerializer serializer);
 
   @protected
   void sse_encode_voce_vault(VoceVault self, SseSerializer serializer);
@@ -1076,6 +1378,34 @@ class RustLibWire implements BaseWire {
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivioPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
+  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(ptr);
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopiaPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_osf_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopiaPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia(ptr);
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopiaPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_osf_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopia =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerCopiaPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
   void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     ffi.Pointer<ffi.Void> ptr,
   ) {
@@ -1108,6 +1438,34 @@ class RustLibWire implements BaseWire {
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdpPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
+  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(ptr);
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFrenoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_osf_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFrenoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(ptr);
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFrenoPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_osf_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFrenoPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
   void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
     ffi.Pointer<ffi.Void> ptr,
   ) {
@@ -1138,6 +1496,34 @@ class RustLibWire implements BaseWire {
       );
   late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts =
       _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPromptsPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(ptr);
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_osf_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpPtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp(ptr);
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpPtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_osf_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftp =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSftpPtr
           .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(

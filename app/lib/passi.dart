@@ -172,6 +172,7 @@ Future<bool> _salvaRisposte(BuildContext context, String? archivio, List<Rispost
             'conferma alla prima connessione. Un host aggiunto dopo chiederà sempre conferma.',
         rifiuto: 'Non ora',
       );
+  if (!context.mounted || !await apriVault(context, archivio)) return false;
   for (final r in risposte) {
     salvaRisposta(archivio: archivio, risposta: r, approvati: approva ? host : const []);
   }

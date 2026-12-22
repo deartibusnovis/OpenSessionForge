@@ -1,3 +1,69 @@
+## 0.1.29 · 2026-12-22
+
+- Nuovo tipo di sessione SFTP, accanto a SSH e RDP: a sinistra i file del PC, a destra quelli del server. Si copiano file e cartelle nei due sensi, con avanzamento, tempo mancante e «Annulla».
+- «Apri SFTP» nel tasto destro su una scheda SSH apre i file di quel server sulla connessione già aperta, senza un altro accesso. C'è anche nell'albero, sulle sessioni SSH. Per fare di una sessione una SFTP, cambia Protocollo nel riepilogo: profilo, chiavi e password salvate restano quelli di SSH.
+- Se un file esiste già scegli tu, per ognuno o per tutti: sovrascrivere, saltare o copiare con un altro nome. Ogni file arriva con un nome provvisorio e prende il posto di quello vecchio solo quando è completo.
+- A scheda bloccata i file sono coperti e non parte nessuna copia nuova; quella già avviata finisce.
+- Mancano ancora rinomina, eliminazione, nuova cartella, trascinamento e ripresa di una copia interrotta. Con almeno una sessione SFTP l'archivio passa a un formato che le versioni precedenti non aprono.
+
+## 0.1.28 · 2026-12-22
+
+- La password di un profilo o di una sessione si può leggere da Dashlane: «Leggi la password da Dashlane...» nella finestra di connessione, o la nuvola nell'elenco dei profili. OSF ricorda solo quale voce usare, cifrata nel vault, e rilegge la password a ogni connessione.
+- Serve dcli, il programma da riga di comando di Dashlane, che si scarica a parte. La password principale di Dashlane si scrive solo lì. Se dcli manca o Dashlane è bloccato, OSF lo dice e puoi scrivere la password a mano.
+- A vault chiuso o app bloccata non si legge nulla da Dashlane, e la password parte solo verso gli host approvati. Per ora solo lettura, e solo password.
+- Dopo il primo collegamento il vault passa a un formato che la 0.1.27 non apre. Togliendo i collegamenti torna leggibile.
+
+## 0.1.27 · 2026-12-22
+
+- «Chiudi il vault dopo l'ultimo uso» in Opzioni: dopo 1, 5 o 15 minuti senza che serva una password salvata il vault si chiude da solo, anche mentre lavori. App e sessioni restano aperte.
+- Corretto: la password di una connessione RDP restava in memoria finché il desktop era aperto. Ora serve solo all'accesso.
+
+## 0.1.26 · 2026-12-22
+
+- «Blocca area» nel tasto destro sulla linguetta di un'area (Principale, Casa...): una sola password temporanea copre tutte le sue schede. «Sblocca area» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda. Lo stesso per un gruppo, dal tasto destro sulla sua etichetta.
+- Una scheda già bloccata tiene la sua password. Quella principale apre sempre tutto.
+- Eliminando un'area, l'ultima che resta si vede ancora, anche vuota. Se non ti serve, il suo tasto destro nasconde il selettore.
+- Digitazione in diretta: all'avvio il riquadro in basso si riduce e scrivi subito nel terminale. Quando la fermi il riquadro torna, con il testo che avevi composto.
+
+## 0.1.25 · 2026-12-22
+
+- Nome e versione non sono più nella barra in alto: restano nel titolo della finestra e in Aiuto › Informazioni. Quando esce una versione nuova, lì compare «Disponibile la...».
+- «Riconnetti», nel tasto destro sulla scheda e nel menu Schede: rifà una connessione SSH o RDP non riuscita o caduta nella stessa scheda, che conserva posizione, nome, colore e gruppo.
+- Corretto: chiudendo la shell con Ctrl+D o exit nei primi due secondi, la scheda restava aperta con «Sessione terminata».
+
+## 0.1.24 · 2026-12-22
+
+- Un riquadro si sposta trascinandone la barra del titolo, come una scheda: al centro di un altro riquadro i due si scambiano, su un bordo lo divide. «Blocca schede» ferma anche questo.
+
+## 0.1.23 · 2026-12-22
+
+- Il desktop RDP ha la risoluzione del suo riquadro, non più 1280×800 ingrandito. La segue quando ridimensioni la finestra, sposti un divisore o passi a schermo intero, senza riconnettersi.
+- La scala di Windows (125%, 150%...) arriva al server: testi e icone restano leggibili sugli schermi ad alta densità.
+- Durante una registrazione video la risoluzione resta ferma e si adegua alla fine. Se il server non permette il cambio, l'immagine si scala come prima.
+
+## 0.1.22 · 2026-12-22
+
+- Riquadro «Componi e invia» sotto i terminali (Ctrl+Maiusc+I o menu Visualizza): incolli o scrivi più righe, le modifichi e le mandi con Ctrl+Invio alla scheda attiva, a un gruppo, a un colore, per nome o a tutte. Se selezioni una parte, parte solo quella. Prende il posto della finestra «Invia a».
+- La conferma arriva al primo invio verso più sessioni e ogni volta che cambia chi riceve; verso la sola scheda attiva non serve più.
+- Digitazione in diretta: ogni tasto e ogni incolla va a tutte le sessioni scelte. Chi riceve è sempre in vista e segnato in rosso; si ferma con Ctrl+Maiusc+I, cambiando area, bloccando l'app o dopo 5 minuti senza tasti.
+
+## 0.1.21 · 2026-12-22
+
+- «Colore» nel tasto destro, su cartelle, sessioni e schede: la freccia a destra apre subito i colori lì accanto, senza un'altra finestra.
+- Una scheda duplicata tiene anche il nome, il colore e il gruppo dati alla sola scheda di partenza.
+
+## 0.1.20 · 2026-12-22
+
+- «Duplica» in SSH non chiede più la password: la nuova scheda apre un'altra shell sulla connessione già autenticata, anche con MFA. La password non viene conservata.
+- Se il server non accetta altre shell, o la connessione è caduta, si torna all'accesso normale. Lo stesso se nel frattempo host, porta o utente della sessione sono cambiati.
+- «Duplica con nuova connessione»: una scheda indipendente. Le schede che condividono la connessione, invece, cadono insieme.
+
+## 0.1.19 · 2026-12-22
+
+- Host, utente e descrizione compaiono in cima alle proprietà della sessione con la loro origine: da Xshell, dal profilo o «modificato a mano». In questo caso vedi anche il valore sostituito e puoi ripristinarlo.
+- Nel riepilogo sotto l'albero un pallino segna i valori modificati a mano.
+- La finestra della password dice con quale utente entri, separato dal nome del profilo. Se il profilo non ha un utente, dice che usa quello del file di Xshell.
+
 ## 0.1.18 · 2026-12-22
 
 - Blocca sessione (Ctrl+Maiusc+L, tasto destro sulla scheda o lucchetto nel riquadro): il contenuto si copre e tastiera, mouse e incolla non arrivano al server. La sessione resta collegata e i comandi in corso continuano.

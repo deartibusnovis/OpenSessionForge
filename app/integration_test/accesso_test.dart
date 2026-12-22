@@ -129,7 +129,7 @@ void main() {
     await avvia(t, dati(chiave: inChiaro, manca: "l'utente"), []);
     expect(utente, findsOneWidget);
     expect(passphrase, findsOneWidget, reason: 'il metodo del profilo vale anche senza utente');
-    expect(find.text("Nel profilo manca l'utente."), findsOneWidget);
+    expect(find.textContaining('non ha un utente: uso «'), findsOneWidget);
 
     expect(await avvia(t, dati(chiave: inChiaro), [], altre: true), isEmpty);
     expect(utente, findsOneWidget);

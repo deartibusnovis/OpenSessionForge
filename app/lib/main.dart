@@ -24,6 +24,7 @@ import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/diretta.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
 import 'package:osf_app/invia.dart';
@@ -39,6 +40,7 @@ import 'package:osf_app/schermo_intero.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
 import 'package:osf_app/sessione.dart';
+import 'package:osf_app/sftp.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:osf_app/vault.dart';
@@ -130,6 +132,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final List<_Area> _aree = [_Area(areaIniziale)];
   late _Area _area = _aree.first;
 
+  /// Vero da quando si usano le aree: il selettore resta anche se poi ne rimane una sola.
+  bool _mostraAree = false;
+
   /// Le schede di tutte le aree: anche quelle nascoste restano collegate.
   Iterable<_Scheda> get _tutte => _aree.expand((a) => a.schede);
 
@@ -187,8 +192,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: minuti di inattività prima di bloccare l'app, 0 = mai.
   int _bloccoDopo = 0;
+
+  /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
+  int _vaultDopo = 0;
+  int _usiVault = 0;
   final _orologio = creaOrologio();
   final _inattivita = Inattivita();
+  final _diretta = Diretta();
+  final _composizione = Composizione();
+  bool _mostraComponi = false;
+
+  /// Riquadro ridotto dalla diretta, da rimostrare quando finisce.
+  bool _componiDopo = false;
+  double _altezzaComponi = 240;
   Timer? _controlloBlocco;
 
   /// Già detto che senza vault il blocco per inattività non si attiva.
@@ -219,7 +235,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
   /// Restituisce la chiave della scheda, `null` se non si e' aperta.
   /// La scheda va in `area`; se manca, in quella della sessione o, senza, in quella che si vede.
-  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false, _Area? area}) {
+  /// Con `copiaDi` una sessione SSH usa la connessione di quella scheda, se si puo'.
+  /// Con `file` di una sessione SSH si aprono i file (SFTP) invece del terminale.
+  String? _apri(
+    VoceAlbero v, {
+    bool altre = false,
+    bool senzaPassi = false,
+    bool file = false,
+    _Area? area,
+    ComandiTerminale? copiaDi,
+  }) {
     final a = _archivio;
     if (a == null || v.cartella) return null;
     final DatiConnessione d;
@@ -246,13 +271,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     final id = 'scheda-${_contatore++}';
-    final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
-    final registratore = comandi ?? (d.protocollo == 'RDP' ? ComandiRegistrazione() : null);
+    final fileDiSsh = file && d.protocollo == 'SSH';
+    final protocollo = fileDiSsh ? 'SFTP' : d.protocollo;
+    final comandi = protocollo == 'SSH' ? ComandiTerminale() : null;
+    final inCopia = ValueNotifier(false);
+    final registratore = comandi ?? (const {'RDP', 'SFTP'}.contains(protocollo) ? ComandiRegistrazione() : null);
     final connessa = ValueNotifier(false);
     final chiusa = ValueNotifier(false);
     // Menu e pallino di registrazione seguono lo stato della scheda.
     void aggiornaMenu() {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      _controllaDiretta();
     }
 
     connessa.addListener(() {
@@ -265,14 +295,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       aggiornaMenu();
     });
     registratore?.registrazione.addListener(aggiornaMenu);
+    registratore?.inAvvio.addListener(aggiornaMenu);
     comandi?.passi.addListener(aggiornaMenu);
-    final Widget corpo = switch (d.protocollo) {
+    comandi
+      ?..digitato = ((d) => _ripeti(id, d))
+      ..notaIncolla = () => _diretta.riceve(id) ? 'In diretta: va a ${_schedeInDiretta.length} sessioni.' : null;
+    inCopia.addListener(aggiornaMenu);
+    final Widget corpo = switch (protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
         archivio: widget.percorsoArchivio,
         rileggi: rileggi,
         altre: altre,
         senzaPassi: senzaPassi,
+        copiaDi: copiaDi,
         comandi: comandi,
         copiaSelezione: () => _copiaSelezione,
         incollaDestro: () => _incollaDestro,
@@ -292,15 +328,28 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         chiusa: chiusa,
         registratore: registratore,
       ),
+      'SFTP' => PaginaSftp(
+        dati: d,
+        archivio: widget.percorsoArchivio,
+        rileggi: rileggi,
+        altre: altre,
+        copiaDi: copiaDi,
+        connessa: connessa,
+        chiusa: chiusa,
+        inCopia: inCopia,
+        comandi: registratore,
+      ),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
-    final titolo = _titoloLibero(d.nome);
+    final titolo = _titoloLibero(fileDiSsh ? '${d.nome} · SFTP' : d.nome);
     final assegnata = _aspettoDi(v, 'area');
     final dove = area ?? (assegnata == null ? _area : _areaDiNome(assegnata));
     if (dove != _area) _vaiAArea(dove);
     setState(() {
-      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, registratore, connessa, chiusa));
+      _schede.add(
+        _Scheda(id, titolo, protocollo, corpo, v.percorso, registratore, connessa, chiusa, inCopia, fileDiSsh),
+      );
       _affiancaGruppi();
       _recenti
         ..remove(v.percorso)
@@ -368,6 +417,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   void _vaiAArea(_Area a) {
     if (a == _area) return;
+    _fermaDiretta('area cambiata');
     if (_intero == SchermoIntero.sessione) _schermoIntero(null);
     setState(() {
       _area = a;
@@ -393,6 +443,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (da == _area) _riempiVista(i);
       _affiancaGruppi();
     });
+    _controllaDiretta();
     _tastieraAllaScheda();
     _salvaVista();
     _salvaUi();
@@ -412,7 +463,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   Future<void> _nuovaArea() async {
     final scelta = await chiediArea(context, titolo: 'Nuova area di lavoro');
-    if (scelta?.valore case final nome? when mounted) _vaiAArea(_areaDiNome(nome));
+    if (scelta?.valore case final nome? when mounted) {
+      _mostraAree = true;
+      _vaiAArea(_areaDiNome(nome));
+    }
   }
 
   Future<void> _rinominaArea(_Area area) async {
@@ -435,7 +489,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _salvaUi();
   }
 
-  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla.
+  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla. Chi
+  /// resta si vede ancora, anche se è sola e vuota.
   void _eliminaArea(_Area area) {
     if (_aree.length < 2) return;
     if (_voci.any((v) => v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome))) {
@@ -448,7 +503,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     for (final s in [...area.schede]) {
       _spostaInArea(s, erede);
     }
-    setState(() => _aree.remove(area));
+    setState(() {
+      _aree.remove(area);
+      _mostraAree = true;
+    });
     _salvaUi();
   }
 
@@ -458,17 +516,42 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
       items: [
         PopupMenuItem(
+          key: const Key('area-menu:blocca'),
+          height: 36,
+          enabled: area.schede.any((s) => !s.bloccata),
+          value: () => _bloccaSchede('l\'area «${area.nome}»', () => area.schede),
+          child: const Text('Blocca area...'),
+        ),
+        if (area.schede.any((s) => s.bloccata))
+          PopupMenuItem(
+            key: const Key('area-menu:sblocca'),
+            height: 36,
+            value: () => _sbloccaInsieme('l\'area «${area.nome}»', area.schede),
+            child: const Text('Sblocca area...'),
+          ),
+        PopupMenuItem(
           key: const Key('area-menu:rinomina'),
           height: 36,
           value: () => _rinominaArea(area),
           child: const Text('Rinomina...'),
         ),
-        PopupMenuItem(
-          key: const Key('area-menu:elimina'),
-          height: 36,
-          value: () => _eliminaArea(area),
-          child: const Text('Elimina, le schede restano aperte'),
-        ),
+        if (_aree.length > 1)
+          PopupMenuItem(
+            key: const Key('area-menu:elimina'),
+            height: 36,
+            value: () => _eliminaArea(area),
+            child: const Text('Elimina, le schede restano aperte'),
+          )
+        else
+          PopupMenuItem(
+            key: const Key('area-menu:nascondi'),
+            height: 36,
+            value: () {
+              setState(() => _mostraAree = false);
+              _salvaUi();
+            },
+            child: const Text('Nascondi il selettore delle aree'),
+          ),
       ],
     );
     if (mounted) scelta?.call();
@@ -507,15 +590,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
   }
 
-  Future<void> _cambiaColore(_Scheda s) async {
-    final scelta = await scegliColore(
-      context,
-      titolo: 'Colore di ${s.titolo}',
-      eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
-      attuale: s.colore,
-    );
-    _cambiaAspetto(s, scelta, (v) => s.colore = v);
-  }
+  /// Voce «Colore» del menu di una scheda, con i colori a cascata.
+  PopupMenuEntry<VoceMenu> _voceColore(_Scheda s) => VoceColore(
+    key: const Key('scheda-menu:colore'),
+    height: 36,
+    eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
+    attuale: s.colore,
+    effettivo: _coloreDi(s),
+    valore: (scelta) => VoceMenu('Colore', azione: () => _cambiaAspetto(s, scelta, (v) => s.colore = v)),
+  );
 
   Future<void> _cambiaGruppo(_Scheda s) async {
     final scelta = await scegliGruppo(
@@ -550,8 +633,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'Invia al gruppo...',
         id: 'invia',
-        azione: () => _inviaA(s: schede.first, ambito: Ambito.gruppo),
+        azione: () => _apriComponi(s: schede.first, ambito: Ambito.gruppo),
       ),
+      VoceMenu(
+        'Blocca gruppo...',
+        id: 'blocca-gruppo',
+        azione: schede.every((s) => s.bloccata)
+            ? null
+            : () => _bloccaSchede('il gruppo «$g»', () => _schedeDelGruppo(g)),
+      ),
+      if (schede.any((s) => s.bloccata))
+        VoceMenu('Sblocca gruppo...', id: 'sblocca-gruppo', azione: () => _sbloccaInsieme('il gruppo «$g»', schede)),
       VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
     ]);
   }
@@ -567,7 +659,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Perche' una scheda non puo' ricevere un testo inviato a piu' sessioni; `null` = puo'.
   String? _nonRiceve(_Scheda s) {
     final c = s.comandi;
-    if (c == null) return 'desktop ${s.protocollo}';
+    if (c == null) return s.protocollo == 'SFTP' ? 'file SFTP' : 'desktop ${s.protocollo}';
     if (!s.connessa.value) return 'non collegata';
     if (s.chiusa.value) return 'bloccata';
     // Il testo finirebbe tra le risposte dei passi, per esempio in una richiesta di password.
@@ -575,67 +667,149 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return null;
   }
 
-  /// Invia un testo a piu' schede dell'area attiva, dopo aver mostrato chi riceve e chiesto conferma.
-  Future<void> _inviaA({_Scheda? s, Ambito ambito = Ambito.una}) async {
-    final schede = [..._schede];
-    final rif = s ?? _schedaAttiva ?? schede.first;
-    final invio = await chiediInvio(
-      context,
-      schede: () => [
-        for (final x in _schede)
-          (chiave: x.chiave, titolo: x.titolo, colore: _coloreDi(x), gruppo: _gruppoDi(x), motivo: _nonRiceve(x)),
-      ],
-      stato: Listenable.merge([
-        for (final x in schede) ...[x.connessa, x.chiusa, ?x.comandi?.passi],
-      ]),
-      riferimento: rif.chiave,
-      ambito: ambito,
-      area: _aree.length > 1 ? _area.nome : null,
-    );
-    if (!mounted) return;
-    if (invio != null) {
-      // Solo chi era nella conferma; chi nel frattempo non puo' piu' ricevere resta fuori e si dice.
-      final fuori = <String>[];
-      var ricevuto = 0;
-      for (final x in schede.where((x) => invio.chiavi.contains(x.chiave))) {
-        final motivo = _schede.contains(x) ? _nonRiceve(x) : 'chiusa';
-        final invia = x.comandi?.invia;
-        if (motivo != null || invia == null) {
-          fuori.add('${x.titolo} (${motivo ?? 'non collegata'})');
-          continue;
-        }
-        invia(invio.testo, conInvio: invio.conInvio);
-        ricevuto++;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            [
-              ricevuto == 1 ? 'Inviato a 1 sessione.' : 'Inviato a $ricevuto sessioni.',
-              if (fuori.isNotEmpty) 'Non hanno ricevuto: ${fuori.join(', ')}.',
-            ].join(' '),
-          ),
-        ),
-      );
-    }
+  /// Ctrl+Maiusc+I: ferma la diretta se c'è, altrimenti apre il riquadro, ci porta la tastiera o lo chiude.
+  void _commutaComponi() {
+    if (_diretta.attiva) return _fermaDiretta();
+    _mostraComponi && _intero != SchermoIntero.sessione && _composizione.fuoco.hasFocus
+        ? _chiudiComponi()
+        : _apriComponi();
+  }
+
+  /// Apre il riquadro per comporre, per la scheda `s` o per il suo gruppo.
+  void _apriComponi({_Scheda? s, Ambito? ambito}) {
+    if (_intero == SchermoIntero.sessione) _schermoIntero(null);
+    if (s != null && ambito == Ambito.una && s != _schedaAttiva) _vaiAScheda(_schede.indexOf(s));
+    setState(() {
+      _mostraComponi = true;
+      if (ambito != null) _composizione.ambito = ambito;
+      if (ambito == Ambito.gruppo && s != null) _composizione.gruppo = _gruppoDi(s);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _mostraComponi) _composizione.fuoco.requestFocus();
+    });
+  }
+
+  void _chiudiComponi() {
+    setState(() => _mostraComponi = _componiDopo = false);
+    // Riaperto, il primo invio a più sessioni si conferma di nuovo.
+    _composizione
+      ..confermate = {}
+      ..esito = null;
     _tastieraAllaScheda();
+  }
+
+  /// Manda il testo a chi era in vista; chi nel frattempo non può più ricevere resta fuori e si dice.
+  String _inviaTesto(Invio invio) {
+    final fuori = <String>[];
+    var ricevuto = 0;
+    for (final x in _schede.where((x) => invio.chiavi.contains(x.chiave))) {
+      final motivo = _nonRiceve(x);
+      final invia = x.comandi?.invia;
+      if (motivo != null || invia == null) {
+        fuori.add('${x.titolo} (${motivo ?? 'non collegata'})');
+        continue;
+      }
+      invia(invio.testo, conInvio: invio.conInvio);
+      ricevuto++;
+    }
+    final chiuse = invio.chiavi.length - ricevuto - fuori.length;
+    return [
+      ricevuto == 1 ? 'Inviato a 1 sessione.' : 'Inviato a $ricevuto sessioni.',
+      if (fuori.isNotEmpty) 'Non hanno ricevuto: ${fuori.join(', ')}.',
+      if (chiuse > 0) 'Chiuse nel frattempo: $chiuse.',
+    ].join(' ');
+  }
+
+  List<_Scheda> get _schedeInDiretta => [
+    for (final s in _schede)
+      if (_diretta.riceve(s.chiave)) s,
+  ];
+
+  /// La scheda attiva è fuori elenco: ciò che si scrive resta lì.
+  bool get _direttaInPausa => !_diretta.riceve(_schedaAttiva?.chiave ?? '');
+
+  void _avviaDiretta(List<String> chiavi) {
+    final chi = [
+      for (final s in _schede)
+        if (chiavi.contains(s.chiave) && _nonRiceve(s) == null) s,
+    ];
+    if (chi.length < 2) return _mostraErrore('Per la diretta servono almeno due sessioni collegate.');
+    _diretta.avvia([for (final s in chi) s.chiave]);
+    // Si scrive nei terminali: il riquadro si toglie di mezzo e torna com'era quando la diretta finisce.
+    if (_mostraComponi) {
+      _chiudiComponi();
+      _componiDopo = true;
+    }
+    _direttaInPausa ? _vaiAScheda(_schede.indexOf(chi.first)) : _tastieraAllaScheda();
+  }
+
+  /// Vero se la tastiera è nel riquadro e non in un terminale.
+  bool get _staComponendo => _mostraComponi && _composizione.fuoco.hasFocus;
+
+  void _fermaDiretta([String? perche]) {
+    if (!_diretta.attiva) return;
+    _diretta.ferma();
+    if (perche != null) _mostraErrore('Digitazione in diretta fermata: $perche.');
+    if (!widget.blocco.bloccata) _tastieraSeNonCompone();
+  }
+
+  /// Chi non può più ricevere esce e non rientra da solo; con una sola sessione la diretta finisce.
+  void _controllaDiretta() {
+    if (!_diretta.attiva) return;
+    final uscite = <String>[];
+    for (final s in _tutte.where((s) => _diretta.riceve(s.chiave)).toList()) {
+      final motivo = _schede.contains(s) ? _nonRiceve(s) : 'in un\'altra area';
+      if (motivo == null) continue;
+      _diretta.togli(s.chiave);
+      uscite.add('${s.titolo} ($motivo)');
+    }
+    if (_schedeInDiretta.length < 2) {
+      _fermaDiretta(uscite.isEmpty ? 'resta una sola sessione' : 'esce ${uscite.join(', ')}');
+    } else if (uscite.isNotEmpty) {
+      _mostraErrore('Fuori dalla diretta: ${uscite.join(', ')}.');
+    }
+  }
+
+  /// Ripete sulle altre ciò che si è scritto nella scheda `da`.
+  void _ripeti(String da, Digitato digitato) {
+    if (!_diretta.riceve(da) || !_diretta.tocca()) return;
+    _controllaDiretta();
+    if (!_diretta.riceve(da)) return;
+    final ora = _orologio.adesso();
+    for (final s in _schedeInDiretta.where((s) => s.chiave != da)) {
+      _inattivita.tocca(s.chiave, ora);
+      s.comandi?.ripeti?.call(digitato);
+    }
   }
 
   /// Menu del tasto destro su una cartella.
   Future<void> _menuCartella(VoceAlbero v, Offset dove) async {
-    final scelta = await showMenu<String>(
+    final scelta = await showMenu<Object>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
-      items: _vociAspetto,
+      items: _vociAspetto(v),
     );
-    if (scelta != null && mounted) await _modifica(v, scelta);
+    if (scelta != null && mounted) await _cambiaDaMenu(v, scelta);
   }
 
-  static const _vociAspetto = [
-    PopupMenuItem(key: Key('menu:colore'), value: 'colore', child: Text('Colore...')),
-    PopupMenuItem(key: Key('menu:gruppo'), value: 'gruppo', child: Text('Gruppo...')),
-    PopupMenuItem(key: Key('menu:area'), value: 'area', child: Text('Area di lavoro...')),
-  ];
+  List<PopupMenuEntry<Object>> _vociAspetto(VoceAlbero v) {
+    final colore = v.proprieta.firstWhere((p) => p.nome == 'colore');
+    return [
+      VoceColore(
+        key: const Key('menu:colore'),
+        eredita: 'Eredita dalla cartella sopra',
+        attuale: colore.locale ? colore.valore ?? '' : null,
+        effettivo: colore.valore,
+        valore: (scelta) => _Scelta(scelta.valore),
+      ),
+      const PopupMenuItem(key: Key('menu:gruppo'), value: 'gruppo', child: Text('Gruppo...')),
+      const PopupMenuItem(key: Key('menu:area'), value: 'area', child: Text('Area di lavoro...')),
+    ];
+  }
+
+  /// Un `_Scelta` e' un colore gia' scelto, altrimenti e' il nome della proprieta' da chiedere.
+  Future<void> _cambiaDaMenu(VoceAlbero v, Object scelta) =>
+      scelta is _Scelta ? _modifica(v, 'colore', gia: scelta) : _modifica(v, scelta as String);
 
   /// Menu del tasto destro su una sessione.
   Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
@@ -650,18 +824,25 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           value: _Apertura.altre,
           child: Text('Connetti con altre credenziali...'),
         ),
+        if (v.protocollo == 'SSH')
+          const PopupMenuItem(key: Key('menu:sftp'), value: _Apertura.file, child: Text('Apri SFTP')),
         if (_haPassi(v))
           const PopupMenuItem(
             key: Key('menu:senza-passi'),
             value: _Apertura.senzaPassi,
             child: Text('Connetti senza eseguire i passi'),
           ),
-        ..._vociAspetto,
+        ..._vociAspetto(v),
       ],
     );
     if (scelta == null || !mounted) return;
-    if (scelta is String) return _modifica(v, scelta);
-    _apri(v, altre: scelta == _Apertura.altre, senzaPassi: scelta == _Apertura.senzaPassi);
+    if (scelta is! _Apertura) return _cambiaDaMenu(v, scelta);
+    _apri(
+      v,
+      altre: scelta == _Apertura.altre,
+      senzaPassi: scelta == _Apertura.senzaPassi,
+      file: scelta == _Apertura.file,
+    );
   }
 
   bool _haPassi(VoceAlbero v) {
@@ -726,6 +907,35 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         : null,
   );
 
+  /// Connessione non riuscita, annullata o caduta.
+  bool _riconnettibile(_Scheda? s) =>
+      s?.registratore?.riconnetti != null && !s!.connessa.value && !s.bloccata && !s.registratore!.inAvvio.value;
+
+  /// Nella stessa scheda: posizione, nome, colore e gruppo restano.
+  VoceMenu _voceRiconnetti(_Scheda? s) => VoceMenu(
+    'Riconnetti',
+    id: 'riconnetti',
+    azione: !_riconnettibile(s)
+        ? null
+        : () {
+            _vaiAScheda(_schede.indexOf(s!));
+            s.registratore?.riconnetti?.call();
+          },
+  );
+
+  /// I file del server di una scheda SSH, sulla sua connessione se e' collegata.
+  VoceMenu _voceSftp(_Scheda? s) => VoceMenu(
+    'Apri SFTP',
+    id: 'sftp',
+    azione: s?.comandi == null || s!.bloccata
+        ? null
+        : () {
+            final voce = _voceDi(s);
+            if (voce == null) return _mostraErrore('Sessione non più presente nell\'albero: non si può aprire SFTP.');
+            _apri(voce, area: _area, file: true, copiaDi: s.comandi);
+          },
+  );
+
   VoceMenu _voceBlocca(_Scheda? s) => VoceMenu(
     'Blocca sessione...',
     id: 'blocca-sessione',
@@ -733,18 +943,46 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     azione: s != null && s.haContenuto && !s.bloccata ? () => _bloccaScheda(s) : null,
   );
 
-  /// Chiede la password temporanea e copre la scheda.
-  Future<void> _bloccaScheda(_Scheda s) async {
-    final conTemporanea = await chiediBlocco(
+  Future<void> _bloccaScheda(_Scheda s) => _bloccaSchede('«${s.titolo}»', () => [s]);
+
+  /// Chiede una password temporanea e copre le schede, quelle già bloccate escluse.
+  Future<void> _bloccaSchede(String cosa, List<_Scheda> Function() quali) async {
+    final blocco = await chiediBlocco(
       context,
-      chiave: s.chiave,
-      cosa: '«${s.titolo}»',
+      chiavi: () => [
+        for (final s in quali())
+          if (!s.bloccata && _tutte.contains(s)) s.chiave,
+      ],
+      cosa: cosa,
       archivio: widget.percorsoArchivio,
     );
     if (!mounted) return;
-    if (!_tutte.contains(s)) return dimenticaBlocco(chiave: s.chiave);
-    if (conTemporanea != null) _copri(s, conTemporanea: conTemporanea);
+    for (final chiave in blocco?.chiavi ?? const <String>[]) {
+      final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+      if (s == null) {
+        dimenticaBlocco(chiave: chiave);
+      } else if (!s.bloccata) {
+        _copri(s, conTemporanea: blocco!.conTemporanea);
+      }
+    }
     _tastieraAllaScheda();
+  }
+
+  /// Sblocca insieme le schede, di un gruppo o di un'area, che hanno la password scritta.
+  Future<void> _sbloccaInsieme(String cosa, List<_Scheda> schede) async {
+    final bloccate = schede.where((s) => s.bloccata).toList();
+    final aperte = await chiediSbloccoInsieme(
+      context,
+      chiavi: [for (final s in bloccate) s.chiave],
+      cosa: cosa,
+      archivio: widget.percorsoArchivio,
+    );
+    if (!mounted) return;
+    _sbloccateSchede(bloccate.where((s) => aperte.contains(s.chiave)));
+    final restano = bloccate.where((s) => s.bloccata && _tutte.contains(s)).map((s) => s.titolo);
+    if (aperte.isEmpty || restano.isEmpty) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Restano bloccate con la loro password: ${restano.join(', ')}.')));
   }
 
   void _copri(_Scheda s, {required bool conTemporanea}) {
@@ -755,9 +993,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _aggiornaChiuse();
   }
 
-  void _sbloccataScheda(_Scheda s) {
-    setState(() => s.bloccata = false);
-    _inattivita.tocca(s.chiave, _orologio.adesso());
+  void _sbloccateSchede(Iterable<_Scheda> schede) {
+    setState(() {
+      for (final s in schede) {
+        s.bloccata = false;
+        _inattivita.tocca(s.chiave, _orologio.adesso());
+      }
+    });
     _aggiornaChiuse();
     _tastieraAllaScheda();
   }
@@ -766,8 +1008,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Future<void> _bloccaApp() async {
     final f = widget.percorsoArchivio;
     if (_vault.esiste) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
-    final conTemporanea = await chiediBlocco(context, chiave: BloccoApp.chiave, cosa: 'l\'app', archivio: f);
-    if (conTemporanea != null && mounted) widget.blocco.conTemporanea(f);
+    final blocco = await chiediBlocco(context, chiavi: () => const [BloccoApp.chiave], cosa: 'l\'app', archivio: f);
+    if (blocco != null && mounted) widget.blocco.conTemporanea(f);
   }
 
   void _bloccaConPrincipale(VoidCallback blocca) {
@@ -784,6 +1026,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     for (final s in _tutte) {
       s.chiusa.value = s.bloccata || widget.blocco.bloccata;
     }
+    widget.blocco.bloccata ? _fermaDiretta('app bloccata') : _controllaDiretta();
   }
 
   void _cambiatoBloccoApp() {
@@ -809,6 +1052,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Blocca app e schede senza attività da troppo tempo.
   void _bloccaScadute(Duration ora) {
     if (widget.blocco.bloccata) return;
+    _chiudiVaultScaduto(ora);
     final f = widget.percorsoArchivio;
     if (_bloccoDopo > 0 && _inattivita.scaduta(BloccoApp.chiave, Duration(minutes: _bloccoDopo), ora)) {
       if (_bloccoAutomaticoPossibile()) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
@@ -819,10 +1063,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (minuti == null || !_inattivita.scaduta(s.chiave, Duration(minutes: minuti), ora)) continue;
       if (!_bloccoAutomaticoPossibile()) return;
       _bloccaConPrincipale(() {
-        bloccaConPrincipale(archivio: f, chiave: s.chiave);
+        bloccaConPrincipale(archivio: f, chiavi: [s.chiave]);
         _copri(s, conTemporanea: false);
       });
     }
+  }
+
+  /// Chiude il vault dopo il tempo scelto dall'ultimo uso, anche se l'utente sta lavorando.
+  void _chiudiVaultScaduto(Duration ora) {
+    const chiave = 'vault';
+    final usi = usiVault();
+    // I passi dopo il login leggono le risposte dal vault solo al loro turno.
+    if (usi != _usiVault || _tutte.any((s) => s.comandi?.passi.value ?? false)) {
+      _usiVault = usi;
+      _inattivita.tocca(chiave, ora);
+    }
+    if (_vaultDopo == 0 || !_inattivita.scaduta(chiave, Duration(minutes: _vaultDopo), ora)) return;
+    if (_vault.aperto) chiudiVault();
   }
 
   /// Nessuno è lì a scegliere una password temporanea: il blocco automatico richiede il vault.
@@ -848,7 +1105,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           nota: s.connessa.value ? 'Resta collegata e i comandi in corso continuano.' : 'La connessione è chiusa.',
           conTemporanea: s.conTemporanea,
           archivio: widget.percorsoArchivio,
-          onSbloccato: () => _sbloccataScheda(s),
+          onSbloccato: () => _sbloccateSchede([s]),
         ),
       ),
     ),
@@ -857,23 +1114,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Menu del tasto destro su una scheda.
   Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
-    _voceRegistra(s),
-    if (s.protocollo == 'SSH') _voceRiesegui(s),
+    if (_riconnettibile(s)) _voceRiconnetti(s),
+    if (s.protocollo != 'SFTP') _voceRegistra(s),
+    if (s.protocollo == 'SSH') ...[_voceSftp(s), _voceRiesegui(s)],
     _voceBlocca(s),
     VoceMenu(
       'Invia a...',
       id: 'invia',
-      azione: () => _inviaA(s: s),
+      azione: () => _apriComponi(s: s, ambito: Ambito.una),
     ),
     VoceMenu('Affianca a destra', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.destra)),
     VoceMenu('Affianca sotto', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.sotto)),
     VoceMenu('Nome...', azione: () => _cambiaNome(s)),
-    VoceMenu('Colore...', azione: () => _cambiaColore(s)),
+    VoceMenu('Colore', voce: _voceColore(s)),
     VoceMenu('Gruppo...', azione: () => _cambiaGruppo(s)),
     if (_gruppoDi(s) case final g?)
       VoceMenu('Griglia del gruppo', azione: _schedeDelGruppo(g).length < 2 ? null : () => _grigliaGruppo(g)),
     VoceMenu('Sposta in un\'altra area...', id: 'area', azione: () => _scegliArea(s)),
-    VoceMenu('Duplica', azione: s.bloccata ? null : () => _duplicaScheda(s)),
+    ..._vociDuplica(s),
     VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
     VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
@@ -895,10 +1153,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       case DoppioClic.chiudi:
         chiudi();
       case DoppioClic.chiedi:
-        _mostraVoci(s, dove, [
-          VoceMenu('Duplica', azione: s.bloccata ? null : () => _duplicaScheda(s)),
-          VoceMenu('Chiudi', azione: chiudi),
-        ]);
+        _mostraVoci(s, dove, [..._vociDuplica(s), VoceMenu('Chiudi', azione: chiudi)]);
     }
   }
 
@@ -909,13 +1164,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
       items: [
         for (final v in voci)
-          PopupMenuItem(
-            key: Key('scheda-menu:${v.id ?? v.testo}'),
-            height: 36,
-            value: v,
-            enabled: v.azione != null,
-            child: Text(v.testo),
-          ),
+          v.voce ??
+              PopupMenuItem(
+                key: Key('scheda-menu:${v.id ?? v.testo}'),
+                height: 36,
+                value: v,
+                enabled: v.azione != null,
+                child: Text(v.testo),
+              ),
       ],
     );
     if (scelta != null && mounted && _schede.contains(s)) scelta.azione?.call();
@@ -936,7 +1192,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _chiudiScheda(int i) {
     final chiusa = _schede[i];
     // Bloccata e collegata: un clic distratto fermerebbe un lavoro che chi è lì non può vedere.
-    if (chiusa.bloccata && chiusa.connessa.value) {
+    // E una copia di file a meta' andrebbe persa.
+    if (chiusa.connessa.value && (chiusa.bloccata || chiusa.inCopia.value)) {
       _chiudiSchede([chiusa]);
       return;
     }
@@ -950,22 +1207,25 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _riempiVista(i);
     });
     _dimentica(chiusa);
+    _controllaDiretta();
     WidgetsBinding.instance.addPostFrameCallback((_) => chiusa.fuoco.dispose());
     if (_tutte.isEmpty) {
       if (_chiudiConUltima) esciApp();
     } else {
-      inPrimoPiano && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+      inPrimoPiano && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraSeNonCompone();
     }
   }
 
   void _dimentica(_Scheda s) {
     dimenticaBlocco(chiave: s.chiave);
     _inattivita.togli(s.chiave);
+    _diretta.togli(s.chiave);
   }
 
   /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma.
   Future<void> _chiudiSchede(List<_Scheda> daChiudere) async {
     final attive = daChiudere.where((s) => s.connessa.value).length;
+    final copie = daChiudere.any((s) => s.inCopia.value);
     if (attive > 0) {
       final ok = await showDialog<bool>(
         context: context,
@@ -976,9 +1236,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           altezzaMin: 180,
           titolo: Text('Chiudere ${daChiudere.length == 1 ? '1 scheda' : '${daChiudere.length} schede'}?'),
           contenuto: Text(
-            attive == 1
-                ? 'Una connessione è attiva e verrà chiusa.'
-                : '$attive connessioni sono attive e verranno chiuse.',
+            '${attive == 1 ? 'Una connessione è attiva e verrà chiusa.' : '$attive connessioni sono attive e verranno chiuse.'}'
+            '${copie ? ' C\'è una copia di file in corso: si ferma dov\'è.' : ''}',
           ),
           azioni: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
@@ -1004,6 +1263,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       }
       _riempiVista(0);
     });
+    _controllaDiretta();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final s in chiuse) {
         s.fuoco.dispose();
@@ -1062,7 +1322,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _area.ultimiAspetti = [
       for (final r in _vista.riquadri)
         for (final s in _schede)
-          if (s.chiave == r.scheda) {'nome': ?s.nome, 'colore': ?s.colore, 'gruppo': ?s.gruppo},
+          if (s.chiave == r.scheda)
+            {'nome': ?s.nome, 'colore': ?s.colore, 'gruppo': ?s.gruppo, if (s.fileDiSsh) 'sftp': true},
     ];
     _salvaUi();
   }
@@ -1129,10 +1390,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final chiavi = <String, List<String>>{};
       final sessioni = Disposizione.sessioni(salvata);
       for (final (i, p) in sessioni.indexed) {
-        final aperta = libere.where((s) => s.percorso == p).firstOrNull;
+        // Terminale e file della stessa sessione hanno lo stesso percorso.
+        final file = aspetti.length == sessioni.length && aspetti[i]['sftp'] == true;
+        final aperta = libere.where((s) => s.percorso == p && s.fileDiSsh == file).firstOrNull;
         libere.remove(aperta);
         final voce = _voci.where((v) => v.percorso == p && !v.cartella).firstOrNull;
-        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce, area: _area));
+        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce, area: _area, file: file));
         if (chiave == null) {
           mancanti.add(p);
         } else {
@@ -1200,18 +1463,54 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   });
 
-  void _duplicaScheda([_Scheda? s]) {
+  /// Dopo un evento che non viene dall'utente: chi sta componendo non deve trovarsi a scrivere in un
+  /// terminale.
+  void _tastieraSeNonCompone() {
+    if (!_composizione.fuoco.hasFocus) _tastieraAllaScheda();
+  }
+
+  /// La scheda duplicata ha anche nome, colore e gruppo dati alla sola scheda di partenza.
+  void _copiaAspetto(_Scheda da, String? copia) {
+    final s = _schede.where((s) => s.chiave == copia).firstOrNull;
+    if (s == null || (da.nome, da.colore, da.gruppo) == (null, null, null)) return;
+    setState(() {
+      s
+        ..nome = da.nome
+        ..colore = da.colore
+        ..gruppo = da.gruppo;
+      if (da.nome case final nome?) s.titolo = _titoloLibero(nome, s);
+      // Aprendosi e' andata vicino al gruppo della sessione, che puo' non essere il suo.
+      _schede
+        ..remove(s)
+        ..add(s);
+      _affiancaGruppi();
+    });
+    _salvaVista();
+  }
+
+  /// Un'altra scheda della stessa sessione. In SSH apre una shell sulla connessione che c'e' gia',
+  /// senza nuovo accesso; con `nuova`, o se non si puo', una connessione a parte.
+  void _duplicaScheda([_Scheda? s, bool nuova = false]) {
     final da = s ?? _schedaAttiva;
     if (da == null || da.bloccata) return;
-    final percorso = da.percorso;
-    for (final v in _voci) {
-      if (v.percorso == percorso) {
-        _apri(v, area: _area);
-        return;
-      }
+    final voce = _voceDi(da);
+    if (voce == null) {
+      _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
+      return;
     }
-    _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
+    _copiaAspetto(da, _apri(voce, area: _area, file: da.fileDiSsh, copiaDi: nuova ? null : da.comandi));
   }
+
+  /// Le voci per duplicare una scheda; per SSH anche con una connessione indipendente.
+  List<VoceMenu> _vociDuplica(_Scheda? s, {MenuSerializableShortcut? scorciatoia}) => [
+    VoceMenu('Duplica', scorciatoia: scorciatoia, azione: s == null || s.bloccata ? null : () => _duplicaScheda(s)),
+    if (s?.comandi != null)
+      VoceMenu(
+        'Duplica con nuova connessione',
+        id: 'duplica-nuova',
+        azione: s!.bloccata ? null : () => _duplicaScheda(s, true),
+      ),
+  ];
 
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
@@ -1223,6 +1522,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       copiaSelezione: _copiaSelezione,
       incollaDestro: _incollaDestro,
       bloccoDopo: _bloccoDopo,
+      vaultDopo: _vaultDopo,
     ), vault: _vault.esiste);
     if (scelta == null || !mounted) return;
     setState(() {
@@ -1232,6 +1532,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = scelta.copiaSelezione;
       _incollaDestro = scelta.incollaDestro;
       _bloccoDopo = scelta.bloccoDopo;
+      _vaultDopo = scelta.vaultDopo;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -1293,7 +1594,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         scDividiSotto: () => _dividi(Lato.sotto),
         scGriglia: () => _griglia(),
       },
-      if (_schede.isNotEmpty) scInvia: _inviaA,
+      if (_schede.isNotEmpty || _mostraComponi) scInvia: _commutaComponi,
       if (scheda != null) ...{
         scDuplica: _duplicaScheda,
         scChiudi: () => _chiudiScheda(_attiva),
@@ -1388,6 +1689,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             },
           ),
           VoceMenu(
+            'Componi e invia',
+            id: 'componi',
+            spunta: _mostraComponi,
+            azione: _mostraComponi ? _chiudiComponi : (_schede.isEmpty ? null : _apriComponi),
+          ),
+          VoceMenu(
             'Recenti',
             spunta: _mostraRecenti,
             azione: () {
@@ -1476,21 +1783,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'Schede',
         figli: [
+          _voceRiconnetti(scheda),
           _voceRegistra(scheda),
+          _voceSftp(scheda),
           _voceRiesegui(scheda),
           _voceBlocca(scheda),
-          VoceMenu('Invia a...', id: 'invia', scorciatoia: scInvia, azione: _schede.isEmpty ? null : _inviaA),
+          VoceMenu(
+            _diretta.attiva ? 'Ferma la digitazione in diretta' : 'Invia a...',
+            id: 'invia',
+            scorciatoia: scInvia,
+            azione: _diretta.attiva ? _fermaDiretta : (_schede.isEmpty ? null : _apriComponi),
+          ),
           VoceMenu(
             'Successiva',
             scorciatoia: scSuccessiva,
             azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
           ),
           VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
-          VoceMenu(
-            'Duplica',
-            scorciatoia: scDuplica,
-            azione: scheda == null || scheda.bloccata ? null : _duplicaScheda,
-          ),
+          ..._vociDuplica(scheda, scorciatoia: scDuplica),
           VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
           VoceMenu(
             'Chiudi le altre',
@@ -1584,6 +1894,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                                 ),
                               ),
                             ),
+                          if (_diretta.riceve(sc.chiave))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _segnoDiretta(Key('in-diretta:${sc.titolo}')),
+                            ),
                           if (sc.bloccata)
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
@@ -1632,6 +1947,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             colore: _coloreDelGruppo(g),
             quante: _schedeDelGruppo(g).length,
             compresso: _compressi.contains(g),
+            bloccato: _schedeDelGruppo(g).every((s) => s.bloccata),
             onTap: () => _comprimi(g),
             onMenu: (dove) => _menuGruppo(g, dove),
           ),
@@ -1652,26 +1968,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// mosso di un pixel deve chiudere, non spostare.
   Widget _trascinabile(_Scheda s, Widget contenuto) {
     if (_schedeBloccate) return contenuto;
-    return Draggable<SchedaTrascinata>(
-      key: Key('trascina:${s.titolo}'),
-      data: SchedaTrascinata(s.chiave),
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Transform.translate(
-        offset: const Offset(12, 8),
-        child: Material(
-          color: Osf.rialzato,
-          shape: RoundedRectangleBorder(
-            side: const BorderSide(color: Osf.accento),
-            borderRadius: BorderRadius.circular(Osf.raggio),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Text(s.titolo, style: const TextStyle(fontSize: 13)),
-          ),
-        ),
-      ),
-      child: contenuto,
-    );
+    return SchedaTrascinabile(key: Key('trascina:${s.titolo}'), chiave: s.chiave, titolo: s.titolo, child: contenuto);
   }
 
   /// Scheda lasciata nella barra davanti a quella che ora sta in `posto`. Lasciata dov'era vale
@@ -1739,6 +2036,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   @override
   void initState() {
     super.initState();
+    _diretta
+      ..onScaduta = () {
+        if (mounted) _mostraErrore('Digitazione in diretta fermata: 5 minuti senza tasti.');
+      }
+      ..addListener(() {
+        if (!mounted) return;
+        setState(() {
+          if (_diretta.attiva || !_componiDopo) return;
+          _componiDopo = false;
+          _mostraComponi = true;
+        });
+      });
+    _composizione.fuoco.addListener(() {
+      if (mounted && _diretta.attiva) setState(() {});
+    });
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     widget.blocco
@@ -1792,6 +2104,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
     _nessunaScheda.dispose();
+    _diretta.dispose();
+    _composizione.dispose();
     _versioni?.dispose();
     _scorriAlbero.dispose();
     super.dispose();
@@ -1814,6 +2128,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
+      _vaultDopo = minutiBlocco.contains(dati['vaultDopo']) ? dati['vaultDopo'] as int : 0;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
       _versioneSaltata = dati['versioneSaltata'] as String?;
@@ -1821,6 +2136,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
       _altezzaRiepilogo = (dati['altezzaRiepilogo'] as num? ?? 176).toDouble().clamp(60, 500);
+      _altezzaComponi = (dati['altezzaComponi'] as num? ?? 240).toDouble().clamp(190, 600);
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
     } catch (_) {
@@ -1850,6 +2166,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ..clear()
       ..addAll(lette);
     _area = lette.where((a) => a.nome == dati['areaAttiva']).firstOrNull ?? lette.first;
+    // Prima della 0.1.26 non c'era: un'area rimasta sola con un nome suo dice che le aree si usano.
+    _mostraAree = dati['mostraAree'] as bool? ?? lette.length > 1 || lette.first.nome != areaIniziale;
   }
 
   void _salvaUi() {
@@ -1868,6 +2186,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               },
           ],
           'areaAttiva': _area.nome,
+          'mostraAree': _mostraAree,
           'schedeBloccate': _schedeBloccate,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
@@ -1878,8 +2197,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'bloccoDopo': _bloccoDopo,
+          'vaultDopo': _vaultDopo,
           'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
+          'altezzaComponi': _altezzaComponi.round(),
           'riepilogo': _mostraRiepilogo,
           'altezzaRiepilogo': _altezzaRiepilogo.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
@@ -1964,14 +2285,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (await modificaPassi(context, a, voce, percorsoArchivio: widget.percorsoArchivio)) _rileggi();
   }
 
-  Future<void> _modifica(VoceAlbero voce, String proprieta) async {
-    final a = _archivio;
-    if (a == null) return;
+  /// Chiede il valore di una proprieta' con la finestra adatta.
+  Future<_Scelta?> _chiediValore(Archivio a, VoceAlbero voce, String proprieta) async {
     final attuale = voce.proprieta.firstWhere((p) => p.nome == proprieta);
     final campo = TextEditingController(text: attuale.locale ? attuale.valore ?? '' : '');
     // null = eredita; '' = disattiva; altro = valore
     final proprio = attuale.locale ? attuale.valore ?? '' : null;
-    final scelta = proprieta == 'profilo'
+    return proprieta == 'profilo'
         ? await _scegliProfilo(a, voce)
         : proprieta == proprietaBlocco
         ? await _scegliMinuti(voce)
@@ -2019,6 +2339,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               ],
             ),
           );
+  }
+
+  /// Cambia una proprieta' dopo anteprima e portata. `gia` e' il valore, se e' stato scelto prima.
+  Future<void> _modifica(VoceAlbero voce, String proprieta, {_Scelta? gia}) async {
+    final a = _archivio;
+    if (a == null) return;
+    final scelta = gia ?? await _chiediValore(a, voce, proprieta);
     if (scelta == null || !mounted) return;
 
     final portata = await chiediPortata(
@@ -2262,14 +2589,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           return Row(
             children: [
               Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
-              if (largo) ...[
-                const SizedBox(width: 8),
-                const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              ],
-              // Anche nella finestra stretta: sotto il numero si apre il popup della versione nuova.
-              const SizedBox(width: 5),
-              NumeroVersione(installata: versioneApp, controllo: _versioni),
-              const SizedBox(width: 16),
+              const SizedBox(width: 10),
+              // Nome e versione stanno nel titolo della finestra: qui compare solo l'avviso di una nuova.
+              AvvisoVersione(installata: versioneApp, controllo: _versioni, breve: !largo),
+              const SizedBox(width: 6),
               interruttore(
                 'Albero',
                 _mostraAlbero,
@@ -2443,19 +2766,25 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
-  Widget _riepilogo() {
+  /// Le righe del riepilogo della selezione, usate anche in cima alle proprieta'. Si ricalcolano
+  /// solo se cambiano la selezione, l'albero o i profili: leggono i profili dal disco.
+  List<RigaRiepilogo> _righeSelezione() {
     final (a, v) = (_archivio, _selezionata);
-    // Si ricalcola solo se cambiano la selezione, l'albero o i profili: legge i profili dal disco.
     if (_righeDi != (v, _voci, _noti)) {
       _righeDi = (v, _voci, _noti);
       _righe = a == null || v == null ? const [] : righeRiepilogo(a, _voci, v, widget.percorsoArchivio);
     }
+    return _righe;
+  }
+
+  Widget _riepilogo() {
+    final v = _selezionata;
     return KeyedSubtree(
       key: const Key('riepilogo'),
       // Cambiando elemento si abbandona la modifica aperta.
       child: Riepilogo(
         key: ValueKey(v?.id),
-        righe: _righe,
+        righe: _righeSelezione(),
         onProprieta: (p) => v == null ? null : _modifica(v, p),
         onDato: (campo, valore) => v == null ? null : _modificaDato(v, campo, valore),
       ),
@@ -2590,7 +2919,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Centro: schede delle sessioni aperte, oppure un invito ad aprirne una.
   Widget _centro() {
-    if (_tutte.isEmpty && _aree.length == 1) {
+    final conAree = _mostraAree || _aree.length > 1;
+    if (_tutte.isEmpty && !conAree) {
       return ColoredBox(
         color: Osf.centro,
         child: Center(
@@ -2622,11 +2952,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return Column(
       children: [
         if (_intero != SchermoIntero.sessione) ...[
-          if (_aree.length > 1)
+          if (conAree)
             SelettoreAree(
               aree: [
                 for (final a in _aree)
-                  (nome: a.nome, schede: a.schede.length, attiva: a == _area, caduta: a.schede.any((s) => s.caduta)),
+                  (
+                    nome: a.nome,
+                    schede: a.schede.length,
+                    attiva: a == _area,
+                    caduta: a.schede.any((s) => s.caduta),
+                    bloccata: a.schede.isNotEmpty && a.schede.every((s) => s.bloccata),
+                  ),
               ],
               onScegli: (i) => _vaiAArea(_aree[i]),
               onMenu: (i, dove) => _menuArea(_aree[i], dove),
@@ -2638,6 +2974,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ),
           if (_schede.isNotEmpty) _barraSchede(),
         ],
+        // Anche a schermo intero: chi riceve si vede sempre.
+        if (_diretta.attiva)
+          BarraDiretta(
+            nomi: [for (final s in _schedeInDiretta) s.titolo],
+            inPausa: _direttaInPausa,
+            compone: _staComponendo,
+            onFerma: _fermaDiretta,
+          ),
         Expanded(
           child: VistaRiquadri(
             key: _chiaveVista,
@@ -2648,9 +2992,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 sc.chiave: (
                   titolo: sc.titolo,
                   nome: sc.nome,
-                  colore: tinte[_coloreDi(sc)],
+                  colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
                   corpo: FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
                   azioni: [
+                    if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
                     if (sc.haContenuto && !sc.bloccata)
                       pulsanteRiquadro(
                         Key('blocca:${sc.titolo}'),
@@ -2661,6 +3006,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   ],
                 ),
             },
+            trascinabili: !_schedeBloccate,
             aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
             vuoto: _riquadroVuoto,
             onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
@@ -2674,9 +3020,49 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onArea: (a) => _areaVista = a,
           ),
         ),
+        if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
+          _Maniglia(
+            key: const Key('maniglia-componi'),
+            orizzontale: true,
+            onTrascina: (dy) => setState(() => _altezzaComponi = (_altezzaComponi - dy).clamp(190, 600)),
+            onFine: _salvaUi,
+          ),
+          ConstrainedBox(
+            // Ai terminali resta sempre spazio, anche rimpicciolendo la finestra.
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+            child: SizedBox(
+              height: _altezzaComponi,
+              child: RiquadroComponi(
+                composizione: _composizione,
+                schede: [
+                  for (final x in _schede)
+                    (
+                      chiave: x.chiave,
+                      titolo: x.titolo,
+                      colore: _coloreDi(x),
+                      gruppo: _gruppoDi(x),
+                      motivo: _nonRiceve(x),
+                    ),
+                ],
+                attiva: _schedaAttiva?.chiave,
+                area: _aree.length > 1 ? _area.nome : null,
+                inDiretta: _diretta.attiva,
+                onInvia: _inviaTesto,
+                onDiretta: _avviaDiretta,
+                onFermaDiretta: _fermaDiretta,
+                onChiudi: _chiudiComponi,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
+
+  Widget _segnoDiretta(Key chiave) => Tooltip(
+    message: _direttaInPausa ? 'Diretta in pausa' : 'Riceve ciò che digiti in diretta',
+    child: Icon(Icons.keyboard, key: chiave, size: 15, color: _direttaInPausa ? Osf.tenue : Osf.errore),
+  );
 
   /// Barra di stato: rapporto dell'ultimo import, apribile.
   Widget _barraStato() {
@@ -2833,6 +3219,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ],
           ),
         ),
+        for (final r in _righeSelezione())
+          if (conOriginale(r)) _rigaDato(v, r),
         for (final p in v.proprieta)
           if (!proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
         if (_archivio case final a?) SezionePassi(archivio: a, voce: v, onModifica: () => _modificaPassi(a, v)),
@@ -2840,6 +3228,68 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         for (final p in v.proprieta)
           if (proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
       ],
+    );
+  }
+
+  /// Host, utente e descrizione in cima alle proprieta': da dove arriva il valore e, se e' stato
+  /// modificato a mano, quale sostituisce. Si modificano dal riepilogo sotto l'albero.
+  Widget _rigaDato(VoceAlbero v, RigaRiepilogo r) {
+    final d = r.dato!;
+    final (String etichetta, Color colore, Color sfondo) = switch (d) {
+      _ when d.proprio => ('modificato a mano', Osf.sovrascritto, Osf.rialzato),
+      _ when d.da == 'Xshell' => ('da Xshell', Osf.attenuato, Osf.rialzato),
+      _ => ('dal ${d.da}', Osf.accento, Osf.bluSfondo),
+    };
+    return Container(
+      key: Key('dato:${d.campo}'),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Osf.bordo)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(d.campo, style: const TextStyle(fontSize: 11.5, color: Osf.tenue)),
+                const SizedBox(height: 2),
+                Text(
+                  r.valore.isEmpty ? 'vuoto' : r.valore,
+                  key: Key('dato-valore:${d.campo}'),
+                  style: TextStyle(
+                    fontFamily: Osf.mono,
+                    fontSize: 12.5,
+                    color: r.valore.isEmpty ? Osf.tenue : Osf.testo,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Etichetta(etichetta, key: Key('dato-origine:${d.campo}'), colore: colore, sfondo: sfondo),
+                if (d.proprio)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      'al posto di ${d.sotto.isEmpty ? 'un valore vuoto' : '«${d.sotto}»'}, ${provenienza(d)}',
+                      key: Key('dato-sotto:${d.campo}'),
+                      style: const TextStyle(fontSize: 11.5, color: Osf.attenuato),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (d.proprio)
+            IconButton(
+              key: Key('dato-ripristina:${d.campo}'),
+              iconSize: 16,
+              icon: const Icon(Icons.undo),
+              tooltip: ripristino(d),
+              onPressed: () {
+                final errore = _modificaDato(v, d.campo, null);
+                if (errore != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errore)));
+              },
+            ),
+        ],
+      ),
     );
   }
 
@@ -2912,7 +3362,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 }
 
 /// Come aprire una sessione dal menu del tasto destro.
-enum _Apertura { normale, altre, senzaPassi }
+enum _Apertura { normale, altre, senzaPassi, file }
 
 class _Guide {
   const _Guide(this.antenati, this.ultimo, this.figli);
@@ -3212,12 +3662,20 @@ class _Scheda {
     this.registratore,
     this.connessa,
     this.chiusa,
+    this.inCopia,
+    this.fileDiSsh,
   );
 
   final ValueNotifier<bool> connessa;
 
   /// La scheda o l'app sono bloccate: lo ascolta la pagina, che ferma l'input.
   final ValueNotifier<bool> chiusa;
+
+  /// Sta copiando file (SFTP): chiudendola si ferma a metà.
+  final ValueNotifier<bool> inCopia;
+
+  /// Mostra i file di una sessione che nell'albero è SSH.
+  final bool fileDiSsh;
 
   /// Si è collegata almeno una volta: c'è qualcosa da coprire, anche se la connessione è caduta.
   bool haContenuto = false;

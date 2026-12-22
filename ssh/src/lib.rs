@@ -6,6 +6,9 @@
 //! interrompe con [`ErroreSsh::FattoreMancante`] senza tentativi a vuoto.
 //! La chiave dell'host va sempre confermata con un'impronta SHA256 attesa.
 
+pub mod sftp;
+
+use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -191,7 +194,70 @@ impl Sessione {
             .map_err(c)?;
         canale.request_shell(true).await.map_err(c)?;
         let (lettura, scrittura) = canale.split();
-        Ok((LetturaShell(lettura), ScritturaShell(scrittura)))
+        Ok((
+            LetturaShell {
+                canale: lettura,
+                arrivati: VecDeque::new(),
+            },
+            ScritturaShell(scrittura),
+        ))
+    }
+
+    /// Come [`Self::apri_shell`], per una shell in piu' su una connessione gia' in uso. Il server puo'
+    /// rifiutarla (`MaxSessions`, apparati con un solo canale) o la connessione essere morta senza che
+    /// si sappia ancora: si aspetta la conferma, al massimo per `attesa`.
+    pub async fn apri_altra_shell(
+        &self,
+        terminale: &str,
+        colonne: u32,
+        righe: u32,
+        attesa: Duration,
+    ) -> Result<(LetturaShell, ScritturaShell), ErroreSsh> {
+        let conferma = async {
+            let (mut lettura, scrittura) = self.apri_shell(terminale, colonne, righe).await?;
+            // Una risposta per il terminale e una per la shell; l'output puo' gia' seguirle.
+            let mut confermate = 0;
+            while confermate < 2 {
+                match lettura.canale.wait().await {
+                    Some(ChannelMsg::Success) => confermate += 1,
+                    None | Some(ChannelMsg::Failure | ChannelMsg::Close) => {
+                        let _ = scrittura.0.close().await;
+                        return Err(ErroreSsh::Comando("il server rifiuta un'altra shell".into()));
+                    }
+                    Some(altro) => lettura.arrivati.push_back(altro),
+                }
+            }
+            Ok((lettura, scrittura))
+        };
+        tokio::time::timeout(attesa, conferma)
+            .await
+            .unwrap_or_else(|_| Err(ErroreSsh::Connessione("timeout".into())))
+    }
+
+    /// Apre un canale SFTP su questa connessione, anche se ha gia' delle shell. Come per
+    /// [`Self::apri_altra_shell`] il server puo' rifiutarlo: si aspetta la conferma, al massimo per `attesa`.
+    pub async fn apri_sftp(&self, attesa: Duration) -> Result<sftp::Sftp, ErroreSsh> {
+        let c = |e: russh::Error| ErroreSsh::Comando(e.to_string());
+        let conferma = async {
+            let mut canale = self.handle.channel_open_session().await.map_err(c)?;
+            canale.request_subsystem(true, "sftp").await.map_err(c)?;
+            loop {
+                match canale.wait().await {
+                    Some(ChannelMsg::Success) => break,
+                    None | Some(ChannelMsg::Failure | ChannelMsg::Close) => {
+                        let _ = canale.close().await;
+                        return Err(ErroreSsh::Comando("il server non offre SFTP".into()));
+                    }
+                    Some(_) => {}
+                }
+            }
+            sftp::Sftp::nuovo(canale.into_stream())
+                .await
+                .map_err(ErroreSsh::Comando)
+        };
+        tokio::time::timeout(attesa, conferma)
+            .await
+            .unwrap_or_else(|_| Err(ErroreSsh::Connessione("timeout".into())))
     }
 
     pub async fn chiudi(self) {
@@ -206,13 +272,21 @@ pub enum EventoShell {
     Uscita(u32),
 }
 
-pub struct LetturaShell(ChannelReadHalf);
+pub struct LetturaShell {
+    canale: ChannelReadHalf,
+    /// Messaggi letti mentre si aspettava la conferma del server.
+    arrivati: VecDeque<ChannelMsg>,
+}
 
 impl LetturaShell {
     /// Prossimo evento; `None` quando il canale e' chiuso.
     pub async fn leggi(&mut self) -> Option<EventoShell> {
         loop {
-            match self.0.wait().await? {
+            let messaggio = match self.arrivati.pop_front() {
+                Some(m) => m,
+                None => self.canale.wait().await?,
+            };
+            match messaggio {
                 ChannelMsg::Data { data } => return Some(EventoShell::Dati(data.to_vec())),
                 ChannelMsg::ExtendedData { data, .. } => return Some(EventoShell::Dati(data.to_vec())),
                 ChannelMsg::ExitStatus { exit_status } => return Some(EventoShell::Uscita(exit_status)),
@@ -241,8 +315,11 @@ impl ScritturaShell {
             .map_err(|e| ErroreSsh::Comando(e.to_string()))
     }
 
+    /// Chiude il canale: sul server la shell termina, le altre della stessa connessione restano.
     pub async fn chiudi(&self) -> Result<(), ErroreSsh> {
-        self.0.eof().await.map_err(|e| ErroreSsh::Comando(e.to_string()))
+        let c = |e: russh::Error| ErroreSsh::Comando(e.to_string());
+        self.0.eof().await.map_err(c)?;
+        self.0.close().await.map_err(c)
     }
 }
 
