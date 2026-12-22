@@ -172,7 +172,9 @@ void main() {
     // Con una finestra di dialogo aperta le scorciatoie non toccano le schede.
     await menu(t, ['Aiuto', 'Informazioni...']);
     expect(find.text('Versione $versioneApp'), findsOneWidget);
-    expect(find.byKey(const Key('versione')), findsOneWidget);
+    // Nella barra in alto niente nome ne' versione: sono nel titolo della finestra.
+    expect(find.text('OpenSessionForge'), findsOneWidget);
+    expect(find.byKey(const Key('versione')), findsNothing);
     expect(find.text('Created, designed and built by Roberto Agria, with some outside help'), findsOneWidget);
     await tasti(t, LogicalKeyboardKey.keyW, maiusc: true);
     expect(uscite, 0);

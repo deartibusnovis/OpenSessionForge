@@ -2398,14 +2398,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           return Row(
             children: [
               Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
-              if (largo) ...[
-                const SizedBox(width: 8),
-                const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              ],
-              // Anche nella finestra stretta: sotto il numero si apre il popup della versione nuova.
-              const SizedBox(width: 5),
-              NumeroVersione(installata: versioneApp, controllo: _versioni),
-              const SizedBox(width: 16),
+              const SizedBox(width: 10),
+              // Nome e versione stanno nel titolo della finestra: qui compare solo l'avviso di una nuova.
+              AvvisoVersione(installata: versioneApp, controllo: _versioni, breve: !largo),
+              const SizedBox(width: 6),
               interruttore(
                 'Albero',
                 _mostraAlbero,

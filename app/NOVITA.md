@@ -1,3 +1,7 @@
+## 0.1.25 · 2026-12-22
+
+- Nome e versione non sono più nella barra in alto: restano nel titolo della finestra e in Aiuto › Informazioni. Quando esce una versione nuova, lì compare «Disponibile la...».
+
 ## 0.1.24 · 2026-12-22
 
 - Un riquadro si sposta trascinandone la barra del titolo, come una scheda: al centro di un altro riquadro i due si scambiano, su un bordo lo divide. «Blocca schede» ferma anche questo.
