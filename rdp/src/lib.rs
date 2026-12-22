@@ -424,6 +424,8 @@ fn ciclo(
     let (mut attivo, mut immagine) = fase_attiva(risultato);
     let mut risoluzione = Risoluzione::nuova(iniziali);
     let mut stato_input = Database::new();
+    let inizio = Instant::now();
+    let mut visto = false;
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
     loop {
@@ -512,12 +514,18 @@ fn ciclo(
                 attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
             ));
         }
+        let ora = attivo.display_control_capabilities().is_some();
+        if ora != visto {
+            visto = ora;
+            eprintln!("  {:6.1} canale {ora}", inizio.elapsed().as_secs_f32());
+        }
         if let Some(d) = risoluzione.da_inviare((immagine.width(), immagine.height()), Instant::now())
             // `None` finche' il server non apre il canale: la richiesta resta in attesa.
             && let Some(f) = attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
         {
             uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
             risoluzione.inviata(d, Instant::now());
+            eprintln!("  {:6.1} chiesta {}x{} tentativo {} immagine {}x{}", inizio.elapsed().as_secs_f32(), d.larghezza, d.altezza, risoluzione.tentativi, immagine.width(), immagine.height());
         }
         while let Some(u) = uscite.pop_front() {
             match u {
@@ -526,6 +534,7 @@ fn ciclo(
                 ActiveStageOutput::DeactivateAll => {
                     let (nuova, altre) = riattiva(&riattivazione, &mut attivo, &mut framed)?;
                     immagine = nuova;
+                    eprintln!("  {:6.1} riattivata {}x{}", inizio.elapsed().as_secs_f32(), immagine.width(), immagine.height());
                     uscite.extend(altre);
                     cambiato = false;
                     risoluzione.riattivata();
