@@ -166,7 +166,8 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 
 - Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
 - Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
-  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo» e «Chiudi il gruppo».
+  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
+  «Blocca gruppo» e «Chiudi il gruppo».
 - Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
   all'ereditato. La sessione nell'albero non cambia.
 - «Colore» ha una freccia a destra che apre i colori accanto al menu, con la spunta su quello scelto (0.1.21). Una scheda
@@ -182,7 +183,8 @@ selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quell
 suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
-  un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.
+  un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
+  le schede passano alla prima area che resta.
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
 - «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
@@ -232,6 +234,11 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 - Si sblocca con la password temporanea scelta al momento (almeno 4 caratteri) o con quella principale, che vale sempre.
   Della temporanea resta in memoria solo un'impronta Argon2id: non si salva e sparisce chiudendo l'app. Se si dimentica
   e non c'è un vault, resta solo chiudere la scheda, con conferma.
+- «Blocca area» (0.1.26), nel tasto destro sulla linguetta di un'area di lavoro, copre tutte le sue schede con una sola
+  password temporanea, anche se l'area non è quella che si vede. «Blocca gruppo» fa lo stesso dall'etichetta di un
+  gruppo. «Sblocca area» e «Sblocca gruppo» riaprono le schede che hanno la password scritta, o tutte con la
+  principale; dalla singola scheda se ne sblocca una sola. Chi era già bloccato tiene la sua password, e i tentativi
+  errati si contano insieme. Una scheda che entra dopo non è bloccata.
 - Blocco automatico dopo 1, 5 o 15 minuti senza tastiera né mouse: per l'app in Opzioni, per sessione con la proprietà
   «blocco per inattività», ereditabile dalla cartella. Serve un vault, perché si sblocca con la password principale.
   Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.

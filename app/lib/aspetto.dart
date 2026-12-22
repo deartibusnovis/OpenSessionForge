@@ -234,6 +234,7 @@ class EtichettaGruppo extends StatelessWidget {
     required this.colore,
     required this.quante,
     required this.compresso,
+    required this.bloccato,
     required this.onTap,
     required this.onMenu,
   });
@@ -242,6 +243,9 @@ class EtichettaGruppo extends StatelessWidget {
   final String? colore;
   final int quante;
   final bool compresso;
+
+  /// Tutte le schede del gruppo sono bloccate.
+  final bool bloccato;
   final VoidCallback onTap;
   final ValueChanged<Offset> onMenu;
 
@@ -280,6 +284,11 @@ class EtichettaGruppo extends StatelessWidget {
                       ),
                     ),
                     if (compresso) Text(' · $quante', style: TextStyle(fontSize: 12, color: tinta)),
+                    if (bloccato)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Icon(Icons.lock_outline, key: Key('gruppo-bloccato:$nome'), size: 12, color: tinta),
+                      ),
                   ],
                 ),
               ),

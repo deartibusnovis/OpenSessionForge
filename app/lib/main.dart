@@ -485,6 +485,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
       items: [
         PopupMenuItem(
+          key: const Key('area-menu:blocca'),
+          height: 36,
+          enabled: area.schede.any((s) => !s.bloccata),
+          value: () => _bloccaSchede('l\'area «${area.nome}»', () => area.schede),
+          child: const Text('Blocca area...'),
+        ),
+        if (area.schede.any((s) => s.bloccata))
+          PopupMenuItem(
+            key: const Key('area-menu:sblocca'),
+            height: 36,
+            value: () => _sbloccaInsieme('l\'area «${area.nome}»', area.schede),
+            child: const Text('Sblocca area...'),
+          ),
+        PopupMenuItem(
           key: const Key('area-menu:rinomina'),
           height: 36,
           value: () => _rinominaArea(area),
@@ -590,6 +604,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         id: 'invia',
         azione: () => _apriComponi(s: schede.first, ambito: Ambito.gruppo),
       ),
+      VoceMenu(
+        'Blocca gruppo...',
+        id: 'blocca-gruppo',
+        azione: schede.every((s) => s.bloccata)
+            ? null
+            : () => _bloccaSchede('il gruppo «$g»', () => _schedeDelGruppo(g)),
+      ),
+      if (schede.any((s) => s.bloccata))
+        VoceMenu('Sblocca gruppo...', id: 'sblocca-gruppo', azione: () => _sbloccaInsieme('il gruppo «$g»', schede)),
       VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
     ]);
   }
@@ -853,18 +876,46 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     azione: s != null && s.haContenuto && !s.bloccata ? () => _bloccaScheda(s) : null,
   );
 
-  /// Chiede la password temporanea e copre la scheda.
-  Future<void> _bloccaScheda(_Scheda s) async {
-    final conTemporanea = await chiediBlocco(
+  Future<void> _bloccaScheda(_Scheda s) => _bloccaSchede('«${s.titolo}»', () => [s]);
+
+  /// Chiede una password temporanea e copre le schede, quelle già bloccate escluse.
+  Future<void> _bloccaSchede(String cosa, List<_Scheda> Function() quali) async {
+    final blocco = await chiediBlocco(
       context,
-      chiave: s.chiave,
-      cosa: '«${s.titolo}»',
+      chiavi: () => [
+        for (final s in quali())
+          if (!s.bloccata && _tutte.contains(s)) s.chiave,
+      ],
+      cosa: cosa,
       archivio: widget.percorsoArchivio,
     );
     if (!mounted) return;
-    if (!_tutte.contains(s)) return dimenticaBlocco(chiave: s.chiave);
-    if (conTemporanea != null) _copri(s, conTemporanea: conTemporanea);
+    for (final chiave in blocco?.chiavi ?? const <String>[]) {
+      final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+      if (s == null) {
+        dimenticaBlocco(chiave: chiave);
+      } else if (!s.bloccata) {
+        _copri(s, conTemporanea: blocco!.conTemporanea);
+      }
+    }
     _tastieraAllaScheda();
+  }
+
+  /// Sblocca insieme le schede, di un gruppo o di un'area, che hanno la password scritta.
+  Future<void> _sbloccaInsieme(String cosa, List<_Scheda> schede) async {
+    final bloccate = schede.where((s) => s.bloccata).toList();
+    final aperte = await chiediSbloccoInsieme(
+      context,
+      chiavi: [for (final s in bloccate) s.chiave],
+      cosa: cosa,
+      archivio: widget.percorsoArchivio,
+    );
+    if (!mounted) return;
+    _sbloccateSchede(bloccate.where((s) => aperte.contains(s.chiave)));
+    final restano = bloccate.where((s) => s.bloccata && _tutte.contains(s)).map((s) => s.titolo);
+    if (aperte.isEmpty || restano.isEmpty) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text('Restano bloccate con la loro password: ${restano.join(', ')}.')));
   }
 
   void _copri(_Scheda s, {required bool conTemporanea}) {
@@ -875,9 +926,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _aggiornaChiuse();
   }
 
-  void _sbloccataScheda(_Scheda s) {
-    setState(() => s.bloccata = false);
-    _inattivita.tocca(s.chiave, _orologio.adesso());
+  void _sbloccateSchede(Iterable<_Scheda> schede) {
+    setState(() {
+      for (final s in schede) {
+        s.bloccata = false;
+        _inattivita.tocca(s.chiave, _orologio.adesso());
+      }
+    });
     _aggiornaChiuse();
     _tastieraAllaScheda();
   }
@@ -886,8 +941,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Future<void> _bloccaApp() async {
     final f = widget.percorsoArchivio;
     if (_vault.esiste) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
-    final conTemporanea = await chiediBlocco(context, chiave: BloccoApp.chiave, cosa: 'l\'app', archivio: f);
-    if (conTemporanea != null && mounted) widget.blocco.conTemporanea(f);
+    final blocco = await chiediBlocco(context, chiavi: () => const [BloccoApp.chiave], cosa: 'l\'app', archivio: f);
+    if (blocco != null && mounted) widget.blocco.conTemporanea(f);
   }
 
   void _bloccaConPrincipale(VoidCallback blocca) {
@@ -940,7 +995,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (minuti == null || !_inattivita.scaduta(s.chiave, Duration(minutes: minuti), ora)) continue;
       if (!_bloccoAutomaticoPossibile()) return;
       _bloccaConPrincipale(() {
-        bloccaConPrincipale(archivio: f, chiave: s.chiave);
+        bloccaConPrincipale(archivio: f, chiavi: [s.chiave]);
         _copri(s, conTemporanea: false);
       });
     }
@@ -969,7 +1024,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           nota: s.connessa.value ? 'Resta collegata e i comandi in corso continuano.' : 'La connessione è chiusa.',
           conTemporanea: s.conTemporanea,
           archivio: widget.percorsoArchivio,
-          onSbloccato: () => _sbloccataScheda(s),
+          onSbloccato: () => _sbloccateSchede([s]),
         ),
       ),
     ),
@@ -1802,6 +1857,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             colore: _coloreDelGruppo(g),
             quante: _schedeDelGruppo(g).length,
             compresso: _compressi.contains(g),
+            bloccato: _schedeDelGruppo(g).every((s) => s.bloccata),
             onTap: () => _comprimi(g),
             onMenu: (dove) => _menuGruppo(g, dove),
           ),
@@ -2808,7 +2864,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             SelettoreAree(
               aree: [
                 for (final a in _aree)
-                  (nome: a.nome, schede: a.schede.length, attiva: a == _area, caduta: a.schede.any((s) => s.caduta)),
+                  (
+                    nome: a.nome,
+                    schede: a.schede.length,
+                    attiva: a == _area,
+                    caduta: a.schede.any((s) => s.caduta),
+                    bloccata: a.schede.isNotEmpty && a.schede.every((s) => s.bloccata),
+                  ),
               ],
               onScegli: (i) => _vaiAArea(_aree[i]),
               onMenu: (i, dove) => _menuArea(_aree[i], dove),

@@ -315,13 +315,13 @@ abstract class RustLibApi extends BaseApi {
     required HostVault host,
   });
 
-  int crateApiBloccoAttesaSblocco({required String chiave});
+  int crateApiBloccoAttesaSblocco({required List<String> chiavi});
 
   String? crateApiAlberoAvvisoChiave({required String percorso});
 
-  void crateApiBloccoBloccaConPrincipale({String? archivio, required String chiave});
+  void crateApiBloccoBloccaConPrincipale({String? archivio, required List<String> chiavi});
 
-  Future<void> crateApiBloccoBloccaConTemporanea({required String chiave, required String password});
+  Future<void> crateApiBloccoBloccaConTemporanea({required List<String> chiavi, required String password});
 
   void crateApiVaultBloccaVault();
 
@@ -412,7 +412,7 @@ abstract class RustLibApi extends BaseApi {
 
   Future<EsitoSblocco> crateApiBloccoSblocca({
     String? archivio,
-    required String chiave,
+    required List<String> chiavi,
     required String password,
     required bool riapriVault,
   });
@@ -2114,24 +2114,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "approva_risposta", argNames: ["archivio", "sessione", "passo", "host"]);
 
   @override
-  int crateApiBloccoAttesaSblocco({required String chiave}) {
+  int crateApiBloccoAttesaSblocco({required List<String> chiavi}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(chiave, serializer);
+          sse_encode_list_String(chiavi, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 66)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_u_32, decodeErrorData: null),
         constMeta: kCrateApiBloccoAttesaSbloccoConstMeta,
-        argValues: [chiave],
+        argValues: [chiavi],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiBloccoAttesaSbloccoConstMeta =>
-      const TaskConstMeta(debugName: "attesa_sblocco", argNames: ["chiave"]);
+      const TaskConstMeta(debugName: "attesa_sblocco", argNames: ["chiavi"]);
 
   @override
   String? crateApiAlberoAvvisoChiave({required String percorso}) {
@@ -2154,46 +2154,46 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "avviso_chiave", argNames: ["percorso"]);
 
   @override
-  void crateApiBloccoBloccaConPrincipale({String? archivio, required String chiave}) {
+  void crateApiBloccoBloccaConPrincipale({String? archivio, required List<String> chiavi}) {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_opt_String(archivio, serializer);
-          sse_encode_String(chiave, serializer);
+          sse_encode_list_String(chiavi, serializer);
           return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiBloccoBloccaConPrincipaleConstMeta,
-        argValues: [archivio, chiave],
+        argValues: [archivio, chiavi],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiBloccoBloccaConPrincipaleConstMeta =>
-      const TaskConstMeta(debugName: "blocca_con_principale", argNames: ["archivio", "chiave"]);
+      const TaskConstMeta(debugName: "blocca_con_principale", argNames: ["archivio", "chiavi"]);
 
   @override
-  Future<void> crateApiBloccoBloccaConTemporanea({required String chiave, required String password}) {
+  Future<void> crateApiBloccoBloccaConTemporanea({required List<String> chiavi, required String password}) {
     return handler.executeNormal(
       NormalTask(
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          sse_encode_String(chiave, serializer);
+          sse_encode_list_String(chiavi, serializer);
           sse_encode_String(password, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_unit, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiBloccoBloccaConTemporaneaConstMeta,
-        argValues: [chiave, password],
+        argValues: [chiavi, password],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiBloccoBloccaConTemporaneaConstMeta =>
-      const TaskConstMeta(debugName: "blocca_con_temporanea", argNames: ["chiave", "password"]);
+      const TaskConstMeta(debugName: "blocca_con_temporanea", argNames: ["chiavi", "password"]);
 
   @override
   void crateApiVaultBloccaVault() {
@@ -2816,7 +2816,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @override
   Future<EsitoSblocco> crateApiBloccoSblocca({
     String? archivio,
-    required String chiave,
+    required List<String> chiavi,
     required String password,
     required bool riapriVault,
   }) {
@@ -2825,21 +2825,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: (port_) {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_opt_String(archivio, serializer);
-          sse_encode_String(chiave, serializer);
+          sse_encode_list_String(chiavi, serializer);
           sse_encode_String(password, serializer);
           sse_encode_bool(riapriVault, serializer);
           pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98, port: port_);
         },
         codec: SseCodec(decodeSuccessData: sse_decode_esito_sblocco, decodeErrorData: sse_decode_AnyhowException),
         constMeta: kCrateApiBloccoSbloccaConstMeta,
-        argValues: [archivio, chiave, password, riapriVault],
+        argValues: [archivio, chiavi, password, riapriVault],
         apiImpl: this,
       ),
     );
   }
 
   TaskConstMeta get kCrateApiBloccoSbloccaConstMeta =>
-      const TaskConstMeta(debugName: "sblocca", argNames: ["archivio", "chiave", "password", "riapriVault"]);
+      const TaskConstMeta(debugName: "sblocca", argNames: ["archivio", "chiavi", "password", "riapriVault"]);
 
   @override
   Future<void> crateApiVaultSbloccaVault({String? archivio, required String principale}) {
@@ -3371,7 +3371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
     if (arr.length != 2) throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
-    return EsitoSblocco(riuscito: dco_decode_bool(arr[0]), attesa: dco_decode_u_32(arr[1]));
+    return EsitoSblocco(aperte: dco_decode_list_String(arr[0]), attesa: dco_decode_u_32(arr[1]));
   }
 
   @protected
@@ -4216,9 +4216,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   EsitoSblocco sse_decode_esito_sblocco(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_riuscito = sse_decode_bool(deserializer);
+    var var_aperte = sse_decode_list_String(deserializer);
     var var_attesa = sse_decode_u_32(deserializer);
-    return EsitoSblocco(riuscito: var_riuscito, attesa: var_attesa);
+    return EsitoSblocco(aperte: var_aperte, attesa: var_attesa);
   }
 
   @protected
@@ -5237,7 +5237,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_esito_sblocco(EsitoSblocco self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_bool(self.riuscito, serializer);
+    sse_encode_list_String(self.aperte, serializer);
     sse_encode_u_32(self.attesa, serializer);
   }
 
