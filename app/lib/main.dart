@@ -2814,6 +2814,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       );
     }
     return ListView(
+      key: const Key('pannello-proprieta'),
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         Padding(

@@ -9,6 +9,7 @@ void main() {
   String? testo;
   var numero = 0;
   var letture = 0;
+  var occupati = 0;
   late List<String> eventi;
   late AppuntiCondivisi a;
 
@@ -21,8 +22,13 @@ void main() {
     testo = null;
     numero = windows ? 1 : 0;
     letture = 0;
+    occupati = 0;
     eventi = [];
     b.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (occupati > 0) {
+        occupati--;
+        throw PlatformException(code: 'Clipboard error', message: 'Unable to open clipboard');
+      }
       switch (c.method) {
         case 'Clipboard.hasStrings':
           return {'value': testo != null};
@@ -88,6 +94,38 @@ void main() {
       });
     });
   }
+
+  test('un programma che occupa o rilegge gli appunti non fa fallire l\'incolla', () async {
+    prepara(windows: true);
+    copia('uno');
+    occupati = 2;
+    a.attiva(true);
+    await a.controlla();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(eventi, contains('offerta'));
+    occupati = 2;
+    numero++;
+    await a.richiesti();
+    expect(eventi.last, 'risposta: uno');
+    // Occupati piu' a lungo dei tentativi: il server riceve un rifiuto e subito un annuncio nuovo.
+    occupati = 5;
+    await a.richiesti();
+    expect(eventi.sublist(eventi.length - 2), ['risposta: null', 'offerta']);
+  });
+
+  test('a scheda bloccata il server riceve un rifiuto, dopo lo sblocco un annuncio nuovo', () async {
+    prepara(windows: true);
+    copia('uno');
+    a.attiva(true);
+    await a.controlla();
+    a.attiva(false);
+    letture = 0;
+    a.rifiuta();
+    expect((eventi.last, letture), ('risposta: null', 0));
+    a.attiva(true);
+    await a.controlla();
+    expect(eventi.last, 'offerta');
+  });
 
   test('lo stesso testo ricopiato torna a valere', () async {
     prepara(windows: true);

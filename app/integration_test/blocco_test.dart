@@ -140,7 +140,7 @@ void main() {
       await t.tap(k('nodo:$dove'));
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();
-      await t.ensureVisible(k('modifica:$proprietaBlocco'));
+      await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
       await t.pumpAndSettle();
       await t.tap(k('modifica:$proprietaBlocco'));
       await t.pumpAndSettle();

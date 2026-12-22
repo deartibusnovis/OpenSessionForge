@@ -4,6 +4,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/incolla.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
 
@@ -29,8 +30,8 @@ class AppuntiCondivisi {
   /// (Linux, solo per le prove) vale il testo stesso.
   Future<Object?> _adesso() async {
     final n = _sequenza();
-    if (n != 0) return await Clipboard.hasStrings() ? n : null;
-    final testo = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    if (n != 0) return await conAppunti(Clipboard.hasStrings) ? n : null;
+    final testo = await leggiAppunti();
     return testo.isEmpty ? null : testo;
   }
 
@@ -55,25 +56,40 @@ class AppuntiCondivisi {
     }
   }
 
-  /// Il server vuole il testo: lo riceve solo se e' ancora quello annunciato.
+  /// Il server vuole il testo. La scheda attiva manda quello di adesso, che annuncerebbe comunque: in
+  /// Windows il numero puo' cambiare anche solo perche' un programma ha letto gli appunti. Una scheda
+  /// appena lasciata manda solo quello gia' annunciato.
   Future<void> richiesti() async {
     String? testo;
     try {
-      if (_noti != null && await _adesso() == _noti) {
-        testo = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      final adesso = await _adesso();
+      if (adesso != null && (_attiva || adesso == _noti)) {
+        testo = await leggiAppunti();
+        _noti = adesso;
       }
     } on PlatformException {
       // Il server riceve un rifiuto e l'incolla non fa nulla.
     }
-    if (testo == null) _noti = null;
+    if (testo == null || testo.isEmpty) {
+      testo = null;
+      _noti = null;
+    }
     _rispondi(testo);
+    // Dopo un rifiuto serve un annuncio nuovo, altrimenti il server non richiede piu'.
+    if (testo == null) await controlla();
+  }
+
+  /// Il server vuole il testo ma la scheda e' bloccata (R15): un rifiuto. Sbloccata, si annuncia di nuovo.
+  void rifiuta() {
+    _noti = null;
+    _rispondi(null);
   }
 
   /// Testo copiato sul desktop remoto.
   Future<void> ricevuti(String testo) async {
     if (testo.isEmpty) return;
     try {
-      await Clipboard.setData(ClipboardData(text: testo));
+      await conAppunti(() => Clipboard.setData(ClipboardData(text: testo)));
       _noti = await _adesso();
     } on PlatformException {
       // Appunti occupati: la copia si perde, come capita tra due programmi di Windows.

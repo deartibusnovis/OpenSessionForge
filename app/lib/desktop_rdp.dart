@@ -233,7 +233,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       );
       _flusso = d.fotogrammi().listen((f) {
         if (f.appuntiRichiesti) {
-          appunti.richiesti();
+          _chiusa ? appunti.rifiuta() : appunti.richiesti();
           return;
         }
         if (f.appunti case final testo?) {

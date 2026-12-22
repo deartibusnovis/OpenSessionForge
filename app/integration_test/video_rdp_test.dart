@@ -105,7 +105,7 @@ void main() {
       await copiaDaFuori('appunti dal pc');
       await t.tap(find.byKey(const Key('rdp-immagine')));
       await rispostaDalServer(900);
-      expect(copiato, 'appunti dal server');
+      expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
 
       // Bloccata (R15) gli appunti non passano, nemmeno con un clic; sbloccata sì.
       chiusa.value = true;
@@ -117,7 +117,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       await t.tap(find.byKey(const Key('rdp-immagine')));
       await rispostaDalServer(300);
-      expect(copiato, 'appunti dal server');
+      expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
 
       await t.tap(find.text('Disconnetti'));
       await attendi(t, () => find.textContaining('Disconnesso').evaluate().isNotEmpty, 'chiusura');
