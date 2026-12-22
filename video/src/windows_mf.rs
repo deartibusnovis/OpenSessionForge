@@ -7,7 +7,7 @@ use windows::Win32::Media::MediaFoundation::*;
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
 use windows::core::{Error, GUID, HSTRING};
 
-use crate::{ErroreVideo, Esame, converti};
+use crate::{Codificatore, ErroreVideo, Esame, converti};
 
 /// Bit rate medio di riferimento per 1280x800: testo leggibile senza file enormi.
 const BIT_AL_SECONDO: u32 = 2_000_000;
@@ -80,8 +80,8 @@ pub struct Registratore {
     _ambiente: Ambiente,
 }
 
-impl Registratore {
-    pub fn avvia(file: &Path, larghezza: usize, altezza: usize) -> Result<Self, ErroreVideo> {
+impl Codificatore for Registratore {
+    fn avvia(file: &Path, larghezza: usize, altezza: usize) -> Result<Self, ErroreVideo> {
         let (w, h) = ((larghezza & !1) as u32, (altezza & !1) as u32);
         if w == 0 || h == 0 {
             return Err(ErroreVideo::Dimensioni);
@@ -91,10 +91,12 @@ impl Registratore {
         // la chiamata.
         let (scrittore, flusso) = unsafe {
             let mut attributi = None;
-            MFCreateAttributes(&mut attributi, 1)?;
+            MFCreateAttributes(&mut attributi, 2)?;
             let attributi = attributi.ok_or_else(|| ErroreVideo::Sistema("attributi".into()))?;
             // Niente convertitori: i tempi dei fotogrammi restano quelli dati qui.
             attributi.SetUINT32(&MF_READWRITE_DISABLE_CONVERTERS, 1)?;
+            // MP4 qualunque sia l'estensione scelta.
+            attributi.SetGUID(&MF_TRANSCODE_CONTAINERTYPE, &MFTranscodeContainerType_MPEG4)?;
             let s = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, &attributi)?;
             let uscita = tipo_video(&MFVideoFormat_H264, w, h)?;
             uscita.SetUINT32(&MF_MT_AVG_BITRATE, BIT_AL_SECONDO)?;
@@ -116,7 +118,7 @@ impl Registratore {
 
     /// Immagine cambiata all'istante `quando` dall'avvio. Si scrive la precedente, che e' durata
     /// fino ad adesso.
-    pub fn fotogramma(&mut self, rgba: &[u8], quando: Duration) -> Result<(), ErroreVideo> {
+    fn fotogramma(&mut self, rgba: &[u8], quando: Duration) -> Result<(), ErroreVideo> {
         let nuova = converti(rgba, self.larghezza, self.altezza)?;
         if let Some((prima, inizio)) = self.in_attesa.take() {
             self.scrivi(&prima, inizio, quando)?;
@@ -126,7 +128,7 @@ impl Registratore {
     }
 
     /// Scrive l'ultima immagine fino a `fine` e completa il file.
-    pub fn chiudi(mut self, fine: Duration) -> Result<(), ErroreVideo> {
+    fn chiudi(mut self, fine: Duration) -> Result<(), ErroreVideo> {
         if let Some((ultima, inizio)) = self.in_attesa.take() {
             self.scrivi(&ultima, inizio, fine)?;
         }
@@ -134,7 +136,9 @@ impl Registratore {
         unsafe { self.scrittore.Finalize()? };
         Ok(())
     }
+}
 
+impl Registratore {
     fn scrivi(&self, nv12: &[u8], inizio: Duration, fine: Duration) -> Result<(), ErroreVideo> {
         let (da, a) = (inizio.as_millis() as i64, fine.as_millis() as i64);
         // SAFETY: il buffer e' di `nv12.len()` byte, bloccato mentre ci si copia dentro.
@@ -171,7 +175,9 @@ pub fn esamina(file: &Path) -> Result<Esame, ErroreVideo> {
         rgb.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
         rgb.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_RGB32)?;
         lettore.SetCurrentMediaType(video, None, &rgb)?;
-        let dimensioni = lettore.GetCurrentMediaType(video)?.GetUINT64(&MF_MT_FRAME_SIZE)?;
+        let tipo = lettore.GetCurrentMediaType(video)?;
+        let dimensioni = tipo.GetUINT64(&MF_MT_FRAME_SIZE)?;
+        let capovolto = tipo.GetUINT32(&MF_MT_DEFAULT_STRIDE).is_ok_and(|p| (p as i32) < 0);
         let (w, h) = ((dimensioni >> 32) as u32, dimensioni as u32);
 
         let mut esame = Esame {
@@ -179,7 +185,7 @@ pub fn esamina(file: &Path) -> Result<Esame, ErroreVideo> {
             altezza: h,
             durata_ms: 0,
             fotogrammi: 0,
-            centro_finale: [0; 3],
+            ultimo: Vec::new(),
         };
         loop {
             let (mut stato, mut campione) = (0u32, None);
@@ -192,11 +198,21 @@ pub fn esamina(file: &Path) -> Result<Esame, ErroreVideo> {
                 let (mut p, mut n) = (std::ptr::null_mut(), 0u32);
                 buffer.Lock(&mut p, None, Some(&mut n))?;
                 let dati = std::slice::from_raw_parts(p, n as usize);
-                // Il centro e' lo stesso con le righe in un verso o nell'altro.
-                let i = (h as usize / 2 * w as usize + w as usize / 2) * 4;
-                if let Some(px) = dati.get(i..i + 3) {
-                    esame.centro_finale = [px[2], px[1], px[0]];
-                }
+                // RGB32 e' BGRX. Il passo dichiarato e' negativo se le righe vanno dal basso in alto.
+                let riga = w as usize * 4;
+                let righe = dati.chunks_exact(riga).take(h as usize);
+                let rgb = |r: &[u8]| {
+                    r.as_chunks::<4>()
+                        .0
+                        .iter()
+                        .flat_map(|p| [p[2], p[1], p[0]])
+                        .collect::<Vec<u8>>()
+                };
+                esame.ultimo = if capovolto {
+                    righe.rev().flat_map(rgb).collect()
+                } else {
+                    righe.flat_map(rgb).collect()
+                };
                 buffer.Unlock()?;
             }
             if stato & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {

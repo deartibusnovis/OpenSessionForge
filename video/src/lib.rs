@@ -1,4 +1,4 @@
-//! Registrazione del desktop remoto in un file MP4 (R14, prova di fattibilita').
+//! Registrazione del desktop remoto in un file MP4 (R14).
 //!
 //! Riceve le immagini RGBA gia' decodificate per la scheda RDP, quindi non riprende il resto dello
 //! schermo. Su Windows usa il codificatore H.264 del sistema (Media Foundation), senza librerie
@@ -6,6 +6,11 @@
 //! Il registratore resta nel thread che lo ha creato: la codifica non deve rallentare la sessione.
 
 use std::fmt;
+use std::path::Path;
+use std::time::Duration;
+
+mod sessione;
+pub use sessione::RegistrazioneVideo;
 #[cfg(windows)]
 mod windows_mf;
 #[cfg(windows)]
@@ -15,6 +20,8 @@ pub use windows_mf::{Registratore, esamina};
 pub enum ErroreVideo {
     /// Dimensioni dispari, nulle o diverse da quelle iniziali, o immagine incompleta.
     Dimensioni,
+    /// Chiusa prima di ricevere un'immagine.
+    Vuoto,
     /// Errore del sistema di codifica o del disco.
     Sistema(String),
 }
@@ -22,13 +29,23 @@ pub enum ErroreVideo {
 impl fmt::Display for ErroreVideo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Dimensioni => write!(f, "dimensioni dell'immagine non valide"),
+            Self::Dimensioni => write!(f, "risoluzione non valida o cambiata durante la registrazione"),
+            Self::Vuoto => write!(f, "nessuna immagine da registrare"),
             Self::Sistema(e) => write!(f, "{e}"),
         }
     }
 }
 
 impl std::error::Error for ErroreVideo {}
+
+/// Scrive un video fotogramma per fotogramma. I tempi partono dalla prima immagine.
+pub trait Codificatore: Sized {
+    fn avvia(file: &Path, larghezza: usize, altezza: usize) -> Result<Self, ErroreVideo>;
+    /// Immagine RGBA cambiata all'istante `quando`.
+    fn fotogramma(&mut self, rgba: &[u8], quando: Duration) -> Result<(), ErroreVideo>;
+    /// Tiene l'ultima immagine fino a `fine` e completa il file.
+    fn chiudi(self, fine: Duration) -> Result<(), ErroreVideo>;
+}
 
 /// Dati di un video riletto, per le verifiche.
 #[derive(Debug, Clone, PartialEq)]
@@ -37,8 +54,8 @@ pub struct Esame {
     pub altezza: u32,
     pub durata_ms: u64,
     pub fotogrammi: u32,
-    /// Colore RGB al centro dell'ultimo fotogramma.
-    pub centro_finale: [u8; 3],
+    /// Ultimo fotogramma, RGB dall'alto in basso.
+    pub ultimo: Vec<u8>,
 }
 
 /// Da RGBA a NV12 (BT.709, 16-235), il formato nativo del codificatore: un piano di luminosita' e
