@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::albero::{Albero, Proprieta, Tipo, Valore};
+use crate::xsh;
 
 /// Versione del formato del file.
 pub const VERSIONE: u32 = 1;
@@ -172,6 +173,92 @@ impl Profili {
     }
 }
 
+/// Profili letti dai file `.xcrf` di Xshell 8 (`Common\Credential`), senza segreti.
+#[derive(Debug, Default)]
+pub struct ImportXshell {
+    pub profili: BTreeMap<String, Profilo>,
+    /// Una riga per profilo con dati da completare o non leggibile.
+    pub note: Vec<String>,
+}
+
+/// Cartella `Common/Credential` di Xshell 8, cercata risalendo dalla cartella delle sessioni
+/// importate (`8/Xshell/Sessions` -> `8/Common/Credential`).
+pub fn cartella_credenziali(sorgente: &Path) -> Option<PathBuf> {
+    sorgente
+        .ancestors()
+        .take(6)
+        .map(|c| c.join("Common").join("Credential"))
+        .find(|c| c.is_dir())
+}
+
+/// Legge i profili di autenticazione di Xshell. Della sezione `SECTION` usa solo USERNAME,
+/// METHOD e USERKEY: PASSWORD e gli altri valori non escono da questa funzione.
+pub fn importa_xshell(cartella: &Path) -> io::Result<ImportXshell> {
+    let mut out = ImportXshell::default();
+    let mut file: Vec<PathBuf> = fs::read_dir(cartella)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("xcrf")))
+        .collect();
+    file.sort();
+    for f in file {
+        let Some(nome) = f.file_stem().map(|n| n.to_string_lossy().into_owned()) else {
+            continue;
+        };
+        let doc = match fs::read(&f)
+            .map_err(|e| e.to_string())
+            .and_then(|b| xsh::leggi(&b).map_err(|e| format!("{e:?}")))
+        {
+            Ok(d) => d,
+            Err(e) => {
+                out.note.push(format!("profilo {nome}: non leggibile ({e})"));
+                continue;
+            }
+        };
+        let valore = |k: &str| doc.valore("SECTION", k).unwrap_or("").trim().to_owned();
+        let metodo = match valore("METHOD").as_str() {
+            "Password" => Metodo::Password,
+            "Public Key" => Metodo::Chiave,
+            "Keyboard Interactive" => Metodo::Interattiva,
+            altro => {
+                out.note
+                    .push(format!("profilo {nome}: metodo {altro} non supportato, uso password"));
+                Metodo::Password
+            }
+        };
+        let chiave_xshell = valore("USERKEY");
+        if metodo == Metodo::Chiave && !chiave_xshell.is_empty() {
+            out.note.push(format!(
+                "profilo {nome}: la chiave {chiave_xshell} e' nel gestore chiavi di Xshell, esportala in formato OpenSSH e indica il file"
+            ));
+        }
+        out.profili.insert(
+            nome,
+            Profilo {
+                utente: valore("USERNAME"),
+                metodo,
+                chiave: String::new(),
+            },
+        );
+    }
+    Ok(out)
+}
+
+impl Profili {
+    /// Aggiunge i profili importati. Un profilo gia' compilato nell'app (utente non vuoto)
+    /// non viene toccato. Restituisce i nomi aggiunti o completati.
+    pub fn unisci(&mut self, importati: &BTreeMap<String, Profilo>) -> Vec<String> {
+        let mut cambiati = Vec::new();
+        for (nome, p) in importati {
+            let compilato = self.voci.get(nome).is_some_and(|v| !v.utente.is_empty());
+            if !compilato && self.voci.get(nome) != Some(p) {
+                self.voci.insert(nome.clone(), p.clone());
+                cambiati.push(nome.clone());
+            }
+        }
+        cambiati
+    }
+}
+
 /// Numero di sessioni che usano ciascun profilo (valore risolto, ereditato compreso).
 pub fn nomi_usati(albero: &Albero) -> BTreeMap<String, u32> {
     let mut uso = BTreeMap::new();
@@ -236,6 +323,35 @@ mod test {
         assert_eq!(rinomina_nell_albero(&mut a, "P", "R"), 1);
         assert_eq!(nomi_usati(&a).get("R"), Some(&1));
         assert!(!p.voci.contains_key("P"));
+    }
+
+    #[test]
+    fn import_xshell_laboratorio() {
+        let sessioni = Path::new(env!("CARGO_MANIFEST_DIR")).join("../lab/xshell8-sintetico/Sessions");
+        let cartella = cartella_credenziali(&sessioni).expect("Common/Credential del laboratorio");
+        let imp = importa_xshell(&cartella).unwrap();
+        let p = &imp.profili["P"];
+        assert_eq!(p.utente, "lab-user");
+        assert_eq!(p.metodo, Metodo::Password);
+        assert_eq!(imp.profili["Q"].metodo, Metodo::Chiave);
+        assert!(imp.note.iter().any(|n| n.contains("lab-chiave")), "{:?}", imp.note);
+        // La password sintetica marcata non compare da nessuna parte.
+        assert!(!format!("{imp:?}").contains("SEGRETO-SINTETICO"));
+
+        let mut profili = Profili::default();
+        profili
+            .imposta(
+                None,
+                "Q",
+                Profilo {
+                    utente: "scelto-a-mano".into(),
+                    ..Profilo::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(profili.unisci(&imp.profili), vec!["P"]);
+        assert_eq!(profili.voci["Q"].utente, "scelto-a-mano");
+        assert!(profili.unisci(&imp.profili).is_empty());
     }
 
     #[test]

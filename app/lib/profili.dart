@@ -29,6 +29,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   List<ProfiloAuth> _profili = [];
   String? _errore;
   bool _cambiato = false;
+  List<String> _note = [];
 
   @override
   void initState() {
@@ -59,6 +60,19 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
       );
       _cambiato = true;
       setState(_ricarica);
+    } catch (e) {
+      setState(() => _errore = '$e');
+    }
+  }
+
+  void _importa() {
+    try {
+      final righe = widget.archivio.importaProfiliXshell(archivio: widget.percorsoArchivio);
+      _cambiato = true;
+      setState(() {
+        _ricarica();
+        _note = righe;
+      });
     } catch (e) {
       setState(() => _errore = '$e');
     }
@@ -96,6 +110,18 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                   e,
                   key: const Key('profili-errore'),
                   style: const TextStyle(color: Osf.errore),
+                ),
+              ),
+            if (_note.isNotEmpty)
+              Container(
+                key: const Key('profili-note'),
+                margin: const EdgeInsets.only(top: 8),
+                constraints: const BoxConstraints(maxHeight: 110),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final n in _note) Text(n, style: const TextStyle(fontSize: 12, color: Osf.attenuato)),
+                  ],
                 ),
               ),
             const SizedBox(height: 8),
@@ -145,6 +171,12 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
         ),
       ),
       actions: [
+        TextButton.icon(
+          key: const Key('importa-profili'),
+          onPressed: _importa,
+          icon: const Icon(Icons.download, size: 16),
+          label: const Text('Importa da Xshell'),
+        ),
         TextButton.icon(
           key: const Key('nuovo-profilo'),
           onPressed: () => _modifica(null),

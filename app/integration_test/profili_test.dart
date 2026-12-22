@@ -34,12 +34,20 @@ void main() {
     await t.tap(find.byKey(const Key('conferma-import')));
     await t.pumpAndSettle();
 
-    // Il profilo P usato dal laboratorio compare da compilare e viene salvato.
+    // L'import ha letto i profili sintetici di Common/Credential (P usato, Q no), senza password.
+    expect(fileProfili.existsSync(), isTrue);
+    expect(fileProfili.readAsStringSync(), isNot(contains('SEGRETO-SINTETICO')));
     await t.tap(find.byKey(const Key('apri-profili')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('profilo:P')), findsOneWidget);
-    expect(find.textContaining('da compilare'), findsWidgets);
-    expect(fileProfili.existsSync(), isTrue);
+    expect(find.byKey(const Key('profilo:Q')), findsOneWidget);
+    expect(find.textContaining('lab-user · Password'), findsOneWidget);
+
+    // Reimport dal pulsante: nessun cambiamento, nota sulla chiave da esportare.
+    await t.tap(find.byKey(const Key('importa-profili')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('0 aggiunti'), findsOneWidget);
+    expect(find.textContaining('lab-chiave'), findsOneWidget);
     expect(find.byKey(const Key('elimina-profilo:P')), findsOneWidget);
     expect(t.widget<IconButton>(find.byKey(const Key('elimina-profilo:P'))).onPressed, isNull);
 
