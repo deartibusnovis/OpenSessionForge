@@ -142,6 +142,9 @@ impl Banco {
             .unwrap();
         assert_eq!(ultimo, zip.len() as u64);
         self.inst.prepara(&zip).unwrap();
+        // Solo la versione muta deve scadere. Alle altre serve margine: su un PC carico un eseguibile
+        // appena scritto puo' metterci piu' di qualche secondo a partire.
+        let attesa = if comportamento.ends_with("muta") { "3" } else { "60" };
         // Le variabili arrivano all'app finta attraverso osf-aggiorna, avviato qui a mano per passarle.
         let mut figlio = std::process::Command::new(self.inst.lavoro().join(&self.inst.aggiornatore))
             .args([
@@ -151,7 +154,7 @@ impl Banco {
                 "9.9.2".as_ref(),
             ])
             .env("OSF_PROVA_DATI", &self.dati)
-            .env("OSF_PROVA_ATTESA", "3")
+            .env("OSF_PROVA_ATTESA", attesa)
             .current_dir(self.inst.lavoro())
             .stdin(std::process::Stdio::piped())
             .spawn()
