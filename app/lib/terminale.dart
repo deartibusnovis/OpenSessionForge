@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/incolla.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
@@ -16,6 +18,7 @@ import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
+import 'package:osf_app/vista.dart';
 import 'package:xterm/xterm.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
@@ -63,6 +66,8 @@ class PaginaTerminale extends StatefulWidget {
     this.connessa,
     this.onTerminata,
     this.comandi,
+    this.copiaSelezione,
+    this.incollaDestro,
   });
 
   final DatiConnessione? dati;
@@ -85,6 +90,12 @@ class PaginaTerminale extends StatefulWidget {
   final VoidCallback? onTerminata;
 
   final ComandiTerminale? comandi;
+
+  /// Dice se il testo selezionato va subito negli appunti (sì se manca).
+  final bool Function()? copiaSelezione;
+
+  /// Dice se il tasto destro incolla (sì se manca).
+  final bool Function()? incollaDestro;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -188,9 +199,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
   }
 
-  Future<void> _incolla() async {
-    final testo = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (testo == null || !mounted) return;
+  /// Con `chiedi` (tasto destro) mostra il testo prima di mandare degli Invio al server.
+  Future<void> _incolla({bool chiedi = false}) async {
+    final testo = testoDaIncollare((await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '');
+    if (testo.isEmpty || !mounted) return;
+    if (chiedi && testo.contains('\r')) {
+      final si = await confermaIncolla(context, testo);
+      if (!mounted) return;
+      _vista.currentState?.requestKeyboard();
+      if (!si) return;
+    }
     terminal.paste(testo);
     _selezione.clearSelection();
   }
@@ -228,6 +246,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     return KeyEventResult.handled;
   }
 
+  /// Attesa prima di mandare al server una misura nuova.
+  Timer? _misura;
+
   @override
   void initState() {
     super.initState();
@@ -241,6 +262,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
+
+  /// Dati con cui si e' aperta la connessione.
+  DatiConnessione? _collegata;
 
   /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
   Future<void> _avviaDaAlbero({bool altre = false}) async {
@@ -288,10 +312,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
         _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
         final errore = await _connetti(
-          vault: c.dalVault ? riferimento(d, widget.archivio) : null,
+          vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.metodo == 'chiave') : null,
           passi: passi?.connessione(c),
         );
         connessa = errore == null;
+        if (connessa) _collegata = d;
         _password.clear();
         _passphrase.clear();
         return errore;
@@ -318,7 +343,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   Future<void> _rieseguiPassi() async {
     final t = _remoto;
-    final d = widget.rileggi?.call() ?? widget.dati;
+    // Host e porta sono quelli a cui si e' collegati, anche se nel frattempo la sessione e' cambiata.
+    final d = _collegata ?? widget.dati;
     if (t == null || d == null) return;
     try {
       final passi = await preparaPassi(context, d, archivio: widget.archivio, alLogin: false);
@@ -386,6 +412,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
           terminal.onResize = null;
+          _misura?.cancel();
           setState(() {
             _stato = terminata ? 'Sessione terminata' : 'Connessione interrotta';
             _remoto = null;
@@ -397,14 +424,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo), utente: !_rispondeDaSolo);
       terminal.onResize = (c, r, _, _) {
         _registrazione?.estrattore.larghezza = c;
-        t.ridimensiona(colonne: c, righe: r);
+        // Mentre si trascina un divisore il server riceve solo la misura finale.
+        _misura?.cancel();
+        _misura = Timer(const Duration(milliseconds: 120), () => t.ridimensiona(colonne: c, righe: r));
       };
       setState(() {
         _remoto = t;
         widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
-      _vista.currentState?.requestKeyboard();
+      if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _vista.currentState?.requestKeyboard();
       return null;
     } catch (e) {
       if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
@@ -421,6 +450,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   void dispose() {
     _fermaRegistrazione(avvisa: false);
+    _misura?.cancel();
     _flusso?.cancel();
     _remoto?.chiudi();
     _focus.dispose();
@@ -443,12 +473,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
+      appBar: testataPagina(
+        context,
+        titolo: Text(
           widget.dati == null ? 'Terminale SSH · $_stato' : '${widget.dati!.nome} · $_stato',
           key: const Key('stato-ssh'),
         ),
-        automaticallyImplyLeading: widget.dati == null,
+        indietro: widget.dati == null,
       ),
       body: Column(
         children: [
@@ -490,7 +521,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                 ],
               ),
             )
-          else
+          else if (_passi != null || !(TestataRiquadro.of(context)?.nascosta ?? false))
             Row(
               children: [
                 Expanded(
@@ -516,24 +547,34 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
             // una selezione o il focus era passato all'albero o a un altro campo.
             child: Listener(
               onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  TerminalView(
-                    terminal,
-                    key: _vista,
-                    focusNode: _focus,
-                    autofocus: true,
-                    textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
-                    theme: temaTerminale,
-                    padding: const EdgeInsets.all(6),
-                    onKeyEvent: _tasto,
-                    controller: _selezione,
-                    shortcuts: _scorciatoie,
-                  ),
-                  // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
-                  Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
-                ],
+              child: CopiaSelezione(
+                terminal: terminal,
+                selezione: _selezione,
+                vista: _vista,
+                attiva: widget.copiaSelezione ?? () => true,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    TerminalView(
+                      terminal,
+                      key: _vista,
+                      focusNode: _focus,
+                      autofocus: true,
+                      textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
+                      theme: temaTerminale,
+                      padding: const EdgeInsets.all(6),
+                      onKeyEvent: _tasto,
+                      controller: _selezione,
+                      shortcuts: _scorciatoie,
+                      // Con vim, htop e simili che usano il mouse, il tasto destro va a loro.
+                      onSecondaryTapUp: (_, _) {
+                        if (widget.incollaDestro?.call() ?? true) _incolla(chiedi: true);
+                      },
+                    ),
+                    // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
+                    Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
+                  ],
+                ),
               ),
             ),
           ),

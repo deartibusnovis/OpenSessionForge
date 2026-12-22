@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use osf_core::archivio::{carica, percorso_copia_v1, salva};
+use osf_core::archivio::{carica, percorso_copia, salva};
 use osf_core::import::importa_cartella;
 use osf_core::import_passi::{PassiLetti, leggi_cartella, modifiche, proponi};
 use osf_core::passi::{Fonte, Invio, ListaPassi, Passo};
@@ -120,7 +120,7 @@ fn archivio_versione_2_solo_con_i_passi() {
         .unwrap();
     salva(&file, &a, "x").unwrap();
     assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 2"));
-    assert_eq!(fs::read_to_string(percorso_copia_v1(&file)).unwrap(), v1);
+    assert_eq!(fs::read_to_string(percorso_copia(&file, 1)).unwrap(), v1);
     assert_eq!(
         effettiva(&carica(&file).unwrap().albero, "Azienda/Rete/host-a"),
         Some(lista("p1", "uptime"))
@@ -128,7 +128,7 @@ fn archivio_versione_2_solo_con_i_passi() {
 
     // Il secondo salvataggio non tocca la copia della versione 1.
     salva(&file, &a, "y").unwrap();
-    assert_eq!(fs::read_to_string(percorso_copia_v1(&file)).unwrap(), v1);
+    assert_eq!(fs::read_to_string(percorso_copia(&file, 1)).unwrap(), v1);
     fs::remove_dir_all(&tmp).unwrap();
 }
 
@@ -142,7 +142,7 @@ fn letta<'a>(letti: &'a [PassiLetti], nome: &str) -> &'a PassiLetti {
 #[test]
 fn login_prompts_senza_segreti() {
     let letti = leggi_cartella(&lab("LoginPrompts")).unwrap();
-    assert_eq!(letti.len(), 10);
+    assert_eq!(letti.len(), 11);
     assert!(
         !format!("{letti:?}").contains(MARCA),
         "risposta marcata uscita dall'import"
@@ -164,6 +164,8 @@ fn login_prompts_senza_segreti() {
     );
     let cieca = letta(&letti, "lin-cieca");
     assert!(cieca.lista.is_none() && cieca.note[0].contains("non importati"));
+    let vuota = letta(&letti, "lin-vuota");
+    assert!(vuota.lista.is_none() && vuota.note[0].contains("riga 2: risposta segreta vuota"));
     for nome in ["lin-senza", "srv-rdp"] {
         let l = letta(&letti, nome);
         assert!(l.lista.is_none() && l.note.is_empty(), "{nome}");

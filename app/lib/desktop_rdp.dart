@@ -13,6 +13,7 @@ import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/vault.dart';
+import 'package:osf_app/vista.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
 class PredefinitiRdp {
@@ -71,6 +72,19 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   String _stato = 'Non connesso';
   bool _connessione = false;
 
+  /// Quando il riquadro diventa attivo la tastiera va al desktop, anche se si e' collegato mentre
+  /// era attivo un altro.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final attiva = TestataRiquadro.of(context)?.attiva ?? true;
+    if (attiva && _remoto != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _focus.requestFocus();
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -108,7 +122,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         _impronta.text = impronta;
         _utente.text = parti.last;
         _password.text = c.password;
-        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio) : null);
+        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: false) : null);
         _password.clear();
         return errore;
       },
@@ -160,7 +174,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
-      _focus.requestFocus();
+      if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _focus.requestFocus();
       return null;
     } catch (e) {
       if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
@@ -314,13 +328,14 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
+      appBar: testataPagina(
+        context,
+        titolo: Text(
           widget.dati == null ? 'Desktop RDP · $_stato' : '${widget.dati!.nome} · $_stato',
           key: const Key('stato-rdp'),
         ),
-        automaticallyImplyLeading: widget.dati == null,
-        actions: [
+        indietro: widget.dati == null,
+        azioni: [
           if (_remoto != null) ...[
             // Contatore diagnostico, solo nella pagina di prova del laboratorio.
             if (widget.dati == null) Center(child: Text('fotogrammi: $_fotogrammi', key: const Key('rdp-fotogrammi'))),
@@ -371,7 +386,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
                 ],
               ),
             )
-          : Focus(focusNode: _focus, autofocus: true, onKeyEvent: _tasto, child: _desktop()),
+          : Focus(focusNode: _focus, onKeyEvent: _tasto, child: _desktop()),
     );
   }
 }

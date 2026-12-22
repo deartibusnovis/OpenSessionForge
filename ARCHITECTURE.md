@@ -26,6 +26,10 @@ Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio.
 - Il segreto passa dal vault al protocollo dentro Rust; l'interfaccia maneggia solo riferimenti, tranne quando l'utente lo digita.
 - Dashlane sarà un provider alternativo per profilo, tramite la sua CLI.
 
+## Dati modificati nell'app
+
+Host, utente e descrizione scritti nell'app stanno in `Nodo::propri`, separati dal file Xshell importato, che resta com'era. Nome e protocollo si cambiano sul nodo: l'identificatore non dipende dal nome, quindi segreti e reimport ritrovano la sessione. Un utente proprio diverso da quello del profilo sposta la password dal profilo alla sessione (`Nodo::password_propria`). Con almeno un dato proprio l'archivio è in versione 3; prima di ogni passaggio di versione resta una copia (`archivio.v1.json`, `archivio.v2.json`).
+
 ## Passi dopo il login (R10)
 
 Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole e limiti sono in [accesso/README.md](accesso/README.md).
@@ -51,6 +55,10 @@ Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https:/
 ## Passaggio delle sessioni a mobile (R18)
 
 Il PC genera una coppia di chiavi effimera X25519 e un codice monouso, e mostra un QR con versione, codice, chiave pubblica e indirizzo (IP locale e porta, oppure id di una casella sul server di sync). Il telefono si collega, completa lo scambio di chiavi e entrambi mostrano un codice di verifica di 6 cifre derivato dalla chiave di sessione. Solo dopo la conferma su entrambi i lati il PC invia, con cifratura autenticata, un pacchetto con id stabili delle sessioni, layout e metadati delle finestre e, se scelti, scrollback e history. Il telefono riapre le connessioni con le proprie credenziali. Il canale si chiude dopo il trasferimento e le chiavi effimere vengono cancellate. Libreria di riferimento da valutare: Noise (pattern con PSK dal QR) o un PAKE come SPAKE2, scelti con la stessa verifica di licenza e manutenzione delle altre dipendenze.
+
+## Aggiornamenti (R19)
+
+Il crate `aggiornamento/` controlla l'elenco firmato delle versioni e prepara quella nuova accanto all'app; un eseguibile separato, `osf-aggiorna`, scambia le cartelle mentre l'app è chiusa e torna indietro se la versione nuova non conferma l'avvio. Zip ed elenco stanno in un repo pubblico, firmati da un workflow con approvazione. Vale solo per Windows: su Android e iOS gli aggiornamenti passano dai rispettivi canali.
 
 ## Sincronizzazione
 

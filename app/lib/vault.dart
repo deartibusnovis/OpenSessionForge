@@ -25,8 +25,10 @@ void chiudiVault() {
   vaultCambiato.value++;
 }
 
-RiferimentoVault riferimento(DatiConnessione d, String? archivio) =>
-    RiferimentoVault(archivio: archivio, profilo: d.profilo, sessione: d.sessione);
+/// Dove sta il segreto: la passphrase segue la chiave del profilo, la password l'utente, che puo'
+/// essere proprio della sessione.
+RiferimentoVault riferimento(DatiConnessione d, String? archivio, {required bool passphrase}) =>
+    RiferimentoVault(archivio: archivio, profilo: passphrase ? d.profilo : d.profiloPassword, sessione: d.sessione);
 
 HostVault hostDi(DatiConnessione d) => HostVault(protocollo: d.protocollo, host: d.host, porta: d.porta);
 
@@ -42,7 +44,8 @@ Future<UsoVault> segretoDalVault(
   required bool passphrase,
 }) async {
   if (!statoVault(archivio: archivio).esiste) return UsoVault.digita;
-  EsitoVault cerca() => cercaNelVault(rif: riferimento(d, archivio), passphrase: passphrase, destinazione: hostDi(d));
+  final rif = riferimento(d, archivio, passphrase: passphrase);
+  EsitoVault cerca() => cercaNelVault(rif: rif, passphrase: passphrase, destinazione: hostDi(d));
   var esito = cerca();
   if (esito == EsitoVault.chiuso) {
     final uso = await chiediSblocco(context, archivio, conDigita: true);
@@ -59,11 +62,11 @@ Future<UsoVault> segretoDalVault(
       final uso = await chiediApprovazione(
         context,
         hostDi(d),
-        d.profilo.isEmpty
-            ? 'Host o porta di questa sessione sono cambiati da quando hai salvato la password.'
-            : 'La password del profilo «${d.profilo}» non è ancora stata approvata per questo host.',
+        rif.profilo.isEmpty
+            ? 'Host, porta o protocollo di questa sessione sono cambiati da quando hai salvato la password.'
+            : 'La password del profilo «${rif.profilo}» non è ancora stata approvata per questo host.',
       );
-      if (uso == UsoVault.usa) approvaNelVault(rif: riferimento(d, archivio), host: [hostDi(d)]);
+      if (uso == UsoVault.usa) approvaNelVault(rif: rif, host: [hostDi(d)]);
       return uso;
   }
 }
@@ -77,26 +80,29 @@ Future<bool> apriVault(BuildContext context, String? archivio) async {
 }
 
 /// Salva il segreto di una connessione riuscita, creando o sbloccando il vault se serve.
-/// Restituisce il messaggio da mostrare.
+/// Con `nelProfilo` i dati usati sono appena stati salvati nel profilo, che diventa il proprietario
+/// anche della password. Restituisce il messaggio da mostrare.
 Future<String> salvaSegreto(
   BuildContext context,
   DatiConnessione d, {
   required String? archivio,
   required bool passphrase,
   required String segreto,
+  bool nelProfilo = false,
 }) async {
+  final rif = riferimento(d, archivio, passphrase: passphrase || nelProfilo);
   const no = 'Connesso. Il segreto non è stato salvato nel vault.';
   if (!await apriVault(context, archivio)) return no;
   final approvati = [hostDi(d)];
-  if (!passphrase && d.profilo.isNotEmpty) {
+  if (!passphrase && rif.profilo.isNotEmpty) {
     bool stesso(HostVault h) =>
         h.protocollo == d.protocollo && h.host == d.host.trim().toLowerCase() && h.porta == d.porta;
     final gia = [
       for (final v in vociVault(archivio: archivio))
-        if (v.ambito == 'profilo' && v.nome == d.profilo && !v.passphrase) ...v.approvati.map(testoHost),
+        if (v.ambito == 'profilo' && v.nome == rif.profilo && !v.passphrase) ...v.approvati.map(testoHost),
     ];
     final altri = [
-      for (final h in hostDelProfilo(archivio: archivio, profilo: d.profilo))
+      for (final h in hostDelProfilo(archivio: archivio, profilo: rif.profilo))
         if (!stesso(h) && !gia.contains(testoHost(h))) h,
     ];
     if (altri.isNotEmpty) {
@@ -106,13 +112,13 @@ Future<String> salvaSegreto(
         altri,
         titolo: 'Usare la password anche per altri ${altri.length} host?',
         testo:
-            'Sono gli altri host che usano il profilo «${d.profilo}». Se scegli solo questo host, '
+            'Sono gli altri host che usano il profilo «${rif.profilo}». Se scegli solo questo host, '
             'per ognuno arriverà una conferma alla prima connessione.',
       );
       if (tutti) approvati.addAll(altri);
     }
   }
-  await salvaNelVault(rif: riferimento(d, archivio), passphrase: passphrase, segreto: segreto, approvati: approvati);
+  await salvaNelVault(rif: rif, passphrase: passphrase, segreto: segreto, approvati: approvati);
   vaultCambiato.value++;
   return passphrase ? 'Passphrase salvata nel vault' : 'Password salvata nel vault';
 }

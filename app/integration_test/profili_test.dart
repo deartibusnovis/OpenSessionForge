@@ -55,6 +55,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('0 aggiunti'), findsOneWidget);
     expect(find.textContaining('lab-chiave'), findsOneWidget);
+    // Una cartella senza profili si dice, e non si può confermare.
+    await t.enterText(find.byKey(const Key('cartella-sessions')), tmp.path);
+    await t.tap(find.byKey(const Key('leggi-cartella')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('nessun profilo di Xshell'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const Key('conferma-import-profili'))).onPressed, isNull);
+    // La cartella dei profili va bene anche scelta direttamente.
+    await t.enterText(find.byKey(const Key('cartella-sessions')), '$percorsoLab/../Common/Credential');
+    await t.tap(find.byKey(const Key('leggi-cartella')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('conferma-import-profili')));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('elimina-profilo:P')), findsOneWidget);
     expect(t.widget<IconButton>(find.byKey(const Key('elimina-profilo:P'))).onPressed, isNull);
 

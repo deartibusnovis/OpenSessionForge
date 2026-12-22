@@ -5,10 +5,11 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
-/// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.8';
+/// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
+const versioneApp = '0.1.13';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -20,7 +21,13 @@ enum DoppioClic {
   final String testo;
 }
 
-typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic});
+typedef Opzioni = ({
+  bool chiudiConUltima,
+  DoppioClic doppioClic,
+  bool copiaSelezione,
+  bool incollaDestro,
+  bool avvisaVersioni,
+});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -31,6 +38,25 @@ final scChiudi = _ctrlMaiusc(LogicalKeyboardKey.keyW);
 final scCopia = _ctrlMaiusc(LogicalKeyboardKey.keyC);
 final scIncolla = _ctrlMaiusc(LogicalKeyboardKey.keyV);
 final scTutto = _ctrlMaiusc(LogicalKeyboardKey.keyA);
+final scDividiDestra = _ctrlMaiusc(LogicalKeyboardKey.keyE);
+final scDividiSotto = _ctrlMaiusc(LogicalKeyboardKey.keyO);
+final scGriglia = _ctrlMaiusc(LogicalKeyboardKey.keyG);
+final scInteroApp = _ctrlMaiusc(LogicalKeyboardKey.f11);
+final scInteroSessione = _ctrlMaiusc(LogicalKeyboardKey.enter);
+
+const _frecce = {
+  Lato.sinistra: LogicalKeyboardKey.arrowLeft,
+  Lato.destra: LogicalKeyboardKey.arrowRight,
+  Lato.sopra: LogicalKeyboardKey.arrowUp,
+  Lato.sotto: LogicalKeyboardKey.arrowDown,
+};
+
+/// Passa al riquadro accanto; con Alt sposta il divisore.
+final scRiquadro = {for (final MapEntry(:key, :value) in _frecce.entries) key: _ctrlMaiusc(value)};
+final scMisura = {
+  for (final MapEntry(:key, :value) in _frecce.entries)
+    key: SingleActivator(value, control: true, shift: true, alt: true),
+};
 const scSuccessiva = SingleActivator(LogicalKeyboardKey.tab, control: true);
 const scPrecedente = SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true);
 const scZoomNormale = SingleActivator(LogicalKeyboardKey.digit0, control: true);
@@ -96,13 +122,26 @@ class BarraMenu extends StatelessWidget {
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
 Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
   var scelta = attuali;
+  Opzioni con({
+    bool? chiudiConUltima,
+    DoppioClic? doppioClic,
+    bool? copiaSelezione,
+    bool? incollaDestro,
+    bool? avvisaVersioni,
+  }) => (
+    chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
+    doppioClic: doppioClic ?? scelta.doppioClic,
+    copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
+    incollaDestro: incollaDestro ?? scelta.incollaDestro,
+    avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
+  );
   return showDialog<Opzioni>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 330,
+        altezza: 570,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -113,11 +152,29 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
               CheckboxListTile(
                 key: const Key('opzione:chiudi-con-ultima'),
                 value: scelta.chiudiConUltima,
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: v ?? false, doppioClic: scelta.doppioClic)),
+                onChanged: (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
                 subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+              ),
+              CheckboxListTile(
+                key: const Key('opzione:copia-selezione'),
+                value: scelta.copiaSelezione,
+                onChanged: (v) => aggiorna(() => scelta = con(copiaSelezione: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Copia subito il testo selezionato nel terminale'),
+                subtitle: const Text('Al rilascio del mouse, anche con doppio clic (parola) e triplo clic (riga).'),
+              ),
+              CheckboxListTile(
+                key: const Key('opzione:incolla-destro'),
+                value: scelta.incollaDestro,
+                onChanged: (v) => aggiorna(() => scelta = con(incollaDestro: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Incolla con il tasto destro nel terminale'),
+                subtitle: const Text('Se il testo contiene degli a capo lo mostra e chiede conferma.'),
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<DoppioClic>(
@@ -125,7 +182,17 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 initialValue: scelta.doppioClic,
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: scelta.chiudiConUltima, doppioClic: v!)),
+                onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                key: const Key('opzione:avvisa-versioni'),
+                value: scelta.avvisaVersioni,
+                onChanged: (v) => aggiorna(() => scelta = con(avvisaVersioni: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Avvisa quando esce una versione nuova'),
+                subtitle: const Text('Controlla su GitHub all\'avvio e ogni ora, senza inviare dati tuoi.'),
               ),
             ],
           ),
@@ -162,6 +229,13 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Doppio clic sulla scheda', 'Duplica o chiudi (si sceglie in Opzioni)'),
           ('Ctrl+Maiusc+D', 'Duplica la scheda'),
           ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
+          ('Ctrl+Maiusc+E', 'Dividi a destra'),
+          ('Ctrl+Maiusc+O', 'Dividi sotto'),
+          ('Ctrl+Maiusc+G', 'Griglia di tutte le schede'),
+          ('Ctrl+Maiusc+frecce', 'Passa al riquadro accanto'),
+          ('Ctrl+Maiusc+Alt+frecce', 'Sposta il divisore del riquadro'),
+          ('Ctrl+Maiusc+F11', 'Schermo intero di tutta l\'app, e uscita'),
+          ('Ctrl+Maiusc+Invio', 'Schermo intero della sessione, e uscita'),
           ('Ctrl+Maiusc+B', 'Mostra o nascondi l\'albero'),
           ('Ctrl+Maiusc+P', 'Profili di autenticazione'),
         ])
@@ -180,7 +254,8 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ),
         const SizedBox(height: 8),
         const Text(
-          'Le altre combinazioni arrivano al server. In una scheda RDP attiva ci arrivano tutte: lì si usano i menu.',
+          'Le altre combinazioni arrivano al server. In una scheda RDP attiva ci arrivano tutte, '
+          'tranne le due dello schermo intero: lì si usano i menu.',
           style: TextStyle(color: Osf.tenue, fontSize: 12),
         ),
       ],

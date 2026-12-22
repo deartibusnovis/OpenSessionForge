@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/vista.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +44,7 @@ void main() {
 
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
-    await menu(t, ['File', 'Importa da Xshell...']);
+    await menu(t, ['File', 'Importa', 'importa-sessioni']);
     await t.tap(find.byKey(const Key('conferma-import')));
     await t.pumpAndSettle();
 
@@ -73,7 +74,10 @@ void main() {
     await tasti(t, LogicalKeyboardKey.keyD, maiusc: true);
     await t.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('scheda:host-a (2)')), findsOneWidget);
-    int attiva() => t.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+    int attiva() => t
+        .widgetList<TestataRiquadro>(find.byType(TestataRiquadro, skipOffstage: false))
+        .toList()
+        .indexWhere((r) => r.attiva);
     expect(attiva(), 1);
     await tasti(t, LogicalKeyboardKey.tab);
     expect(attiva(), 0);
@@ -154,15 +158,21 @@ void main() {
     // Accesa: l'app si chiude con l'ultima, e la scelta e' salvata.
     await menu(t, ['Strumenti', 'Opzioni...']);
     await t.tap(find.byKey(const Key('opzione:chiudi-con-ultima')));
+    await t.tap(find.byKey(const Key('opzione:copia-selezione')));
+    await t.tap(find.byKey(const Key('opzione:incolla-destro')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('opzioni:salva')));
     await t.pumpAndSettle();
-    expect(File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync(), contains('"chiudiConUltima":true'));
+    final salvate = File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync();
+    expect(salvate, contains('"chiudiConUltima":true'));
+    expect(salvate, contains('"copiaSelezione":false'));
+    expect(salvate, contains('"incollaDestro":false'));
     await menu(t, ['File', 'Riapri recente', 'recente:Azienda/Rete/host-a']);
     await t.pump(const Duration(seconds: 1));
     // Con una finestra di dialogo aperta le scorciatoie non toccano le schede.
     await menu(t, ['Aiuto', 'Informazioni...']);
-    expect(find.textContaining(versioneApp), findsOneWidget);
+    expect(find.text('Versione $versioneApp'), findsOneWidget);
+    expect(find.byKey(const Key('versione')), findsOneWidget);
     expect(find.text('Created, designed and built by Roberto Agria, with some outside help'), findsOneWidget);
     await tasti(t, LogicalKeyboardKey.keyW, maiusc: true);
     expect(uscite, 0);

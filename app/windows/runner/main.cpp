@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <string>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -47,7 +48,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1440, 880);
-  if (!window.Create(L"OpenSessionForge", origin, size)) {
+  // Il numero arriva da pubspec.yaml tramite la build, senza il contatore dopo il "+".
+  const std::wstring titolo = L"OpenSessionForge " +
+                              std::to_wstring(FLUTTER_VERSION_MAJOR) + L"." +
+                              std::to_wstring(FLUTTER_VERSION_MINOR) + L"." +
+                              std::to_wstring(FLUTTER_VERSION_PATCH);
+  if (!window.Create(titolo, origin, size)) {
     return EXIT_FAILURE;
   }
   CentraFinestra(window.GetHandle());

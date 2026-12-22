@@ -3,6 +3,7 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/aggiornamento.dart';
 import 'api/albero.dart';
 import 'api/passi.dart';
 import 'api/rdp.dart';
@@ -96,6 +97,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<EventoTerminale> dco_decode_StreamSink_evento_terminale_Sse(dynamic raw);
 
   @protected
+  RustStreamSink<double> dco_decode_StreamSink_f_64_Sse(dynamic raw);
+
+  @protected
   RustStreamSink<FotogrammaRdp> dco_decode_StreamSink_fotogramma_rdp_Sse(dynamic raw);
 
   @protected
@@ -140,7 +144,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  VersioneTrovata dco_decode_box_autoadd_versione_trovata(dynamic raw);
+
+  @protected
   ChiaveNota dco_decode_chiave_nota(dynamic raw);
+
+  @protected
+  ConfrontoImport dco_decode_confronto_import(dynamic raw);
 
   @protected
   ConteggiImport dco_decode_conteggi_import(dynamic raw);
@@ -152,6 +162,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DatiConnessione dco_decode_dati_connessione(dynamic raw);
 
   @protected
+  DatoModificabile dco_decode_dato_modificabile(dynamic raw);
+
+  @protected
   DomandaSsh dco_decode_domanda_ssh(dynamic raw);
 
   @protected
@@ -159,6 +172,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EventoTerminale dco_decode_evento_terminale(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
   @protected
   FasePassi dco_decode_fase_passi(dynamic raw);
@@ -188,6 +204,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChiaveNota> dco_decode_list_chiave_nota(dynamic raw);
 
   @protected
+  List<DatoModificabile> dco_decode_list_dato_modificabile(dynamic raw);
+
+  @protected
   List<DomandaSsh> dco_decode_list_domanda_ssh(dynamic raw);
 
   @protected
@@ -195,6 +214,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HostVault> dco_decode_list_host_vault(dynamic raw);
+
+  @protected
+  List<NovitaVersione> dco_decode_list_novita_versione(dynamic raw);
 
   @protected
   List<PassoLogin> dco_decode_list_passo_login(dynamic raw);
@@ -230,6 +252,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModoPassi dco_decode_modo_passi(dynamic raw);
 
   @protected
+  NovitaVersione dco_decode_novita_versione(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -252,6 +277,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  VersioneTrovata? dco_decode_opt_box_autoadd_versione_trovata(dynamic raw);
 
   @protected
   List<String>? dco_decode_opt_list_String(dynamic raw);
@@ -312,6 +340,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ValoreRisolto dco_decode_valore_risolto(dynamic raw);
+
+  @protected
+  VersioneTrovata dco_decode_versione_trovata(dynamic raw);
 
   @protected
   VoceAlbero dco_decode_voce_albero(dynamic raw);
@@ -394,6 +425,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<EventoTerminale> sse_decode_StreamSink_evento_terminale_Sse(SseDeserializer deserializer);
 
   @protected
+  RustStreamSink<double> sse_decode_StreamSink_f_64_Sse(SseDeserializer deserializer);
+
+  @protected
   RustStreamSink<FotogrammaRdp> sse_decode_StreamSink_fotogramma_rdp_Sse(SseDeserializer deserializer);
 
   @protected
@@ -438,7 +472,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  VersioneTrovata sse_decode_box_autoadd_versione_trovata(SseDeserializer deserializer);
+
+  @protected
   ChiaveNota sse_decode_chiave_nota(SseDeserializer deserializer);
+
+  @protected
+  ConfrontoImport sse_decode_confronto_import(SseDeserializer deserializer);
 
   @protected
   ConteggiImport sse_decode_conteggi_import(SseDeserializer deserializer);
@@ -450,6 +490,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DatiConnessione sse_decode_dati_connessione(SseDeserializer deserializer);
 
   @protected
+  DatoModificabile sse_decode_dato_modificabile(SseDeserializer deserializer);
+
+  @protected
   DomandaSsh sse_decode_domanda_ssh(SseDeserializer deserializer);
 
   @protected
@@ -457,6 +500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EventoTerminale sse_decode_evento_terminale(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   FasePassi sse_decode_fase_passi(SseDeserializer deserializer);
@@ -486,6 +532,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChiaveNota> sse_decode_list_chiave_nota(SseDeserializer deserializer);
 
   @protected
+  List<DatoModificabile> sse_decode_list_dato_modificabile(SseDeserializer deserializer);
+
+  @protected
   List<DomandaSsh> sse_decode_list_domanda_ssh(SseDeserializer deserializer);
 
   @protected
@@ -493,6 +542,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HostVault> sse_decode_list_host_vault(SseDeserializer deserializer);
+
+  @protected
+  List<NovitaVersione> sse_decode_list_novita_versione(SseDeserializer deserializer);
 
   @protected
   List<PassoLogin> sse_decode_list_passo_login(SseDeserializer deserializer);
@@ -528,6 +580,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModoPassi sse_decode_modo_passi(SseDeserializer deserializer);
 
   @protected
+  NovitaVersione sse_decode_novita_versione(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -550,6 +605,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  VersioneTrovata? sse_decode_opt_box_autoadd_versione_trovata(SseDeserializer deserializer);
 
   @protected
   List<String>? sse_decode_opt_list_String(SseDeserializer deserializer);
@@ -610,6 +668,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ValoreRisolto sse_decode_valore_risolto(SseDeserializer deserializer);
+
+  @protected
+  VersioneTrovata sse_decode_versione_trovata(SseDeserializer deserializer);
 
   @protected
   VoceAlbero sse_decode_voce_albero(SseDeserializer deserializer);
@@ -711,6 +772,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_StreamSink_evento_terminale_Sse(RustStreamSink<EventoTerminale> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_StreamSink_f_64_Sse(RustStreamSink<double> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_StreamSink_fotogramma_rdp_Sse(RustStreamSink<FotogrammaRdp> self, SseSerializer serializer);
 
   @protected
@@ -756,7 +820,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_versione_trovata(VersioneTrovata self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chiave_nota(ChiaveNota self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_confronto_import(ConfrontoImport self, SseSerializer serializer);
 
   @protected
   void sse_encode_conteggi_import(ConteggiImport self, SseSerializer serializer);
@@ -768,6 +838,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_dati_connessione(DatiConnessione self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dato_modificabile(DatoModificabile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_domanda_ssh(DomandaSsh self, SseSerializer serializer);
 
   @protected
@@ -775,6 +848,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_evento_terminale(EventoTerminale self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_fase_passi(FasePassi self, SseSerializer serializer);
@@ -804,6 +880,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_chiave_nota(List<ChiaveNota> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_dato_modificabile(List<DatoModificabile> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_domanda_ssh(List<DomandaSsh> self, SseSerializer serializer);
 
   @protected
@@ -811,6 +890,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_host_vault(List<HostVault> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_novita_versione(List<NovitaVersione> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_passo_login(List<PassoLogin> self, SseSerializer serializer);
@@ -846,6 +928,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_modo_passi(ModoPassi self, SseSerializer serializer);
 
   @protected
+  void sse_encode_novita_versione(NovitaVersione self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -868,6 +953,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_versione_trovata(VersioneTrovata? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_String(List<String>? self, SseSerializer serializer);
@@ -928,6 +1016,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_valore_risolto(ValoreRisolto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_versione_trovata(VersioneTrovata self, SseSerializer serializer);
 
   @protected
   void sse_encode_voce_albero(VoceAlbero self, SseSerializer serializer);

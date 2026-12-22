@@ -2,9 +2,15 @@ name: core
 
 on:
   push:
+    branches: [main]
     paths: ["core/**", "lab/**", "tests/fixtures/**", ".github/workflows/core.yml"]
   pull_request:
     paths: ["core/**", "lab/**", "tests/fixtures/**", ".github/workflows/core.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

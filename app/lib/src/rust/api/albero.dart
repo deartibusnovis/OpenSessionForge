@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'passi.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `documenti`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `origine`, `percorso_archivio`, `profilo_di`, `sessioni_xshell`, `testo`, `utente_sotto`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -113,6 +113,9 @@ abstract class Archivio implements RustOpaqueInterface {
   static Archivio? caricaLocale({String? percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);
 
+  /// Cosa cambierebbe nell'archivio importando `letto`.
+  ConfrontoImport confronta({required Archivio letto});
+
   /// Host, porta risolta, utente e metodo di una sessione.
   /// `archivio`: file dell'archivio (`None` = predefinito), accanto al quale stanno i profili.
   DatiConnessione connessione({required String percorso, String? archivio});
@@ -125,6 +128,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
   ConteggiPropagazione conteggiPropagazione({required String percorso, required String proprieta});
 
+  /// Descrizione della sessione: quella scritta nell'app, altrimenti quella di Xshell.
+  String descrizione({required String percorso});
+
   /// Elimina un profilo non usato da nessuna sessione.
   void eliminaProfilo({String? archivio, required String nome});
 
@@ -134,10 +140,18 @@ abstract class Archivio implements RustOpaqueInterface {
 
   void importaLoginPrompts({required LoginPrompts prompts, required List<String> scelti});
 
-  /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
-  /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
-  /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
-  List<String> importaProfiliXshell({String? archivio});
+  /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
+  /// `cartella` o dalla cartella importata) senza segreti. Non tocca i profili gia' compilati
+  /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
+  List<String> importaProfiliXshell({String? archivio, String? cartella, required bool anteprima});
+
+  /// Cambia un dato di una sessione (o il nome di una cartella). `valore`: `None` = torna a quello
+  /// ereditato o importato, e cosi' vale anche scrivere quello stesso valore. Falso se non cambia
+  /// nulla. Non salva.
+  bool modificaDato({required String percorso, required String campo, String? valore, String? archivio});
+
+  /// I dati che si possono modificare dal riepilogo: per una cartella solo il nome.
+  List<DatoModificabile> modificabili({required String percorso, String? archivio});
 
   /// Lista effettiva di passi di una cartella o sessione.
   PassiNodo passi({required String percorso});
@@ -167,6 +181,10 @@ abstract class Archivio implements RustOpaqueInterface {
 
   String sorgente();
 
+  /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
+  /// prende rapporto e cartella. Non salva.
+  Archivio unisci({required Archivio letto});
+
   /// Nodi in ordine di percorso, con le proprieta' risolte.
   List<VoceAlbero> voci();
 }
@@ -185,6 +203,27 @@ class ChiaveNota {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ChiaveNota && runtimeType == other.runtimeType && percorso == other.percorso && origine == other.origine;
+}
+
+/// Sessioni nella cartella letta rispetto a quelle dell'archivio.
+class ConfrontoImport {
+  final List<String> nuove;
+  final int presenti;
+  final List<String> assenti;
+
+  const ConfrontoImport({required this.nuove, required this.presenti, required this.assenti});
+
+  @override
+  int get hashCode => nuove.hashCode ^ presenti.hashCode ^ assenti.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConfrontoImport &&
+          runtimeType == other.runtimeType &&
+          nuove == other.nuove &&
+          presenti == other.presenti &&
+          assenti == other.assenti;
 }
 
 /// Conteggi del rapporto di importazione (R01).
@@ -259,6 +298,12 @@ class DatiConnessione {
   /// Identificativo stabile della sessione, per il vault.
   final String sessione;
 
+  /// Vero se l'utente e' scritto nella sessione: vince su quello del profilo.
+  final bool utenteProprio;
+
+  /// Profilo a cui appartiene la password; vuoto se e' della sessione.
+  final String profiloPassword;
+
   const DatiConnessione({
     required this.nome,
     required this.protocollo,
@@ -271,6 +316,8 @@ class DatiConnessione {
     required this.profiloManca,
     required this.profiloSessioni,
     required this.sessione,
+    required this.utenteProprio,
+    required this.profiloPassword,
   });
 
   @override
@@ -285,7 +332,9 @@ class DatiConnessione {
       profilo.hashCode ^
       profiloManca.hashCode ^
       profiloSessioni.hashCode ^
-      sessione.hashCode;
+      sessione.hashCode ^
+      utenteProprio.hashCode ^
+      profiloPassword.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -302,7 +351,49 @@ class DatiConnessione {
           profilo == other.profilo &&
           profiloManca == other.profiloManca &&
           profiloSessioni == other.profiloSessioni &&
-          sessione == other.sessione;
+          sessione == other.sessione &&
+          utenteProprio == other.utenteProprio &&
+          profiloPassword == other.profiloPassword;
+}
+
+/// Un dato della sessione modificabile dal riepilogo.
+class DatoModificabile {
+  /// "nome", "host", "utente", "protocollo", "porta" o "descrizione".
+  final String campo;
+
+  /// Il testo da modificare: per l'host quello scritto, senza il suffisso DNS.
+  final String testo;
+
+  /// Vero se il valore e' fissato sulla sessione e si puo' tornare a `sotto`.
+  final bool proprio;
+
+  /// Il valore che varrebbe senza quello proprio.
+  final String sotto;
+
+  /// Da dove arriva `sotto`: "Xshell", "profilo X", il percorso di una cartella o "predefinito".
+  final String da;
+
+  const DatoModificabile({
+    required this.campo,
+    required this.testo,
+    required this.proprio,
+    required this.sotto,
+    required this.da,
+  });
+
+  @override
+  int get hashCode => campo.hashCode ^ testo.hashCode ^ proprio.hashCode ^ sotto.hashCode ^ da.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DatoModificabile &&
+          runtimeType == other.runtimeType &&
+          campo == other.campo &&
+          testo == other.testo &&
+          proprio == other.proprio &&
+          sotto == other.sotto &&
+          da == other.da;
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
@@ -374,6 +465,8 @@ class ValoreRisolto {
 }
 
 class VoceAlbero {
+  /// Identificativo stabile: resta lo stesso se la voce o una cartella sopra cambiano nome.
+  final String id;
   final String percorso;
   final String nome;
   final int livello;
@@ -382,6 +475,7 @@ class VoceAlbero {
   final List<ValoreRisolto> proprieta;
 
   const VoceAlbero({
+    required this.id,
     required this.percorso,
     required this.nome,
     required this.livello,
@@ -392,6 +486,7 @@ class VoceAlbero {
 
   @override
   int get hashCode =>
+      id.hashCode ^
       percorso.hashCode ^
       nome.hashCode ^
       livello.hashCode ^
@@ -404,6 +499,7 @@ class VoceAlbero {
       identical(this, other) ||
       other is VoceAlbero &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
           percorso == other.percorso &&
           nome == other.nome &&
           livello == other.livello &&

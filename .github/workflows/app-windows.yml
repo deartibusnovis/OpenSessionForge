@@ -5,12 +5,18 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati. Sul main si finisce sempre: si
+# pubblica solo un commit con le prove riuscite.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -32,12 +38,15 @@ jobs:
       - run: flutter test test
       - run: flutter test integration_test/r02_test.dart -d windows
       - run: flutter test integration_test/profili_test.dart -d windows
+      - run: flutter test integration_test/riepilogo_test.dart -d windows
       - run: flutter test integration_test/cartella_test.dart -d windows
       - run: flutter test integration_test/finestra_test.dart -d windows
       - run: flutter test integration_test/accesso_test.dart -d windows
       - run: flutter test integration_test/menu_test.dart -d windows
+      - run: flutter test integration_test/viste_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
       - run: flutter test integration_test/passi_test.dart -d windows
+      - run: flutter test integration_test/aggiornamento_test.dart -d windows
       - run: cargo test
         working-directory: app/rust
 
@@ -55,6 +64,8 @@ jobs:
           channel: stable
       - run: flutter --version
       - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
+      # L'app vera si sostituisce con se stessa, conferma l'avvio e resta aperta.
+      - run: powershell -ExecutionPolicy Bypass -File tool\prova_aggiornamento.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: OpenSessionForge-windows-x64

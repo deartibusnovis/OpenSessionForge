@@ -4,9 +4,10 @@
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{host_completo, Portata, Variazione};
+use osf_core::dati::Campo;
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
-use osf_core::{archivio, chiavi, impronte};
+use osf_core::{archivio, chiavi, impronte, unione};
 use osf_core::{
     Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -23,12 +24,21 @@ pub struct ValoreRisolto {
 }
 
 pub struct VoceAlbero {
+    /// Identificativo stabile: resta lo stesso se la voce o una cartella sopra cambiano nome.
+    pub id: String,
     pub percorso: String,
     pub nome: String,
     pub livello: u32,
     pub cartella: bool,
     pub protocollo: String,
     pub proprieta: Vec<ValoreRisolto>,
+}
+
+/// Sessioni nella cartella letta rispetto a quelle dell'archivio.
+pub struct ConfrontoImport {
+    pub nuove: Vec<String>,
+    pub presenti: u32,
+    pub assenti: Vec<String>,
 }
 
 /// Conteggi del rapporto di importazione (R01).
@@ -92,6 +102,24 @@ pub struct DatiConnessione {
     pub profilo_sessioni: u32,
     /// Identificativo stabile della sessione, per il vault.
     pub sessione: String,
+    /// Vero se l'utente e' scritto nella sessione: vince su quello del profilo.
+    pub utente_proprio: bool,
+    /// Profilo a cui appartiene la password; vuoto se e' della sessione.
+    pub profilo_password: String,
+}
+
+/// Un dato della sessione modificabile dal riepilogo.
+pub struct DatoModificabile {
+    /// "nome", "host", "utente", "protocollo", "porta" o "descrizione".
+    pub campo: String,
+    /// Il testo da modificare: per l'host quello scritto, senza il suffisso DNS.
+    pub testo: String,
+    /// Vero se il valore e' fissato sulla sessione e si puo' tornare a `sotto`.
+    pub proprio: bool,
+    /// Il valore che varrebbe senza quello proprio.
+    pub sotto: String,
+    /// Da dove arriva `sotto`: "Xshell", "profilo X", il percorso di una cartella o "predefinito".
+    pub da: String,
 }
 
 /// Protocollo, host e porta di una sessione, con le proprieta' ereditate.
@@ -111,19 +139,16 @@ pub(crate) fn destinazione(albero: &Albero, n: &Nodo) -> Result<(String, String,
         Some(Valore::Testo(s)) => Some(s),
         _ => None,
     };
-    let host = host_completo(&originale(n, "CONNECTION", "Host"), suffisso.as_deref());
+    let host = host_completo(n.dato(Campo::Host), suffisso.as_deref());
     Ok((protocollo, host, porta))
 }
 
-/// Valore di una chiave del file Xshell da cui arriva il nodo (vuoto se manca).
-fn originale(n: &Nodo, sezione: &str, chiave: &str) -> String {
-    n.originale
-        .iter()
-        .filter(|s| s.nome == sezione)
-        .flat_map(|s| &s.chiavi)
-        .find(|(k, _)| k == chiave)
-        .map(|(_, v)| v.trim().to_owned())
-        .unwrap_or_default()
+/// Utente della sessione senza quello scritto nell'app, e da dove arriva.
+fn utente_sotto(n: &Nodo, nome: &str, profilo: &Profilo) -> (String, String) {
+    if profilo.utente.is_empty() || profili::utente_cifrato(&profilo.utente) {
+        return (n.dato_importato(Campo::Utente).to_owned(), "Xshell".into());
+    }
+    (profilo.utente.clone(), format!("profilo «{nome}»"))
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
@@ -148,7 +173,7 @@ pub(crate) fn file_profili(archivio: Option<String>) -> Result<std::path::PathBu
     Ok(profili::percorso_accanto(&percorso_archivio(archivio)?))
 }
 
-fn carica_profili(archivio: Option<String>) -> Result<Profili> {
+pub(super) fn carica_profili(archivio: Option<String>) -> Result<Profili> {
     Profili::carica(&file_profili(archivio)?).map_err(|e| anyhow!("{e}"))
 }
 
@@ -355,6 +380,39 @@ impl Archivio {
         self.sorgente.clone()
     }
 
+    /// Descrizione della sessione: quella scritta nell'app, altrimenti quella di Xshell.
+    #[frb(sync)]
+    pub fn descrizione(&self, percorso: String) -> String {
+        self.albero
+            .trova(&percorso)
+            .map(|n| n.dato(Campo::Descrizione).to_owned())
+            .unwrap_or_default()
+    }
+
+    /// Cosa cambierebbe nell'archivio importando `letto`.
+    #[frb(sync)]
+    pub fn confronta(&self, letto: &Archivio) -> Result<ConfrontoImport> {
+        let c = unione::confronta(&self.albero, &letto.albero)?;
+        Ok(ConfrontoImport {
+            nuove: c.nuove,
+            presenti: c.presenti as u32,
+            assenti: c.assenti,
+        })
+    }
+
+    /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
+    /// prende rapporto e cartella. Non salva.
+    #[frb(sync)]
+    pub fn unisci(&self, letto: &Archivio) -> Result<Archivio> {
+        Ok(Archivio {
+            albero: unione::unisci(&self.albero, &letto.albero)?,
+            rapporto: letto.rapporto.clone(),
+            conteggi: letto.conteggi,
+            sorgente: letto.sorgente.clone(),
+            annullabile: None,
+        })
+    }
+
     #[frb(sync)]
     pub fn conteggi(&self) -> ConteggiImport {
         ConteggiImport {
@@ -377,51 +435,183 @@ impl Archivio {
             .trova(&percorso)
             .with_context(|| format!("sessione {percorso} inesistente"))?;
         let (protocollo, host, porta) = destinazione(&self.albero, n)?;
-        let metodo = match originale(n, "CONNECTION:AUTHENTICATION", "Method").as_str() {
+        let metodo = match n.di_xshell("CONNECTION:AUTHENTICATION", "Method") {
             "1" => "chiave",
             "2" => "interattiva",
             _ => "password",
         };
+        let (nome_profilo, mut p) = self.profilo_di(n, archivio)?;
         let mut dati = DatiConnessione {
             nome: n.nome.clone(),
             host,
             porta,
-            utente: originale(n, "CONNECTION:AUTHENTICATION", "UserName"),
+            utente: utente_sotto(n, &nome_profilo, &p).0,
             metodo: metodo.to_owned(),
             chiave: String::new(),
             profilo: String::new(),
             profilo_manca: String::new(),
             profilo_sessioni: 0,
             sessione: n.id.clone(),
+            utente_proprio: n.propri.utente.is_some(),
+            profilo_password: String::new(),
             protocollo,
         };
-        if let Some(Valore::Testo(nome)) = self.albero.risolvi(&n.id, Proprieta::Profilo)?.valore {
+        if !nome_profilo.is_empty() {
             // Metodo e chiave del profilo arrivano sempre precompilati, anche se manca l'utente
             // (che allora resta quello della sessione). Un profilo di cui si conosce solo il nome
             // non dice nulla: vale tutto cio' che dice la sessione.
-            let p = carica_profili(archivio)?
-                .voci
-                .remove(&nome)
-                .unwrap_or_default();
             if !p.vuoto() {
                 dati.metodo = p.metodo.nome().to_owned();
                 dati.chiave = p.chiave.clone();
-                if !p.utente.is_empty() {
-                    dati.utente = p.utente.clone();
-                }
+            }
+            if !n.password_propria(&p) {
+                dati.profilo_password = nome_profilo.clone();
+            }
+            // Un utente scritto nella sessione completa il profilo che non ce l'ha.
+            if let Some(u) = &n.propri.utente {
+                p.utente = u.clone();
             }
             dati.profilo_manca = p.manca(dati.protocollo == "SSH").to_owned();
             dati.profilo_sessioni = profili::nomi_usati(&self.albero)
-                .get(&nome)
+                .get(&nome_profilo)
                 .copied()
                 .unwrap_or(0);
-            dati.profilo = nome;
+            dati.profilo = nome_profilo;
         }
-        // Protezione: un USERNAME cifrato di Xshell non deve mai arrivare al campo utente.
-        if profili::utente_cifrato(&dati.utente) {
-            dati.utente = String::new();
+        if let Some(u) = &n.propri.utente {
+            dati.utente = u.clone();
         }
         Ok(dati)
+    }
+
+    /// Nome e contenuto del profilo risolto; vuoti se la sessione non ne ha uno.
+    fn profilo_di(&self, n: &Nodo, archivio: Option<String>) -> Result<(String, Profilo)> {
+        match self.albero.risolvi(&n.id, Proprieta::Profilo)?.valore {
+            Some(Valore::Testo(nome)) => {
+                let p = carica_profili(archivio)?
+                    .voci
+                    .remove(&nome)
+                    .unwrap_or_default();
+                Ok((nome, p))
+            }
+            _ => Ok(Default::default()),
+        }
+    }
+
+    /// I dati che si possono modificare dal riepilogo: per una cartella solo il nome.
+    #[frb(sync)]
+    pub fn modificabili(
+        &self,
+        percorso: String,
+        archivio: Option<String>,
+    ) -> Result<Vec<DatoModificabile>> {
+        let n = self.nodo_di(&percorso)?;
+        let dato = |campo: &str, testo: &str| DatoModificabile {
+            campo: campo.to_owned(),
+            testo: testo.to_owned(),
+            proprio: false,
+            sotto: String::new(),
+            da: String::new(),
+        };
+        let mut dati = vec![dato("nome", &n.nome)];
+        if n.tipo == Tipo::Cartella {
+            return Ok(dati);
+        }
+        dati.push(dato("protocollo", &destinazione(&self.albero, n)?.0));
+        for (nome, campo) in [
+            ("host", Campo::Host),
+            ("utente", Campo::Utente),
+            ("descrizione", Campo::Descrizione),
+        ] {
+            let (sotto, da) = match campo {
+                Campo::Utente => {
+                    let (nome, p) = self.profilo_di(n, archivio.clone())?;
+                    utente_sotto(n, &nome, &p)
+                }
+                _ => (n.dato_importato(campo).to_owned(), "Xshell".to_owned()),
+            };
+            let proprio = n.propri.valore(campo);
+            dati.push(DatoModificabile {
+                proprio: proprio.is_some(),
+                sotto: sotto.clone(),
+                da,
+                ..dato(nome, proprio.unwrap_or(&sotto))
+            });
+        }
+        let porta = |a: &Albero| -> Result<(String, String)> {
+            let r = a.risolvi(&n.id, Proprieta::Porta)?;
+            Ok((
+                r.valore.as_ref().map(testo).unwrap_or_default(),
+                self.origine(&r)?,
+            ))
+        };
+        let mut senza = self.albero.clone();
+        senza.applica(&[Modifica::Imposta {
+            nodo: n.id.clone(),
+            proprieta: Proprieta::Porta,
+            impostazione: Impostazione::Eredita,
+        }])?;
+        let (sotto, da) = porta(&senza)?;
+        dati.push(DatoModificabile {
+            proprio: !n.impostazione(Proprieta::Porta).eredita(),
+            sotto,
+            da,
+            ..dato("porta", &porta(&self.albero)?.0)
+        });
+        Ok(dati)
+    }
+
+    /// Cambia un dato di una sessione (o il nome di una cartella). `valore`: `None` = torna a quello
+    /// ereditato o importato, e cosi' vale anche scrivere quello stesso valore. Falso se non cambia
+    /// nulla. Non salva.
+    #[frb(sync)]
+    pub fn modifica_dato(
+        &mut self,
+        percorso: String,
+        campo: String,
+        valore: Option<String>,
+        archivio: Option<String>,
+    ) -> Result<bool> {
+        let attuale = self
+            .modificabili(percorso.clone(), archivio)?
+            .into_iter()
+            .find(|d| d.campo == campo)
+            .with_context(|| format!("{campo} non si puo' modificare"))?;
+        // Per porta e utente il campo vuoto vuol dire «quello di prima»; gli altri lo rifiutano o,
+        // per la descrizione, lo tengono vuoto.
+        let valore = valore
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty() || !matches!(campo.as_str(), "porta" | "utente"));
+        if valore.as_ref() == Some(&attuale.testo) || (valore.is_none() && !attuale.proprio) {
+            return Ok(false);
+        }
+        let valore = valore.filter(|v| !attuale.proprio || *v != attuale.sotto);
+        let nodo = self.nodo_di(&percorso)?.id.clone();
+        let dato = |campo| Modifica::ImpostaDato {
+            nodo: nodo.clone(),
+            campo,
+            valore: valore.clone(),
+        };
+        let m = match campo.as_str() {
+            "nome" => vec![Modifica::Rinomina {
+                nodo: nodo.clone(),
+                nome: valore.clone().unwrap_or_default(),
+            }],
+            "protocollo" => {
+                let nuovo = match valore.as_deref() {
+                    Some("SSH") => Protocollo::Ssh,
+                    Some("RDP") => Protocollo::Rdp,
+                    _ => bail!("protocollo non supportato"),
+                };
+                self.albero.cambio_protocollo(&nodo, nuovo)?
+            }
+            "porta" => vec![self.modifica(&percorso, "porta", valore.clone())?],
+            "host" => vec![dato(Campo::Host)],
+            "utente" => vec![dato(Campo::Utente)],
+            _ => vec![dato(Campo::Descrizione)],
+        };
+        self.applica_modifiche(format!("{campo} su {percorso}"), &m)?;
+        Ok(true)
     }
 
     /// Profili definiti piu' quelli usati nell'albero e non ancora definiti (aggiunti vuoti e
@@ -482,26 +672,29 @@ impl Archivio {
         p.salva(&file).map_err(|e| anyhow!("{e}"))
     }
 
-    /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
-    /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
-    /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
+    /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
+    /// `cartella` o dalla cartella importata) senza segreti. Non tocca i profili gia' compilati
+    /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
     #[frb(sync)]
-    pub fn importa_profili_xshell(&mut self, archivio: Option<String>) -> Result<Vec<String>> {
-        let cartella = profili::cartella_credenziali(std::path::Path::new(&self.sorgente))
-            .with_context(|| {
-                format!(
-                    "cartella Common/Credential di Xshell non trovata sopra {}",
-                    self.sorgente
-                )
-            })?;
+    pub fn importa_profili_xshell(
+        &mut self,
+        archivio: Option<String>,
+        cartella: Option<String>,
+        anteprima: bool,
+    ) -> Result<Vec<String>> {
+        let da = cartella.unwrap_or_else(|| self.sorgente.clone());
+        let cartella = profili::cartella_credenziali(std::path::Path::new(&da))
+            .with_context(|| format!("nessun profilo di Xshell trovato a partire da {da}"))?;
         let imp = profili::importa_xshell(&cartella)
             .with_context(|| format!("lettura di {}", cartella.display()))?;
         let file = file_profili(archivio)?;
         let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
         let puliti = p.pulisci_utenti_cifrati();
         let cambiati = p.unisci(&imp.profili);
-        p.completa_da_albero(&self.albero);
-        p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        if !anteprima {
+            p.completa_da_albero(&self.albero);
+            p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        }
         let mut righe = vec![format!(
             "profili Xshell: {} letti, {} aggiunti o completati",
             imp.profili.len(),
@@ -523,7 +716,9 @@ impl Archivio {
             .collect();
         righe.extend(imp.note);
         righe.extend(mancanti);
-        self.rapporto.extend(righe.iter().cloned());
+        if !anteprima {
+            self.rapporto.extend(righe.iter().cloned());
+        }
         Ok(righe)
     }
 
@@ -575,6 +770,7 @@ impl Archivio {
                 });
             }
             out.push(VoceAlbero {
+                id: n.id.clone(),
                 livello: percorso.matches('/').count() as u32,
                 percorso,
                 nome: n.nome.clone(),
@@ -699,15 +895,21 @@ impl Archivio {
             "suffisso DNS" => Proprieta::SuffissoDns,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
+        let numero = |v: &str| -> Result<Valore> {
+            let n: i64 = v
+                .trim()
+                .parse()
+                .with_context(|| format!("«{v}» non è un numero."))?;
+            if p == Proprieta::Porta && !(1..=65535).contains(&n) {
+                bail!("La porta va da 1 a 65535.");
+            }
+            Ok(Valore::Intero(n))
+        };
         let impostazione = match valore {
             None => Impostazione::Eredita,
             Some(v) if v.is_empty() => Impostazione::Disattiva,
             Some(v) => match p {
-                Proprieta::Porta | Proprieta::Timeout => Impostazione::Fissa(Valore::Intero(
-                    v.trim()
-                        .parse()
-                        .with_context(|| format!("{v} non e' un numero"))?,
-                )),
+                Proprieta::Porta | Proprieta::Timeout => Impostazione::Fissa(numero(&v)?),
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
         };
@@ -794,6 +996,129 @@ pub fn init_app() {
 
 #[cfg(test)]
 mod prove {
+    use super::*;
+    use osf_core::xsh::Sezione;
+
+    /// Cartella «C» con il profilo P (utente del-profilo) e una sessione SSH «s» che lo eredita.
+    fn archivio(nome: &str) -> (Archivio, Option<String>, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!("osf-{nome}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = Some(dir.join("archivio.json").to_string_lossy().into_owned());
+        let mut albero = Albero::new();
+        let mut c = Nodo::cartella("c", "C", None);
+        c.proprieta.insert(
+            Proprieta::Profilo,
+            Impostazione::Fissa(Valore::Testo("P".into())),
+        );
+        albero.aggiungi(c).unwrap();
+        let mut s = Nodo::sessione("s", "s", Some("c".into()), Protocollo::Ssh);
+        let sezione = |nome: &str, k: &str, v: &str| Sezione {
+            nome: nome.into(),
+            chiavi: vec![(k.into(), v.into())],
+        };
+        s.originale = vec![
+            sezione("CONNECTION", "Host", "corto"),
+            sezione("CONNECTION:AUTHENTICATION", "UserName", "di-xshell"),
+        ];
+        albero.aggiungi(s).unwrap();
+        compila_profilo(
+            file.clone(),
+            "P".into(),
+            "del-profilo".into(),
+            "password".into(),
+            String::new(),
+        )
+        .unwrap();
+        let a = Archivio {
+            albero,
+            rapporto: Vec::new(),
+            conteggi: (0, 0, 0),
+            sorgente: String::new(),
+            annullabile: None,
+        };
+        (a, file, dir)
+    }
+
+    #[test]
+    fn un_utente_proprio_ha_la_sua_password() {
+        let (mut a, file, dir) = archivio("utente");
+        let leggi = |a: &Archivio| a.connessione("C/s".into(), file.clone()).unwrap();
+        let host = |a: &Archivio| {
+            a.salva_locale(file.clone()).unwrap();
+            super::super::vault::host_del_profilo(file.clone(), "P".into())
+                .unwrap()
+                .len()
+        };
+        let cambia = |a: &mut Archivio, v: Option<&str>| {
+            a.modifica_dato(
+                "C/s".into(),
+                "utente".into(),
+                v.map(str::to_owned),
+                file.clone(),
+            )
+            .unwrap()
+        };
+        let d = leggi(&a);
+        assert_eq!((&*d.utente, &*d.profilo_password), ("del-profilo", "P"));
+        assert_eq!(host(&a), 1);
+
+        assert!(cambia(&mut a, Some(" altro ")));
+        let d = leggi(&a);
+        assert_eq!((&*d.utente, &*d.profilo), ("altro", "P"));
+        assert_eq!(d.profilo_password, "", "la password e' della sessione");
+        assert_eq!(
+            host(&a),
+            0,
+            "la password del profilo non si propone per questo host"
+        );
+
+        // Scrivere l'utente del profilo equivale a tornare a ereditarlo.
+        assert!(cambia(&mut a, Some("del-profilo")));
+        assert!(!leggi(&a).utente_proprio);
+        assert!(!cambia(&mut a, None), "niente da cambiare");
+        a.annulla().unwrap();
+        assert_eq!(leggi(&a).utente, "altro");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn modifiche_dal_riepilogo() {
+        let (mut a, file, dir) = archivio("riepilogo");
+        let cambia = |a: &mut Archivio, p: &str, campo: &str, v: &str| {
+            a.modifica_dato(p.into(), campo.into(), Some(v.into()), file.clone())
+        };
+        for (campo, v) in [("porta", "0"), ("porta", "x"), ("host", ""), ("nome", " ")] {
+            assert!(cambia(&mut a, "C/s", campo, v).is_err(), "{campo} «{v}»");
+        }
+        assert!(cambia(&mut a, "C", "host", "x").is_err());
+        assert!(!cambia(&mut a, "C/s", "porta", "").unwrap());
+        assert!(a.annullabile().is_none());
+
+        // Il suffisso DNS non finisce nel testo da modificare.
+        a.applica(
+            "C".into(),
+            "suffisso DNS".into(),
+            Some("example.invalid".into()),
+            "cartella".into(),
+        )
+        .unwrap();
+        cambia(&mut a, "C/s", "porta", "2200").unwrap();
+        cambia(&mut a, "C/s", "protocollo", "RDP").unwrap();
+        cambia(&mut a, "C", "nome", "D").unwrap();
+        let campi = a.modificabili("D/s".into(), file.clone()).unwrap();
+        let campo = |c: &str| campi.iter().find(|d| d.campo == c).unwrap();
+        assert_eq!(campo("host").testo, "corto");
+        let porta = campo("porta");
+        assert_eq!((&*porta.testo, &*porta.sotto), ("2200", "3389"));
+        let d = a.connessione("D/s".into(), file.clone()).unwrap();
+        assert_eq!(
+            (&*d.host, &*d.protocollo, d.porta),
+            ("corto.example.invalid", "RDP", 2200)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// Con i Documenti spostati (OneDrive) il percorso giusto lo sa solo Windows: deve venire per primo.
     #[cfg(windows)]
     #[test]

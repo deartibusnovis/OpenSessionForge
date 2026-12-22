@@ -1,0 +1,172 @@
+// Riquadri con sessioni SSH vere (R11): le connessioni restano vive cambiando disposizione, il
+// server conosce la misura del riquadro, la tastiera segue quello attivo.
+// Si attiva con i --dart-define OSF_SSH_* (vedi tool/prova_terminale.sh e .ps1).
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/terminale.dart';
+import 'package:xterm/xterm.dart';
+
+/// Sessione sintetica (UTF-16 LE con BOM), nessun segreto.
+Uint8List xsh() {
+  final testo = [
+    '[SessionInfo]',
+    'Version=8.0',
+    '[CONNECTION]',
+    'Host=${PredefinitiSsh.host}',
+    'Port=${PredefinitiSsh.porta}',
+    'Protocol=SSH',
+    '[CONNECTION:AUTHENTICATION]',
+    'UserName=lab-user',
+    'Method=0',
+    'Password=',
+  ].join('\r\n');
+  final b = BytesBuilder()..add([0xff, 0xfe]);
+  for (final u in testo.codeUnits) {
+    b.add([u & 0xff, u >> 8]);
+  }
+  return b.toBytes();
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-viste-ssh-');
+  final sep = Platform.pathSeparator;
+  final sessioni = Directory('${tmp.path}${sep}Sessions${sep}Lab')..createSync(recursive: true);
+  for (final n in ['uno', 'due']) {
+    File('${sessioni.path}$sep$n.xsh').writeAsBytesSync(xsh());
+  }
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  Future<void> finche(WidgetTester t, bool Function() vero, String cosa) async {
+    for (var i = 0; i < 150; i++) {
+      if (vero()) return;
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    fail('timeout: $cosa');
+  }
+
+  Future<void> calma(WidgetTester t) async {
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tasti(WidgetTester t, LogicalKeyboardKey k) async {
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(k);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await calma(t);
+  }
+
+  testWidgets('due sessioni SSH affiancate', (t) async {
+    await t.pumpWidget(
+      OsfApp(
+        percorsoIniziale: '${tmp.path}${sep}Sessions',
+        percorsoArchivio: '${tmp.path}${sep}dati${sep}archivio.json',
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('importa')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('conferma-import')));
+    await t.pumpAndSettle();
+
+    final terminali = <Terminal>[];
+    final viste = <State>[];
+    Future<void> accedi() async {
+      await finche(t, () => find.byKey(const Key('cred:password')).evaluate().isNotEmpty, 'credenziali');
+      await t.enterText(find.byKey(const Key('cred:password')), PredefinitiSsh.password);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+    }
+
+    Future<void> apri(String nome, {bool prima = false}) async {
+      final gia = viste.toSet();
+      await t.tap(find.byKey(Key('nodo:Lab/$nome')));
+      await calma(t);
+      await t.tap(find.byKey(Key('apri:Lab/$nome')));
+      await t.pump();
+      if (prima) {
+        await finche(t, () => find.byKey(const Key('conferma-impronta')).evaluate().isNotEmpty, 'impronta');
+        await t.tap(find.byKey(const Key('conferma-impronta')));
+      }
+      await accedi();
+      final s = t
+          .stateList<State<PaginaTerminale>>(find.byType(PaginaTerminale, skipOffstage: false))
+          .firstWhere((s) => !gia.contains(s));
+      viste.add(s);
+      terminali.add((s as dynamic).terminal as Terminal);
+    }
+
+    bool contiene(int i, String s) => terminali[i].buffer.getText().contains(s);
+
+    /// Quello che il server risponde a un comando, senza l'eco del comando.
+    Future<String> chiedi(int i, String comando) async {
+      final n = DateTime.now().microsecondsSinceEpoch;
+      terminali[i].textInput('echo "<$n:\$($comando)>"\r');
+      final risposta = RegExp('<$n:([^\$>]*)>');
+      await finche(t, () => risposta.hasMatch(terminali[i].buffer.getText()), comando);
+      return risposta.firstMatch(terminali[i].buffer.getText())!.group(1)!;
+    }
+
+    String misura(int i) => '${terminali[i].viewHeight} ${terminali[i].viewWidth}';
+
+    await apri('uno', prima: true);
+    await finche(t, () => contiene(0, '\$'), 'shell uno');
+    final shell = await chiedi(0, r'echo $$');
+    final larga = terminali[0].viewWidth;
+
+    // Nuovo riquadro, e li' la seconda sessione.
+    await tasti(t, LogicalKeyboardKey.keyE);
+    expect(terminali[0].viewWidth, lessThan(larga));
+    await apri('due');
+    await finche(t, () => contiene(1, '\$'), 'shell due');
+    await calma(t);
+    for (final i in [0, 1]) {
+      expect(await chiedi(i, 'stty size'), misura(i), reason: 'il server conosce la misura del riquadro $i');
+    }
+
+    // Sessione intera, griglia, riquadro singolo: stessa shell, sempre la misura giusta.
+    await tasti(t, LogicalKeyboardKey.arrowLeft);
+    await tasti(t, LogicalKeyboardKey.enter);
+    expect(terminali[0].viewWidth, greaterThan(larga));
+    await calma(t);
+    expect(await chiedi(0, 'stty size'), misura(0));
+    await tasti(t, LogicalKeyboardKey.enter);
+    await tasti(t, LogicalKeyboardKey.keyG);
+    expect(await chiedi(0, r'echo $$'), shell);
+    expect(await chiedi(0, 'stty size'), misura(0));
+
+    // La tastiera segue il riquadro attivo e non resta alla sessione di prima in uno vuoto.
+    bool scrive(int i) => t
+        .state<TerminalViewState>(
+          find.descendant(of: find.byWidget(viste[i].widget), matching: find.byType(TerminalView)),
+        )
+        .hasInputConnection;
+    expect((scrive(0), scrive(1)), (true, false));
+    await tasti(t, LogicalKeyboardKey.arrowRight);
+    expect((scrive(0), scrive(1)), (false, true));
+    await tasti(t, LogicalKeyboardKey.keyO);
+    expect((scrive(0), scrive(1)), (false, false));
+    await t.tap(find.byKey(const Key('togli-vuoto')));
+    await calma(t);
+
+    // Fine della shell: la scheda si chiude e il vicino prende lo spazio.
+    await t.pump(const Duration(seconds: 3));
+    terminali[1].textInput('exit\r');
+    await finche(t, () => find.byKey(const Key('scheda:due')).evaluate().isEmpty, 'chiusura della scheda');
+    await calma(t);
+    expect(terminali[0].viewWidth, larga);
+    expect(await chiedi(0, r'echo $$'), shell);
+  }, skip: PredefinitiSsh.impronta.isEmpty);
+}
