@@ -3,11 +3,17 @@
 - «Colore» nel tasto destro, su cartelle, sessioni e schede: la freccia a destra apre subito i colori lì accanto, senza un'altra finestra.
 - Una scheda duplicata tiene anche il nome, il colore e il gruppo dati alla sola scheda di partenza.
 
+## 0.1.20 · 2026-12-22
+
+- «Duplica» in SSH non chiede più la password: la nuova scheda apre un'altra shell sulla connessione già autenticata, anche con MFA. La password non viene conservata.
+- Se il server non accetta altre shell, o la connessione è caduta, si torna all'accesso normale. Lo stesso se nel frattempo host, porta o utente della sessione sono cambiati.
+- «Duplica con nuova connessione»: una scheda indipendente. Le schede che condividono la connessione, invece, cadono insieme.
+
 ## 0.1.19 · 2026-12-22
 
 - Host, utente e descrizione compaiono in cima alle proprietà della sessione con la loro origine: da Xshell, dal profilo o «modificato a mano». In questo caso vedi anche il valore sostituito e puoi ripristinarlo.
 - Nel riepilogo sotto l'albero un pallino segna i valori modificati a mano.
-- La finestra della password dice con quale utente entri, separato dal nome del profilo.
+- La finestra della password dice con quale utente entri, separato dal nome del profilo. Se il profilo non ha un utente, dice che usa quello del file di Xshell.
 
 ## 0.1.18 · 2026-12-22
 

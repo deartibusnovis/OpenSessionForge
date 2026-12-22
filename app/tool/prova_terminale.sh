@@ -16,9 +16,9 @@ mkdir -p /run/sshd
 /usr/sbin/sshd -D -e -f /dev/null -o "HostKey=$DIR/host" -o ListenAddress=127.0.0.1 -o "Port=$PORTA" \
   -o PasswordAuthentication=yes -o 'AuthenticationMethods=publickey password' \
   -o "AuthorizedKeysFile=$DIR/utente.pub" -o StrictModes=no -o UsePAM=yes -o AllowUsers=lab-user \
-  -o PermitRootLogin=no 2>"$DIR/sshd.log" &
+  -o PermitRootLogin=no -o MaxSessions=3 2>"$DIR/sshd.log" &
 PID=$!
 sleep 1
-${XVFB:-xvfb-run -a} flutter test integration_test/terminale_test.dart integration_test/albero_ssh_test.dart integration_test/passi_ssh_test.dart integration_test/viste_ssh_test.dart integration_test/blocco_ssh_test.dart -d linux \
+${XVFB:-xvfb-run -a} flutter test integration_test/terminale_test.dart integration_test/albero_ssh_test.dart integration_test/passi_ssh_test.dart integration_test/viste_ssh_test.dart integration_test/blocco_ssh_test.dart integration_test/duplica_ssh_test.dart -d linux \
   --dart-define=OSF_SSH_PORTA="$PORTA" --dart-define=OSF_SSH_IMPRONTA="$IMPRONTA" \
   --dart-define=OSF_SSH_PASSWORD="$PASSWORD" --dart-define=OSF_SSH_CHIAVE="$DIR/utente"

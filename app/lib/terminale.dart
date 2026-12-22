@@ -47,6 +47,10 @@ class ComandiTerminale extends ComandiRegistrazione {
   /// Riesegue dal primo i passi dopo il login (R10).
   VoidCallback? rieseguiPassi;
 
+  /// La connessione su cui una copia della scheda puo' aprire un'altra shell, con l'utente usato per
+  /// entrare. `null` se non e' collegata, se e' bloccata o se la sessione ora punta altrove.
+  ({Terminale terminale, String utente})? Function(DatiConnessione d)? condivisibile;
+
   /// Vero mentre i passi sono in esecuzione.
   final passi = ValueNotifier(false);
 }
@@ -61,6 +65,7 @@ class PaginaTerminale extends StatefulWidget {
     this.rileggi,
     this.altre = false,
     this.senzaPassi = false,
+    this.copiaDi,
     this.connessa,
     this.onTerminata,
     this.comandi,
@@ -81,6 +86,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Si connette senza eseguire i passi dopo il login; si possono lanciare dal menu della scheda.
   final bool senzaPassi;
+
+  /// Scheda duplicata: la prima volta si apre una shell sulla sua connessione, senza nuovo accesso.
+  final ComandiTerminale? copiaDi;
 
   /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
   final ValueNotifier<bool>? connessa;
@@ -286,16 +294,58 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..zoom = _zoom
       ..registra = _registra
       ..rieseguiPassi = _rieseguiPassi
+      ..condivisibile = _condivisibile
       ..fermaRegistrazione = _fermaRegistrazione;
-    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
+    if (widget.dati != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre, copiaDi: widget.copiaDi));
+    }
   }
 
   /// Dati con cui si e' aperta la connessione.
   DatiConnessione? _collegata;
 
+  ({Terminale terminale, String utente})? _condivisibile(DatiConnessione d) {
+    final (t, prima, utente) = (_remoto, _collegata, _utente.text);
+    if (t == null || prima == null || _chiusa) return null;
+    // Host, porta o utente cambiati nel frattempo: la copia deve aprire quelli nuovi.
+    final stessa = d.host == prima.host && d.porta == prima.porta && (d.utente == prima.utente || d.utente == utente);
+    return stessa ? (terminale: t, utente: utente) : null;
+  }
+
+  /// Apre una shell sulla connessione di un'altra scheda. Falso se serve un accesso normale.
+  Future<bool> _apriCopia(DatiConnessione d, ComandiTerminale di) async {
+    if (di.condivisibile?.call(d) == null) return false;
+    try {
+      final passi = await preparaPassi(context, d, archivio: widget.archivio, alLogin: false);
+      if (!mounted) return true;
+      if (passi == null) {
+        setState(() => _stato = 'Annullato');
+        return true;
+      }
+      // Si richiede: mentre si preparavano i passi la connessione puo' essere caduta.
+      final da = di.condivisibile?.call(d);
+      if (da != null) {
+        _host.text = d.host;
+        _porta.text = '${d.porta}';
+        _utente.text = da.utente;
+        if (await _connetti(copiaDi: da.terminale, passi: passi.connessione()) == null) {
+          _collegata = d;
+          if (mounted) await _salvaRisposte(passi);
+          return true;
+        }
+      }
+      _avvisa('La connessione già aperta non accetta un\'altra shell: ne apro una nuova.');
+      return !mounted;
+    } catch (e) {
+      if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e)}');
+      return true;
+    }
+  }
+
   /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
-  Future<void> _avviaDaAlbero({bool altre = false}) async {
+  Future<void> _avviaDaAlbero({bool altre = false, ComandiTerminale? copiaDi}) async {
     final d = widget.rileggi?.call() ?? widget.dati!;
+    if (copiaDi != null && (await _apriCopia(d, copiaDi) || !mounted)) return;
     setState(() => _stato = 'Verifica host...');
     final impronta = await improntaConfermata(
       context,
@@ -393,33 +443,40 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   }
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
-  /// Con `vault` il segreto lo legge Rust.
-  Future<Object?> _connetti({RiferimentoVault? vault, PassiConnessione? passi}) async {
+  /// Con `vault` il segreto lo legge Rust; con `copiaDi` si usa quella connessione, senza accesso.
+  Future<Object?> _connetti({RiferimentoVault? vault, PassiConnessione? passi, Terminale? copiaDi}) async {
     setState(() {
       _passi = null;
       _connessione = true;
       _stato = 'Connessione...';
     });
     try {
-      final t = await Terminale.connetti(
-        p: ParametriSsh(
-          host: _host.text.trim(),
-          porta: int.parse(_porta.text.trim()),
-          improntaHost: _impronta.text.trim(),
-          utente: _utente.text.trim(),
-          password: _password.text,
-          chiave: _chiave.text.trim(),
-          passphrase: _passphrase.text,
-          // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
-          // oppure server solo interattivi).
-          interattiva: true,
-          vault: vault,
-          passi: passi,
-        ),
-        colonne: terminal.viewWidth,
-        righe: terminal.viewHeight,
-        rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
-      );
+      final t = copiaDi != null
+          ? await copiaDi.duplica(colonne: terminal.viewWidth, righe: terminal.viewHeight, passi: passi)
+          : await Terminale.connetti(
+              p: ParametriSsh(
+                host: _host.text.trim(),
+                porta: int.parse(_porta.text.trim()),
+                improntaHost: _impronta.text.trim(),
+                utente: _utente.text.trim(),
+                password: _password.text,
+                chiave: _chiave.text.trim(),
+                passphrase: _passphrase.text,
+                // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
+                // oppure server solo interattivi).
+                interattiva: true,
+                vault: vault,
+                passi: passi,
+              ),
+              colonne: terminal.viewWidth,
+              righe: terminal.viewHeight,
+              rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
+            );
+      // Scheda chiusa mentre si collegava.
+      if (!mounted) {
+        await t.chiudi();
+        return null;
+      }
       // Bloccata mentre si collegava: prima di leggere, cosi' non parte nessun passo dopo il login.
       if (_chiusa) t.blocca(si: true);
       // I byte UTF-8 possono arrivare spezzati tra due pacchetti: decodifica a blocchi.
