@@ -1,5 +1,5 @@
 //! API per il terminale SSH: connessione, flusso di output verso Dart, input e resize.
-//! Spike: solo profilo a password o chiave; la richiesta interattiva arrivera' con il vault.
+//! Password e passphrase arrivano da Dart se digitate, oppure dal vault senza passare da Dart.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use osf_ssh::{
 };
 use tokio::sync::Mutex;
 
+use crate::api::vault::RiferimentoVault;
 use crate::frb_generated::StreamSink;
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -28,6 +29,8 @@ pub struct ParametriSsh {
     /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
     /// copre i server solo interattivi e la MFA dopo chiave o password.
     pub interattiva: bool,
+    /// Prende dal vault la passphrase (se c'e' `chiave`) o la password, invece che da qui sopra.
+    pub vault: Option<RiferimentoVault>,
 }
 
 /// Domanda della richiesta interattiva, verso Dart.
@@ -113,15 +116,24 @@ impl Terminale {
             + Sync
             + 'static,
     ) -> Result<Terminale> {
+        let mut password = p.password.filter(|s| !s.is_empty()).map(Segreto::new);
+        let mut passphrase = p.passphrase.filter(|s| !s.is_empty()).map(Segreto::new);
+        if let Some(v) = p.vault {
+            if p.chiave.as_ref().is_some_and(|c| !c.is_empty()) {
+                passphrase = Some(Segreto::new(v.passphrase()?.esponi()));
+            } else {
+                password = Some(Segreto::new(v.password("SSH", &p.host, p.porta)?.esponi()));
+            }
+        }
         let mut fattori = Vec::new();
         if let Some(c) = p.chiave.filter(|c| !c.is_empty()) {
             fattori.push(Fattore::Chiave {
                 privata: PathBuf::from(c),
-                passphrase: p.passphrase.filter(|s| !s.is_empty()).map(Segreto::new),
+                passphrase,
             });
         }
-        if let Some(pw) = p.password.filter(|s| !s.is_empty()) {
-            fattori.push(Fattore::Password(Segreto::new(pw)));
+        if let Some(pw) = password {
+            fattori.push(Fattore::Password(pw));
         }
         if p.interattiva {
             fattori.push(Fattore::TastieraInterattiva);

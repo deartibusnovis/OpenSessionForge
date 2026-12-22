@@ -7,6 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'vault.dart';
+
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `RispostaDart`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `rispondi`, `rispondi`
 
@@ -94,6 +96,9 @@ class ParametriSsh {
   /// copre i server solo interattivi e la MFA dopo chiave o password.
   final bool interattiva;
 
+  /// Prende dal vault la passphrase (se c'e' `chiave`) o la password, invece che da qui sopra.
+  final RiferimentoVault? vault;
+
   const ParametriSsh({
     required this.host,
     required this.porta,
@@ -103,6 +108,7 @@ class ParametriSsh {
     this.chiave,
     this.passphrase,
     required this.interattiva,
+    this.vault,
   });
 
   @override
@@ -114,7 +120,8 @@ class ParametriSsh {
       password.hashCode ^
       chiave.hashCode ^
       passphrase.hashCode ^
-      interattiva.hashCode;
+      interattiva.hashCode ^
+      vault.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -128,5 +135,6 @@ class ParametriSsh {
           password == other.password &&
           chiave == other.chiave &&
           passphrase == other.passphrase &&
-          interattiva == other.interattiva;
+          interattiva == other.interattiva &&
+          vault == other.vault;
 }

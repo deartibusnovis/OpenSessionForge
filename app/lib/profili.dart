@@ -105,7 +105,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
           const SizedBox(height: 4),
           const Text(
             'Utente, metodo e chiave riusabili. Si assegnano con la proprietà «profilo» di una cartella '
-            'o sessione e si ereditano lungo l\'albero. Nessun segreto: la password si chiede alla connessione.',
+            'o sessione e si ereditano lungo l\'albero. Qui nessun segreto: password e passphrase stanno nel vault o si chiedono alla connessione.',
             style: TextStyle(color: Osf.tenue, fontSize: 12),
           ),
           if (_errore case final e?)

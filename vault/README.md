@@ -1,7 +1,7 @@
 # osf-vault · vault locale delle credenziali (R04)
 
 Un file `vault.osf` accanto all'archivio, aperto da una password principale di almeno 12 caratteri.
-Il modulo non è ancora collegato all'app.
+L'app lo usa dalla 0.1.6 tramite `app/rust/src/api/vault.rs`.
 
 ## Formato
 
@@ -9,7 +9,7 @@ Il modulo non è ancora collegato all'app.
 |---|---|
 | Versione, id casuale, parametri Argon2id, sale | In chiaro, autenticati allo sblocco |
 | Chiave del vault (256 bit casuali) | XChaCha20-Poly1305 con la chiave derivata dalla password principale: Argon2id, 64 MiB, 3 passaggi, 4 corsie ([RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html), seconda opzione) |
-| Indice: profilo o sessione, tipo, host approvati, nonce di ogni voce | Cifrato con la chiave del vault |
+| Indice: profilo, sessione o passo dopo il login (R10), tipo, host approvati, nonce di ogni voce | Cifrato con la chiave del vault |
 | Voci: un segreto ciascuna, riempito a multipli di 64 byte | Cifrate una per una con la chiave del vault |
 
 Il file rivela quante voci esistono, non nomi, host o lunghezza delle password.

@@ -11,6 +11,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
@@ -19,6 +20,7 @@ import 'package:osf_app/profili.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
+import 'package:osf_app/vault.dart';
 
 /// Percorso del laboratorio sintetico, relativo alla cartella `app/` da cui si lancia
 /// `flutter run`: proposto solo se la cartella Sessions di Xshell non esiste.
@@ -467,6 +469,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             scorciatoia: scProfili,
             azione: a == null ? null : () => _profili(a),
           ),
+          _menuVault(),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
           VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
           VoceMenu('Opzioni...', azione: _opzioni),
@@ -590,6 +593,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     super.initState();
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
+    vaultCambiato.addListener(_aggiornaVault);
+    ascoltaBloccoDiSistema();
     // La x della finestra: prima di uscire si chiudono i file delle registrazioni.
     _cicloVita = AppLifecycleListener(
       onExitRequested: () async {
@@ -609,6 +614,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_scorciatoia);
+    vaultCambiato.removeListener(_aggiornaVault);
     _cicloVita.dispose();
     super.dispose();
   }
@@ -746,7 +752,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
                   : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
             ),
-            const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
+            const Text('Password, passphrase e righe Expect/Send di Xshell non vengono importate.'),
             const SizedBox(height: 8),
             Expanded(
               child: ListView(
@@ -1130,6 +1136,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 tooltip: 'Profili di autenticazione',
                 onPressed: a == null ? null : () => _profili(a),
               ),
+              _lucchetto(),
               IconButton(
                 key: const Key('apri-terminale'),
                 icon: const Icon(Icons.terminal, size: 18),
@@ -1148,6 +1155,56 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           );
         },
       ),
+    );
+  }
+
+  StatoVault get _vault {
+    try {
+      return statoVault(archivio: widget.percorsoArchivio);
+    } catch (_) {
+      return const StatoVault(esiste: false, aperto: false);
+    }
+  }
+
+  void _aggiornaVault() {
+    if (mounted) setState(() {});
+  }
+
+  VoceMenu _menuVault() {
+    final v = _vault;
+    final f = widget.percorsoArchivio;
+    return VoceMenu(
+      'Vault',
+      figli: [
+        if (!v.esiste)
+          VoceMenu('Crea...', id: 'vault-crea', azione: () => chiediCreazione(context, f))
+        else if (v.aperto)
+          const VoceMenu('Blocca', id: 'vault-blocca', azione: chiudiVault)
+        else
+          VoceMenu('Sblocca...', id: 'vault-sblocca', azione: () => chiediSblocco(context, f)),
+        VoceMenu('Segreti salvati...', id: 'vault-voci', azione: v.esiste ? () => mostraVoci(context, f) : null),
+        VoceMenu(
+          'Cambia password principale...',
+          id: 'vault-cambia',
+          azione: v.aperto ? () => chiediCambio(context, f) : null,
+        ),
+      ],
+    );
+  }
+
+  /// Lucchetto nella barra: compare quando esiste un vault, un clic lo blocca o lo sblocca.
+  Widget _lucchetto() {
+    final v = _vault;
+    if (!v.esiste) return const SizedBox.shrink();
+    return IconButton(
+      key: const Key('lucchetto'),
+      icon: Icon(
+        v.aperto ? Icons.lock_open_outlined : Icons.lock_outline,
+        size: 18,
+        color: v.aperto ? Osf.verde : null,
+      ),
+      tooltip: v.aperto ? 'Vault aperto: blocca' : 'Vault bloccato: sblocca',
+      onPressed: v.aperto ? chiudiVault : () => chiediSblocco(context, widget.percorsoArchivio),
     );
   }
 

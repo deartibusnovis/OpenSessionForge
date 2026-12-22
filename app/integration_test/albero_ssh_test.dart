@@ -13,6 +13,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
@@ -359,4 +360,53 @@ void main() {
     }
     expect(find.byType(PaginaTerminale), findsNothing);
   }, skip: PredefinitiSsh.impronta.isEmpty);
+
+  // Connessione vera con la password letta dal vault in Rust: nessuna finestra di credenziali.
+  testWidgets('albero: password dal vault', (t) async {
+    final dati = Directory('${tmp.path}${sep}dati-vault')..createSync();
+    final archivioVault = '${dati.path}${sep}archivio.json';
+    final sessioniVault = Directory('${tmp.path}${sep}SessionsVault${sep}Lab')..createSync(recursive: true);
+    File('${sessioniVault.path}${sep}sshd.xsh')
+        .writeAsBytesSync(xsh(PredefinitiSsh.host, PredefinitiSsh.porta, profilo: 'LabVault'));
+    final a = Archivio.importa(percorso: sessioniVault.parent.path)..salvaLocale(percorso: archivioVault);
+    compilaProfilo(archivio: archivioVault, nome: 'LabVault', utente: 'lab-user', metodo: 'password', chiave: '');
+    final porta = int.parse(PredefinitiSsh.porta);
+    ricordaImpronta(
+      archivio: archivioVault,
+      tipo: 'ssh',
+      host: PredefinitiSsh.host,
+      porta: porta,
+      impronta: PredefinitiSsh.impronta,
+    );
+    await creaVault(archivio: archivioVault, principale: 'principale di prova');
+    await salvaNelVault(
+      rif: RiferimentoVault(
+        archivio: archivioVault,
+        profilo: 'LabVault',
+        sessione: a.connessione(percorso: 'Lab/sshd', archivio: archivioVault).sessione,
+      ),
+      passphrase: false,
+      segreto: PredefinitiSsh.password,
+      approvati: [HostVault(protocollo: 'SSH', host: PredefinitiSsh.host, porta: porta)],
+    );
+
+    await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: tmp.path, percorsoArchivio: archivioVault));
+    await t.pumpAndSettle();
+    await apri(t, 'Lab/sshd');
+    await attendi(t, find.byType(PaginaTerminale), 'scheda');
+    final stato = t.state<State<PaginaTerminale>>(find.byType(PaginaTerminale));
+    final terminal = (stato as dynamic).terminal as Terminal;
+    for (var i = 0; i < 150 && !terminal.buffer.getText().contains('\$'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(terminal.buffer.getText(), contains('\$'));
+    expect(find.byKey(const Key('cred:connetti')), findsNothing);
+    // Bloccare il vault non tocca la connessione aperta.
+    bloccaVault();
+    terminal.textInput('echo vault-\$((6*7))\r');
+    for (var i = 0; i < 100 && !terminal.buffer.getText().contains('vault-42'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(terminal.buffer.getText(), contains('vault-42'));
+  });
 }

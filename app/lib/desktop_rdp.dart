@@ -11,6 +11,8 @@ import 'package:osf_app/scancode.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
+import 'package:osf_app/vault.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
 class PredefinitiRdp {
@@ -106,7 +108,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         _impronta.text = impronta;
         _utente.text = parti.last;
         _password.text = c.password;
-        final errore = await _connetti();
+        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio) : null);
         _password.clear();
         return errore;
       },
@@ -115,7 +117,8 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   }
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
-  Future<Object?> _connetti() async {
+  /// Con `vault` la password la legge Rust.
+  Future<Object?> _connetti({RiferimentoVault? vault}) async {
     setState(() {
       _connessione = true;
       _stato = 'Connessione...';
@@ -130,6 +133,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           password: _password.text,
           dominio: _dominio,
           nla: _nla,
+          vault: vault,
         ),
         larghezza: 1280,
         altezza: 800,

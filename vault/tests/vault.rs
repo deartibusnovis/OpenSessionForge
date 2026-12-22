@@ -157,10 +157,19 @@ fn elimina_i_segreti_di_un_profilo() {
     let mut v = con_password(&c);
     v.salva_passphrase(profilo("p1"), &s("x")).unwrap();
     v.salva_passphrase(Ambito::Sessione("p1".into()), &s("resta")).unwrap();
+    // Un passo dei comandi dopo il login (R10) segue le stesse regole di una password.
+    let passo = Ambito::Passo("p1".into());
+    v.salva_password(passo.clone(), &s("invio-finto"), [ssh("host-a.example.invalid")])
+        .unwrap();
+    assert!(matches!(
+        v.password(&passo, &ssh("host-b.example.invalid")),
+        Err(ErroreVault::HostNonApprovato(_))
+    ));
     assert_eq!(v.elimina(&profilo("p1")).unwrap(), 2);
     assert_eq!(v.elimina(&profilo("p1")).unwrap(), 0);
     let v = riapri(&c, PRINCIPALE).unwrap();
     assert!(matches!(v.passphrase(&profilo("p1")), Err(ErroreVault::Assente)));
+    assert!(v.password(&passo, &ssh("host-a.example.invalid")).is_ok());
     assert!(v.passphrase(&Ambito::Sessione("p1".into())).is_ok());
 }
 

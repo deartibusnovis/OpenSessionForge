@@ -1,0 +1,361 @@
+//! Vault delle credenziali (R04) verso Dart: stato, sblocco, salvataggio e host approvati.
+//! I segreti entrano da Dart solo quando l'utente li digita e non ne escono mai: chi si connette
+//! passa un [`RiferimentoVault`] e il valore si legge qui, al momento dell'uso.
+
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
+
+use anyhow::{anyhow, bail, Result};
+use flutter_rust_bridge::frb;
+use osf_core::albero::{Albero, Proprieta, Tipo, Valore};
+use osf_core::archivio;
+use osf_core::profili::Profili;
+use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
+
+use super::albero::{destinazione, file_profili, percorso_archivio};
+
+/// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
+static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
+
+pub struct StatoVault {
+    pub esiste: bool,
+    pub aperto: bool,
+}
+
+/// Dove sta il segreto di una connessione: nel profilo se c'e', altrimenti nella sessione.
+pub struct RiferimentoVault {
+    pub archivio: Option<String>,
+    /// Nome del profilo risolto (vuoto se nessuno).
+    pub profilo: String,
+    /// Identificativo della sessione.
+    pub sessione: String,
+}
+
+pub enum EsitoVault {
+    Pronto,
+    /// La password c'e', ma non e' approvata per questo host.
+    DaApprovare,
+    Assente,
+    Chiuso,
+}
+
+/// Un server a cui si puo' inviare una password.
+#[derive(Clone)]
+pub struct HostVault {
+    /// "SSH" o "RDP".
+    pub protocollo: String,
+    pub host: String,
+    pub porta: u16,
+}
+
+/// Una voce del vault, senza segreto.
+pub struct VoceVault {
+    /// Nome del profilo o percorso della sessione; vuoto se non esistono piu'.
+    pub nome: String,
+    /// "profilo", "sessione" o "passo".
+    pub ambito: String,
+    /// Identificativo del proprietario, per eliminarla.
+    pub id: String,
+    pub passphrase: bool,
+    pub approvati: Vec<HostVault>,
+}
+
+fn aperto() -> MutexGuard<'static, Option<Vault>> {
+    APERTO.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf> {
+    Ok(osf_vault::percorso_accanto(&percorso_archivio(archivio)?))
+}
+
+/// Esegue `f` sul vault aperto di questo archivio.
+fn con_vault<T>(
+    archivio: Option<String>,
+    f: impl FnOnce(&mut Vault) -> Result<T, ErroreVault>,
+) -> Result<T> {
+    let file = file_vault(archivio)?;
+    let mut g = aperto();
+    let v = g
+        .as_mut()
+        .filter(|v| v.percorso() == file)
+        .ok_or_else(|| testo(ErroreVault::Chiuso))?;
+    f(v).map_err(testo)
+}
+
+fn testo(e: ErroreVault) -> anyhow::Error {
+    anyhow!("{e}")
+}
+
+impl HostVault {
+    fn destinazione(&self) -> Result<Destinazione> {
+        let p = match self.protocollo.as_str() {
+            "SSH" => Protocollo::Ssh,
+            "RDP" => Protocollo::Rdp,
+            altro => bail!("protocollo {altro} non supportato dal vault"),
+        };
+        Ok(Destinazione::new(p, &self.host, self.porta))
+    }
+
+    fn da(d: &Destinazione) -> Self {
+        Self {
+            protocollo: match d.protocollo() {
+                Protocollo::Ssh => "SSH",
+                Protocollo::Rdp => "RDP",
+            }
+            .to_owned(),
+            host: d.host().to_owned(),
+            porta: d.porta(),
+        }
+    }
+}
+
+impl RiferimentoVault {
+    /// Proprietario del segreto; `None` se il profilo non e' mai stato legato al vault.
+    fn ambito(&self) -> Result<Option<Ambito>> {
+        if self.profilo.is_empty() {
+            return Ok(Some(Ambito::Sessione(self.sessione.clone())));
+        }
+        let p =
+            Profili::carica(&file_profili(self.archivio.clone())?).map_err(|e| anyhow!("{e}"))?;
+        Ok(p.voci
+            .get(&self.profilo)
+            .filter(|p| !p.id.is_empty())
+            .map(|p| Ambito::Profilo(p.id.clone())))
+    }
+
+    /// Come `ambito`, ma assegna l'identificativo al profilo se manca.
+    fn ambito_da_creare(&self) -> Result<Ambito> {
+        if self.profilo.is_empty() {
+            return Ok(Ambito::Sessione(self.sessione.clone()));
+        }
+        let file = file_profili(self.archivio.clone())?;
+        let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        p.voci.entry(self.profilo.clone()).or_default();
+        let (id, nuovo) = p.identifica(&self.profilo).map_err(|e| anyhow!("{e}"))?;
+        if nuovo {
+            p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        }
+        Ok(Ambito::Profilo(id))
+    }
+
+    fn leggi(
+        self,
+        f: impl FnOnce(&Vault, &Ambito) -> Result<Segreto, ErroreVault>,
+    ) -> Result<Segreto> {
+        let ambito = self.ambito()?.ok_or_else(|| testo(ErroreVault::Assente))?;
+        con_vault(self.archivio, |v| f(v, &ambito))
+    }
+
+    pub(crate) fn password(self, protocollo: &str, host: &str, porta: u16) -> Result<Segreto> {
+        let d = HostVault {
+            protocollo: protocollo.to_owned(),
+            host: host.to_owned(),
+            porta,
+        }
+        .destinazione()?;
+        self.leggi(|v, a| v.password(a, &d))
+    }
+
+    pub(crate) fn passphrase(self) -> Result<Segreto> {
+        self.leggi(|v, a| v.passphrase(a))
+    }
+}
+
+#[frb(sync)]
+pub fn stato_vault(archivio: Option<String>) -> Result<StatoVault> {
+    let file = file_vault(archivio)?;
+    Ok(StatoVault {
+        esiste: file.exists(),
+        aperto: aperto().as_ref().is_some_and(|v| v.percorso() == file),
+    })
+}
+
+/// Caratteri minimi della password principale.
+#[frb(sync)]
+pub fn minimo_principale() -> u32 {
+    osf_vault::PRINCIPALE_MINIMA as u32
+}
+
+/// Crea il vault e lo lascia aperto.
+pub fn crea_vault(archivio: Option<String>, principale: String) -> Result<()> {
+    let v = Vault::crea(&file_vault(archivio)?, &Segreto::new(principale)).map_err(testo)?;
+    *aperto() = Some(v);
+    Ok(())
+}
+
+/// Apre il vault. La derivazione della chiave avviene prima di prendere il blocco, cosi'
+/// l'interfaccia non si ferma.
+pub fn sblocca_vault(archivio: Option<String>, principale: String) -> Result<()> {
+    let mut v = Vault::carica(&file_vault(archivio)?).map_err(testo)?;
+    v.sblocca(&Segreto::new(principale)).map_err(testo)?;
+    *aperto() = Some(v);
+    Ok(())
+}
+
+#[frb(sync)]
+pub fn blocca_vault() {
+    *aperto() = None;
+}
+
+pub fn cambia_principale_vault(
+    archivio: Option<String>,
+    vecchia: String,
+    nuova: String,
+) -> Result<()> {
+    let (vecchia, nuova) = (Segreto::new(vecchia), Segreto::new(nuova));
+    con_vault(archivio, |v| v.cambia_principale(&vecchia, &nuova))
+}
+
+/// Dice se il segreto si puo' usare, senza decifrarlo. Con `passphrase` cerca quella della chiave
+/// privata, che non lascia il dispositivo e quindi non ha host da approvare.
+#[frb(sync)]
+pub fn cerca_nel_vault(
+    rif: RiferimentoVault,
+    passphrase: bool,
+    destinazione: HostVault,
+) -> Result<EsitoVault> {
+    if !stato_vault(rif.archivio.clone())?.aperto {
+        return Ok(EsitoVault::Chiuso);
+    }
+    let Some(ambito) = rif.ambito()? else {
+        return Ok(EsitoVault::Assente);
+    };
+    let d = destinazione.destinazione()?;
+    con_vault(rif.archivio, |v| {
+        let scheda = v
+            .schede()?
+            .find(|s| s.ambito == ambito && (s.tipo == osf_vault::Tipo::Passphrase) == passphrase);
+        Ok(match scheda {
+            None => EsitoVault::Assente,
+            Some(s) if passphrase || s.approvati.contains(&d) => EsitoVault::Pronto,
+            Some(_) => EsitoVault::DaApprovare,
+        })
+    })
+}
+
+/// Salva un segreto appena usato con successo e approva gli host indicati (oltre a quelli gia' approvati).
+pub fn salva_nel_vault(
+    rif: RiferimentoVault,
+    passphrase: bool,
+    segreto: String,
+    approvati: Vec<HostVault>,
+) -> Result<()> {
+    let segreto = Segreto::new(segreto);
+    if !stato_vault(rif.archivio.clone())?.aperto {
+        return Err(testo(ErroreVault::Chiuso));
+    }
+    let ambito = rif.ambito_da_creare()?;
+    let host = destinazioni(&approvati)?;
+    con_vault(rif.archivio, |v| {
+        if passphrase {
+            v.salva_passphrase(ambito, &segreto)
+        } else {
+            v.salva_password(ambito, &segreto, host)
+        }
+    })
+}
+
+#[frb(sync)]
+pub fn approva_nel_vault(rif: RiferimentoVault, host: Vec<HostVault>) -> Result<()> {
+    let ambito = rif.ambito()?.ok_or_else(|| testo(ErroreVault::Assente))?;
+    let host = destinazioni(&host)?;
+    con_vault(rif.archivio, |v| v.approva(&ambito, host))
+}
+
+fn destinazioni(host: &[HostVault]) -> Result<Vec<Destinazione>> {
+    host.iter().map(HostVault::destinazione).collect()
+}
+
+/// Gli host delle sessioni che usano il profilo (valore ereditato compreso), senza ripetizioni.
+/// Legge l'archivio salvato.
+#[frb(sync)]
+pub fn host_del_profilo(archivio: Option<String>, profilo: String) -> Result<Vec<HostVault>> {
+    let albero = carica_albero(&percorso_archivio(archivio)?)?;
+    let mut host = std::collections::BTreeSet::new();
+    for n in albero
+        .nodi()
+        .filter(|n| matches!(n.tipo, Tipo::Sessione(_)))
+    {
+        let usa = matches!(
+            albero.risolvi(&n.id, Proprieta::Profilo)?.valore,
+            Some(Valore::Testo(t)) if t == profilo
+        );
+        if !usa {
+            continue;
+        }
+        // Una sessione incompleta o di un protocollo non supportato non ha un host da approvare.
+        let Ok((protocollo, h, porta)) = destinazione(&albero, n) else {
+            continue;
+        };
+        if h.is_empty() {
+            continue;
+        }
+        let h = HostVault {
+            protocollo,
+            host: h,
+            porta,
+        };
+        if let Ok(d) = h.destinazione() {
+            host.insert(d);
+        }
+    }
+    Ok(host.iter().map(HostVault::da).collect())
+}
+
+fn carica_albero(archivio: &Path) -> Result<Albero> {
+    if !archivio.exists() {
+        return Ok(Albero::new());
+    }
+    Ok(archivio::carica(archivio)
+        .map_err(|e| anyhow!("{e}"))?
+        .albero)
+}
+
+/// Voci salvate, con il nome di chi le possiede. Richiede il vault aperto.
+#[frb(sync)]
+pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
+    let profili = Profili::carica(&file_profili(archivio.clone())?).map_err(|e| anyhow!("{e}"))?;
+    let albero = carica_albero(&percorso_archivio(archivio.clone())?)?;
+    let mut voci: Vec<VoceVault> = con_vault(archivio, |v| {
+        Ok(v.schede()?
+            .map(|s| {
+                let (ambito, id, nome) = match &s.ambito {
+                    Ambito::Profilo(id) => {
+                        let trovato = profili.voci.iter().find(|(_, p)| p.id == *id);
+                        ("profilo", id, trovato.map(|(n, _)| n.clone()))
+                    }
+                    Ambito::Sessione(id) => ("sessione", id, albero.percorso(id).ok()),
+                    Ambito::Passo(id) => ("passo", id, None),
+                };
+                VoceVault {
+                    nome: nome.unwrap_or_default(),
+                    ambito: ambito.to_owned(),
+                    id: id.clone(),
+                    passphrase: s.tipo == osf_vault::Tipo::Passphrase,
+                    approvati: s.approvati.iter().map(HostVault::da).collect(),
+                }
+            })
+            .collect())
+    })?;
+    voci.sort_by(|a, b| (&a.nome, a.passphrase).cmp(&(&b.nome, b.passphrase)));
+    Ok(voci)
+}
+
+/// Elimina i segreti di un proprietario (password e passphrase). `ambito` come in [`VoceVault`].
+#[frb(sync)]
+pub fn elimina_dal_vault(archivio: Option<String>, ambito: String, id: String) -> Result<()> {
+    let ambito = match ambito.as_str() {
+        "profilo" => Ambito::Profilo(id),
+        "sessione" => Ambito::Sessione(id),
+        "passo" => Ambito::Passo(id),
+        altro => bail!("ambito {altro} sconosciuto"),
+    };
+    con_vault(archivio, |v| v.elimina(&ambito).map(|_| ()))
+}
+
+/// Dopo l'eliminazione di un profilo ne toglie i segreti, se il vault e' aperto.
+pub(crate) fn dimentica_profilo(id: &str) {
+    if let Some(v) = aperto().as_mut().filter(|_| !id.is_empty()) {
+        let _ = v.elimina(&Ambito::Profilo(id.to_owned()));
+    }
+}

@@ -62,6 +62,8 @@ impl fmt::Debug for Segreto {
 pub enum Ambito {
     Profilo(String),
     Sessione(String),
+    /// Un passo «attendi / invia» dei comandi dopo il login (R10).
+    Passo(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -252,6 +254,10 @@ impl Vault {
     /// Chiude il vault e azzera la chiave in memoria.
     pub fn blocca(&mut self) {
         self.aperto = None;
+    }
+
+    pub fn percorso(&self) -> &Path {
+        &self.percorso
     }
 
     pub fn aperto(&self) -> bool {

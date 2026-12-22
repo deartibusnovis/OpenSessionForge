@@ -8,7 +8,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.5';
+const versioneApp = '0.1.6';
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 

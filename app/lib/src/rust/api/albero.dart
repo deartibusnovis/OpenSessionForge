@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `file_impronte`, `file_profili`, `modifica`, `modifiche`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `file_impronte`, `file_profili`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -226,6 +226,9 @@ class DatiConnessione {
   /// Sessioni che usano il profilo.
   final int profiloSessioni;
 
+  /// Identificativo stabile della sessione, per il vault.
+  final String sessione;
+
   const DatiConnessione({
     required this.nome,
     required this.protocollo,
@@ -237,6 +240,7 @@ class DatiConnessione {
     required this.profilo,
     required this.profiloManca,
     required this.profiloSessioni,
+    required this.sessione,
   });
 
   @override
@@ -250,7 +254,8 @@ class DatiConnessione {
       chiave.hashCode ^
       profilo.hashCode ^
       profiloManca.hashCode ^
-      profiloSessioni.hashCode;
+      profiloSessioni.hashCode ^
+      sessione.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -266,7 +271,8 @@ class DatiConnessione {
           chiave == other.chiave &&
           profilo == other.profilo &&
           profiloManca == other.profiloManca &&
-          profiloSessioni == other.profiloSessioni;
+          profiloSessioni == other.profiloSessioni &&
+          sessione == other.sessione;
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.

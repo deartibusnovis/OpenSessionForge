@@ -11,7 +11,9 @@ import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
+import 'package:osf_app/vault.dart';
 import 'package:xterm/xterm.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
@@ -245,7 +247,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _password.text = c.metodo == 'password' ? c.password : '';
         _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
         _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
-        final errore = await _connetti();
+        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio) : null);
         _password.clear();
         _passphrase.clear();
         return errore;
@@ -255,7 +257,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   }
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
-  Future<Object?> _connetti() async {
+  /// Con `vault` il segreto lo legge Rust.
+  Future<Object?> _connetti({RiferimentoVault? vault}) async {
     setState(() {
       _connessione = true;
       _stato = 'Connessione...';
@@ -273,6 +276,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
           // oppure server solo interattivi).
           interattiva: true,
+          vault: vault,
         ),
         colonne: terminal.viewWidth,
         righe: terminal.viewHeight,
