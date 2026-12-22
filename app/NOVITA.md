@@ -1,3 +1,7 @@
+## 0.1.39 · 2026-12-23
+
+- Blocco per inattività: le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune. Finché lavori in una restano aperte tutte, e quando ti fermi si bloccano insieme. Una sessione con un tempo suo conta da sola.
+
 ## 0.1.34 · 2026-12-22
 
 - Installer per Windows: installa l'app per il tuo utente, senza diritti di amministratore, con la voce nel menu Start e, se vuoi, l'icona sul Desktop. Lo zip resta come versione portatile.

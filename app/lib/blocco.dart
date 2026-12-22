@@ -30,8 +30,15 @@ String testoValore(ValoreRisolto p) {
 }
 
 /// Minuti di inattività di una sessione, `null` = mai.
-int? minutiDi(VoceAlbero v) =>
-    int.tryParse(v.proprieta.where((p) => p.nome == proprietaBlocco).firstOrNull?.valore ?? '');
+int? minutiDi(VoceAlbero v) => int.tryParse(_bloccoDi(v)?.valore ?? '');
+
+/// Cartella da cui una sessione eredita i minuti, `null` se il valore è suo.
+String? cartellaMinuti(VoceAlbero v) => switch (_bloccoDi(v)) {
+  final p? when !p.locale => p.origine,
+  _ => null,
+};
+
+ValoreRisolto? _bloccoDi(VoceAlbero v) => v.proprieta.where((p) => p.nome == proprietaBlocco).firstOrNull;
 
 /// Tempo trascorso che non torna indietro e comprende la sospensione del PC: tra orologio di sistema
 /// e cronometro vale quello che e' avanzato di più.
@@ -76,6 +83,10 @@ class Inattivita {
 
   /// Una chiave mai vista comincia a contare da adesso.
   bool scaduta(String chiave, Duration limite, Duration ora) => ora - (_ultima[chiave] ??= ora) >= limite;
+
+  /// Vero se è passato il tempo dall'ultima attività di una qualsiasi: un cronometro in comune.
+  bool scaduteInsieme(Iterable<String> chiavi, Duration limite, Duration ora) =>
+      [for (final c in chiavi) scaduta(c, limite, ora)].every((s) => s);
 }
 
 /// Blocco di tutta l'app: copre anche le finestre di dialogo aperte.

@@ -277,6 +277,56 @@ void main() {
       expect(x.buffer.getText(), isNot(contains('scartato')));
     }
 
+    // Il tempo ereditato dalla cartella è in comune: chi lavora in «uno» tiene aperta anche «due».
+    bool bloccataDue() => k('bloccata:due').evaluate().isNotEmpty;
+    Future<void> lavoraInUno() async {
+      await t.tap(find.byWidgetPredicate((w) => w is TerminalView && w.terminal == term));
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    Future<void> passano(int minuti) async {
+      avanti += Duration(minutes: minuti);
+      await t.pump(const Duration(seconds: 2));
+      await t.pump();
+    }
+
+    await passano(4);
+    await lavoraInUno();
+    await passano(4);
+    expect((bloccata(), bloccataDue()), (false, false));
+    await passano(2);
+    expect((bloccata(), bloccataDue()), (true, true), reason: 'si bloccano insieme');
+    await t.pumpAndSettle();
+    await gruppo('sblocca-gruppo');
+    await t.enterText(k('sblocco:insieme'), 'principale-di-prova');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => !bloccata() && !bloccataDue(), 'riaperte insieme');
+    await t.pumpAndSettle();
+
+    // Con un tempo suo «due» conta da sola.
+    await t.tap(k('nodo:Lab/due'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+    await t.pumpAndSettle();
+    await t.tap(k('modifica:$proprietaBlocco'));
+    await t.pumpAndSettle();
+    await t.tap(k('blocco:minuti'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('1 minuto').last);
+    await t.pumpAndSettle();
+    await t.tap(k('vai-anteprima'));
+    await t.pumpAndSettle();
+    await t.tap(k('applica'));
+    await t.pumpAndSettle();
+    await lavoraInUno();
+    await passano(2);
+    expect((bloccata(), bloccataDue()), (false, true));
+    await gruppo('sblocca-gruppo');
+    await t.enterText(k('sblocco:insieme'), 'principale-di-prova');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => !bloccataDue(), 'riaperta');
+    await t.pumpAndSettle();
+
     // Un'area intera, bloccata mentre se ne guarda un'altra: le sue sessioni restano vive ma non ricevono.
     Future<void> tocca(String chiave, {int pulsante = kPrimaryButton}) async {
       await t.tap(k(chiave), buttons: pulsante);

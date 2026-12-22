@@ -349,6 +349,8 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 - Blocco automatico dopo 1, 5 o 15 minuti senza tastiera né mouse: per l'app in Opzioni, per sessione con la proprietà
   «blocco per inattività», ereditabile dalla cartella. Serve un vault, perché si sblocca con la password principale.
   Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.
+- Le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune (0.1.39): finché si lavora in una
+  restano aperte tutte, poi si bloccano insieme. Una sessione con un tempo suo conta da sola.
 - Dopo tre password errate l'attesa raddoppia, da 2 a 60 secondi.
 - Con la tastiera in un desktop RDP la scorciatoia va al server: si usa il lucchetto o il menu.
 
