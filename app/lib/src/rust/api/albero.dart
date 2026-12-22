@@ -7,7 +7,9 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `file_impronte`, `file_profili`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `testo`
+import 'passi.dart';
+
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -84,8 +86,28 @@ abstract class Archivio implements RustOpaqueInterface {
     required String portata,
   });
 
+  /// Effetto dell'import con la lista sulle cartelle `scelti` (identificativi dei gruppi).
+  AnteprimaLoginPrompts anteprimaLoginPrompts({required LoginPrompts prompts, required List<String> scelti});
+
+  /// Nodi la cui lista cambierebbe, senza applicare. `portata` come in `anteprima`.
+  List<String> anteprimaPassi({
+    required String percorso,
+    required ModoPassi modo,
+    required List<PassoLogin> passi,
+    required int timeout,
+    required String portata,
+  });
+
   /// Applica l'impostazione in un'unica transazione.
   List<String> applica({required String percorso, required String proprieta, String? valore, required String portata});
+
+  void applicaPassi({
+    required String percorso,
+    required ModoPassi modo,
+    required List<PassoLogin> passi,
+    required int timeout,
+    required String portata,
+  });
 
   /// Carica l'archivio locale; `None` se non esiste ancora.
   static Archivio? caricaLocale({String? percorso}) =>
@@ -97,6 +119,9 @@ abstract class Archivio implements RustOpaqueInterface {
 
   ConteggiImport conteggi();
 
+  /// Quanti elementi sotto la cartella tornerebbero a ereditare la lista, per ogni portata.
+  ConteggiPropagazione conteggiPassi({required String percorso});
+
   /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
   ConteggiPropagazione conteggiPropagazione({required String percorso, required String proprieta});
 
@@ -107,10 +132,15 @@ abstract class Archivio implements RustOpaqueInterface {
   static Archivio importa({required String percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioImporta(percorso: percorso);
 
+  void importaLoginPrompts({required LoginPrompts prompts, required List<String> scelti});
+
   /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
   /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
   /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
   List<String> importaProfiliXshell({String? archivio});
+
+  /// Lista effettiva di passi di una cartella o sessione.
+  PassiNodo passi({required String percorso});
 
   /// Profili definiti piu' quelli usati nell'albero e non ancora definiti (aggiunti vuoti e
   /// salvati), ordinati per nome, con il numero di sessioni che li usano.

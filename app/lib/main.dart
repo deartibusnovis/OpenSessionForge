@@ -14,9 +14,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/anteprima.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/menu.dart';
+import 'package:osf_app/passi.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
@@ -119,7 +122,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
   /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
-  void _apri(VoceAlbero v, {bool altre = false}) {
+  void _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false}) {
     final a = _archivio;
     if (a == null || v.cartella) return;
     final DatiConnessione d;
@@ -151,12 +154,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
     connessa.addListener(aggiornaMenu);
     comandi?.registrazione.addListener(aggiornaMenu);
+    comandi?.passi.addListener(aggiornaMenu);
     final Widget corpo = switch (d.protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
         archivio: widget.percorsoArchivio,
         rileggi: rileggi,
         altre: altre,
+        senzaPassi: senzaPassi,
         comandi: comandi,
         connessa: connessa,
         onTerminata: () {
@@ -194,15 +199,34 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Menu del tasto destro su una sessione.
   Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
     final schermo = Offset.zero & MediaQuery.of(context).size;
-    final altre = await showMenu<bool>(
+    final scelta = await showMenu<_Apertura>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, schermo),
-      items: const [
-        PopupMenuItem(value: false, child: Text('Connetti')),
-        PopupMenuItem(key: Key('menu:altre'), value: true, child: Text('Connetti con altre credenziali...')),
+      items: [
+        const PopupMenuItem(value: _Apertura.normale, child: Text('Connetti')),
+        const PopupMenuItem(
+          key: Key('menu:altre'),
+          value: _Apertura.altre,
+          child: Text('Connetti con altre credenziali...'),
+        ),
+        if (_haPassi(v))
+          const PopupMenuItem(
+            key: Key('menu:senza-passi'),
+            value: _Apertura.senzaPassi,
+            child: Text('Connetti senza eseguire i passi'),
+          ),
       ],
     );
-    if (altre != null && mounted) _apri(v, altre: altre);
+    if (scelta == null || !mounted) return;
+    _apri(v, altre: scelta == _Apertura.altre, senzaPassi: scelta == _Apertura.senzaPassi);
+  }
+
+  bool _haPassi(VoceAlbero v) {
+    try {
+      return _archivio?.passi(percorso: v.percorso).passi.isNotEmpty ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Avvia la registrazione dell'output di una scheda SSH, o la ferma se e' in corso.
@@ -237,9 +261,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
+  VoceMenu _voceRiesegui(_Scheda? s) => VoceMenu(
+    'Riesegui i passi dopo il login',
+    id: 'riesegui-passi',
+    azione: s?.comandi != null && s!.connessa.value && !s.comandi!.passi.value
+        ? () {
+            _vaiAScheda(_schede.indexOf(s));
+            s.comandi!.rieseguiPassi?.call();
+          }
+        : null,
+  );
+
   /// Menu del tasto destro su una scheda.
   Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
     _voceRegistra(s),
+    if (s.protocollo == 'SSH') _voceRiesegui(s),
     VoceMenu('Duplica', azione: () => _duplicaScheda(s)),
     VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
@@ -516,6 +552,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: a == null ? null : () => _profili(a),
           ),
           _menuVault(),
+          VoceMenu(
+            'Importa i Login Prompts di Xshell...',
+            id: 'login-prompts',
+            azione: a == null ? null : () => _importaPrompts(a),
+          ),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
           VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
           VoceMenu('Opzioni...', azione: _opzioni),
@@ -525,6 +566,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         'Schede',
         figli: [
           _voceRegistra(scheda),
+          _voceRiesegui(scheda),
           VoceMenu(
             'Successiva',
             scorciatoia: scSuccessiva,
@@ -811,7 +853,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
                   : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
             ),
-            const Text('Password, passphrase e righe Expect/Send di Xshell non vengono importate.'),
+            const Text(
+              'Password e passphrase di Xshell non vengono importate. I Login Prompts si importano dopo, '
+              'da Strumenti › Importa i Login Prompts.',
+            ),
             const SizedBox(height: 8),
             Expanded(
               child: ListView(
@@ -845,6 +890,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       nuovo.importaProfiliXshell(archivio: widget.percorsoArchivio);
     } catch (_) {}
     setState(() => _mostra(nuovo));
+  }
+
+  Future<void> _importaPrompts(Archivio a) async {
+    final cartella = _percorso.text.trim();
+    if (await importaLoginPrompts(context, a, cartella: cartella, percorsoArchivio: widget.percorsoArchivio)) {
+      _rileggi();
+    }
+  }
+
+  Future<void> _modificaPassi(Archivio a, VoceAlbero voce) async {
+    if (await modificaPassi(context, a, voce, percorsoArchivio: widget.percorsoArchivio)) _rileggi();
   }
 
   Future<void> _modifica(VoceAlbero voce, String proprieta) async {
@@ -894,7 +950,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           );
     if (scelta == null || !mounted) return;
 
-    final portata = await _chiediPortata(a, voce, proprieta, scelta.valore);
+    final portata = await chiediPortata(
+      context,
+      calcola: (portata) =>
+          a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore, portata: portata),
+      conta: voce.cartella ? () => a.conteggiPropagazione(percorso: voce.percorso, proprieta: proprieta) : null,
+    );
     if (portata == null || !mounted) return;
     try {
       a.applica(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore, portata: portata);
@@ -932,100 +993,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     } catch (_) {
       _noti = const {};
     }
-  }
-
-  /// Anteprima delle variazioni. Su una cartella chiede anche fin dove propagare: chi non ha un
-  /// valore proprio eredita già, propagare toglie i valori propri sotto. `null` = annullato.
-  Future<String?> _chiediPortata(Archivio a, VoceAlbero voce, String proprieta, String? valore) async {
-    List<String> calcola(String portata) =>
-        a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: valore, portata: portata);
-    var portata = 'cartella';
-    List<String> variazioni;
-    ConteggiPropagazione? conteggi;
-    try {
-      variazioni = calcola(portata);
-      if (voce.cartella) conteggi = a.conteggiPropagazione(percorso: voce.percorso, proprieta: proprieta);
-    } catch (e) {
-      _mostraErrore('$e');
-      return null;
-    }
-    String quanti(int n, String uno, String molti) => switch (n) {
-      0 => 'nessuna ha un valore proprio',
-      1 => '1 $uno torna a ereditare',
-      _ => '$n $molti tornano a ereditare',
-    };
-    return showDialog<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, aggiorna) => FinestraRidimensionabile(
-          chiave: conteggi == null ? 'anteprima-variazioni' : 'anteprima-propagazione',
-          larghezza: 560,
-          altezza: conteggi == null ? 360 : 520,
-          larghezzaMin: 380,
-          altezzaMin: conteggi == null ? 240 : 400,
-          titolo: Text('Anteprima: ${variazioni.length} variazioni'),
-          contenuto: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (conteggi case final c?) ...[
-                const Text('Chi non ha un valore proprio segue già la cartella. Applica a:'),
-                RadioGroup<String>(
-                  groupValue: portata,
-                  onChanged: (v) {
-                    if (v == null) return;
-                    aggiorna(() {
-                      portata = v;
-                      variazioni = calcola(v);
-                    });
-                  },
-                  child: Column(
-                    children: [
-                      for (final (valore, titolo, nota) in [
-                        ('cartella', 'Solo questa cartella', 'i valori propri sotto restano com\'erano'),
-                        (
-                          'sottocartelle',
-                          'Anche le sottocartelle',
-                          quanti(c.sottocartelle, 'sottocartella', 'sottocartelle'),
-                        ),
-                        (
-                          'sessioni',
-                          'Anche le sessioni di questa cartella',
-                          quanti(c.sessioni, 'sessione', 'sessioni'),
-                        ),
-                        ('ramo', 'Sottocartelle e sessioni, tutto il ramo', quanti(c.ramo, 'voce', 'voci')),
-                      ])
-                        RadioListTile<String>(
-                          key: Key('portata:$valore'),
-                          value: valore,
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(titolo),
-                          subtitle: Text(nota),
-                        ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 12),
-              ],
-              Expanded(
-                child: variazioni.isEmpty
-                    ? const Align(alignment: Alignment.topLeft, child: Text('Nessun valore effettivo cambia.'))
-                    : ListView(children: [for (final v in variazioni) Text(v)]),
-              ),
-            ],
-          ),
-          azioni: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-            FilledButton(
-              key: const Key('applica'),
-              onPressed: () => Navigator.pop(ctx, portata),
-              child: const Text('Applica'),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   /// Annulla l'ultima modifica alle proprietà, propagazione compresa.
@@ -1656,6 +1623,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
         ),
         for (final p in v.proprieta) _rigaProprieta(v, p),
+        if (_archivio case final a?) SezionePassi(archivio: a, voce: v, onModifica: () => _modificaPassi(a, v)),
       ],
     );
   }
@@ -1727,6 +1695,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 }
+
+/// Come aprire una sessione dal menu del tasto destro.
+enum _Apertura { normale, altre, senzaPassi }
 
 class _Guide {
   const _Guide(this.antenati, this.ultimo, this.figli);

@@ -56,10 +56,24 @@ Future<UsoVault> segretoDalVault(
       return UsoVault.digita;
     case EsitoVault.daApprovare:
       if (!context.mounted) return UsoVault.annulla;
-      final uso = await _chiediApprovazione(context, d);
+      final uso = await chiediApprovazione(
+        context,
+        hostDi(d),
+        d.profilo.isEmpty
+            ? 'Host o porta di questa sessione sono cambiati da quando hai salvato la password.'
+            : 'La password del profilo «${d.profilo}» non è ancora stata approvata per questo host.',
+      );
       if (uso == UsoVault.usa) approvaNelVault(rif: riferimento(d, archivio), host: [hostDi(d)]);
       return uso;
   }
+}
+
+/// Crea o sblocca il vault se serve. Falso se l'utente rinuncia.
+Future<bool> apriVault(BuildContext context, String? archivio) async {
+  final stato = statoVault(archivio: archivio);
+  if (stato.aperto) return true;
+  if (!stato.esiste) return chiediCreazione(context, archivio);
+  return await chiediSblocco(context, archivio) == UsoVault.usa;
 }
 
 /// Salva il segreto di una connessione riuscita, creando o sbloccando il vault se serve.
@@ -72,12 +86,7 @@ Future<String> salvaSegreto(
   required String segreto,
 }) async {
   const no = 'Connesso. Il segreto non è stato salvato nel vault.';
-  final stato = statoVault(archivio: archivio);
-  if (!stato.esiste) {
-    if (!await chiediCreazione(context, archivio)) return no;
-  } else if (!stato.aperto) {
-    if (await chiediSblocco(context, archivio) != UsoVault.usa) return no;
-  }
+  if (!await apriVault(context, archivio)) return no;
   final approvati = [hostDi(d)];
   if (!passphrase && d.profilo.isNotEmpty) {
     bool stesso(HostVault h) =>
@@ -92,7 +101,15 @@ Future<String> salvaSegreto(
     ];
     if (altri.isNotEmpty) {
       if (!context.mounted) return no;
-      if (await _chiediAltriHost(context, d, altri)) approvati.addAll(altri);
+      final tutti = await chiediAltriHost(
+        context,
+        altri,
+        titolo: 'Usare la password anche per altri ${altri.length} host?',
+        testo:
+            'Sono gli altri host che usano il profilo «${d.profilo}». Se scegli solo questo host, '
+            'per ognuno arriverà una conferma alla prima connessione.',
+      );
+      if (tutti) approvati.addAll(altri);
     }
   }
   await salvaNelVault(rif: riferimento(d, archivio), passphrase: passphrase, segreto: segreto, approvati: approvati);
@@ -324,7 +341,8 @@ Future<void> chiediCambio(BuildContext context, String? archivio) async {
   }
 }
 
-Future<UsoVault> _chiediApprovazione(BuildContext context, DatiConnessione d) => _mostra(
+/// Conferma prima di inviare un segreto salvato a un host nuovo; `perche` spiega cosa e' cambiato.
+Future<UsoVault> chiediApprovazione(BuildContext context, HostVault host, String perche) => _mostra(
   context,
   Builder(
     builder: (ctx) => FinestraRidimensionabile(
@@ -340,16 +358,12 @@ Future<UsoVault> _chiediApprovazione(BuildContext context, DatiConnessione d) =>
           children: [
             const SizedBox(height: 4),
             Text(
-              testoHost(hostDi(d)),
+              testoHost(host),
               key: const Key('vault:host'),
               style: const TextStyle(fontFamily: Osf.mono),
             ),
             const SizedBox(height: 8),
-            Text(
-              d.profilo.isEmpty
-                  ? 'Host o porta di questa sessione sono cambiati da quando hai salvato la password.'
-                  : 'La password del profilo «${d.profilo}» non è ancora stata approvata per questo host.',
-            ),
+            Text(perche),
           ],
         ),
       ),
@@ -370,8 +384,14 @@ Future<UsoVault> _chiediApprovazione(BuildContext context, DatiConnessione d) =>
   ),
 );
 
-/// Vero = approva anche gli altri host del profilo.
-Future<bool> _chiediAltriHost(BuildContext context, DatiConnessione d, List<HostVault> altri) async =>
+/// Vero = approva gli host elencati.
+Future<bool> chiediAltriHost(
+  BuildContext context,
+  List<HostVault> altri, {
+  required String titolo,
+  required String testo,
+  String rifiuto = 'Solo questo host',
+}) async =>
     await _mostra(
       context,
       Builder(
@@ -381,15 +401,12 @@ Future<bool> _chiediAltriHost(BuildContext context, DatiConnessione d, List<Host
           altezza: 420,
           larghezzaMin: 380,
           altezzaMin: 260,
-          titolo: Text('Usare la password anche per altri ${altri.length} host?'),
+          titolo: Text(titolo),
           contenuto: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const SizedBox(height: 4),
-              Text(
-                'Sono gli altri host che usano il profilo «${d.profilo}». Se scegli solo questo host, '
-                'per ognuno arriverà una conferma alla prima connessione.',
-              ),
+              Text(testo),
               const SizedBox(height: 8),
               Expanded(
                 child: ListView(
@@ -405,7 +422,7 @@ Future<bool> _chiediAltriHost(BuildContext context, DatiConnessione d, List<Host
             TextButton(
               key: const Key('vault:solo-questo'),
               onPressed: () => Navigator.pop(ctx, UsoVault.digita),
-              child: const Text('Solo questo host'),
+              child: Text(rifiuto),
             ),
             FilledButton(
               key: const Key('vault:tutti'),

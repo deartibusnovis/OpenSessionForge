@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
@@ -35,6 +35,9 @@ jobs:
       - run: flutter test integration_test/accesso_test.dart -d windows
       - run: flutter test integration_test/menu_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
+      - run: flutter test integration_test/passi_test.dart -d windows
+      - run: cargo test
+        working-directory: app/rust
 
   zip:
     runs-on: windows-latest

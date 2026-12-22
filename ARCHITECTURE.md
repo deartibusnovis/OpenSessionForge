@@ -33,6 +33,8 @@ Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole
 - La lista è una proprietà ereditabile con un tipo proprio (`Nodo::passi`): prima di una modifica o di uno spostamento va mostrata anche `Albero::anteprima_passi`.
 - Un passo segreto contiene solo la fonte: password del profilo o risposta propria. Il segreto è legato all'identificatore del passo, unico in tutto l'albero.
 - Il motore sta tra la shell e l'interfaccia, dentro Rust. Terminale, registrazione e agenti ricevono l'output già mascherato.
+- Nell'app il motore lavora in `app/rust/src/esecuzione.rs`, tra la lettura della shell e l'invio dei tasti. Dart dice quali dati ha digitato l'utente: le risposte automatiche del terminale non fermano la sequenza.
+- Le risposte salvate si leggono dal vault solo al loro turno. A Dart arriva solo se ci sono.
 - Con almeno una lista l'archivio passa alla versione 2, che le app precedenti rifiutano. Una copia della versione 1 resta in `archivio.v1.json`.
 - I Login Prompts si rileggono dai file di Xshell: l'archivio ne ha svuotato le risposte, anche quelle visibili.
 

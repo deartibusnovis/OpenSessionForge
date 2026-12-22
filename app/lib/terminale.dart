@@ -7,9 +7,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/menu.dart';
+import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/passi.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
@@ -38,6 +40,12 @@ class ComandiTerminale {
   void Function(String percorso)? registra;
   VoidCallback? fermaRegistrazione;
 
+  /// Riesegue dal primo i passi dopo il login (R10).
+  VoidCallback? rieseguiPassi;
+
+  /// Vero mentre i passi sono in esecuzione.
+  final passi = ValueNotifier(false);
+
   /// File in cui si sta registrando, `null` se ferma.
   final registrazione = ValueNotifier<String?>(null);
 }
@@ -51,6 +59,7 @@ class PaginaTerminale extends StatefulWidget {
     this.archivio,
     this.rileggi,
     this.altre = false,
+    this.senzaPassi = false,
     this.connessa,
     this.onTerminata,
     this.comandi,
@@ -65,6 +74,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Alla prima connessione mostra subito la finestra completa delle credenziali.
   final bool altre;
+
+  /// Si connette senza eseguire i passi dopo il login; si possono lanciare dal menu della scheda.
+  final bool senzaPassi;
 
   /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
   final ValueNotifier<bool>? connessa;
@@ -94,6 +106,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   StreamSubscription<EventoTerminale>? _flusso;
   String _stato = 'Non connesso';
   bool _connessione = false;
+
+  /// Avanzamento dei passi dopo il login; `null` se non c'è nulla da mostrare.
+  StatoPassi? _passi;
+
+  /// Vero mentre xterm elabora l'output: ciò che risponde da solo (posizione del cursore, tipo di
+  /// terminale) non è un tasto e non deve fermare i passi.
+  bool _rispondeDaSolo = false;
 
   /// Dimensione del carattere di questa scheda: Ctrl+rotella la cambia, Ctrl+0 la ripristina.
   double _carattere = stileTerminale.fontSize;
@@ -144,7 +163,12 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   /// Testo arrivato dal server: allo schermo e, se attiva, alla registrazione.
   void _ricevi(String dati) {
-    terminal.write(dati);
+    _rispondeDaSolo = true;
+    try {
+      terminal.write(dati);
+    } finally {
+      _rispondeDaSolo = false;
+    }
     try {
       _registrazione?.aggiungi(dati);
     } catch (e) {
@@ -213,6 +237,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..selezionaTutto = _selezionaTutto
       ..zoom = _zoom
       ..registra = _registra
+      ..rieseguiPassi = _rieseguiPassi
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
@@ -234,6 +259,21 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       if (_stato == 'Verifica host...') setState(() => _stato = 'Annullato');
       return;
     }
+    final PassiPreparati? passi;
+    try {
+      passi = d.protocollo != 'SSH' || widget.senzaPassi
+          ? null
+          : await preparaPassi(context, d, archivio: widget.archivio, alLogin: true);
+    } catch (e) {
+      if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e)}');
+      return;
+    }
+    if (!mounted) return;
+    if (passi == null && !widget.senzaPassi) {
+      setState(() => _stato = 'Annullato');
+      return;
+    }
+    var connessa = false;
     final proseguita = await accedi(
       context,
       d,
@@ -247,19 +287,63 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _password.text = c.metodo == 'password' ? c.password : '';
         _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
         _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
-        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio) : null);
+        final errore = await _connetti(
+          vault: c.dalVault ? riferimento(d, widget.archivio) : null,
+          passi: passi?.connessione(c),
+        );
+        connessa = errore == null;
         _password.clear();
         _passphrase.clear();
         return errore;
       },
     );
-    if (!proseguita && mounted) setState(() => _stato = 'Annullato');
+    if (!mounted) return;
+    if (!proseguita) setState(() => _stato = 'Annullato');
+    if (connessa && passi != null) await _salvaRisposte(passi);
+  }
+
+  Future<void> _salvaRisposte(PassiPreparati passi) async {
+    String? esito;
+    try {
+      esito = await passi.salva(context);
+    } catch (e) {
+      esito = 'Risposte dei passi non salvate: ${testoErrore(e)}';
+    }
+    if (esito != null) _avvisa(esito);
+  }
+
+  void _avvisa(String testo) {
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
+  }
+
+  Future<void> _rieseguiPassi() async {
+    final t = _remoto;
+    final d = widget.rileggi?.call() ?? widget.dati;
+    if (t == null || d == null) return;
+    try {
+      final passi = await preparaPassi(context, d, archivio: widget.archivio, alLogin: false);
+      final lista = passi?.connessione();
+      // Nel frattempo la connessione può essere caduta.
+      if (passi == null || _remoto != t) return;
+      if (lista == null) return _avvisa('Questa sessione non ha passi dopo il login');
+      await t.eseguiPassi(passi: lista);
+      await _salvaRisposte(passi);
+    } catch (e) {
+      _avvisa(testoErrore(e));
+    }
+    _vista.currentState?.requestKeyboard();
+  }
+
+  void _mostraPassi(StatoPassi? s) {
+    setState(() => _passi = s?.fase == FasePassi.finita ? null : s);
+    widget.comandi?.passi.value = passiInCorso(s);
   }
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
   /// Con `vault` il segreto lo legge Rust.
-  Future<Object?> _connetti({RiferimentoVault? vault}) async {
+  Future<Object?> _connetti({RiferimentoVault? vault, PassiConnessione? passi}) async {
     setState(() {
+      _passi = null;
       _connessione = true;
       _stato = 'Connessione...';
     });
@@ -277,6 +361,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           // oppure server solo interattivi).
           interattiva: true,
           vault: vault,
+          passi: passi,
         ),
         colonne: terminal.viewWidth,
         righe: terminal.viewHeight,
@@ -290,6 +375,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       var terminata = false;
       _flusso = t.uscita().listen((ev) {
         if (ev.dati.isNotEmpty) decodifica.add(ev.dati);
+        if (ev.passi case final s?) _mostraPassi(s);
         if (ev.uscita != null) {
           terminata = true;
           setState(() => _stato = 'Uscita ${ev.uscita}');
@@ -308,7 +394,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
         }
       });
-      terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo));
+      terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo), utente: !_rispondeDaSolo);
       terminal.onResize = (c, r, _, _) {
         _registrazione?.estrattore.larghezza = c;
         t.ridimensiona(colonne: c, righe: r);
@@ -398,16 +484,32 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                   _campo(_passphrase, 'passphrase', segreto: true),
                   FilledButton(
                     key: const Key('connetti'),
-                    onPressed: _connessione ? null : _connetti,
+                    onPressed: _connessione ? null : () => _connetti(),
                     child: const Text('Connetti'),
                   ),
                 ],
               ),
             )
           else
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _disconnetti, child: const Text('Disconnetti')),
+            Row(
+              children: [
+                Expanded(
+                  child: _passi == null
+                      ? const SizedBox()
+                      : StrisciaPassi(
+                          stato: _passi!,
+                          onFerma: () {
+                            _remoto?.fermaPassi();
+                            _vista.currentState?.requestKeyboard();
+                          },
+                          onChiudi: () {
+                            _mostraPassi(null);
+                            _vista.currentState?.requestKeyboard();
+                          },
+                        ),
+                ),
+                TextButton(onPressed: _disconnetti, child: const Text('Disconnetti')),
+              ],
             ),
           Expanded(
             // Un clic ovunque nel terminale riprende focus e tastiera, anche se il gesto diventa

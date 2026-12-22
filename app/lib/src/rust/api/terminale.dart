@@ -7,10 +7,12 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'passi.dart';
 import 'vault.dart';
 
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `RispostaDart`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `rispondi`, `rispondi`
+// These functions are ignored because they are not marked as `pub`: `compi`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `Passi`, `RispostaDart`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `rispondi`, `rispondi`
 
 /// Ricava l'impronta della chiave host senza autenticarsi, per la conferma al primo uso.
 Future<String> sondaImprontaSsh({required String host, required int porta}) =>
@@ -29,9 +31,17 @@ abstract class Terminale implements RustOpaqueInterface {
   }) =>
       RustLib.instance.api.crateApiTerminaleTerminaleConnetti(p: p, colonne: colonne, righe: righe, rispondi: rispondi);
 
+  /// Riesegue dal primo passo la lista attuale della sessione. Errore se una e' in corso.
+  Future<void> eseguiPassi({required PassiConnessione passi});
+
+  /// Ferma i passi dopo il login; la sessione resta aperta.
+  Future<void> fermaPassi();
+
   Future<void> ridimensiona({required int colonne, required int righe});
 
-  Future<void> scrivi({required List<int> dati});
+  /// `utente`: vero se l'ha digitato o incollato l'utente, falso per le risposte automatiche del
+  /// terminale, che non fermano i passi dopo il login.
+  Future<void> scrivi({required List<int> dati, required bool utente});
 
   /// Flusso dell'output remoto; va chiamato una sola volta.
   Stream<EventoTerminale> uscita();
@@ -65,10 +75,13 @@ class EventoTerminale {
   /// Vero sull'ultimo evento: il canale e' chiuso.
   final bool chiuso;
 
-  const EventoTerminale({required this.dati, this.uscita, required this.chiuso});
+  /// Avanzamento dei passi dopo il login, quando cambia.
+  final StatoPassi? passi;
+
+  const EventoTerminale({required this.dati, this.uscita, required this.chiuso, this.passi});
 
   @override
-  int get hashCode => dati.hashCode ^ uscita.hashCode ^ chiuso.hashCode;
+  int get hashCode => dati.hashCode ^ uscita.hashCode ^ chiuso.hashCode ^ passi.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -77,7 +90,26 @@ class EventoTerminale {
           runtimeType == other.runtimeType &&
           dati == other.dati &&
           uscita == other.uscita &&
-          chiuso == other.chiuso;
+          chiuso == other.chiuso &&
+          passi == other.passi;
+}
+
+enum FasePassi {
+  /// Si attende il testo del passo.
+  attesa,
+
+  /// Invio invia il segreto, un altro tasto ferma.
+  conferma,
+  finita,
+  timeout,
+  fermatiDaUtente,
+
+  /// Risposta mancante, vault bloccato o host non approvato.
+  senzaRisposta,
+
+  /// Il prompt e' sparito prima dell'invio.
+  promptCambiato,
+  connessioneChiusa,
 }
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -99,6 +131,9 @@ class ParametriSsh {
   /// Prende dal vault la passphrase (se c'e' `chiave`) o la password, invece che da qui sopra.
   final RiferimentoVault? vault;
 
+  /// Passi dopo il login (R10) da eseguire appena si apre la shell.
+  final PassiConnessione? passi;
+
   const ParametriSsh({
     required this.host,
     required this.porta,
@@ -109,6 +144,7 @@ class ParametriSsh {
     this.passphrase,
     required this.interattiva,
     this.vault,
+    this.passi,
   });
 
   @override
@@ -121,7 +157,8 @@ class ParametriSsh {
       chiave.hashCode ^
       passphrase.hashCode ^
       interattiva.hashCode ^
-      vault.hashCode;
+      vault.hashCode ^
+      passi.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -136,5 +173,43 @@ class ParametriSsh {
           chiave == other.chiave &&
           passphrase == other.passphrase &&
           interattiva == other.interattiva &&
-          vault == other.vault;
+          vault == other.vault &&
+          passi == other.passi;
+}
+
+/// Dove sono arrivati i passi dopo il login. Non contiene cio' che viene inviato.
+class StatoPassi {
+  final FasePassi fase;
+
+  /// Da 1.
+  final int passo;
+  final int totale;
+
+  /// Testo atteso dal passo, vuoto se basta l'output fermo.
+  final String atteso;
+
+  /// Secondi di attesa per passo.
+  final int timeout;
+
+  const StatoPassi({
+    required this.fase,
+    required this.passo,
+    required this.totale,
+    required this.atteso,
+    required this.timeout,
+  });
+
+  @override
+  int get hashCode => fase.hashCode ^ passo.hashCode ^ totale.hashCode ^ atteso.hashCode ^ timeout.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StatoPassi &&
+          runtimeType == other.runtimeType &&
+          fase == other.fase &&
+          passo == other.passo &&
+          totale == other.totale &&
+          atteso == other.atteso &&
+          timeout == other.timeout;
 }

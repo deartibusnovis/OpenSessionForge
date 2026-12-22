@@ -12,10 +12,10 @@ delle variazioni prima di applicarle.
 ## Archivio locale
 
 All'avvio l'app carica `%APPDATA%\OpenSessionForge\archivio.json` (su Linux `~/.config/opensessionforge/`).
-Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti (o il laboratorio sintetico) e importa
+Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti, anche se spostati su OneDrive (o il laboratorio sintetico) e importa
 in sola lettura (l'icona della cartella accanto al percorso apre il selettore di sistema): l'anteprima mostra sessioni importate, parziali ed escluse e il file si scrive solo dopo
 «Salva archivio». Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (restano
-le chiavi, con valore vuoto). «Reimporta» sostituisce l'archivio: per ora le modifiche fatte nell'app
+le chiavi, con valore vuoto): i Login Prompts si importano a parte come passi dopo il login. «Reimporta» sostituisce l'archivio: per ora le modifiche fatte nell'app
 su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano subito.
 
 ## Aprire le sessioni
@@ -62,6 +62,27 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Mancano ancora: blocco per inattività, ritardo dopo i tentativi errati, Windows Hello (R15) e Dashlane.
 - Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
+
+## Passi dopo il login (0.1.8)
+
+Una cartella o una sessione SSH può avere una lista di passi «attendi / invia», eseguita appena si apre la shell.
+Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sostituisce per intero quella ereditata.
+
+- «Attendi» è un testo letterale, da trovare sulla riga del cursore. Vuoto: il passo parte quando l'output è fermo.
+- Un passo invia un testo, una risposta segreta propria o la password del profilo. Le risposte segrete vanno nel
+  vault e valgono solo per gli host approvati; il testo resta in chiaro nell'archivio, e l'editor avvisa se il
+  testo atteso sembra una richiesta di password.
+- Le risposte mancanti si chiedono prima di connettersi, per quella sola volta o con «Ricorda nel vault».
+- «Chiedi conferma prima di inviare» ferma la sequenza sul prompt finché premi Invio. Si accende da sola se il segreto
+  segue un `ssh` o un `telnet`.
+- La striscia sopra il terminale dice a che punto è la sequenza. «Ferma», un tasto, un prompt che non arriva in tempo
+  o una risposta mancante la fermano, e la sessione resta aperta.
+- Tasto destro sulla scheda: «Riesegui i passi dopo il login». Tasto destro sulla sessione: «Connetti senza eseguire i passi».
+- Strumenti › Importa i Login Prompts legge la cartella Sessions indicata nella barra, dopo l'import delle sessioni.
+  Propone di mettere le liste uguali sulla cartella; le risposte nascoste restano da compilare.
+- Togliere un passo non toglie la sua risposta dal vault, così «Annulla» la ritrova: si elimina da Strumenti › Vault.
+- Con almeno una lista l'archivio passa alla versione 2, che la 0.1.7 non legge. La copia precedente è `archivio.v1.json`.
+- «Reimporta» sostituisce l'archivio, passi compresi.
 
 ## Menu, scorciatoie e opzioni (0.1.4)
 

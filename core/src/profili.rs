@@ -202,9 +202,7 @@ impl Profili {
             .ok_or_else(|| ErroreProfili::Inesistente(nome.to_owned()))?;
         let nuovo = p.id.is_empty();
         if nuovo {
-            let mut b = [0; 16];
-            getrandom::fill(&mut b).map_err(|e| ErroreProfili::Io(io::Error::other(e.to_string())))?;
-            p.id = b.iter().map(|x| format!("{x:02x}")).collect();
+            p.id = crate::passi::id_casuale().map_err(ErroreProfili::Io)?;
         }
         Ok((p.id.clone(), nuovo))
     }

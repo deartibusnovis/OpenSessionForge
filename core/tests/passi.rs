@@ -181,7 +181,7 @@ fn i_gruppi_non_cambiano_i_passi_delle_sessioni() {
         .map(|g| (albero.percorso(&g.cartella).unwrap(), g.sessioni.len()))
         .collect();
     assert_eq!(gruppi.len(), 2, "{nomi:?}");
-    assert!(nomi.contains(&("Azienda".into(), 3)) && nomi.contains(&("Azienda/Rete".into(), 2)));
+    assert!(nomi.contains(&("Azienda/Linux".into(), 3)) && nomi.contains(&("Azienda/Rete".into(), 2)));
 
     for scelta in 0..4 {
         let scelti: Vec<_> = gruppi

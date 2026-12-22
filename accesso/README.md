@@ -1,7 +1,7 @@
 # osf-accesso · passi dopo il login (R10)
 
 Esegue la lista «attendi / invia» di una sessione SSH: comandi dopo la connessione e Login Prompts di Xshell.
-Il modulo non è ancora collegato all'app. Il modello dei passi e l'import stanno in `core/` (`passi`, `import_passi`).
+Nell'app lo usa `app/rust/src/esecuzione.rs`. Il modello dei passi e l'import stanno in `core/` (`passi`, `import_passi`).
 
 `Motore` è una macchina a stati senza rete né orologio: riceve output, tasti e tempo, e restituisce le azioni da compiere. L'uso è descritto in testa a [src/lib.rs](src/lib.rs).
 
@@ -23,6 +23,6 @@ Il modulo non è ancora collegato all'app. Il modello dei passi e l'import stann
 - L'approvazione riguarda l'host della sessione, non quelli raggiunti con un `ssh` lanciato da un passo.
 - La maschera riconosce il segreto identico: non quello spezzato, trasformato o rimandato con pause oltre 150 ms.
 - Gli spostamenti del cursore si ignorano: un prompt disegnato a tutto schermo può non essere riconosciuto.
-- Il motore è provato con output simulato, non ancora con server reali.
+- Provato con output simulato e, tramite l'app, con un sshd Linux di laboratorio (bash e `su`). Non ancora con apparati di rete.
 
 Prove: `cargo test`, solo con dati sintetici.

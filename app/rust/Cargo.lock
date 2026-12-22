@@ -1673,6 +1673,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "known-folders"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a1886916523694cd6ea3d175f03a1e5010699a2a4cc13696d83d7bea1d80638"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1969,6 +1978,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "osf-accesso"
+version = "0.0.1"
+dependencies = [
+ "osf-core",
+ "zeroize",
+]
+
+[[package]]
 name = "osf-core"
 version = "0.0.1"
 dependencies = [
@@ -2021,11 +2038,14 @@ dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "futures",
+ "known-folders",
+ "osf-accesso",
  "osf-core",
  "osf-rdp",
  "osf-ssh",
  "osf-vault",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

@@ -132,7 +132,8 @@ fn leggi_documento(doc: &Documento, rel: &str) -> (Option<ListaPassi>, Vec<Strin
     (Some(lista), note)
 }
 
-fn parla_di_segreti(attendi: &str) -> bool {
+/// Vero se il testo atteso sembra una richiesta di password: la risposta va trattata da segreto.
+pub fn parla_di_segreti(attendi: &str) -> bool {
     let a = attendi.to_lowercase();
     // «assword» copre sia Password sia la forma abbreviata usata per ignorare la maiuscola.
     ["assword", "passphrase", "passcode", "secret", "token", "otp"]
@@ -176,8 +177,20 @@ fn e_ssh(n: &Nodo) -> bool {
     n.tipo == Tipo::Sessione(Protocollo::Ssh)
 }
 
+/// Vero se le sessioni stanno tutte nella stessa sottocartella: la lista va proposta li', non sopra.
+fn in_una_sottocartella(albero: &Albero, cartella: &str, sessioni: &[Id]) -> bool {
+    albero
+        .nodi()
+        .filter(|n| n.genitore.as_deref() == Some(cartella) && n.tipo == Tipo::Cartella)
+        .any(|c| {
+            let sotto: BTreeSet<&str> = albero.discendenti(&c.id).iter().map(|n| n.id.as_str()).collect();
+            sessioni.iter().all(|s| sotto.contains(s.as_str()))
+        })
+}
+
 /// Cartelle su cui conviene mettere una lista: dall'alto, la lista piu' frequente nel ramo se la
-/// usano almeno due sessioni e se non e' gia' quella proposta piu' in alto.
+/// usano almeno due sessioni, sulla cartella piu' vicina che le contiene tutte e se non e' gia'
+/// quella proposta piu' in alto.
 pub fn proponi(albero: &Albero, letti: &[PassiLetti]) -> Vec<Gruppo> {
     let liste = liste(albero, letti);
     let mut out = Vec::new();
@@ -203,6 +216,7 @@ pub fn proponi(albero: &Albero, letti: &[PassiLetti]) -> Vec<Gruppo> {
         if let Some((lista, sessioni)) = gruppi.into_iter().next()
             && sessioni.len() >= 2
             && !sopra.is_some_and(|s| stessa(s, lista))
+            && !in_una_sottocartella(albero, &cartella.id, &sessioni)
         {
             sopra = Some(lista);
             out.push(Gruppo {

@@ -27,6 +27,7 @@
 // Section: imports
 
 use crate::api::albero::*;
+use crate::api::passi::*;
 use crate::api::rdp::*;
 use crate::api::terminale::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
@@ -41,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -972958389;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2114630775;
 
 // Section: executor
 
@@ -203,6 +204,130 @@ fn wire__crate__api__albero__Archivio_anteprima_impl(
         },
     )
 }
+fn wire__crate__api__albero__Archivio_anteprima_login_prompts_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_anteprima_login_prompts",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_prompts = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>,
+            >>::sse_decode(&mut deserializer);
+            let api_scelti = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let mut api_prompts_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_prompts,
+                                1,
+                                false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            1 => api_prompts_guard = Some(api_prompts.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let api_prompts_guard = api_prompts_guard.unwrap();
+                    let output_ok = crate::api::albero::Archivio::anteprima_login_prompts(
+                        &*api_that_guard,
+                        &*api_prompts_guard,
+                        api_scelti,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__albero__Archivio_anteprima_passi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_anteprima_passi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_percorso = <String>::sse_decode(&mut deserializer);
+            let api_modo = <crate::api::passi::ModoPassi>::sse_decode(&mut deserializer);
+            let api_passi = <Vec<crate::api::passi::PassoLogin>>::sse_decode(&mut deserializer);
+            let api_timeout = <u32>::sse_decode(&mut deserializer);
+            let api_portata = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::albero::Archivio::anteprima_passi(
+                        &*api_that_guard,
+                        api_percorso,
+                        api_modo,
+                        api_passi,
+                        api_timeout,
+                        api_portata,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__albero__Archivio_applica_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -253,6 +378,66 @@ fn wire__crate__api__albero__Archivio_applica_impl(
                         api_percorso,
                         api_proprieta,
                         api_valore,
+                        api_portata,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__albero__Archivio_applica_passi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_applica_passi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_percorso = <String>::sse_decode(&mut deserializer);
+            let api_modo = <crate::api::passi::ModoPassi>::sse_decode(&mut deserializer);
+            let api_passi = <Vec<crate::api::passi::PassoLogin>>::sse_decode(&mut deserializer);
+            let api_timeout = <u32>::sse_decode(&mut deserializer);
+            let api_portata = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, true,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref_mut()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let mut api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::albero::Archivio::applica_passi(
+                        &mut *api_that_guard,
+                        api_percorso,
+                        api_modo,
+                        api_passi,
+                        api_timeout,
                         api_portata,
                     )?;
                     Ok(output_ok)
@@ -391,6 +576,58 @@ fn wire__crate__api__albero__Archivio_conteggi_impl(
                     Result::<_, ()>::Ok(crate::api::albero::Archivio::conteggi(&*api_that_guard))?;
                 Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__albero__Archivio_conteggi_passi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_conteggi_passi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_percorso = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::albero::Archivio::conteggi_passi(
+                        &*api_that_guard,
+                        api_percorso,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
         },
     )
 }
@@ -534,6 +771,70 @@ fn wire__crate__api__albero__Archivio_importa_impl(
         },
     )
 }
+fn wire__crate__api__albero__Archivio_importa_login_prompts_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_importa_login_prompts",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_prompts = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>,
+            >>::sse_decode(&mut deserializer);
+            let api_scelti = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let mut api_prompts_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, true,
+                            ),
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_prompts,
+                                1,
+                                false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref_mut()),
+                            1 => api_prompts_guard = Some(api_prompts.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let mut api_that_guard = api_that_guard.unwrap();
+                    let api_prompts_guard = api_prompts_guard.unwrap();
+                    let output_ok = crate::api::albero::Archivio::importa_login_prompts(
+                        &mut *api_that_guard,
+                        &*api_prompts_guard,
+                        api_scelti,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__albero__Archivio_importa_profili_xshell_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -580,6 +881,56 @@ fn wire__crate__api__albero__Archivio_importa_profili_xshell_impl(
                         &mut *api_that_guard,
                         api_archivio,
                     )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__albero__Archivio_passi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_passi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_percorso = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok =
+                        crate::api::albero::Archivio::passi(&*api_that_guard, api_percorso)?;
                     Ok(output_ok)
                 })(),
             )
@@ -1393,6 +1744,215 @@ fn wire__crate__api__rdp__DesktopRdp_testo_impl(
         },
     )
 }
+fn wire__crate__api__passi__LoginPrompts_gruppi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LoginPrompts_gruppi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>,
+            >>::sse_decode(&mut deserializer);
+            let api_archivio = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let mut api_archivio_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_archivio,
+                                1,
+                                false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            1 => api_archivio_guard = Some(api_archivio.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let api_archivio_guard = api_archivio_guard.unwrap();
+                    let output_ok = crate::api::passi::LoginPrompts::gruppi(
+                        &*api_that_guard,
+                        &*api_archivio_guard,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__passi__LoginPrompts_leggi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LoginPrompts_leggi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_cartella = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_archivio_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_archivio,
+                                0,
+                                false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_archivio_guard = Some(api_archivio.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_archivio_guard = api_archivio_guard.unwrap();
+                    let output_ok =
+                        crate::api::passi::LoginPrompts::leggi(&*api_archivio_guard, api_cartella)?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__passi__LoginPrompts_note_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LoginPrompts_note",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::passi::LoginPrompts::note(&*api_that_guard))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__passi__LoginPrompts_trovati_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LoginPrompts_trovati",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok(crate::api::passi::LoginPrompts::trovati(
+                    &*api_that_guard,
+                ))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__terminale__Terminale_chiudi_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1497,6 +2057,123 @@ fn wire__crate__api__terminale__Terminale_connetti_impl(
         },
     )
 }
+fn wire__crate__api__terminale__Terminale_esegui_passi_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Terminale_esegui_passi",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>,
+            >>::sse_decode(&mut deserializer);
+            let api_passi = <crate::api::passi::PassiConnessione>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::terminale::Terminale::esegui_passi(
+                            &*api_that_guard,
+                            api_passi,
+                        )
+                        .await?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__terminale__Terminale_ferma_passi_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Terminale_ferma_passi",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, ()>(
+                    (move || async move {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => {
+                                    api_that_guard =
+                                        Some(api_that.lockable_decode_async_ref().await)
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = Result::<_, ()>::Ok({
+                            crate::api::terminale::Terminale::ferma_passi(&*api_that_guard).await;
+                        })?;
+                        Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__terminale__Terminale_ridimensiona_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1585,6 +2262,7 @@ fn wire__crate__api__terminale__Terminale_scrivi_impl(
                 flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>,
             >>::sse_decode(&mut deserializer);
             let api_dati = <Vec<u8>>::sse_decode(&mut deserializer);
+            let api_utente = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -1606,9 +2284,12 @@ fn wire__crate__api__terminale__Terminale_scrivi_impl(
                             }
                         }
                         let api_that_guard = api_that_guard.unwrap();
-                        let output_ok =
-                            crate::api::terminale::Terminale::scrivi(&*api_that_guard, api_dati)
-                                .await?;
+                        let output_ok = crate::api::terminale::Terminale::scrivi(
+                            &*api_that_guard,
+                            api_dati,
+                            api_utente,
+                        )
+                        .await?;
                         Ok(output_ok)
                     })()
                     .await,
@@ -1705,6 +2386,46 @@ fn wire__crate__api__vault__approva_nel_vault_impl(
             transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                 (move || {
                     let output_ok = crate::api::vault::approva_nel_vault(api_rif, api_host)?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__passi__approva_risposta_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "approva_risposta",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_sessione = <String>::sse_decode(&mut deserializer);
+            let api_passo = <String>::sse_decode(&mut deserializer);
+            let api_host = <crate::api::vault::HostVault>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::passi::approva_risposta(
+                        api_archivio,
+                        api_sessione,
+                        api_passo,
+                        api_host,
+                    )?;
                     Ok(output_ok)
                 })(),
             )
@@ -1946,6 +2667,37 @@ fn wire__crate__api__albero__chiavi_note_impl(
         },
     )
 }
+fn wire__crate__api__passi__chiede_un_segreto_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "chiede_un_segreto",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_attendi = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::passi::chiede_un_segreto(api_attendi))?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__albero__compila_profilo_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1985,6 +2737,40 @@ fn wire__crate__api__albero__compila_profilo_impl(
                     Ok(output_ok)
                 })(),
             )
+        },
+    )
+}
+fn wire__crate__api__passi__controlla_passi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "controlla_passi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_passi = <Vec<crate::api::passi::PassoLogin>>::sse_decode(&mut deserializer);
+            let api_timeout = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Result::<_, ()>::Ok(crate::api::passi::controlla_passi(
+                    api_passi,
+                    api_timeout,
+                ))?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2054,6 +2840,39 @@ fn wire__crate__api__vault__elimina_dal_vault_impl(
                 (move || {
                     let output_ok =
                         crate::api::vault::elimina_dal_vault(api_archivio, api_ambito, api_id)?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__passi__host_dei_passi_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "host_dei_passi",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_passi = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::passi::host_dei_passi(api_archivio, api_passi)?;
                     Ok(output_ok)
                 })(),
             )
@@ -2196,6 +3015,72 @@ fn wire__crate__api__vault__minimo_principale_impl(
         },
     )
 }
+fn wire__crate__api__passi__nuovo_id_passo_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "nuovo_id_passo",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::passi::nuovo_id_passo()?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
+fn wire__crate__api__passi__passi_sessione_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "passi_sessione",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_sessione = <String>::sse_decode(&mut deserializer);
+            let api_host = <crate::api::vault::HostVault>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok =
+                        crate::api::passi::passi_sessione(api_archivio, api_sessione, api_host)?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__albero__percorso_archivio_locale_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2303,6 +3188,39 @@ fn wire__crate__api__albero__ricorda_impronta_impl(
         },
     )
 }
+fn wire__crate__api__passi__risposte_salvate_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "risposte_salvate",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_passi = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::passi::risposte_salvate(api_archivio, api_passi)?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__vault__salva_nel_vault_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2346,6 +3264,46 @@ fn wire__crate__api__vault__salva_nel_vault_impl(
         },
     )
 }
+fn wire__crate__api__passi__salva_risposta_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "salva_risposta",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            let api_sessione = <Option<String>>::sse_decode(&mut deserializer);
+            let api_risposta = <crate::api::passi::RispostaPasso>::sse_decode(&mut deserializer);
+            let api_approvati = <Vec<crate::api::vault::HostVault>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::passi::salva_risposta(
+                        api_archivio,
+                        api_sessione,
+                        api_risposta,
+                        api_approvati,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__vault__sblocca_vault_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -2380,6 +3338,37 @@ fn wire__crate__api__vault__sblocca_vault_impl(
                     })(),
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__passi__segreti_dopo_un_salto_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "segreti_dopo_un_salto",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_passi = <Vec<crate::api::passi::PassoLogin>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::passi::segreti_dopo_un_salto(api_passi))?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -2576,6 +3565,9 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>
 );
 
@@ -2604,6 +3596,16 @@ impl SseDecode for DesktopRdp {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for LoginPrompts {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -2639,6 +3641,16 @@ impl SseDecode
 
 impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2685,6 +3697,18 @@ impl SseDecode for String {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <Vec<u8>>::sse_decode(deserializer);
         return String::from_utf8(inner).unwrap();
+    }
+}
+
+impl SseDecode for crate::api::passi::AnteprimaLoginPrompts {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_variazioni = <Vec<String>>::sse_decode(deserializer);
+        let mut var_daCompilare = <u32>::sse_decode(deserializer);
+        return crate::api::passi::AnteprimaLoginPrompts {
+            variazioni: var_variazioni,
+            da_compilare: var_daCompilare,
+        };
     }
 }
 
@@ -2797,10 +3821,30 @@ impl SseDecode for crate::api::terminale::EventoTerminale {
         let mut var_dati = <Vec<u8>>::sse_decode(deserializer);
         let mut var_uscita = <Option<u32>>::sse_decode(deserializer);
         let mut var_chiuso = <bool>::sse_decode(deserializer);
+        let mut var_passi = <Option<crate::api::terminale::StatoPassi>>::sse_decode(deserializer);
         return crate::api::terminale::EventoTerminale {
             dati: var_dati,
             uscita: var_uscita,
             chiuso: var_chiuso,
+            passi: var_passi,
+        };
+    }
+}
+
+impl SseDecode for crate::api::terminale::FasePassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::terminale::FasePassi::Attesa,
+            1 => crate::api::terminale::FasePassi::Conferma,
+            2 => crate::api::terminale::FasePassi::Finita,
+            3 => crate::api::terminale::FasePassi::Timeout,
+            4 => crate::api::terminale::FasePassi::FermatiDaUtente,
+            5 => crate::api::terminale::FasePassi::SenzaRisposta,
+            6 => crate::api::terminale::FasePassi::PromptCambiato,
+            7 => crate::api::terminale::FasePassi::ConnessioneChiusa,
+            _ => unreachable!("Invalid variant for FasePassi: {}", inner),
         };
     }
 }
@@ -2821,6 +3865,22 @@ impl SseDecode for crate::api::rdp::FotogrammaRdp {
             chiuso: var_chiuso,
             errore: var_errore,
             puntatore: var_puntatore,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::GruppoPassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_cartella = <String>::sse_decode(deserializer);
+        let mut var_percorso = <String>::sse_decode(deserializer);
+        let mut var_sessioni = <u32>::sse_decode(deserializer);
+        let mut var_passi = <Vec<crate::api::passi::PassoLogin>>::sse_decode(deserializer);
+        return crate::api::passi::GruppoPassi {
+            cartella: var_cartella,
+            percorso: var_percorso,
+            sessioni: var_sessioni,
+            passi: var_passi,
         };
     }
 }
@@ -2898,6 +3958,18 @@ impl SseDecode for Vec<crate::api::terminale::DomandaSsh> {
     }
 }
 
+impl SseDecode for Vec<crate::api::passi::GruppoPassi> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::passi::GruppoPassi>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::vault::HostVault> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2905,6 +3977,30 @@ impl SseDecode for Vec<crate::api::vault::HostVault> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::vault::HostVault>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::passi::PassoLogin> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::passi::PassoLogin>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<u32>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -2929,6 +4025,30 @@ impl SseDecode for Vec<crate::api::albero::ProfiloAuth> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<crate::api::albero::ProfiloAuth>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::passi::RispostaPasso> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::passi::RispostaPasso>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::passi::SegretoPasso> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::passi::SegretoPasso>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -2972,6 +4092,19 @@ impl SseDecode for Vec<crate::api::vault::VoceVault> {
     }
 }
 
+impl SseDecode for crate::api::passi::ModoPassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::passi::ModoPassi::Eredita,
+            1 => crate::api::passi::ModoPassi::Disattiva,
+            2 => crate::api::passi::ModoPassi::Propria,
+            _ => unreachable!("Invalid variant for ModoPassi: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2994,6 +4127,19 @@ impl SseDecode for Option<Archivio> {
     }
 }
 
+impl SseDecode for Option<crate::api::passi::PassiConnessione> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::passi::PassiConnessione>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<crate::api::rdp::PuntatoreRdp> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3010,6 +4156,19 @@ impl SseDecode for Option<crate::api::vault::RiferimentoVault> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<crate::api::vault::RiferimentoVault>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::terminale::StatoPassi> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::terminale::StatoPassi>::sse_decode(
                 deserializer,
             ));
         } else {
@@ -3076,6 +4235,7 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
         let mut var_passphrase = <Option<String>>::sse_decode(deserializer);
         let mut var_interattiva = <bool>::sse_decode(deserializer);
         let mut var_vault = <Option<crate::api::vault::RiferimentoVault>>::sse_decode(deserializer);
+        let mut var_passi = <Option<crate::api::passi::PassiConnessione>>::sse_decode(deserializer);
         return crate::api::terminale::ParametriSsh {
             host: var_host,
             porta: var_porta,
@@ -3086,6 +4246,71 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
             passphrase: var_passphrase,
             interattiva: var_interattiva,
             vault: var_vault,
+            passi: var_passi,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::PassiConnessione {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_archivio = <Option<String>>::sse_decode(deserializer);
+        let mut var_sessione = <String>::sse_decode(deserializer);
+        let mut var_risposte = <Vec<crate::api::passi::RispostaPasso>>::sse_decode(deserializer);
+        return crate::api::passi::PassiConnessione {
+            archivio: var_archivio,
+            sessione: var_sessione,
+            risposte: var_risposte,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::PassiNodo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_passi = <Vec<crate::api::passi::PassoLogin>>::sse_decode(deserializer);
+        let mut var_timeout = <u32>::sse_decode(deserializer);
+        let mut var_origine = <String>::sse_decode(deserializer);
+        let mut var_locale = <bool>::sse_decode(deserializer);
+        return crate::api::passi::PassiNodo {
+            passi: var_passi,
+            timeout: var_timeout,
+            origine: var_origine,
+            locale: var_locale,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::PassiSessione {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_totale = <u32>::sse_decode(deserializer);
+        let mut var_segreti = <Vec<crate::api::passi::SegretoPasso>>::sse_decode(deserializer);
+        return crate::api::passi::PassiSessione {
+            totale: var_totale,
+            segreti: var_segreti,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::PassoLogin {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_attendi = <String>::sse_decode(deserializer);
+        let mut var_testo = <String>::sse_decode(deserializer);
+        let mut var_segreto = <bool>::sse_decode(deserializer);
+        let mut var_dalProfilo = <bool>::sse_decode(deserializer);
+        let mut var_conferma = <bool>::sse_decode(deserializer);
+        let mut var_aCapo = <bool>::sse_decode(deserializer);
+        return crate::api::passi::PassoLogin {
+            id: var_id,
+            attendi: var_attendi,
+            testo: var_testo,
+            segreto: var_segreto,
+            dal_profilo: var_dalProfilo,
+            conferma: var_conferma,
+            a_capo: var_aCapo,
         };
     }
 }
@@ -3142,6 +4367,54 @@ impl SseDecode for crate::api::vault::RiferimentoVault {
             archivio: var_archivio,
             profilo: var_profilo,
             sessione: var_sessione,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::RispostaPasso {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_passo = <String>::sse_decode(deserializer);
+        let mut var_valore = <String>::sse_decode(deserializer);
+        return crate::api::passi::RispostaPasso {
+            passo: var_passo,
+            valore: var_valore,
+        };
+    }
+}
+
+impl SseDecode for crate::api::passi::SegretoPasso {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_numero = <u32>::sse_decode(deserializer);
+        let mut var_atteso = <String>::sse_decode(deserializer);
+        let mut var_dalProfilo = <bool>::sse_decode(deserializer);
+        let mut var_esito = <crate::api::vault::EsitoVault>::sse_decode(deserializer);
+        return crate::api::passi::SegretoPasso {
+            id: var_id,
+            numero: var_numero,
+            atteso: var_atteso,
+            dal_profilo: var_dalProfilo,
+            esito: var_esito,
+        };
+    }
+}
+
+impl SseDecode for crate::api::terminale::StatoPassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_fase = <crate::api::terminale::FasePassi>::sse_decode(deserializer);
+        let mut var_passo = <u32>::sse_decode(deserializer);
+        let mut var_totale = <u32>::sse_decode(deserializer);
+        let mut var_atteso = <String>::sse_decode(deserializer);
+        let mut var_timeout = <u32>::sse_decode(deserializer);
+        return crate::api::terminale::StatoPassi {
+            fase: var_fase,
+            passo: var_passo,
+            totale: var_totale,
+            atteso: var_atteso,
+            timeout: var_timeout,
         };
     }
 }
@@ -3254,30 +4527,42 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        19 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        29 => {
+        25 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        39 => {
             wire__crate__api__terminale__Terminale_connetti_impl(port, ptr, rust_vec_len, data_len)
         }
-        30 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
+        40 => wire__crate__api__terminale__Terminale_esegui_passi_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
-        36 => {
+        41 => wire__crate__api__terminale__Terminale_ferma_passi_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        42 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        43 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
+        49 => {
             wire__crate__api__vault__cambia_principale_vault_impl(port, ptr, rust_vec_len, data_len)
         }
-        42 => wire__crate__api__vault__crea_vault_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__vault__salva_nel_vault_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__vault__sblocca_vault_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
-        54 => {
+        57 => wire__crate__api__vault__crea_vault_impl(port, ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
+        70 => wire__crate__api__vault__salva_nel_vault_impl(port, ptr, rust_vec_len, data_len),
+        72 => wire__crate__api__vault__sblocca_vault_impl(port, ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
+        75 => {
             wire__crate__api__terminale__sonda_impronta_ssh_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -3295,54 +4580,81 @@ fn pde_ffi_dispatcher_sync_impl(
         1 => wire__crate__api__albero__Archivio_annulla_impl(ptr, rust_vec_len, data_len),
         2 => wire__crate__api__albero__Archivio_annullabile_impl(ptr, rust_vec_len, data_len),
         3 => wire__crate__api__albero__Archivio_anteprima_impl(ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__albero__Archivio_applica_impl(ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__albero__Archivio_carica_locale_impl(ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__albero__Archivio_connessione_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__albero__Archivio_conteggi_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__albero__Archivio_conteggi_propagazione_impl(
+        4 => wire__crate__api__albero__Archivio_anteprima_login_prompts_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__albero__Archivio_elimina_profilo_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__albero__Archivio_importa_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__albero__Archivio_importa_profili_xshell_impl(
+        5 => wire__crate__api__albero__Archivio_anteprima_passi_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__albero__Archivio_applica_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__albero__Archivio_applica_passi_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__albero__Archivio_carica_locale_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__albero__Archivio_connessione_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__albero__Archivio_conteggi_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__albero__Archivio_conteggi_passi_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__albero__Archivio_conteggi_propagazione_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        12 => wire__crate__api__albero__Archivio_profili_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__albero__Archivio_rapporto_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__albero__Archivio_salva_locale_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__albero__Archivio_salva_profilo_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__albero__Archivio_sessioni_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__albero__Archivio_sorgente_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__albero__Archivio_voci_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__rdp__DesktopRdp_scancode_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__vault__approva_nel_vault_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__albero__avviso_chiave_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__vault__blocca_vault_impl(ptr, rust_vec_len, data_len),
-        37 => {
+        13 => wire__crate__api__albero__Archivio_elimina_profilo_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__albero__Archivio_importa_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__albero__Archivio_importa_login_prompts_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        16 => wire__crate__api__albero__Archivio_importa_profili_xshell_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        17 => wire__crate__api__albero__Archivio_passi_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__albero__Archivio_profili_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__albero__Archivio_rapporto_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__albero__Archivio_salva_locale_impl(ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__albero__Archivio_salva_profilo_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__albero__Archivio_sessioni_impl(ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__albero__Archivio_sorgente_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__albero__Archivio_voci_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__rdp__DesktopRdp_scancode_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__passi__LoginPrompts_gruppi_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__passi__LoginPrompts_leggi_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__passi__LoginPrompts_note_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__passi__LoginPrompts_trovati_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__vault__approva_nel_vault_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__passi__approva_risposta_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__albero__avviso_chiave_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__vault__blocca_vault_impl(ptr, rust_vec_len, data_len),
+        50 => {
             wire__crate__api__albero__cartella_xshell_predefinita_impl(ptr, rust_vec_len, data_len)
         }
-        38 => wire__crate__api__vault__cerca_nel_vault_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__albero__chiave_cifrata_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__albero__chiavi_note_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__albero__compila_profilo_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__vault__elimina_dal_vault_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__vault__host_del_profilo_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__vault__minimo_principale_impl(ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__albero__ricorda_chiave_impl(ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__vault__cerca_nel_vault_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__albero__chiave_cifrata_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__albero__chiavi_note_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__passi__chiede_un_segreto_impl(ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__albero__compila_profilo_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__passi__controlla_passi_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__vault__elimina_dal_vault_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__passi__host_dei_passi_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__vault__host_del_profilo_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__vault__minimo_principale_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__passi__nuovo_id_passo_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__passi__passi_sessione_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__albero__ricorda_chiave_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
+        69 => wire__crate__api__passi__risposte_salvate_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__passi__salva_risposta_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3380,6 +4692,21 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<DesktopRdp>> for DesktopRdp {
 }
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<LoginPrompts> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<LoginPrompts> {}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<LoginPrompts>> for LoginPrompts {
+    fn into_into_dart(self) -> FrbWrapper<LoginPrompts> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<Terminale> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
@@ -3394,6 +4721,27 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<Terminale>> for Terminale {
     }
 }
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::AnteprimaLoginPrompts {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.variazioni.into_into_dart().into_dart(),
+            self.da_compilare.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::passi::AnteprimaLoginPrompts
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::AnteprimaLoginPrompts>
+    for crate::api::passi::AnteprimaLoginPrompts
+{
+    fn into_into_dart(self) -> crate::api::passi::AnteprimaLoginPrompts {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::albero::ChiaveNota {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -3537,6 +4885,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::terminale::EventoTerminale {
             self.dati.into_into_dart().into_dart(),
             self.uscita.into_into_dart().into_dart(),
             self.chiuso.into_into_dart().into_dart(),
+            self.passi.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3549,6 +4898,33 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::EventoTerminale>
     for crate::api::terminale::EventoTerminale
 {
     fn into_into_dart(self) -> crate::api::terminale::EventoTerminale {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::terminale::FasePassi {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Attesa => 0.into_dart(),
+            Self::Conferma => 1.into_dart(),
+            Self::Finita => 2.into_dart(),
+            Self::Timeout => 3.into_dart(),
+            Self::FermatiDaUtente => 4.into_dart(),
+            Self::SenzaRisposta => 5.into_dart(),
+            Self::PromptCambiato => 6.into_dart(),
+            Self::ConnessioneChiusa => 7.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::terminale::FasePassi
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::FasePassi>
+    for crate::api::terminale::FasePassi
+{
+    fn into_into_dart(self) -> crate::api::terminale::FasePassi {
         self
     }
 }
@@ -3578,6 +4954,29 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::rdp::FotogrammaRdp>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::GruppoPassi {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.cartella.into_into_dart().into_dart(),
+            self.percorso.into_into_dart().into_dart(),
+            self.sessioni.into_into_dart().into_dart(),
+            self.passi.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::passi::GruppoPassi
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::GruppoPassi>
+    for crate::api::passi::GruppoPassi
+{
+    fn into_into_dart(self) -> crate::api::passi::GruppoPassi {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::vault::HostVault {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3593,6 +4992,25 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::HostVault>
     for crate::api::vault::HostVault
 {
     fn into_into_dart(self) -> crate::api::vault::HostVault {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::ModoPassi {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Eredita => 0.into_dart(),
+            Self::Disattiva => 1.into_dart(),
+            Self::Propria => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::passi::ModoPassi {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::ModoPassi>
+    for crate::api::passi::ModoPassi
+{
+    fn into_into_dart(self) -> crate::api::passi::ModoPassi {
         self
     }
 }
@@ -3633,6 +5051,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::terminale::ParametriSsh {
             self.passphrase.into_into_dart().into_dart(),
             self.interattiva.into_into_dart().into_dart(),
             self.vault.into_into_dart().into_dart(),
+            self.passi.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3645,6 +5064,92 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::ParametriSsh>
     for crate::api::terminale::ParametriSsh
 {
     fn into_into_dart(self) -> crate::api::terminale::ParametriSsh {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::PassiConnessione {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.archivio.into_into_dart().into_dart(),
+            self.sessione.into_into_dart().into_dart(),
+            self.risposte.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::passi::PassiConnessione
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::PassiConnessione>
+    for crate::api::passi::PassiConnessione
+{
+    fn into_into_dart(self) -> crate::api::passi::PassiConnessione {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::PassiNodo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.passi.into_into_dart().into_dart(),
+            self.timeout.into_into_dart().into_dart(),
+            self.origine.into_into_dart().into_dart(),
+            self.locale.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::passi::PassiNodo {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::PassiNodo>
+    for crate::api::passi::PassiNodo
+{
+    fn into_into_dart(self) -> crate::api::passi::PassiNodo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::PassiSessione {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.totale.into_into_dart().into_dart(),
+            self.segreti.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::passi::PassiSessione
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::PassiSessione>
+    for crate::api::passi::PassiSessione
+{
+    fn into_into_dart(self) -> crate::api::passi::PassiSessione {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::PassoLogin {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.attendi.into_into_dart().into_dart(),
+            self.testo.into_into_dart().into_dart(),
+            self.segreto.into_into_dart().into_dart(),
+            self.dal_profilo.into_into_dart().into_dart(),
+            self.conferma.into_into_dart().into_dart(),
+            self.a_capo.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::passi::PassoLogin {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::PassoLogin>
+    for crate::api::passi::PassoLogin
+{
+    fn into_into_dart(self) -> crate::api::passi::PassoLogin {
         self
     }
 }
@@ -3715,6 +5220,75 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::vault::RiferimentoVault>
     for crate::api::vault::RiferimentoVault
 {
     fn into_into_dart(self) -> crate::api::vault::RiferimentoVault {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::RispostaPasso {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.passo.into_into_dart().into_dart(),
+            self.valore.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::passi::RispostaPasso
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::RispostaPasso>
+    for crate::api::passi::RispostaPasso
+{
+    fn into_into_dart(self) -> crate::api::passi::RispostaPasso {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::passi::SegretoPasso {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.numero.into_into_dart().into_dart(),
+            self.atteso.into_into_dart().into_dart(),
+            self.dal_profilo.into_into_dart().into_dart(),
+            self.esito.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::passi::SegretoPasso
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::SegretoPasso>
+    for crate::api::passi::SegretoPasso
+{
+    fn into_into_dart(self) -> crate::api::passi::SegretoPasso {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::terminale::StatoPassi {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.fase.into_into_dart().into_dart(),
+            self.passo.into_into_dart().into_dart(),
+            self.totale.into_into_dart().into_dart(),
+            self.atteso.into_into_dart().into_dart(),
+            self.timeout.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::terminale::StatoPassi
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::StatoPassi>
+    for crate::api::terminale::StatoPassi
+{
+    fn into_into_dart(self) -> crate::api::terminale::StatoPassi {
         self
     }
 }
@@ -3827,6 +5401,13 @@ impl SseEncode for DesktopRdp {
     }
 }
 
+impl SseEncode for LoginPrompts {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for Terminale {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3854,6 +5435,17 @@ impl SseEncode
 
 impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3899,6 +5491,14 @@ impl SseEncode for String {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<u8>>::sse_encode(self.into_bytes(), serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::AnteprimaLoginPrompts {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.variazioni, serializer);
+        <u32>::sse_encode(self.da_compilare, serializer);
     }
 }
 
@@ -3984,6 +5584,29 @@ impl SseEncode for crate::api::terminale::EventoTerminale {
         <Vec<u8>>::sse_encode(self.dati, serializer);
         <Option<u32>>::sse_encode(self.uscita, serializer);
         <bool>::sse_encode(self.chiuso, serializer);
+        <Option<crate::api::terminale::StatoPassi>>::sse_encode(self.passi, serializer);
+    }
+}
+
+impl SseEncode for crate::api::terminale::FasePassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::terminale::FasePassi::Attesa => 0,
+                crate::api::terminale::FasePassi::Conferma => 1,
+                crate::api::terminale::FasePassi::Finita => 2,
+                crate::api::terminale::FasePassi::Timeout => 3,
+                crate::api::terminale::FasePassi::FermatiDaUtente => 4,
+                crate::api::terminale::FasePassi::SenzaRisposta => 5,
+                crate::api::terminale::FasePassi::PromptCambiato => 6,
+                crate::api::terminale::FasePassi::ConnessioneChiusa => 7,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -3996,6 +5619,16 @@ impl SseEncode for crate::api::rdp::FotogrammaRdp {
         <bool>::sse_encode(self.chiuso, serializer);
         <Option<String>>::sse_encode(self.errore, serializer);
         <Option<crate::api::rdp::PuntatoreRdp>>::sse_encode(self.puntatore, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::GruppoPassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.cartella, serializer);
+        <String>::sse_encode(self.percorso, serializer);
+        <u32>::sse_encode(self.sessioni, serializer);
+        <Vec<crate::api::passi::PassoLogin>>::sse_encode(self.passi, serializer);
     }
 }
 
@@ -4062,12 +5695,42 @@ impl SseEncode for Vec<crate::api::terminale::DomandaSsh> {
     }
 }
 
+impl SseEncode for Vec<crate::api::passi::GruppoPassi> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::passi::GruppoPassi>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::vault::HostVault> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::vault::HostVault>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::passi::PassoLogin> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::passi::PassoLogin>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <u32>::sse_encode(item, serializer);
         }
     }
 }
@@ -4088,6 +5751,26 @@ impl SseEncode for Vec<crate::api::albero::ProfiloAuth> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <crate::api::albero::ProfiloAuth>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::passi::RispostaPasso> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::passi::RispostaPasso>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::passi::SegretoPasso> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::passi::SegretoPasso>::sse_encode(item, serializer);
         }
     }
 }
@@ -4122,6 +5805,23 @@ impl SseEncode for Vec<crate::api::vault::VoceVault> {
     }
 }
 
+impl SseEncode for crate::api::passi::ModoPassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::passi::ModoPassi::Eredita => 0,
+                crate::api::passi::ModoPassi::Disattiva => 1,
+                crate::api::passi::ModoPassi::Propria => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4142,6 +5842,16 @@ impl SseEncode for Option<Archivio> {
     }
 }
 
+impl SseEncode for Option<crate::api::passi::PassiConnessione> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::passi::PassiConnessione>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<crate::api::rdp::PuntatoreRdp> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -4158,6 +5868,16 @@ impl SseEncode for Option<crate::api::vault::RiferimentoVault> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::vault::RiferimentoVault>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::terminale::StatoPassi> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::terminale::StatoPassi>::sse_encode(value, serializer);
         }
     }
 }
@@ -4208,6 +5928,47 @@ impl SseEncode for crate::api::terminale::ParametriSsh {
         <Option<String>>::sse_encode(self.passphrase, serializer);
         <bool>::sse_encode(self.interattiva, serializer);
         <Option<crate::api::vault::RiferimentoVault>>::sse_encode(self.vault, serializer);
+        <Option<crate::api::passi::PassiConnessione>>::sse_encode(self.passi, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::PassiConnessione {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.archivio, serializer);
+        <String>::sse_encode(self.sessione, serializer);
+        <Vec<crate::api::passi::RispostaPasso>>::sse_encode(self.risposte, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::PassiNodo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::passi::PassoLogin>>::sse_encode(self.passi, serializer);
+        <u32>::sse_encode(self.timeout, serializer);
+        <String>::sse_encode(self.origine, serializer);
+        <bool>::sse_encode(self.locale, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::PassiSessione {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.totale, serializer);
+        <Vec<crate::api::passi::SegretoPasso>>::sse_encode(self.segreti, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::PassoLogin {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.attendi, serializer);
+        <String>::sse_encode(self.testo, serializer);
+        <bool>::sse_encode(self.segreto, serializer);
+        <bool>::sse_encode(self.dal_profilo, serializer);
+        <bool>::sse_encode(self.conferma, serializer);
+        <bool>::sse_encode(self.a_capo, serializer);
     }
 }
 
@@ -4242,6 +6003,36 @@ impl SseEncode for crate::api::vault::RiferimentoVault {
         <Option<String>>::sse_encode(self.archivio, serializer);
         <String>::sse_encode(self.profilo, serializer);
         <String>::sse_encode(self.sessione, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::RispostaPasso {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.passo, serializer);
+        <String>::sse_encode(self.valore, serializer);
+    }
+}
+
+impl SseEncode for crate::api::passi::SegretoPasso {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <u32>::sse_encode(self.numero, serializer);
+        <String>::sse_encode(self.atteso, serializer);
+        <bool>::sse_encode(self.dal_profilo, serializer);
+        <crate::api::vault::EsitoVault>::sse_encode(self.esito, serializer);
+    }
+}
+
+impl SseEncode for crate::api::terminale::StatoPassi {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::terminale::FasePassi>::sse_encode(self.fase, serializer);
+        <u32>::sse_encode(self.passo, serializer);
+        <u32>::sse_encode(self.totale, serializer);
+        <String>::sse_encode(self.atteso, serializer);
+        <u32>::sse_encode(self.timeout, serializer);
     }
 }
 
@@ -4331,6 +6122,7 @@ mod io {
 
     use super::*;
     use crate::api::albero::*;
+    use crate::api::passi::*;
     use crate::api::rdp::*;
     use crate::api::terminale::*;
     use flutter_rust_bridge::for_generated::byteorder::{
@@ -4372,6 +6164,20 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_osf_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_osf_app_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_osf_app_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerTerminale(
         ptr: *const std::ffi::c_void,
     ) {
@@ -4398,6 +6204,7 @@ mod web {
 
     use super::*;
     use crate::api::albero::*;
+    use crate::api::passi::*;
     use crate::api::rdp::*;
     use crate::api::terminale::*;
     use flutter_rust_bridge::for_generated::byteorder::{
@@ -4438,6 +6245,20 @@ mod web {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLoginPrompts(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LoginPrompts>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

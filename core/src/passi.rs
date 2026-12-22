@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::io;
 
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +104,13 @@ impl fmt::Display for ErrorePassi {
 }
 
 impl std::error::Error for ErrorePassi {}
+
+/// Identificatore per un passo nuovo.
+pub fn id_casuale() -> io::Result<String> {
+    let mut b = [0; 16];
+    getrandom::fill(&mut b).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
 
 impl Passo {
     /// Testo da cercare, senza gli spazi finali che un prompt puo' avere o no.
