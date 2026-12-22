@@ -162,7 +162,8 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     // Con una finestra di dialogo aperta le scorciatoie non toccano le schede.
     await menu(t, ['Aiuto', 'Informazioni...']);
-    expect(find.textContaining(versioneApp), findsOneWidget);
+    expect(find.text('Versione $versioneApp'), findsOneWidget);
+    expect(find.byKey(const Key('versione')), findsOneWidget);
     expect(find.text('Created, designed and built by Roberto Agria, with some outside help'), findsOneWidget);
     await tasti(t, LogicalKeyboardKey.keyW, maiusc: true);
     expect(uscite, 0);

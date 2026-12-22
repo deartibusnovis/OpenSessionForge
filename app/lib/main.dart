@@ -22,6 +22,7 @@ import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/profili.dart';
+import 'package:osf_app/riepilogo.dart';
 import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/tema.dart';
@@ -117,6 +118,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   late final AppLifecycleListener _cicloVita;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
+
+  /// Riepilogo sotto l'albero.
+  bool _mostraRiepilogo = true;
+  double _altezzaRiepilogo = 176;
+  List<RigaRiepilogo> _righe = const [];
+  (VoceAlbero?, List<VoceAlbero>, Map<String, ProfiloAuth>)? _righeDi;
   double _larghezzaProprieta = 340;
   int _contatore = 0;
 
@@ -541,6 +548,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: () => _pannelli(proprieta: !_mostraProprieta),
           ),
           VoceMenu(
+            'Riepilogo',
+            spunta: _mostraRiepilogo,
+            azione: () {
+              setState(() => _mostraRiepilogo = !_mostraRiepilogo);
+              _salvaUi();
+            },
+          ),
+          VoceMenu(
             'Recenti',
             spunta: _mostraRecenti,
             azione: () {
@@ -741,6 +756,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
+      _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
+      _altezzaRiepilogo = (dati['altezzaRiepilogo'] as num? ?? 176).toDouble().clamp(60, 500);
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
     } catch (_) {
@@ -764,6 +781,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'doppioClic': _doppioClic.name,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
+          'riepilogo': _mostraRiepilogo,
+          'altezzaRiepilogo': _altezzaRiepilogo.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
         }),
       );
@@ -1045,6 +1064,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               if (largo) ...[
                 const SizedBox(width: 8),
                 const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                const SizedBox(width: 5),
+                const Text(
+                  versioneApp,
+                  key: Key('versione'),
+                  style: TextStyle(color: Osf.tenue, fontSize: 12),
+                ),
               ],
               const SizedBox(width: 16),
               interruttore(
@@ -1195,9 +1220,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           _sezioneRecenti(),
           Expanded(child: _albero()),
+          if (_mostraRiepilogo && _archivio != null) ...[
+            _Maniglia(
+              key: const Key('maniglia-riepilogo'),
+              orizzontale: true,
+              onTrascina: (dy) => setState(() => _altezzaRiepilogo = (_altezzaRiepilogo - dy).clamp(60, 500)),
+              onFine: _salvaUi,
+            ),
+            // Finestra bassa: l'albero conserva almeno meta' dello spazio.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+              child: SizedBox(height: _altezzaRiepilogo, child: _riepilogo()),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _riepilogo() {
+    final (a, v) = (_archivio, _selezionata);
+    // Si ricalcola solo se cambiano la selezione, l'albero o i profili: legge i profili dal disco.
+    if (_righeDi != (v, _voci, _noti)) {
+      _righeDi = (v, _voci, _noti);
+      _righe = a == null || v == null ? const [] : righeRiepilogo(a, _voci, v, widget.percorsoArchivio);
+    }
+    return Riepilogo(key: const Key('riepilogo'), righe: _righe, onModifica: (p) => v == null ? null : _modifica(v, p));
   }
 
   /// Ultime sessioni aperte, in cima all'albero: clic seleziona, doppio clic o ▶ riapre.
@@ -1816,9 +1864,12 @@ class _PittoreGuide extends CustomPainter {
   bool shouldRepaint(_PittoreGuide old) => old.guide != guide || old.livello != livello;
 }
 
-/// Maniglia verticale per ridimensionare un pannello trascinandola.
+/// Maniglia per ridimensionare un pannello trascinandola: verticale tra due pannelli affiancati,
+/// orizzontale tra due pannelli uno sopra l'altro.
 class _Maniglia extends StatefulWidget {
-  const _Maniglia({super.key, required this.onTrascina, required this.onFine});
+  const _Maniglia({super.key, required this.onTrascina, required this.onFine, this.orizzontale = false});
+
+  final bool orizzontale;
 
   final ValueChanged<double> onTrascina;
   final VoidCallback onFine;
@@ -1833,18 +1884,25 @@ class _ManigliaState extends State<_Maniglia> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
+      cursor: widget.orizzontale ? SystemMouseCursors.resizeRow : SystemMouseCursors.resizeColumn,
       onEnter: (_) => setState(() => _sopra = true),
       onExit: (_) => setState(() => _sopra = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (d) => widget.onTrascina(d.delta.dx),
-        onHorizontalDragEnd: (_) => widget.onFine(),
+        onHorizontalDragUpdate: widget.orizzontale ? null : (d) => widget.onTrascina(d.delta.dx),
+        onHorizontalDragEnd: widget.orizzontale ? null : (_) => widget.onFine(),
+        onVerticalDragUpdate: widget.orizzontale ? (d) => widget.onTrascina(d.delta.dy) : null,
+        onVerticalDragEnd: widget.orizzontale ? (_) => widget.onFine() : null,
         child: Container(
-          width: 5,
+          width: widget.orizzontale ? null : 5,
+          height: widget.orizzontale ? 5 : null,
           color: Osf.sfondo,
           alignment: Alignment.center,
-          child: Container(width: _sopra ? 3 : 1, color: _sopra ? Osf.focus : Osf.bordo),
+          child: Container(
+            width: widget.orizzontale ? null : (_sopra ? 3 : 1),
+            height: widget.orizzontale ? (_sopra ? 3 : 1) : null,
+            color: _sopra ? Osf.focus : Osf.bordo,
+          ),
         ),
       ),
     );
