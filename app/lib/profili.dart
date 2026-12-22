@@ -3,10 +3,13 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
+import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
 import 'package:osf_app/sessioni_profilo.dart';
+import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 
 const metodiProfilo = {'password': 'Password', 'chiave': 'Chiave privata', 'interattiva': 'Interattiva (MFA)'};
@@ -137,6 +140,23 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
     Navigator.pop(context, _cambiato);
   }
 
+  Future<void> _dashlane(ProfiloAuth p) async {
+    try {
+      await collegaProfilo(context, p.nome, widget.percorsoArchivio);
+      if (mounted) setState(_ricarica);
+    } catch (e) {
+      if (mounted) setState(() => _errore = testoErrore(e));
+    }
+  }
+
+  /// Da dove arriva la password, se il vault aperto lo dice.
+  String _descrivi(ProfiloAuth p) {
+    final voce = p.metodo == 'password'
+        ? voceCollegata(RiferimentoVault(archivio: widget.percorsoArchivio, profilo: p.nome, sessione: ''))
+        : null;
+    return [descriviProfilo(p), if (voce != null) 'da Dashlane, voce «$voce»'].join(' · ');
+  }
+
   void _elimina(ProfiloAuth p) {
     try {
       widget.archivio.eliminaProfilo(archivio: widget.percorsoArchivio, nome: p.nome);
@@ -188,7 +208,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                           dense: true,
                           title: Text(p.nome),
                           subtitle: Text(
-                            descriviProfilo(p),
+                            _descrivi(p),
                             style: TextStyle(color: p.manca.isNotEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
                           ),
                           onTap: () => _modifica(p),
@@ -203,6 +223,14 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                                   style: const TextStyle(fontSize: 12),
                                 ),
                               ),
+                              if (p.metodo == 'password')
+                                IconButton(
+                                  key: Key('dashlane-profilo:${p.nome}'),
+                                  iconSize: 16,
+                                  icon: const Icon(Icons.cloud_outlined),
+                                  tooltip: 'Leggi la password da Dashlane',
+                                  onPressed: () => _dashlane(p),
+                                ),
                               IconButton(
                                 key: Key('modifica-profilo:${p.nome}'),
                                 iconSize: 16,

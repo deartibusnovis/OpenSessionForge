@@ -93,8 +93,20 @@ Future<String> salvaSegreto(
   final rif = riferimento(d, archivio, passphrase: passphrase || nelProfilo);
   const no = 'Connesso. Il segreto non è stato salvato nel vault.';
   if (!await apriVault(context, archivio)) return no;
+  if (!context.mounted) return no;
+  final approvati = passphrase ? [hostDi(d)] : await hostDaApprovare(context, d, rif);
+  if (approvati == null) return no;
+  await salvaNelVault(rif: rif, passphrase: passphrase, segreto: segreto, approvati: approvati);
+  vaultCambiato.value++;
+  return passphrase ? 'Passphrase salvata nel vault' : 'Password salvata nel vault';
+}
+
+/// L'host della connessione e, se l'utente vuole, gli altri del profilo non ancora approvati.
+/// `null` se la finestra non c'e' piu'. Richiede il vault aperto.
+Future<List<HostVault>?> hostDaApprovare(BuildContext context, DatiConnessione d, RiferimentoVault rif) async {
+  final archivio = rif.archivio;
   final approvati = [hostDi(d)];
-  if (!passphrase && rif.profilo.isNotEmpty) {
+  if (rif.profilo.isNotEmpty) {
     bool stesso(HostVault h) =>
         h.protocollo == d.protocollo && h.host == d.host.trim().toLowerCase() && h.porta == d.porta;
     final gia = [
@@ -106,7 +118,7 @@ Future<String> salvaSegreto(
         if (!stesso(h) && !gia.contains(testoHost(h))) h,
     ];
     if (altri.isNotEmpty) {
-      if (!context.mounted) return no;
+      if (!context.mounted) return null;
       final tutti = await chiediAltriHost(
         context,
         altri,
@@ -118,9 +130,7 @@ Future<String> salvaSegreto(
       if (tutti) approvati.addAll(altri);
     }
   }
-  await salvaNelVault(rif: rif, passphrase: passphrase, segreto: segreto, approvati: approvati);
-  vaultCambiato.value++;
-  return passphrase ? 'Passphrase salvata nel vault' : 'Password salvata nel vault';
+  return approvati;
 }
 
 String testoHost(HostVault h) => '${h.protocollo} ${h.host}:${h.porta}';
@@ -483,7 +493,12 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
                                 child: Text(
                                   [
                                     v.ambito,
-                                    if (v.passphrase) 'passphrase della chiave' else 'password',
+                                    if (v.passphrase)
+                                      'passphrase della chiave'
+                                    else if (v.esterno case final titolo?)
+                                      'password da Dashlane, voce «$titolo»'
+                                    else
+                                      'password',
                                     if (!v.passphrase) '${v.approvati.length} host approvati',
                                   ].join(' · '),
                                   style: const TextStyle(color: Osf.tenue, fontSize: 12),

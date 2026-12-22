@@ -2224,6 +2224,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "osf-esterni"
+version = "0.0.1"
+dependencies = [
+ "osf-vault",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "osf-rdp"
 version = "0.0.1"
 dependencies = [
@@ -2279,6 +2289,7 @@ dependencies = [
  "osf-accesso",
  "osf-aggiornamento",
  "osf-core",
+ "osf-esterni",
  "osf-rdp",
  "osf-ssh",
  "osf-vault",

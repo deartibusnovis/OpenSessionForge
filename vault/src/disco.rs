@@ -14,6 +14,19 @@ use crate::{ErroreVault, Indice, Segreto, VERSIONE};
 /// Oltre questa dimensione il file non viene letto.
 const FILE_MASSIMO: u64 = 64 * 1024 * 1024;
 
+/// Entra nei dati autenticati e non segue [`VERSIONE`]: passare alla 2 non deve richiedere la
+/// password principale. Un numero di versione alterato non cambia cio' che si legge dall'indice.
+const CONTESTO: u32 = 1;
+
+/// La versione minima che sa leggere questo indice.
+fn versione(indice: &Indice) -> u32 {
+    if indice.values().any(|s| s.esterno.is_some()) {
+        VERSIONE
+    } else {
+        1
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FileVault {
@@ -46,7 +59,7 @@ impl FileVault {
             .deriva(principale)?
             .sigilla(chiave.byte(), &contesto_chiave(&id, &kdf))?;
         Ok(Self {
-            versione: VERSIONE,
+            versione: versione(indice),
             indice: sigilla_indice(&id, chiave, indice)?,
             id,
             kdf,
@@ -65,7 +78,7 @@ impl FileVault {
         }
         let formato = |e: serde_json::Error| ErroreVault::Formato(e.to_string());
         let testa: Intestazione = serde_json::from_slice(&dati).map_err(formato)?;
-        if testa.versione != VERSIONE {
+        if !(1..=VERSIONE).contains(&testa.versione) {
             return Err(ErroreVault::VersioneNonSupportata(testa.versione));
         }
         let file: Self = serde_json::from_slice(&dati).map_err(formato)?;
@@ -99,6 +112,7 @@ impl FileVault {
 
     pub fn sigilla_indice(&mut self, chiave: &Chiave, indice: &Indice) -> Result<(), ErroreVault> {
         self.indice = sigilla_indice(&self.id, chiave, indice)?;
+        self.versione = versione(indice);
         Ok(())
     }
 
@@ -142,7 +156,7 @@ fn sigilla_indice(id: &str, chiave: &Chiave, indice: &Indice) -> Result<Sigillat
 }
 
 fn contesto(vault: &str, ruolo: &str, voce: &str) -> Vec<u8> {
-    format!("osf-vault/{VERSIONE}/{vault}/{ruolo}/{voce}").into_bytes()
+    format!("osf-vault/{CONTESTO}/{vault}/{ruolo}/{voce}").into_bytes()
 }
 
 fn contesto_chiave(vault: &str, kdf: &Kdf) -> Vec<u8> {

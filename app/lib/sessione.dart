@@ -4,6 +4,7 @@
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
+import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -97,7 +98,7 @@ Future<bool> accedi(
       return true;
     }
     // Rete, impronta o altro: cambiare credenziali non serve, resta il messaggio nella scheda.
-    if (!accessoRifiutato(errore)) return true;
+    if (!accessoRifiutato(errore) && !erroreDashlane(errore)) return true;
     motivo = testoErrore(errore, host: d.host);
     precedenti = c;
     soloSegreto = false;
@@ -237,8 +238,13 @@ Future<Credenziali?> chiediCredenziali(
   final note = d.protocollo == 'SSH' ? chiaviProposte(archivio) : const <ChiaveNota>[];
   var ridotta = soloSegreto;
   var salvaNelProfilo = precedenti?.salvaNelProfilo ?? false;
-  // Se il server ha appena rifiutato il segreto del vault, quello nuovo lo sostituisce.
-  var ricorda = (precedenti?.ricorda ?? false) || (precedenti?.dalVault ?? false);
+  // Voce di Dashlane appena usata senza riuscirci.
+  final dashlane = (precedenti?.dalVault ?? false) && precedenti?.metodo != 'chiave'
+      ? voceCollegata(riferimento(d, archivio, passphrase: false))
+      : null;
+  // Se il server ha appena rifiutato il segreto del vault, quello nuovo lo sostituisce. Un
+  // collegamento a Dashlane invece resta, salvo richiesta.
+  var ricorda = (precedenti?.ricorda ?? false) || ((precedenti?.dalVault ?? false) && dashlane == null);
   final utente = TextEditingController(text: precedenti?.utente ?? d.utente);
   final password = TextEditingController();
   final chiave = TextEditingController(text: precedenti?.chiave ?? d.chiave);
@@ -255,8 +261,19 @@ Future<Credenziali?> chiediCredenziali(
           (d.protocollo != 'SSH' || metodo == d.metodo) &&
           (!conChiave() || chiave.text.trim() == d.chiave));
   // Un problema gia' visibile (chiave del profilo spostata o non valida) si dice subito.
+  String? errore;
   String? avviso = conChiave() && chiave.text.isNotEmpty ? avvisoChiave(percorso: chiave.text) : null;
   // Invio in un campo qualsiasi equivale a Connetti.
+  void conDashlane(BuildContext ctx) =>
+      Navigator.pop(ctx, Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave, dalVault: true));
+  Future<void> collega(BuildContext ctx, StateSetter aggiorna) async {
+    try {
+      if (await collegaConnessione(ctx, d, archivio) && ctx.mounted) conDashlane(ctx);
+    } catch (e) {
+      if (ctx.mounted) aggiorna(() => errore = testoErrore(e));
+    }
+  }
+
   void conferma(BuildContext ctx, StateSetter aggiorna) {
     // Come nel profilo: il primo Connetti mostra l'avviso sulla chiave, il secondo prova comunque.
     if (conChiave() && avviso == null) {
@@ -290,7 +307,7 @@ Future<Credenziali?> chiediCredenziali(
         key: ValueKey(ridotta),
         chiave: ridotta ? 'credenziali-segreto' : 'credenziali',
         larghezza: 460,
-        altezza: ridotta ? 310 : 590,
+        altezza: ridotta ? 350 : 630,
         larghezzaMin: 360,
         altezzaMin: ridotta ? 220 : 260,
         titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
@@ -328,6 +345,16 @@ Future<Credenziali?> chiediCredenziali(
                     key: const Key('cred:motivo'),
                     style: const TextStyle(color: Osf.errore),
                   ),
+                ),
+              if (dashlane != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: RiprovaDashlane(voce: dashlane, archivio: archivio, riprova: () => conDashlane(ctx)),
+                ),
+              if (errore case final e?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(e, style: const TextStyle(color: Osf.errore)),
                 ),
               if (!ridotta && d.profiloManca.isNotEmpty)
                 Align(
@@ -415,13 +442,29 @@ Future<Credenziali?> chiediCredenziali(
                     controlAffinity: ListTileControlAffinity.leading,
                     title: Text('Ricorda ${conChiave() ? 'la passphrase' : 'la password'} nel vault'),
                     subtitle: Text(
-                      ricordabile()
+                      ricordabile() && dashlane != null
+                          ? 'Sostituisce il collegamento a Dashlane, voce «$dashlane».'
+                          : ricordabile()
                           ? 'Cifrata con la password principale. Altrimenti non viene salvata.'
                           : altroUtente()
                           ? 'La sessione ha un utente suo: per ricordare questo, cambialo prima nel riepilogo.'
                           : d.profilo.isEmpty
                           ? 'Serve un profilo con utente e metodo da assegnare alla sessione.'
                           : 'Questi dati non sono nel profilo: scegli prima «Salva nel profilo».',
+                    ),
+                  ),
+                ),
+              // Solo per la password di questo profilo o sessione, che la prossima volta si ritrova.
+              if (metodo == 'password' || d.protocollo != 'SSH')
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: ListenableBuilder(
+                    listenable: utente,
+                    builder: (_, _) => TextButton.icon(
+                      key: const Key('cred:dashlane'),
+                      onPressed: ricordabile() && !salvaNelProfilo ? () => collega(ctx, aggiorna) : null,
+                      icon: const Icon(Icons.cloud_outlined, size: 16),
+                      label: const Text('Leggi la password da Dashlane...'),
                     ),
                   ),
                 ),

@@ -14,6 +14,7 @@ use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
 use super::albero::{carica_profili, destinazione, file_profili, percorso_archivio};
 use super::blocco::con_principale;
+use super::esterni;
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
@@ -58,6 +59,8 @@ pub struct VoceVault {
     /// Identificativo del proprietario, per eliminarla.
     pub id: String,
     pub passphrase: bool,
+    /// Titolo della voce Dashlane da cui si legge la password; `None` se la password e' qui.
+    pub esterno: Option<String>,
     pub approvati: Vec<HostVault>,
 }
 
@@ -144,14 +147,11 @@ impl RiferimentoVault {
         Ok(Ambito::Profilo(id))
     }
 
-    fn leggi(
-        self,
-        f: impl FnOnce(&Vault, &Ambito) -> Result<Segreto, ErroreVault>,
-    ) -> Result<Segreto> {
-        let ambito = self.ambito()?.ok_or_else(|| testo(ErroreVault::Assente))?;
-        con_vault(self.archivio, |v| f(v, &ambito))
+    fn ambito_esistente(&self) -> Result<Ambito> {
+        self.ambito()?.ok_or_else(|| testo(ErroreVault::Assente))
     }
 
+    /// Con un collegamento esterno puo' impiegare secondi: da non chiamare su un thread asincrono.
     pub(crate) fn password(self, protocollo: &str, host: &str, porta: u16) -> Result<Segreto> {
         let d = HostVault {
             protocollo: protocollo.to_owned(),
@@ -159,11 +159,12 @@ impl RiferimentoVault {
             porta,
         }
         .destinazione()?;
-        self.leggi(|v, a| v.password(a, &d))
+        esterni::password(self.archivio.clone(), &self.ambito_esistente()?, &d)
     }
 
     pub(crate) fn passphrase(self) -> Result<Segreto> {
-        self.leggi(|v, a| v.passphrase(a))
+        let ambito = self.ambito_esistente()?;
+        con_vault(self.archivio, |v| v.passphrase(&ambito))
     }
 }
 
@@ -357,6 +358,7 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                     ambito: ambito.to_owned(),
                     id: id.clone(),
                     passphrase: s.tipo == osf_vault::Tipo::Passphrase,
+                    esterno: s.esterno.as_ref().map(|e| e.titolo.clone()),
                     approvati: s.approvati.iter().map(HostVault::da).collect(),
                 }
             })

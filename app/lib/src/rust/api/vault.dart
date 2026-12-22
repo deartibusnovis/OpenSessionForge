@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `leggi`, `passphrase`, `password`, `testo`
+// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito_esistente`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `passphrase`, `password`, `testo`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
 
 StatoVault statoVault({String? archivio}) => RustLib.instance.api.crateApiVaultStatoVault(archivio: archivio);
@@ -145,6 +145,9 @@ class VoceVault {
   /// Identificativo del proprietario, per eliminarla.
   final String id;
   final bool passphrase;
+
+  /// Titolo della voce Dashlane da cui si legge la password; `None` se la password e' qui.
+  final String? esterno;
   final List<HostVault> approvati;
 
   const VoceVault({
@@ -152,11 +155,13 @@ class VoceVault {
     required this.ambito,
     required this.id,
     required this.passphrase,
+    this.esterno,
     required this.approvati,
   });
 
   @override
-  int get hashCode => nome.hashCode ^ ambito.hashCode ^ id.hashCode ^ passphrase.hashCode ^ approvati.hashCode;
+  int get hashCode =>
+      nome.hashCode ^ ambito.hashCode ^ id.hashCode ^ passphrase.hashCode ^ esterno.hashCode ^ approvati.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -167,5 +172,6 @@ class VoceVault {
           ambito == other.ambito &&
           id == other.id &&
           passphrase == other.passphrase &&
+          esterno == other.esterno &&
           approvati == other.approvati;
 }

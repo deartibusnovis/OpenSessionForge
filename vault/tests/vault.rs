@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
+use osf_vault::{Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Segreto, Vault};
 use serde_json::Value;
 
 const MARCATO: &str = "SEGRETO-SINTETICO-perch\u{e9}";
@@ -295,12 +295,12 @@ fn file_ostile_o_di_altra_versione() {
         );
     }
     let mut v = buono.clone();
-    v["versione"] = 2.into();
+    v["versione"] = 3.into();
     v["campo_futuro"] = true.into();
     c.scrivi(&v);
     assert!(matches!(
         Vault::carica(&c.file()),
-        Err(ErroreVault::VersioneNonSupportata(2))
+        Err(ErroreVault::VersioneNonSupportata(3))
     ));
     let mut v = buono;
     v["password"] = "scritta a mano".into();
@@ -368,4 +368,51 @@ fn la_dimensione_non_rivela_la_lunghezza() {
         .collect();
     assert_eq!(lunghezze.len(), 2);
     assert_eq!(lunghezze[0], lunghezze[1]);
+}
+
+fn dashlane(voce: &str) -> Esterno {
+    Esterno {
+        fornitore: Fornitore::Dashlane,
+        voce: voce.into(),
+        titolo: "TITOLO-SINTETICO".into(),
+    }
+}
+
+#[test]
+fn collegamento_esterno_solo_verso_host_approvati() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    let (p1, a) = (profilo("id-del-p1"), ssh("host-a.example.invalid"));
+    assert_eq!(c.json()["versione"], 1);
+
+    v.collega(p1.clone(), dashlane("VOCE-SINTETICA"), []).unwrap();
+    assert_eq!(c.json()["versione"], 2);
+    // La password di prima non c'e' piu', e il file non dice ne' titolo ne' voce.
+    let testo = fs::read_to_string(c.file()).unwrap();
+    assert!(!testo.contains("SINTETIC") && !testo.contains("dashlane"));
+
+    v.blocca();
+    assert!(matches!(v.origine(&p1, &a), Err(ErroreVault::Chiuso)));
+    let mut v = riapri(&c, PRINCIPALE).unwrap();
+    match v.origine(&p1, &a).unwrap() {
+        Origine::Esterno(e) => assert_eq!(e, dashlane("VOCE-SINTETICA")),
+        o => panic!("{o:?}"),
+    }
+    assert!(matches!(v.password(&p1, &a), Err(ErroreVault::NelVaultEsterno)));
+    assert!(matches!(
+        v.origine(&p1, &ssh("altro.example.invalid")),
+        Err(ErroreVault::HostNonApprovato(_))
+    ));
+
+    // Il collegamento sopravvive al cambio della password principale.
+    v.cambia_principale(&s(PRINCIPALE), &s("un'altra principale")).unwrap();
+    assert_eq!(c.json()["versione"], 2);
+    let mut v = riapri(&c, "un'altra principale").unwrap();
+    assert!(matches!(v.origine(&p1, &a), Ok(Origine::Esterno(_))));
+
+    // Una password digitata lo sostituisce, e il file torna leggibile dalle versioni precedenti.
+    v.salva_password(p1.clone(), &s(MARCATO), []).unwrap();
+    assert_eq!(v.password(&p1, &a).unwrap().esponi(), MARCATO);
+    assert_eq!(c.json()["versione"], 1);
+    riapri(&c, "un'altra principale").unwrap();
 }

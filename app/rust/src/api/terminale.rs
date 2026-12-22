@@ -205,7 +205,11 @@ impl Terminale {
             if p.chiave.as_ref().is_some_and(|c| !c.is_empty()) {
                 passphrase = Some(Segreto::new(v.passphrase()?.esponi()));
             } else {
-                password = Some(Segreto::new(v.password("SSH", &p.host, p.porta)?.esponi()));
+                let (host, porta) = (p.host.clone(), p.porta);
+                // Un vault esterno risponde in qualche secondo: non deve fermare le altre schede.
+                let letta =
+                    tokio::task::spawn_blocking(move || v.password("SSH", &host, porta)).await??;
+                password = Some(Segreto::new(letta.esponi()));
             }
         }
         let mut fattori = Vec::new();
