@@ -266,11 +266,30 @@ pub fn ricorda_impronta(
 /// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
 #[frb(sync)]
 pub fn cartella_xshell_predefinita() -> Option<String> {
-    let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
-    let c = ["Documents", "NetSarang Computer", "8", "Xshell", "Sessions"]
+    documenti()
+        .into_iter()
+        .map(|d| sessioni_xshell(&d))
+        .find(|c| c.is_dir())
+        .map(|c| c.to_string_lossy().into_owned())
+}
+
+/// Dove possono stare i Documenti: prima la cartella che indica Windows, che OneDrive o i criteri
+/// aziendali possono aver spostato, poi quella sotto la home.
+fn documenti() -> Vec<std::path::PathBuf> {
+    let mut trovate = Vec::new();
+    #[cfg(windows)]
+    trovate.extend(known_folders::get_known_folder_path(
+        known_folders::KnownFolder::Documents,
+    ));
+    let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    trovate.extend(casa.map(|c| std::path::PathBuf::from(c).join("Documents")));
+    trovate
+}
+
+fn sessioni_xshell(documenti: &std::path::Path) -> std::path::PathBuf {
+    ["NetSarang Computer", "8", "Xshell", "Sessions"]
         .iter()
-        .fold(std::path::PathBuf::from(&casa), |p, parte| p.join(parte));
-    c.is_dir().then(|| c.to_string_lossy().into_owned())
+        .fold(documenti.to_path_buf(), |p, parte| p.join(parte))
 }
 
 impl Archivio {
@@ -771,4 +790,16 @@ fn testo(v: &Valore) -> String {
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
+}
+
+#[cfg(test)]
+mod prove {
+    /// Con i Documenti spostati (OneDrive) il percorso giusto lo sa solo Windows: deve venire per primo.
+    #[cfg(windows)]
+    #[test]
+    fn i_documenti_li_indica_windows() {
+        let attesa = known_folders::get_known_folder_path(known_folders::KnownFolder::Documents);
+        assert!(attesa.is_some());
+        assert_eq!(super::documenti().into_iter().next(), attesa);
+    }
 }
