@@ -52,6 +52,22 @@ Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia l
 
 **Decisione aperta:** la distribuzione di riferimento, da cui dipende il formato del pacchetto (per esempio AppImage, `.deb` o `.rpm`).
 
+## Opzioni generali e avvio
+
+Da fare (R21), non ancora pianificato in una versione. Riferimento: scheda «General» delle opzioni di Xshell 8. Stato verificato nel codice il 22 dicembre 2026.
+
+| Opzione di Xshell | Oggi nell'app | Da fare |
+|---|---|---|
+| Cartella delle sessioni, con ripristino | Un solo archivio, in un percorso fisso del profilo utente | Scegliere la cartella dell'archivio, spostarlo o aprirne uno esistente, tornare al percorso predefinito |
+| Sessioni di avvio | Manca | Elenco con aggiungi, togli e riordina |
+| All'avvio: scheda nuova | L'app si apre senza schede: è il comportamento attuale | Diventa una delle scelte, quella predefinita |
+| All'avvio: sessioni di avvio | Manca | Aprirle nell'ordine dell'elenco |
+| All'avvio: ultima disposizione | Solo a mano, con Visualizza › «Riapri ultima disposizione», per l'area attiva | Farlo da sé all'avvio, se scelto |
+| All'avvio: sessioni di avvio sull'ultima disposizione | Manca | Mettere le sessioni di avvio nei riquadri dell'ultima disposizione |
+| All'avvio: un gruppo di sessioni | I gruppi raccolgono schede già aperte | Scegliere che cosa si apre: una cartella dell'albero, un gruppo salvato o un'area di lavoro |
+| Protocollo predefinito della barra indirizzi | La barra indirizzi non c'è | Decidere prima se aggiungerla, poi il protocollo predefinito |
+| Richiesta delle credenziali SSH con più sessioni insieme | Una finestra per ogni sessione a cui mancano | Scegliere tra finestra e richiesta dentro il terminale, almeno quando se ne aprono più insieme |
+
 ## Primo esperimento ripetibile
 
 Preparare una cartella di laboratorio con due sessioni fittizie, un override di porta e un profilo senza segreti. Eseguire il caso R02, ripetere l'importazione, confrontare i file sorgente e registrare il risultato. Estendere poi a nomi duplicati in cartelle diverse e a campi sconosciuti.
