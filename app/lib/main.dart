@@ -6,6 +6,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
@@ -284,6 +285,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Importa in memoria, mostra l'anteprima e salva l'archivio solo dopo conferma.
+  /// Percorso assoluto senza `..`, che il selettore di Windows non accetta.
+  static String _assoluto(Directory d) => d.absolute.uri.normalizePath().toFilePath();
+
+  /// Selettore di cartelle del sistema, aperto sulla cartella nel campo se esiste. Riempie solo
+  /// il campo: l'import resta un passo separato. Annullando non cambia nulla.
+  Future<void> _scegliCartella() async {
+    final attuale = Directory(_percorso.text.trim());
+    try {
+      final scelta = await getDirectoryPath(
+        initialDirectory: attuale.path.isNotEmpty && attuale.existsSync() ? _assoluto(attuale) : null,
+        confirmButtonText: 'Scegli',
+      );
+      if (scelta != null && mounted) _percorso.text = scelta;
+    } catch (e) {
+      if (mounted) _mostraErrore('Selettore di cartelle non disponibile: $e');
+    }
+  }
+
   Future<void> _importa() async {
     final Archivio nuovo;
     try {
@@ -555,10 +574,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               key: const Key('cartella-sessions'),
               controller: _percorso,
               style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Cartella Sessions di Xshell (sola lettura)',
-                prefixIcon: Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
-                prefixIconConstraints: BoxConstraints(minWidth: 32),
+                prefixIcon: IconButton(
+                  key: const Key('scegli-cartella'),
+                  icon: const Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
+                  tooltip: 'Scegli la cartella',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
+                  onPressed: _scegliCartella,
+                ),
+                prefixIconConstraints: const BoxConstraints(minWidth: 32),
               ),
               onSubmitted: (_) => _importa(),
             ),

@@ -13,8 +13,27 @@ permissions:
   contents: read
 
 jobs:
+  test:
+    # Prove dell'interfaccia che non richiedono server di laboratorio.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+      # Un file alla volta: ogni prova avvia la propria istanza dell'app.
+      - run: flutter test integration_test/r02_test.dart -d windows
+      - run: flutter test integration_test/profili_test.dart -d windows
+      - run: flutter test integration_test/cartella_test.dart -d windows
+
   zip:
     runs-on: windows-latest
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: app
