@@ -49,10 +49,11 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
 
 ## Menu, scorciatoie e opzioni (0.1.4)
 
-File, Modifica, Visualizza, Strumenti, Scheda, Finestra e Aiuto contengono solo funzioni che esistono. Le
+File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
 Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
-i tasti vanno tutti al desktop remoto. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
+i tasti vanno tutti al desktop remoto. «Chiudi tutte» e
+«Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
 
 ## Propagazione (0.1.4)

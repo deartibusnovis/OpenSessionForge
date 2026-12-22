@@ -83,9 +83,20 @@ void main() {
     expect(attiva(), 0);
 
     // Opzione spenta: chiudere l'ultima scheda lascia aperta l'app.
-    await menu(t, ['Scheda', 'Chiudi le altre']);
+    await menu(t, ['Schede', 'Chiudi le altre']);
     expect(find.byKey(const Key('scheda:host-a (2)')), findsNothing);
     await tasti(t, LogicalKeyboardKey.keyW, maiusc: true);
+    expect(find.byKey(const Key('scheda:host-a')), findsNothing);
+    expect(uscite, 0);
+
+    // Chiudi tutte: nessuna connessione attiva, quindi nessuna conferma.
+    for (var n = 0; n < 2; n++) {
+      await menu(t, ['File', 'Riapri recente', 'recente:Azienda/Rete/host-a']);
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(find.byKey(const Key('scheda:host-a (2)')), findsOneWidget);
+    await menu(t, ['Schede', 'Chiudi tutte']);
+    expect(find.byKey(const Key('conferma-chiudi-schede')), findsNothing);
     expect(find.byKey(const Key('scheda:host-a')), findsNothing);
     expect(uscite, 0);
 

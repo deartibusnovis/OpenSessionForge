@@ -123,6 +123,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
     final id = 'scheda-${_contatore++}';
     final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
+    final connessa = ValueNotifier(false);
     final Widget corpo = switch (d.protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
@@ -130,12 +131,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         rileggi: rileggi,
         altre: altre,
         comandi: comandi,
+        connessa: connessa,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
           if (mounted && i >= 0) _chiudiScheda(i);
         },
       ),
-      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio, rileggi: rileggi, altre: altre),
+      'RDP' => PaginaDesktopRdp(
+        dati: d,
+        archivio: widget.percorsoArchivio,
+        rileggi: rileggi,
+        altre: altre,
+        connessa: connessa,
+      ),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
@@ -144,7 +152,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi));
+      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi, connessa));
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -185,22 +193,53 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  void _chiudiAltre() {
-    final resta = _schede[_attiva];
-    final chiuse = [
-      for (final s in _schede)
-        if (s != resta) s,
-    ];
+  /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma.
+  Future<void> _chiudiSchede(List<_Scheda> daChiudere) async {
+    final attive = daChiudere.where((s) => s.connessa.value).length;
+    if (attive > 0) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => FinestraRidimensionabile(
+          chiave: 'chiudi-schede',
+          larghezza: 420,
+          altezza: 200,
+          altezzaMin: 180,
+          titolo: Text('Chiudere ${daChiudere.length == 1 ? '1 scheda' : '${daChiudere.length} schede'}?'),
+          contenuto: Text(
+            attive == 1
+                ? 'Una connessione è attiva e verrà chiusa.'
+                : '$attive connessioni sono attive e verranno chiuse.',
+          ),
+          azioni: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+            FilledButton(
+              key: const Key('conferma-chiudi-schede'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Chiudi'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    // Durante la conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
+    final chiuse = daChiudere.where(_schede.contains).toList();
+    final inPrimoPiano = _schede.isEmpty ? null : _schede[_attiva];
     setState(() {
-      _schede.removeWhere((s) => s != resta);
-      _attiva = 0;
+      _schede.removeWhere(chiuse.contains);
+      final i = inPrimoPiano == null ? -1 : _schede.indexOf(inPrimoPiano);
+      _attiva = i < 0 ? 0 : i;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final s in chiuse) {
         s.fuoco.dispose();
       }
     });
-    _tastieraAllaScheda();
+    if (_schede.isNotEmpty) {
+      _tastieraAllaScheda();
+    } else if (chiuse.isNotEmpty && _chiudiConUltima) {
+      esciApp();
+    }
   }
 
   /// Porta in primo piano una scheda: il pannello proprietà mostra la sua sessione.
@@ -356,7 +395,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ],
       ),
       VoceMenu(
-        'Scheda',
+        'Schede',
         figli: [
           VoceMenu(
             'Successiva',
@@ -370,7 +409,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           VoceMenu('Duplica', scorciatoia: scDuplica, azione: scheda == null ? null : _duplicaScheda),
           VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
-          VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : _chiudiAltre),
+          VoceMenu(
+            'Chiudi le altre',
+            azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
+          ),
+          VoceMenu('Chiudi tutte', azione: scheda == null ? null : () => _chiudiSchede([..._schede])),
         ],
       ),
       VoceMenu(
@@ -1711,7 +1754,9 @@ class _ManigliaState extends State<_Maniglia> {
 }
 
 class _Scheda {
-  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi);
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi, this.connessa);
+
+  final ValueNotifier<bool> connessa;
 
   /// Ogni scheda ha il suo ambito: cambiando scheda la tastiera passa a quella in primo piano.
   final FocusScopeNode fuoco = FocusScopeNode(debugLabel: 'scheda');

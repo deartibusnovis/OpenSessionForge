@@ -273,6 +273,16 @@ void main() {
       reason: 'dopo il menu la tastiera torna al terminale',
     );
 
+    // Chiudi tutte con una connessione attiva: conferma con il numero; annullando resta tutto.
+    for (final v in ['Schede', 'Chiudi tutte']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    expect(find.text('Una connessione è attiva e verrà chiusa.'), findsOneWidget);
+    await t.tap(find.text('Annulla').last);
+    await t.pumpAndSettle();
+    expect(find.byType(PaginaTerminale), findsOneWidget);
+
     // La shell termina da se' (con un codice diverso da zero): la scheda si chiude.
     await t.pump(const Duration(seconds: 2));
     term.textInput('false\r');
@@ -291,5 +301,12 @@ void main() {
     expect(find.text('Connetti'), findsOneWidget);
     await t.tap(find.byKey(const Key('chiudi:chiave')));
     await t.pumpAndSettle();
+
+    term = await diretta();
+    for (final k in ['menu:Schede', 'menu:Chiudi tutte', 'conferma-chiudi-schede']) {
+      await t.tap(find.byKey(Key(k)));
+      await t.pumpAndSettle();
+    }
+    expect(find.byType(PaginaTerminale), findsNothing);
   }, skip: PredefinitiSsh.impronta.isEmpty);
 }

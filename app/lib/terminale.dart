@@ -41,6 +41,7 @@ class PaginaTerminale extends StatefulWidget {
     this.archivio,
     this.rileggi,
     this.altre = false,
+    this.connessa,
     this.onTerminata,
     this.comandi,
   });
@@ -54,6 +55,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Alla prima connessione mostra subito la finestra completa delle credenziali.
   final bool altre;
+
+  /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
+  final ValueNotifier<bool>? connessa;
 
   /// La shell remota è terminata da sé (exit, Ctrl+D): la scheda si può chiudere.
   final VoidCallback? onTerminata;
@@ -241,6 +245,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           setState(() {
             _stato = terminata ? 'Sessione terminata' : 'Connessione interrotta';
             _remoto = null;
+            widget.connessa?.value = false;
           });
           if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
         }
@@ -249,6 +254,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       terminal.onResize = (c, r, _, _) => t.ridimensiona(colonne: c, righe: r);
       setState(() {
         _remoto = t;
+        widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
       _vista.currentState?.requestKeyboard();
