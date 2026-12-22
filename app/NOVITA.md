@@ -6,6 +6,8 @@
 ## 0.1.25 · 2026-12-22
 
 - Nome e versione non sono più nella barra in alto: restano nel titolo della finestra e in Aiuto › Informazioni. Quando esce una versione nuova, lì compare «Disponibile la...».
+- «Riconnetti», nel tasto destro sulla scheda e nel menu Schede: rifà una connessione SSH o RDP non riuscita o caduta nella stessa scheda, che conserva posizione, nome, colore e gruppo.
+- Corretto: chiudendo la shell con Ctrl+D o exit nei primi due secondi, la scheda restava aperta con «Sessione terminata».
 
 ## 0.1.24 · 2026-12-22
 

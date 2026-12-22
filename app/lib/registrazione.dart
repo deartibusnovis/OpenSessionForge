@@ -14,8 +14,14 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:xterm/src/utils/unicode_v11.dart'; // ignore: implementation_imports
 
-/// Registrazione di una scheda richiamabile dai menu; la collega la pagina quando nasce.
+/// Registrazione e connessione di una scheda, richiamabili dai menu; le collega la pagina quando nasce.
 class ComandiRegistrazione {
+  /// Rifà la connessione nella stessa scheda, come «Connetti» nella pagina.
+  void Function()? riconnetti;
+
+  /// Vero mentre la scheda si sta collegando, finestre di accesso comprese.
+  final inAvvio = ValueNotifier(false);
+
   /// Avvia la registrazione nel file dato; lancia un errore se non parte. `null` se non disponibile.
   FutureOr<void> Function(String percorso)? registra;
 
