@@ -1,5 +1,5 @@
 // Riepilogo sotto l'albero, come in Xshell: i valori effettivi dell'elemento selezionato su due
-// colonne. Doppio clic per modificare, tasto destro per copiare.
+// colonne. Un clic modifica il valore sul posto, tasto destro per copiare.
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,122 +8,283 @@ import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
 
-/// `proprieta` e' il nome con cui si modifica; `null` se nell'app non si puo' ancora cambiare.
-typedef RigaRiepilogo = ({String nome, String valore, String? proprieta});
+/// `dato` si modifica sul posto; `proprieta` e' il nome di quella che si modifica nella sua finestra.
+/// Entrambi `null`: sola lettura.
+typedef RigaRiepilogo = ({String nome, String valore, DatoModificabile? dato, String? proprieta});
 
 List<RigaRiepilogo> righeRiepilogo(Archivio archivio, List<VoceAlbero> voci, VoceAlbero v, String? percorsoArchivio) {
-  RigaRiepilogo riga(String nome, String valore, [String? proprieta]) =>
-      (nome: nome, valore: valore, proprieta: proprieta);
-  if (v.cartella) {
-    final dentro = voci.where((x) => !x.cartella && x.percorso.startsWith('${v.percorso}/')).length;
-    return [
-      riga('Nome', v.nome),
-      riga('Sessioni', '$dentro'),
-      for (final p in v.proprieta)
-        if (p.locale) riga(p.nome, p.valore ?? 'nessuno', p.nome),
-    ];
-  }
-  final DatiConnessione d;
+  var dati = const <String, DatoModificabile>{};
+  RigaRiepilogo riga(String nome, String valore, {String? proprieta}) =>
+      (nome: nome, valore: valore, dato: dati[nome.toLowerCase()], proprieta: proprieta);
   try {
-    d = archivio.connessione(percorso: v.percorso, archivio: percorsoArchivio);
+    dati = {for (final d in archivio.modificabili(percorso: v.percorso, archivio: percorsoArchivio)) d.campo: d};
+    if (v.cartella) {
+      final dentro = voci.where((x) => !x.cartella && x.percorso.startsWith('${v.percorso}/')).length;
+      return [
+        riga('Nome', v.nome),
+        riga('Sessioni', '$dentro'),
+        for (final p in v.proprieta)
+          if (p.locale) riga(p.nome, p.valore ?? 'nessuno', proprieta: p.nome),
+      ];
+    }
+    final d = archivio.connessione(percorso: v.percorso, archivio: percorsoArchivio);
+    final accesso = metodiProfilo[d.metodo] ?? d.metodo;
+    return [
+      riga('Nome', d.nome),
+      riga('Host', d.host),
+      riga('Utente', d.utente),
+      riga('Protocollo', d.protocollo),
+      riga('Porta', '${d.porta}'),
+      riga('Accesso', d.profilo.isEmpty ? accesso : '${d.profilo} · $accesso', proprieta: 'profilo'),
+      riga('Descrizione', archivio.descrizione(percorso: v.percorso)),
+    ];
   } catch (e) {
     return [riga('Nome', v.nome), riga('Errore', testoErrore(e))];
   }
-  final accesso = metodiProfilo[d.metodo] ?? d.metodo;
-  return [
-    riga('Nome', d.nome),
-    riga('Host', d.host),
-    riga('Utente', d.utente),
-    riga('Protocollo', d.protocollo),
-    riga('Porta', '${d.porta}', 'porta'),
-    riga('Accesso', d.profilo.isEmpty ? accesso : '${d.profilo} · $accesso', 'profilo'),
-    riga('Descrizione', archivio.descrizione(percorso: v.percorso)),
-  ];
 }
 
-class Riepilogo extends StatelessWidget {
-  const Riepilogo({super.key, required this.righe, required this.onModifica});
+enum _Azione { copia, modifica, ripristina }
+
+class Riepilogo extends StatefulWidget {
+  const Riepilogo({super.key, required this.righe, required this.onProprieta, required this.onDato});
 
   final List<RigaRiepilogo> righe;
 
-  /// Doppio clic su un valore modificabile, con il nome della proprieta'.
-  final ValueChanged<String> onModifica;
+  /// Clic su una riga che si modifica nella finestra della sua proprieta'.
+  final ValueChanged<String> onProprieta;
 
+  /// Salva un dato (`null` = torna a quello ereditato o importato). Restituisce il motivo se il
+  /// valore non va bene.
+  final String? Function(String campo, String? valore) onDato;
+
+  @override
+  State<Riepilogo> createState() => _RiepilogoState();
+}
+
+class _RiepilogoState extends State<Riepilogo> {
   static const _bordo = BorderSide(color: Osf.bordo);
+  static const _stile = TextStyle(fontSize: 12);
 
-  Future<void> _menu(BuildContext context, RigaRiepilogo r, Offset dove) async {
-    final copia = await showMenu<bool>(
+  final _testo = TextEditingController();
+  final _fuoco = FocusNode(debugLabel: 'riepilogo');
+
+  /// Campo aperto in modifica.
+  String? _campo;
+  String? _errore;
+
+  @override
+  void dispose() {
+    _testo.dispose();
+    _fuoco.dispose();
+    super.dispose();
+  }
+
+  void _apri(DatoModificabile d) {
+    setState(() {
+      _campo = d.campo;
+      _errore = null;
+      _testo.value = TextEditingValue(
+        text: d.testo,
+        selection: TextSelection(baseOffset: 0, extentOffset: d.testo.length),
+      );
+    });
+    // Il fuoco puo' essere nel terminale: si prende dopo che il campo esiste.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _fuoco.requestFocus();
+    });
+  }
+
+  void _chiudi() => setState(() => _campo = _errore = null);
+
+  void _salva(String campo, String? valore) {
+    final errore = widget.onDato(campo, valore);
+    if (!mounted) return;
+    if (errore == null) return _chiudi();
+    if (_campo == campo) {
+      setState(() => _errore = errore);
+      _fuoco.requestFocus();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errore)));
+    }
+  }
+
+  RelativeRect _a(Offset dove) => RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size);
+
+  Future<void> _modifica(RigaRiepilogo r, Offset dove) async {
+    if (r.proprieta case final p?) {
+      _chiudi();
+      return widget.onProprieta(p);
+    }
+    final d = r.dato;
+    if (d == null || d.campo == _campo) return;
+    if (d.campo != 'protocollo') return _apri(d);
+    _chiudi();
+    final scelto = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
+      position: _a(dove),
+      initialValue: d.testo,
+      items: [
+        for (final p in ['SSH', 'RDP']) PopupMenuItem(key: Key('riepilogo-protocollo:$p'), value: p, child: Text(p)),
+      ],
+    );
+    if (scelto != null && mounted) _salva(d.campo, scelto);
+  }
+
+  static String _provenienza(DatoModificabile d) => switch (d.da) {
+    'Xshell' => 'dal file di Xshell',
+    'predefinito' => 'valore predefinito',
+    final da when da.startsWith('profilo ') => 'dal $da',
+    final da => 'ereditato da $da',
+  };
+
+  static String _ripristino(DatoModificabile d) =>
+      'Torna a ${d.sotto.isEmpty ? 'vuoto' : '«${d.sotto}»'}, ${_provenienza(d)}';
+
+  Future<void> _menu(RigaRiepilogo r, Offset dove) async {
+    final d = r.dato;
+    final scelta = await showMenu<_Azione>(
+      context: context,
+      position: _a(dove),
       items: [
         PopupMenuItem(
           key: const Key('riepilogo-copia'),
-          value: true,
+          value: _Azione.copia,
           enabled: r.valore.isNotEmpty,
           child: const Text('Copia'),
         ),
         PopupMenuItem(
           key: const Key('riepilogo-modifica'),
-          value: false,
-          enabled: r.proprieta != null,
+          value: _Azione.modifica,
+          enabled: d != null || r.proprieta != null,
           child: const Text('Modifica...'),
         ),
+        if (d != null && d.proprio)
+          PopupMenuItem(key: const Key('riepilogo-ripristina'), value: _Azione.ripristina, child: Text(_ripristino(d))),
       ],
     );
-    if (copia == true) await Clipboard.setData(ClipboardData(text: r.valore));
-    if (copia == false) onModifica(r.proprieta!);
+    if (!mounted) return;
+    switch (scelta) {
+      case _Azione.copia:
+        await Clipboard.setData(ClipboardData(text: r.valore));
+      case _Azione.modifica:
+        await _modifica(r, dove);
+      case _Azione.ripristina:
+        _salva(d!.campo, null);
+      case null:
+    }
   }
 
-  void _doppioClic(BuildContext context, RigaRiepilogo r) {
-    if (r.proprieta case final p?) return onModifica(p);
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('«${r.nome}» nell\'app non si può ancora modificare.')));
+  Widget _campoTesto(DatoModificabile d) {
+    Widget pulsante(String chiave, IconData icona, String nota, VoidCallback premi) => IconButton(
+      key: Key(chiave),
+      iconSize: 14,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 22, height: 22),
+      icon: Icon(icona),
+      tooltip: nota,
+      onPressed: premi,
+    );
+    // Solo cio' che arriva da una cartella o dal profilo puo' far credere di cambiarlo per tutti.
+    final nota =
+        _errore ??
+        (!d.proprio && d.da.isNotEmpty && d.da != 'Xshell'
+            ? '${_provenienza(d)[0].toUpperCase()}${_provenienza(d).substring(1)}: cambia solo per questa sessione.'
+            : null);
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.escape): _chiudi},
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('riepilogo-campo'),
+                  controller: _testo,
+                  focusNode: _fuoco,
+                  style: _stile,
+                  onChanged: (_) {
+                    if (_errore != null) setState(() => _errore = null);
+                  },
+                  onSubmitted: (v) => _salva(d.campo, v),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                  ),
+                ),
+              ),
+              if (d.proprio) pulsante('riepilogo-torna', Icons.undo, _ripristino(d), () => _salva(d.campo, null)),
+              pulsante('riepilogo-salva', Icons.check, 'Salva (Invio)', () => _salva(d.campo, _testo.text)),
+              pulsante('riepilogo-annulla', Icons.close, 'Annulla (Esc)', _chiudi),
+            ],
+          ),
+          if (nota != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Text(
+                nota,
+                key: const Key('riepilogo-nota'),
+                style: TextStyle(fontSize: 11, color: _errore == null ? Osf.tenue : Osf.errore),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _riga(RigaRiepilogo r) {
+    final d = r.dato;
+    final aperta = d != null && d.campo == _campo;
+    // Quando il clic apre una finestra si aspetta un eventuale secondo clic, che la chiuderebbe.
+    final finestra = r.proprieta != null || d?.campo == 'protocollo';
+    Offset dove = Offset.zero;
+    return Listener(
+      onPointerDown: (e) => dove = e.position,
+      child: InkWell(
+        key: Key('riepilogo:${r.nome}'),
+        // Il campo aperto riceve la tastiera da se': la riga attorno non deve portargliela via.
+        canRequestFocus: false,
+        mouseCursor: d != null && !finestra ? SystemMouseCursors.text : null,
+        onTap: aperta || (d == null && r.proprieta == null) ? null : () => _modifica(r, dove),
+        onDoubleTap: finestra ? () => _modifica(r, dove) : null,
+        onSecondaryTapUp: aperta ? null : (e) => _menu(r, e.globalPosition),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 23),
+          decoration: const BoxDecoration(border: Border(bottom: _bordo)),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  width: 96,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: const BoxDecoration(border: Border(right: _bordo)),
+                  child: Text(r.nome, style: const TextStyle(fontSize: 12, color: Osf.tenue)),
+                ),
+                Expanded(
+                  child: aperta
+                      ? _campoTesto(d)
+                      : Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          child: Text(r.valore, key: Key('riepilogo-valore:${r.nome}'), style: _stile),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (righe.isEmpty) {
+    if (widget.righe.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(12),
         child: Text('Seleziona una cartella o una sessione', style: TextStyle(color: Osf.tenue, fontSize: 12)),
       );
     }
-    return ListView(
-      children: [
-        for (final r in righe)
-          InkWell(
-            key: Key('riepilogo:${r.nome}'),
-            onDoubleTap: () => _doppioClic(context, r),
-            onSecondaryTapUp: (e) => _menu(context, r, e.globalPosition),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 23),
-              decoration: const BoxDecoration(border: Border(bottom: _bordo)),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 96,
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: const BoxDecoration(border: Border(right: _bordo)),
-                      child: Text(r.nome, style: const TextStyle(fontSize: 12, color: Osf.tenue)),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        child: Text(
-                          r.valore,
-                          key: Key('riepilogo-valore:${r.nome}'),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
+    return ListView(children: [for (final r in widget.righe) _riga(r)]);
   }
 }

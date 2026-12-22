@@ -9,6 +9,7 @@
 pub mod albero;
 pub mod archivio;
 pub mod chiavi;
+pub mod dati;
 pub mod import;
 pub mod import_passi;
 pub mod impronte;
