@@ -1,3 +1,9 @@
+## 0.1.17 · 2026-12-22
+
+- «Invia a» (Ctrl+Maiusc+I): lo stesso comando a una sessione, a un gruppo, a un colore, alle schede con un certo nome o a tutte quelle dell'area. Vedi sempre chi riceve e confermi prima dell'invio.
+- Restano fuori, con il motivo accanto, i desktop RDP, le sessioni non collegate e quelle con i passi dopo il login in corso.
+- Corretto: nel terminale SSH due scritture molto ravvicinate, per esempio un testo e il suo Invio, potevano arrivare al server in ordine scambiato.
+
 ## 0.1.16 · 2026-12-22
 
 - Aree di lavoro, per esempio Casa e Lavoro: ognuna ha le sue schede, i suoi riquadri e la sua ultima disposizione. Si creano da Visualizza › Area di lavoro e si cambiano dal selettore sopra le schede.

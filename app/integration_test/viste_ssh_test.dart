@@ -161,6 +161,21 @@ void main() {
     await t.tap(find.byKey(const Key('togli-vuoto')));
     await calma(t);
 
+    // «Invia a»: il comando arriva a tutte e due le sessioni solo dopo la conferma.
+    await tasti(t, LogicalKeyboardKey.keyI);
+    await t.enterText(find.byKey(const Key('invia:testo')), r'echo "ricevuto:$((40+2))"');
+    await t.tap(find.byKey(const Key('invia:tutte')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('riceve:uno')), findsOneWidget);
+    expect(find.byKey(const Key('riceve:due')), findsOneWidget);
+    await t.tap(find.byKey(const Key('invia:continua')));
+    await calma(t);
+    expect(contiene(0, 'ricevuto:') || contiene(1, 'ricevuto:'), isFalse, reason: 'manca la conferma');
+    await t.tap(find.byKey(const Key('conferma-invio')));
+    await finche(t, () => contiene(0, 'ricevuto:42') && contiene(1, 'ricevuto:42'), 'invio a due sessioni');
+    await calma(t);
+    expect(find.text('Inviato a 2 sessioni.'), findsOneWidget);
+
     // Fine della shell: la scheda si chiude e il vicino prende lo spazio.
     await t.pump(const Duration(seconds: 3));
     terminali[1].textInput('exit\r');

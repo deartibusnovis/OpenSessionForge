@@ -171,6 +171,18 @@ selettore non compare e tutto resta com'era.
   `ui.json`; l'avvio non apre nulla da solo.
 - Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
 
+## Invia a (0.1.17)
+
+Schede › «Invia a...» (Ctrl+Maiusc+I, o tasto destro su una scheda o su un gruppo) manda lo stesso testo a più sessioni SSH.
+
+- I destinatari si scelgono per sessione, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti. Valgono
+  solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
+- L'elenco di chi riceve e di chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade.
+  Desktop RDP, sessioni non collegate e sessioni con i passi dopo il login in corso non ricevono mai.
+- Prima dell'invio una conferma ripete testo e destinatari; parte da «Annulla», così un Invio di troppo non invia. Chi si
+  scollega durante la conferma non riceve, e un messaggio lo dice. Nessuna scheda si aggiunge dopo la conferma.
+- Il testo passa dalla stessa pulizia dell'incolla e non viene salvato. «Premi Invio alla fine» si può togliere.
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
