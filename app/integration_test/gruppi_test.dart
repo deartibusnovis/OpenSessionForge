@@ -76,6 +76,12 @@ void main() {
   }
 
   testWidgets('colori e gruppi ereditati, propri della scheda e ricordati', (t) async {
+    // Sui runner Windows lo schermo e' 1024x768: due riquadri non ci stanno e la griglia ne lascia fuori uno.
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
     await menu(t, ['File', 'Importa', 'importa-sessioni']);
