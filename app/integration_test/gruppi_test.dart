@@ -1,0 +1,185 @@
+// Nome, colore e gruppo delle schede (R13): ereditati dall'albero, propri della scheda, ricordati.
+// Nessun server: le sessioni sintetiche puntano a host inesistenti, le schede restano aperte.
+// Esecuzione dalla cartella app/: flutter test integration_test/gruppi_test.dart -d linux (o windows).
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/aspetto.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/vista.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-gruppi-');
+  final archivio = '${tmp.path}${Platform.pathSeparator}archivio.json';
+  final ui = File('${tmp.path}${Platform.pathSeparator}ui.json');
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  const linux = 'Azienda/Linux/Produzione';
+  const windows = 'Azienda/Windows';
+
+  Future<void> attendi(WidgetTester t) async {
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tocca(WidgetTester t, String chiave) async {
+    final f = find.byKey(Key(chiave));
+    await t.ensureVisible(f);
+    await t.pumpAndSettle();
+    await t.tap(f);
+    await attendi(t);
+  }
+
+  Future<void> menu(WidgetTester t, List<String> voci) async {
+    for (final v in voci) {
+      await tocca(t, 'menu:$v');
+    }
+  }
+
+  Future<void> destro(WidgetTester t, String chiave, String voce) async {
+    await t.tap(find.byKey(Key(chiave)), buttons: kSecondaryMouseButton);
+    await attendi(t);
+    await tocca(t, voce);
+  }
+
+  Future<void> apri(WidgetTester t, String percorso) async {
+    await t.tap(find.byKey(Key('nodo:$percorso')));
+    await attendi(t);
+    await tocca(t, 'apri:$percorso');
+  }
+
+  /// Schede ed etichette dei gruppi, nell'ordine della barra.
+  List<String> barra(WidgetTester t) => [
+    for (final w in t.widgetList(
+      find.descendant(
+        of: find.byType(BarraSchede),
+        matching: find.byWidgetPredicate((w) => RegExp("^\\[<'(scheda|gruppo):").hasMatch('${w.key}')),
+      ),
+    ))
+      '${w.key}'.split("'")[1].replaceFirst('scheda:', ''),
+  ];
+
+  Color? bordo(WidgetTester t, String titolo) {
+    final f = find.byKey(Key('bordo-colore:$titolo'));
+    if (f.evaluate().isEmpty) return null;
+    return ((t.widget<DecoratedBox>(f).decoration as BoxDecoration).border! as Border).top.color;
+  }
+
+  testWidgets('colori e gruppi ereditati, propri della scheda e ricordati', (t) async {
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    await menu(t, ['File', 'Importa', 'importa-sessioni']);
+    await tocca(t, 'conferma-import');
+    for (final n in ['Azienda', 'Azienda/Linux', linux, windows]) {
+      if (find.byKey(Key('nodo:$n/')).evaluate().isEmpty) await t.tap(find.byKey(Key('nodo:$n')));
+      await attendi(t);
+    }
+
+    // Senza colori e gruppi la barra e' quella di sempre.
+    await apri(t, '$linux/host-a');
+    await apri(t, '$windows/srv-ssh');
+    await apri(t, '$linux/host-b');
+    expect(barra(t), ['host-a', 'srv-ssh', 'host-b']);
+    expect(bordo(t, 'host-b'), isNull);
+
+    // Sulla cartella: le schede aperte seguono subito, le sessioni ereditano.
+    await destro(t, 'nodo:$linux', 'menu:colore');
+    await tocca(t, 'colore:rosso');
+    await tocca(t, 'applica');
+    await destro(t, 'nodo:$linux', 'menu:gruppo');
+    await t.enterText(find.byKey(const Key('campo-nome')), 'Produzione');
+    await t.pump();
+    await tocca(t, 'conferma-nome');
+    await tocca(t, 'applica');
+    expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b', 'srv-ssh']);
+    expect(find.byKey(const Key('colore-nodo:$linux/host-a')), findsOneWidget);
+    expect(find.byKey(const Key('colore-nodo:$windows/srv-ssh')), findsNothing);
+    expect(bordo(t, 'host-b'), tinte['rosso']);
+    expect((jsonDecode(File(archivio).readAsStringSync()) as Map)['versione'], 5);
+
+    // Il core accetta tutte le tinte dell'interfaccia.
+    final a = Archivio.caricaLocale(percorso: archivio)!;
+    for (final c in tinte.keys) {
+      a.applica(percorso: linux, proprieta: 'colore', valore: c, portata: 'cartella');
+    }
+
+    // Compresso: resta solo la scheda che si vede in un riquadro.
+    await tocca(t, 'gruppo:Produzione');
+    expect(barra(t), ['gruppo:Produzione', 'host-b', 'srv-ssh']);
+    await tocca(t, 'scheda:srv-ssh');
+    expect(barra(t), ['gruppo:Produzione', 'srv-ssh']);
+
+    // Trascinata davanti a un gruppo compresso, la scheda non finisce tra quelle nascoste.
+    final g = await t.startGesture(
+      t.getCenter(find.byKey(const Key('trascina:srv-ssh'))),
+      kind: PointerDeviceKind.mouse,
+    );
+    await g.moveBy(const Offset(-12, 0));
+    await t.pump();
+    await g.moveTo(t.getTopLeft(find.byKey(const Key('gruppo:Produzione'))) + const Offset(3, 15));
+    await t.pump();
+    await g.up();
+    await attendi(t);
+    expect(barra(t), ['srv-ssh', 'gruppo:Produzione']);
+    await tocca(t, 'gruppo:Produzione');
+    expect(barra(t), ['srv-ssh', 'gruppo:Produzione', 'host-a', 'host-b']);
+
+    // Griglia del solo gruppo, partendo da una scheda che non ne fa parte.
+    await destro(t, 'gruppo:Produzione', 'scheda-menu:Griglia del gruppo');
+    expect(find.byKey(const Key('intero:host-a')), findsOneWidget);
+    expect(find.byKey(const Key('intero:host-b')), findsOneWidget);
+    expect(find.byKey(const Key('intero:srv-ssh')), findsNothing);
+
+    // Nome, colore e gruppo di una sola scheda: la sessione nell'albero non cambia.
+    await destro(t, 'scheda:host-b', 'scheda-menu:Nome...');
+    await t.enterText(find.byKey(const Key('campo-nome')), 'log');
+    await t.pump();
+    await tocca(t, 'conferma-nome');
+    await destro(t, 'scheda:log', 'scheda-menu:Colore...');
+    await tocca(t, 'colore:viola');
+    await destro(t, 'scheda:log', 'scheda-menu:Gruppo...');
+    await tocca(t, 'nome:nessuno');
+    expect(barra(t), ['srv-ssh', 'gruppo:Produzione', 'host-a', 'log']);
+    expect(bordo(t, 'log'), tinte['viola']);
+    expect(bordo(t, 'host-a'), tinte['rosso']);
+    expect(find.textContaining('log · '), findsOneWidget);
+    expect(find.byKey(const Key('nodo:$linux/host-b')), findsOneWidget);
+
+    // Riaperta dopo la chiusura, la disposizione riporta anche l'aspetto delle schede.
+    for (final s in ['srv-ssh', 'host-a', 'log']) {
+      await tocca(t, 'chiudi:$s');
+    }
+    expect(barra(t), isEmpty);
+    await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
+    expect(barra(t), ['gruppo:Produzione', 'host-a', 'log']);
+    expect(bordo(t, 'log'), tinte['viola']);
+    expect((jsonDecode(ui.readAsStringSync()) as Map)['ultimiAspetti'], [
+      <String, dynamic>{},
+      {'nome': 'log', 'colore': 'viola', 'gruppo': ''},
+    ]);
+
+    // Tornata alla sessione, la scheda riprende nome, colore e gruppo ereditati.
+    await destro(t, 'scheda:log', 'scheda-menu:Nome...');
+    await tocca(t, 'nome:eredita');
+    await destro(t, 'scheda:host-b', 'scheda-menu:Colore...');
+    await tocca(t, 'colore:eredita');
+    await destro(t, 'scheda:host-b', 'scheda-menu:Gruppo...');
+    await tocca(t, 'nome:eredita');
+    expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b']);
+    expect(bordo(t, 'host-b'), tinte['rosso']);
+
+    // «Annulla» toglie il gruppo dalla cartella e la barra si aggiorna.
+    await menu(t, ['Modifica', 'annulla']);
+    expect(barra(t), ['host-a', 'host-b']);
+  });
+}

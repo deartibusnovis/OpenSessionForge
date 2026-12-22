@@ -6,6 +6,8 @@
 //! che riporta l'impronta ricevuta perche' l'interfaccia possa mostrarla.
 //! Backend crittografico: rustls con ring, come osf-ssh.
 
+mod appunti;
+
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -13,6 +15,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use ironrdp::cliprdr::CliprdrClient;
+use ironrdp::cliprdr::pdu::ClipboardFormatId;
 use ironrdp::connector::{self, ConnectionResult, Credentials};
 use ironrdp::input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
 use ironrdp::pdu::gcc::{ConnectionType, KeyboardType};
@@ -24,6 +28,9 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest, Sha256};
+
+pub use appunti::{Appunti, Testo};
+use appunti::{Azione, Canale};
 
 #[derive(Debug, Clone)]
 pub struct DestinazioneRdp {
@@ -107,7 +114,7 @@ pub fn cattura(
     altezza: u16,
     assestamento: Duration,
 ) -> Result<Schermata, ErroreRdp> {
-    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza)?;
+    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza, Appunti::Spenti)?;
     let (mut attivo, mut immagine) = fase_attiva(risultato);
 
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
@@ -202,6 +209,9 @@ pub enum Ingresso {
 enum Comando {
     Ingresso(Ingresso),
     Rilascia,
+    Attiva(bool),
+    OffriAppunti,
+    RispondiAppunti(Option<Testo>),
     Fotogramma,
     Chiudi,
 }
@@ -221,6 +231,10 @@ pub enum EventoRdp {
     Fotogramma(Schermata),
     /// Il server ha cambiato la forma del puntatore (freccia, ridimensiona, testo...).
     Puntatore(Puntatore),
+    /// Il server chiede il testo degli appunti: va risposto con [`SessioneRdp::rispondi_appunti`].
+    AppuntiRichiesti,
+    /// Testo copiato sul desktop remoto.
+    AppuntiRicevuti(Testo),
     /// Ultimo evento: sessione finita, con l'eventuale errore.
     Fine(Option<ErroreRdp>),
 }
@@ -231,9 +245,10 @@ pub fn avvia(
     cred: &CredenzialiRdp,
     larghezza: u16,
     altezza: u16,
+    appunti: Appunti,
     mut su_evento: impl FnMut(EventoRdp) -> bool + Send + 'static,
 ) -> Result<SessioneRdp, ErroreRdp> {
-    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza)?;
+    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza, appunti)?;
     framed
         .get_inner_mut()
         .0
@@ -262,6 +277,21 @@ impl SessioneRdp {
     /// Rilascia tasti e pulsanti ancora premuti: chi smette di ascoltare l'utente non ne vedra' il rilascio.
     pub fn rilascia_tutto(&self) {
         let _ = self.comandi.send(Comando::Rilascia);
+    }
+
+    /// Dice se questa e' la sessione attiva: solo lei condivide gli appunti.
+    pub fn attiva(&self, attiva: bool) {
+        let _ = self.comandi.send(Comando::Attiva(attiva));
+    }
+
+    /// Dice al server che sul PC c'e' del testo da incollare, senza mandarlo.
+    pub fn offri_appunti(&self) {
+        let _ = self.comandi.send(Comando::OffriAppunti);
+    }
+
+    /// Risponde a [`EventoRdp::AppuntiRichiesti`]; `None` se il testo non c'e' piu'.
+    pub fn rispondi_appunti(&self, testo: Option<String>) {
+        let _ = self.comandi.send(Comando::RispondiAppunti(testo.map(Testo)));
     }
 
     /// Chiede di riconsegnare il desktop intero anche se non cambia (inizio di una registrazione).
@@ -367,6 +397,24 @@ fn ciclo(
                             .map_err(|e| p(&e))?,
                     );
                 }
+                Ok(Comando::Attiva(si)) => {
+                    if let Some(c) = appunti(&mut attivo) {
+                        c.attiva(si);
+                    }
+                }
+                Ok(Comando::OffriAppunti) => {
+                    if let Some(c) = appunti(&mut attivo) {
+                        c.offri();
+                    }
+                }
+                Ok(Comando::RispondiAppunti(testo)) => {
+                    if let Some(c) = attivo.get_svc_processor_mut::<CliprdrClient>() {
+                        let m = c.submit_format_data(appunti::risposta(testo)).map_err(|e| p(&e))?;
+                        uscite.push(ActiveStageOutput::ResponseFrame(
+                            attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
+                        ));
+                    }
+                }
                 Ok(Comando::Fotogramma) => cambiato = true,
                 Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
                     for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
@@ -378,6 +426,32 @@ fn ciclo(
                 }
                 Err(mpsc::TryRecvError::Empty) => break,
             }
+        }
+        for a in appunti(&mut attivo).map(Canale::azioni).unwrap_or_default() {
+            let c = attivo
+                .get_svc_processor_mut::<CliprdrClient>()
+                .expect("canale presente");
+            let m = match a {
+                Azione::Annuncia(testo) => c.initiate_copy(&appunti::formati(testo)),
+                Azione::Rifiuta => c.submit_format_data(appunti::risposta(None)),
+                Azione::ChiediAlServer => c.initiate_paste(ClipboardFormatId::CF_UNICODETEXT),
+                Azione::ChiediAlPc => {
+                    if !su_evento(EventoRdp::AppuntiRichiesti) {
+                        return Ok(());
+                    }
+                    continue;
+                }
+                Azione::Ricevuto(t) => {
+                    if !su_evento(EventoRdp::AppuntiRicevuti(t)) {
+                        return Ok(());
+                    }
+                    continue;
+                }
+            }
+            .map_err(|e| p(&e))?;
+            uscite.push(ActiveStageOutput::ResponseFrame(
+                attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
+            ));
         }
         for u in uscite {
             match u {
@@ -424,6 +498,13 @@ fn ciclo(
     }
 }
 
+/// Stato degli appunti, se la sessione li condivide.
+fn appunti(attivo: &mut ironrdp::session::ActiveStage) -> Option<&mut Canale> {
+    attivo
+        .get_svc_processor_mut::<CliprdrClient>()?
+        .downcast_backend_mut::<Canale>()
+}
+
 type Flusso = rustls::StreamOwned<rustls::ClientConnection, Timeout>;
 type Incorniciato = ironrdp_blocking::Framed<Flusso>;
 
@@ -456,6 +537,7 @@ fn connetti(
     cred: &CredenzialiRdp,
     larghezza: u16,
     altezza: u16,
+    appunti: Appunti,
 ) -> Result<(ConnectionResult, Incorniciato), ErroreRdp> {
     let c = |e: &dyn fmt::Display| ErroreRdp::Connessione(e.to_string());
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
@@ -470,6 +552,9 @@ fn connetti(
 
     let mut framed = ironrdp_blocking::Framed::new(tcp);
     let mut connettore = connector::ClientConnector::new(configurazione(dest, cred, larghezza, altezza), locale);
+    if appunti != Appunti::Spenti {
+        connettore.attach_static_channel(appunti::canale(appunti));
+    }
     let da_aggiornare =
         ironrdp_blocking::connect_begin(&mut framed, &mut connettore).map_err(|e| ErroreRdp::Protocollo(catena(&e)))?;
     let tcp = framed.into_inner_no_leftover();

@@ -1,3 +1,21 @@
+## 0.1.16 · 2026-12-22
+
+- Aree di lavoro, per esempio Casa e Lavoro: ognuna ha le sue schede, i suoi riquadri e la sua ultima disposizione. Si creano da Visualizza › Area di lavoro e si cambiano dal selettore sopra le schede.
+- Le sessioni delle aree nascoste restano collegate. Se una connessione cade, il selettore lo segnala.
+- Una cartella o una sessione si può collegare a un'area: si aprirà sempre lì. Le schede si spostano anche a mano, trascinandole sull'area.
+
+## 0.1.15 · 2026-12-22
+
+- Colore e gruppo per cartelle, sessioni e singole schede: tasto destro nell'albero o sulla scheda. Le sessioni li ereditano, per esempio produzione rossa e test verde.
+- Le schede dello stesso gruppo stanno vicine, con un'etichetta: un clic comprime il gruppo, il tasto destro lo mette in griglia o lo chiude.
+- Il colore si vede sulla scheda, nell'albero e sul bordo del riquadro. Ogni scheda può avere anche un nome suo.
+
+## 0.1.14 · 2026-12-22
+
+- Appunti condivisi con i desktop RDP, solo testo: copi sul PC e incolli nel desktop remoto, e viceversa. Vale per la sola scheda attiva.
+- Proprietà «appunti», ereditabile dalla cartella: due versi, solo dal PC al server, oppure spenti. Da spegnere per i server di cui non ti fidi: possono leggere ciò che copi mentre la scheda è attiva.
+- Ctrl+V nel terminale SSH si comporta come il tasto destro: un solo Invio per riga e conferma se le righe sono più di una.
+
 ## 0.1.13 · 2026-12-22
 
 - Sessioni affiancate: dividi a destra o sotto, anche più volte, e trascini il divisore per le proporzioni. «Griglia» dispone tutte le schede aperte.

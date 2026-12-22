@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Avvia xrdp di laboratorio (Linux, root, pacchetti xrdp xorgxrdp xterm x11-xserver-utils,
+# Avvia xrdp di laboratorio (Linux, root, pacchetti xrdp xorgxrdp xterm x11-xserver-utils xclip,
 # utente lab-user) ed esegue i test di osf-rdp. Password e certificato generati a ogni esecuzione.
 set -euo pipefail
 cd "$(dirname "$0")/.."

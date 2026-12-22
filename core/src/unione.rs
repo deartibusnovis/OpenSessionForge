@@ -53,7 +53,9 @@ pub fn unisci(attuale: &Albero, letto: &Albero) -> Result<Albero, Errore> {
     for (_, n) in nuovi {
         unito.aggiungi(n.clone())?;
         let mut correzioni = Vec::new();
-        for p in Proprieta::TUTTE {
+        // Gli appunti non esistono in Xshell: il predefinito non deve riaccendere cio' che una
+        // cartella ha spento.
+        for p in Proprieta::TUTTE.into_iter().filter(|p| *p != Proprieta::Appunti) {
             let atteso = letto.risolvi(&n.id, p)?.valore;
             if let Some(v) = atteso
                 && unito.risolvi(&n.id, p)?.valore.as_ref() != Some(&v)

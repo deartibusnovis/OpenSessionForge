@@ -42,7 +42,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -2146436864;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 536745810;
 
 // Section: executor
 
@@ -1260,6 +1260,60 @@ fn wire__crate__api__albero__Archivio_rapporto_impl(
         },
     )
 }
+fn wire__crate__api__albero__Archivio_rinomina_area_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "Archivio_rinomina_area",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>,
+            >>::sse_decode(&mut deserializer);
+            let api_vecchio = <String>::sse_decode(&mut deserializer);
+            let api_nuovo = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, true,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref_mut()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let mut api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::albero::Archivio::rinomina_area(
+                        &mut *api_that_guard,
+                        api_vecchio,
+                        api_nuovo,
+                    )?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__albero__Archivio_salva_locale_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1569,6 +1623,55 @@ fn wire__crate__api__albero__Archivio_voci_impl(
                     Ok(output_ok)
                 })(),
             )
+        },
+    )
+}
+fn wire__crate__api__rdp__DesktopRdp_attiva_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "DesktopRdp_attiva",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>,
+            >>::sse_decode(&mut deserializer);
+            let api_attiva = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok({
+                    crate::api::rdp::DesktopRdp::attiva(&*api_that_guard, api_attiva);
+                })?;
+                Ok(output_ok)
+            })())
         },
     )
 }
@@ -1920,6 +2023,54 @@ fn wire__crate__api__rdp__DesktopRdp_mouse_impl(
         },
     )
 }
+fn wire__crate__api__rdp__DesktopRdp_offri_appunti_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "DesktopRdp_offri_appunti",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok({
+                    crate::api::rdp::DesktopRdp::offri_appunti(&*api_that_guard);
+                })?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__rdp__DesktopRdp_pulsante_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -1968,6 +2119,55 @@ fn wire__crate__api__rdp__DesktopRdp_pulsante_impl(
                         api_destro,
                         api_premuto,
                     );
+                })?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__rdp__DesktopRdp_rispondi_appunti_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "DesktopRdp_rispondi_appunti",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>,
+            >>::sse_decode(&mut deserializer);
+            let api_testo = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok({
+                    crate::api::rdp::DesktopRdp::rispondi_appunti(&*api_that_guard, api_testo);
                 })?;
                 Ok(output_ok)
             })())
@@ -2074,6 +2274,36 @@ fn wire__crate__api__rdp__DesktopRdp_scancode_impl(
                         api_premuto,
                     );
                 })?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__rdp__DesktopRdp_sequenza_appunti_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "DesktopRdp_sequenza_appunti",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Result::<_, ()>::Ok(crate::api::rdp::DesktopRdp::sequenza_appunti())?;
                 Ok(output_ok)
             })())
         },
@@ -4718,6 +4948,7 @@ impl SseDecode for crate::api::albero::DatiConnessione {
         let mut var_sessione = <String>::sse_decode(deserializer);
         let mut var_utenteProprio = <bool>::sse_decode(deserializer);
         let mut var_profiloPassword = <String>::sse_decode(deserializer);
+        let mut var_appunti = <String>::sse_decode(deserializer);
         return crate::api::albero::DatiConnessione {
             nome: var_nome,
             protocollo: var_protocollo,
@@ -4732,6 +4963,7 @@ impl SseDecode for crate::api::albero::DatiConnessione {
             sessione: var_sessione,
             utente_proprio: var_utenteProprio,
             profilo_password: var_profiloPassword,
+            appunti: var_appunti,
         };
     }
 }
@@ -4843,6 +5075,8 @@ impl SseDecode for crate::api::rdp::FotogrammaRdp {
         let mut var_errore = <Option<String>>::sse_decode(deserializer);
         let mut var_puntatore = <Option<crate::api::rdp::PuntatoreRdp>>::sse_decode(deserializer);
         let mut var_videoInterrotto = <Option<String>>::sse_decode(deserializer);
+        let mut var_appuntiRichiesti = <bool>::sse_decode(deserializer);
+        let mut var_appunti = <Option<String>>::sse_decode(deserializer);
         return crate::api::rdp::FotogrammaRdp {
             larghezza: var_larghezza,
             altezza: var_altezza,
@@ -4851,6 +5085,8 @@ impl SseDecode for crate::api::rdp::FotogrammaRdp {
             errore: var_errore,
             puntatore: var_puntatore,
             video_interrotto: var_videoInterrotto,
+            appunti_richiesti: var_appuntiRichiesti,
+            appunti: var_appunti,
         };
     }
 }
@@ -5251,6 +5487,7 @@ impl SseDecode for crate::api::rdp::ParametriRdp {
         let mut var_dominio = <Option<String>>::sse_decode(deserializer);
         let mut var_nla = <bool>::sse_decode(deserializer);
         let mut var_vault = <Option<crate::api::vault::RiferimentoVault>>::sse_decode(deserializer);
+        let mut var_appunti = <String>::sse_decode(deserializer);
         return crate::api::rdp::ParametriRdp {
             host: var_host,
             porta: var_porta,
@@ -5260,6 +5497,7 @@ impl SseDecode for crate::api::rdp::ParametriRdp {
             dominio: var_dominio,
             nla: var_nla,
             vault: var_vault,
+            appunti: var_appunti,
         };
     }
 }
@@ -5583,63 +5821,63 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        30 => wire__crate__api__rdp__DesktopRdp_avvia_video_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
-        48 => {
+        32 => wire__crate__api__rdp__DesktopRdp_avvia_video_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__rdp__DesktopRdp_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__rdp__DesktopRdp_connetti_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__rdp__DesktopRdp_fotogrammi_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__terminale__Terminale_chiudi_impl(port, ptr, rust_vec_len, data_len),
+        53 => {
             wire__crate__api__terminale__Terminale_connetti_impl(port, ptr, rust_vec_len, data_len)
         }
-        49 => wire__crate__api__terminale__Terminale_esegui_passi_impl(
+        54 => wire__crate__api__terminale__Terminale_esegui_passi_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__terminale__Terminale_ferma_passi_impl(
+        55 => wire__crate__api__terminale__Terminale_ferma_passi_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
+        56 => wire__crate__api__terminale__Terminale_ridimensiona_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__aggiornamento__app_avviata_impl(port, ptr, rust_vec_len, data_len),
-        62 => {
+        57 => wire__crate__api__terminale__Terminale_scrivi_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__terminale__Terminale_uscita_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__aggiornamento__app_avviata_impl(port, ptr, rust_vec_len, data_len),
+        67 => {
             wire__crate__api__blocco__blocca_con_temporanea_impl(port, ptr, rust_vec_len, data_len)
         }
-        64 => {
+        69 => {
             wire__crate__api__vault__cambia_principale_vault_impl(port, ptr, rust_vec_len, data_len)
         }
-        67 => {
+        72 => {
             wire__crate__api__aggiornamento__cerca_versione_impl(port, ptr, rust_vec_len, data_len)
         }
-        73 => wire__crate__api__vault__crea_vault_impl(port, ptr, rust_vec_len, data_len),
-        79 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
-        80 => wire__crate__api__aggiornamento__installa_alla_chiusura_impl(
+        78 => wire__crate__api__vault__crea_vault_impl(port, ptr, rust_vec_len, data_len),
+        84 => wire__crate__api__albero__init_app_impl(port, ptr, rust_vec_len, data_len),
+        85 => wire__crate__api__aggiornamento__installa_alla_chiusura_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        89 => wire__crate__api__vault__salva_nel_vault_impl(port, ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__blocco__sblocca_impl(port, ptr, rust_vec_len, data_len),
-        92 => wire__crate__api__vault__sblocca_vault_impl(port, ptr, rust_vec_len, data_len),
-        93 => wire__crate__api__aggiornamento__scarica_versione_impl(
+        94 => wire__crate__api__vault__salva_nel_vault_impl(port, ptr, rust_vec_len, data_len),
+        96 => wire__crate__api__blocco__sblocca_impl(port, ptr, rust_vec_len, data_len),
+        97 => wire__crate__api__vault__sblocca_vault_impl(port, ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__aggiornamento__scarica_versione_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        95 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
-        96 => {
+        100 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
+        101 => {
             wire__crate__api__terminale__sonda_impronta_ssh_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -5693,64 +5931,69 @@ fn pde_ffi_dispatcher_sync_impl(
         21 => wire__crate__api__albero__Archivio_passi_impl(ptr, rust_vec_len, data_len),
         22 => wire__crate__api__albero__Archivio_profili_impl(ptr, rust_vec_len, data_len),
         23 => wire__crate__api__albero__Archivio_rapporto_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__albero__Archivio_salva_locale_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__albero__Archivio_salva_profilo_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__albero__Archivio_sessioni_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__albero__Archivio_sorgente_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__albero__Archivio_unisci_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__albero__Archivio_voci_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__rdp__DesktopRdp_blocca_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__rdp__DesktopRdp_ferma_video_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__rdp__DesktopRdp_scancode_impl(ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__passi__LoginPrompts_gruppi_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__passi__LoginPrompts_leggi_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__passi__LoginPrompts_note_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__passi__LoginPrompts_trovati_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__terminale__Terminale_blocca_impl(ptr, rust_vec_len, data_len),
-        54 => {
+        24 => wire__crate__api__albero__Archivio_rinomina_area_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__albero__Archivio_salva_locale_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__albero__Archivio_salva_profilo_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__albero__Archivio_sessioni_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__albero__Archivio_sorgente_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__albero__Archivio_unisci_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__albero__Archivio_voci_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__rdp__DesktopRdp_attiva_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__rdp__DesktopRdp_blocca_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__rdp__DesktopRdp_ferma_video_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__rdp__DesktopRdp_mouse_impl(ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__rdp__DesktopRdp_offri_appunti_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__rdp__DesktopRdp_pulsante_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__rdp__DesktopRdp_rispondi_appunti_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__rdp__DesktopRdp_rotella_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__rdp__DesktopRdp_scancode_impl(ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__rdp__DesktopRdp_sequenza_appunti_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__rdp__DesktopRdp_tasto_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__rdp__DesktopRdp_testo_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__passi__LoginPrompts_gruppi_impl(ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__passi__LoginPrompts_leggi_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__passi__LoginPrompts_note_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__passi__LoginPrompts_trovati_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__terminale__Terminale_blocca_impl(ptr, rust_vec_len, data_len),
+        59 => {
             wire__crate__api__aggiornamento__aggiornamenti_attivi_impl(ptr, rust_vec_len, data_len)
         }
-        55 => {
+        60 => {
             wire__crate__api__aggiornamento__annulla_scaricamento_impl(ptr, rust_vec_len, data_len)
         }
-        57 => wire__crate__api__vault__approva_nel_vault_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__passi__approva_risposta_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__blocco__attesa_sblocco_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__albero__avviso_chiave_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__blocco__blocca_con_principale_impl(ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__vault__blocca_vault_impl(ptr, rust_vec_len, data_len),
-        65 => {
+        62 => wire__crate__api__vault__approva_nel_vault_impl(ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__passi__approva_risposta_impl(ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__blocco__attesa_sblocco_impl(ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__albero__avviso_chiave_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__blocco__blocca_con_principale_impl(ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__vault__blocca_vault_impl(ptr, rust_vec_len, data_len),
+        70 => {
             wire__crate__api__albero__cartella_xshell_predefinita_impl(ptr, rust_vec_len, data_len)
         }
-        66 => wire__crate__api__vault__cerca_nel_vault_impl(ptr, rust_vec_len, data_len),
-        68 => wire__crate__api__albero__chiave_cifrata_impl(ptr, rust_vec_len, data_len),
-        69 => wire__crate__api__albero__chiavi_note_impl(ptr, rust_vec_len, data_len),
-        70 => wire__crate__api__passi__chiede_un_segreto_impl(ptr, rust_vec_len, data_len),
-        71 => wire__crate__api__albero__compila_profilo_impl(ptr, rust_vec_len, data_len),
-        72 => wire__crate__api__passi__controlla_passi_impl(ptr, rust_vec_len, data_len),
-        74 => wire__crate__api__blocco__dimentica_blocco_impl(ptr, rust_vec_len, data_len),
-        75 => wire__crate__api__vault__elimina_dal_vault_impl(ptr, rust_vec_len, data_len),
-        76 => wire__crate__api__passi__host_dei_passi_impl(ptr, rust_vec_len, data_len),
-        77 => wire__crate__api__vault__host_del_profilo_impl(ptr, rust_vec_len, data_len),
-        78 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
-        81 => wire__crate__api__vault__minimo_principale_impl(ptr, rust_vec_len, data_len),
-        82 => wire__crate__api__blocco__minimo_temporanea_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__passi__nuovo_id_passo_impl(ptr, rust_vec_len, data_len),
-        84 => wire__crate__api__passi__passi_sessione_impl(ptr, rust_vec_len, data_len),
-        85 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
-        86 => wire__crate__api__albero__ricorda_chiave_impl(ptr, rust_vec_len, data_len),
-        87 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
-        88 => wire__crate__api__passi__risposte_salvate_impl(ptr, rust_vec_len, data_len),
-        90 => wire__crate__api__passi__salva_risposta_impl(ptr, rust_vec_len, data_len),
-        94 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__rdp__video_disponibile_impl(ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
+        71 => wire__crate__api__vault__cerca_nel_vault_impl(ptr, rust_vec_len, data_len),
+        73 => wire__crate__api__albero__chiave_cifrata_impl(ptr, rust_vec_len, data_len),
+        74 => wire__crate__api__albero__chiavi_note_impl(ptr, rust_vec_len, data_len),
+        75 => wire__crate__api__passi__chiede_un_segreto_impl(ptr, rust_vec_len, data_len),
+        76 => wire__crate__api__albero__compila_profilo_impl(ptr, rust_vec_len, data_len),
+        77 => wire__crate__api__passi__controlla_passi_impl(ptr, rust_vec_len, data_len),
+        79 => wire__crate__api__blocco__dimentica_blocco_impl(ptr, rust_vec_len, data_len),
+        80 => wire__crate__api__vault__elimina_dal_vault_impl(ptr, rust_vec_len, data_len),
+        81 => wire__crate__api__passi__host_dei_passi_impl(ptr, rust_vec_len, data_len),
+        82 => wire__crate__api__vault__host_del_profilo_impl(ptr, rust_vec_len, data_len),
+        83 => wire__crate__api__albero__impronta_nota_impl(ptr, rust_vec_len, data_len),
+        86 => wire__crate__api__vault__minimo_principale_impl(ptr, rust_vec_len, data_len),
+        87 => wire__crate__api__blocco__minimo_temporanea_impl(ptr, rust_vec_len, data_len),
+        88 => wire__crate__api__passi__nuovo_id_passo_impl(ptr, rust_vec_len, data_len),
+        89 => wire__crate__api__passi__passi_sessione_impl(ptr, rust_vec_len, data_len),
+        90 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
+        91 => wire__crate__api__albero__ricorda_chiave_impl(ptr, rust_vec_len, data_len),
+        92 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
+        93 => wire__crate__api__passi__risposte_salvate_impl(ptr, rust_vec_len, data_len),
+        95 => wire__crate__api__passi__salva_risposta_impl(ptr, rust_vec_len, data_len),
+        99 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
+        102 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
+        103 => wire__crate__api__rdp__video_disponibile_impl(ptr, rust_vec_len, data_len),
+        104 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -5942,6 +6185,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::albero::DatiConnessione {
             self.sessione.into_into_dart().into_dart(),
             self.utente_proprio.into_into_dart().into_dart(),
             self.profilo_password.into_into_dart().into_dart(),
+            self.appunti.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6104,6 +6348,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::rdp::FotogrammaRdp {
             self.errore.into_into_dart().into_dart(),
             self.puntatore.into_into_dart().into_dart(),
             self.video_interrotto.into_into_dart().into_dart(),
+            self.appunti_richiesti.into_into_dart().into_dart(),
+            self.appunti.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6214,6 +6460,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::rdp::ParametriRdp {
             self.dominio.into_into_dart().into_dart(),
             self.nla.into_into_dart().into_dart(),
             self.vault.into_into_dart().into_dart(),
+            self.appunti.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -6777,6 +7024,7 @@ impl SseEncode for crate::api::albero::DatiConnessione {
         <String>::sse_encode(self.sessione, serializer);
         <bool>::sse_encode(self.utente_proprio, serializer);
         <String>::sse_encode(self.profilo_password, serializer);
+        <String>::sse_encode(self.appunti, serializer);
     }
 }
 
@@ -6874,6 +7122,8 @@ impl SseEncode for crate::api::rdp::FotogrammaRdp {
         <Option<String>>::sse_encode(self.errore, serializer);
         <Option<crate::api::rdp::PuntatoreRdp>>::sse_encode(self.puntatore, serializer);
         <Option<String>>::sse_encode(self.video_interrotto, serializer);
+        <bool>::sse_encode(self.appunti_richiesti, serializer);
+        <Option<String>>::sse_encode(self.appunti, serializer);
     }
 }
 
@@ -7207,6 +7457,7 @@ impl SseEncode for crate::api::rdp::ParametriRdp {
         <Option<String>>::sse_encode(self.dominio, serializer);
         <bool>::sse_encode(self.nla, serializer);
         <Option<crate::api::vault::RiferimentoVault>>::sse_encode(self.vault, serializer);
+        <String>::sse_encode(self.appunti, serializer);
     }
 }
 

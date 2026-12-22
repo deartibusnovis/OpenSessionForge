@@ -1,0 +1,291 @@
+// Nome, colore e gruppo delle schede (R13): tinte, raggruppamento nella barra e finestre di scelta.
+// Colore e gruppo si ereditano dall'albero come le altre proprietà; una scheda può averne di suoi.
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/finestra.dart';
+import 'package:osf_app/tema.dart';
+
+/// Le tinte dei colori ammessi dal core (`dati::COLORI`), leggibili sul tema scuro.
+const tinte = {
+  'rosso': Color(0xFFF85149),
+  'arancio': Color(0xFFF0883E),
+  'giallo': Color(0xFFE3B341),
+  'verde': Color(0xFF3FB950),
+  'turchese': Color(0xFF39C5CF),
+  'blu': Color(0xFF58A6FF),
+  'viola': Color(0xFFC39BFF),
+  'rosa': Color(0xFFF778BA),
+};
+
+/// Proprietà dell'albero che riguardano le schede e non la connessione.
+const proprietaScheda = {'colore', 'gruppo', 'area'};
+
+/// Lunghezza massima del nome di un gruppo, di un'area o di una scheda, come nel core.
+const nomeMax = 40;
+
+/// Le schede con quelle dello stesso gruppo una accanto all'altra: ogni gruppo sta dove si trova la
+/// sua prima scheda, le altre conservano l'ordine.
+List<T> affiancaGruppi<T>(List<T> schede, String? Function(T) gruppo) {
+  final perGruppo = <String, List<T>>{};
+  for (final s in schede) {
+    if (gruppo(s) case final g?) (perGruppo[g] ??= []).add(s);
+  }
+  return [
+    for (final s in schede)
+      if (gruppo(s) case final g?) ...?perGruppo.remove(g) else s,
+  ];
+}
+
+/// `null` = eredita, `''` = nessuno, altrimenti il valore.
+typedef SceltaAspetto = ({String? valore});
+
+/// Quadratino con la tinta; barrato se `nome` non ne ha una.
+class Campione extends StatelessWidget {
+  const Campione(this.nome, {super.key, this.lato = 14});
+  final String? nome;
+  final double lato;
+
+  @override
+  Widget build(BuildContext context) => tinte[nome] == null
+      ? Icon(Icons.block, size: lato, color: Osf.tenue)
+      : Container(
+          width: lato,
+          height: lato,
+          decoration: BoxDecoration(color: tinte[nome], borderRadius: BorderRadius.circular(3)),
+        );
+}
+
+/// Sceglie un colore con un clic. `eredita` descrive cosa vale senza una scelta propria.
+Future<SceltaAspetto?> scegliColore(
+  BuildContext context, {
+  required String titolo,
+  required String eredita,
+  required String? attuale,
+}) {
+  Widget voce(BuildContext ctx, String chiave, String? valore, Widget segno, String testo) => ListTile(
+    key: Key('colore:$chiave'),
+    dense: true,
+    selected: valore == attuale,
+    selectedTileColor: Osf.selezione,
+    leading: SizedBox(width: 18, child: Center(child: segno)),
+    title: Text(testo),
+    trailing: valore == attuale ? const Icon(Icons.check, size: 16, color: Osf.accento) : null,
+    onTap: () => Navigator.pop(ctx, (valore: valore)),
+  );
+  return showDialog<SceltaAspetto>(
+    context: context,
+    builder: (ctx) => FinestraRidimensionabile(
+      chiave: 'scegli-colore',
+      larghezza: 380,
+      altezza: 520,
+      larghezzaMin: 300,
+      altezzaMin: 260,
+      titolo: Text(titolo),
+      contenuto: Material(
+        type: MaterialType.transparency,
+        child: ListView(
+          children: [
+            voce(ctx, 'eredita', null, const Icon(Icons.subdirectory_arrow_right, size: 16), eredita),
+            voce(ctx, 'nessuno', '', const Campione(null), 'Nessun colore'),
+            for (final c in tinte.keys) voce(ctx, c, c, Campione(c), '${c[0].toUpperCase()}${c.substring(1)}'),
+          ],
+        ),
+      ),
+      azioni: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla'))],
+    ),
+  );
+}
+
+/// Sceglie un gruppo tra quelli già usati o ne scrive uno nuovo.
+Future<SceltaAspetto?> scegliGruppo(
+  BuildContext context, {
+  required String titolo,
+  required String eredita,
+  required String? attuale,
+  required List<String> noti,
+}) => showDialog<SceltaAspetto>(
+  context: context,
+  builder: (_) => FinestraNome(
+    chiave: 'scegli-gruppo',
+    titolo: titolo,
+    etichetta: 'Nome del gruppo',
+    iniziale: attuale ?? '',
+    noti: noti,
+    azioni: [
+      (chiave: 'eredita', testo: eredita, valore: null),
+      (chiave: 'nessuno', testo: 'Nessun gruppo', valore: ''),
+    ],
+  ),
+);
+
+/// Nome di una scheda. `valore` `null` = quello della sessione.
+Future<SceltaAspetto?> chiediNome(BuildContext context, {required String attuale, required String sessione}) =>
+    showDialog<SceltaAspetto>(
+      context: context,
+      builder: (_) => FinestraNome(
+        chiave: 'nome-scheda',
+        titolo: 'Nome della scheda',
+        etichetta: 'Nome',
+        iniziale: attuale,
+        noti: const [],
+        azioni: [(chiave: 'eredita', testo: 'Come la sessione: $sessione', valore: null)],
+      ),
+    );
+
+/// Un nome da scrivere, o da scegliere tra quelli `noti` e le `azioni`.
+class FinestraNome extends StatefulWidget {
+  const FinestraNome({
+    super.key,
+    required this.chiave,
+    required this.titolo,
+    required this.etichetta,
+    required this.iniziale,
+    required this.noti,
+    required this.azioni,
+  });
+
+  final String chiave;
+  final String titolo;
+  final String etichetta;
+  final String iniziale;
+  final List<String> noti;
+  final List<({String chiave, String testo, String? valore})> azioni;
+
+  @override
+  State<FinestraNome> createState() => FinestraNomeState();
+}
+
+class FinestraNomeState extends State<FinestraNome> {
+  late final _campo = TextEditingController(text: widget.iniziale)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.iniziale.length);
+
+  @override
+  void dispose() {
+    _campo.dispose();
+    super.dispose();
+  }
+
+  void _conferma() {
+    final nome = _campo.text.trim();
+    if (nome.isNotEmpty) Navigator.pop(context, (valore: nome));
+  }
+
+  @override
+  Widget build(BuildContext context) => FinestraRidimensionabile(
+    chiave: widget.chiave,
+    larghezza: 420,
+    altezza: widget.noti.isEmpty ? 270 : 420,
+    larghezzaMin: 320,
+    altezzaMin: 240,
+    titolo: Text(widget.titolo),
+    contenuto: Material(
+      type: MaterialType.transparency,
+      child: ListView(
+        children: [
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('campo-nome'),
+            controller: _campo,
+            autofocus: true,
+            inputFormatters: [LengthLimitingTextInputFormatter(nomeMax)],
+            decoration: InputDecoration(labelText: widget.etichetta),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _conferma(),
+          ),
+          const SizedBox(height: 8),
+          for (final a in widget.azioni)
+            ListTile(
+              key: Key('nome:${a.chiave}'),
+              dense: true,
+              leading: Icon(a.valore == null ? Icons.subdirectory_arrow_right : Icons.block, size: 16),
+              title: Text(a.testo),
+              onTap: () => Navigator.pop(context, (valore: a.valore)),
+            ),
+          for (final n in widget.noti)
+            ListTile(
+              key: Key('noto:$n'),
+              dense: true,
+              leading: const Icon(Icons.folder_copy_outlined, size: 16),
+              title: Text(n),
+              selected: n == widget.iniziale,
+              onTap: () => Navigator.pop(context, (valore: n)),
+            ),
+        ],
+      ),
+    ),
+    azioni: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+      FilledButton(
+        key: const Key('conferma-nome'),
+        onPressed: _campo.text.trim().isEmpty ? null : _conferma,
+        child: const Text('Conferma'),
+      ),
+    ],
+  );
+}
+
+/// Etichetta di un gruppo nella barra delle schede: un clic lo comprime o lo riapre.
+class EtichettaGruppo extends StatelessWidget {
+  const EtichettaGruppo({
+    super.key,
+    required this.nome,
+    required this.colore,
+    required this.quante,
+    required this.compresso,
+    required this.onTap,
+    required this.onMenu,
+  });
+
+  final String nome;
+  final String? colore;
+  final int quante;
+  final bool compresso;
+  final VoidCallback onTap;
+  final ValueChanged<Offset> onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    final tinta = tinte[colore] ?? Osf.attenuato;
+    return Tooltip(
+      message: compresso ? 'Mostra le schede del gruppo' : 'Comprimi il gruppo',
+      child: InkWell(
+        onTap: onTap,
+        onSecondaryTapUp: (e) => onMenu(e.globalPosition),
+        child: SizedBox(
+          height: 34,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),
+                decoration: BoxDecoration(
+                  color: tinta.withValues(alpha: 0.18),
+                  border: Border.all(color: tinta.withValues(alpha: 0.7)),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(compresso ? Icons.chevron_right : Icons.expand_more, size: 14, color: tinta),
+                    const SizedBox(width: 2),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 180),
+                      child: Text(
+                        nome,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: tinta),
+                      ),
+                    ),
+                    if (compresso) Text(' · $quante', style: TextStyle(fontSize: 12, color: tinta)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

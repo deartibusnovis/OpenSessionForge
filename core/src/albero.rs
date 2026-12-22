@@ -30,26 +30,42 @@ pub enum Proprieta {
     /// Suffisso DNS aggiunto ai nomi host corti (senza punto), tipicamente impostato su una
     /// cartella: Xshell non lo salva, lo prende dalla configurazione di rete del PC.
     SuffissoDns,
+    /// Appunti condivisi con il desktop remoto, solo RDP: [`APPUNTI_DUE_VERSI`] o
+    /// [`APPUNTI_VERSO_SERVER`]. Disattivata = niente appunti condivisi.
+    Appunti,
+    /// Colore con cui riconoscere le schede della sessione (R13): uno dei nomi in [`dati::COLORI`].
+    Colore,
+    /// Gruppo in cui stanno le schede della sessione (R13).
+    Gruppo,
+    /// Area di lavoro in cui si aprono le schede della sessione (R13).
+    Area,
     /// Minuti senza tastiera ne' mouse dopo cui la sessione si blocca (R15).
     BloccoInattivita,
 }
+
+pub const APPUNTI_DUE_VERSI: &str = "due versi";
+pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 
 /// Tempi a scelta per il blocco per inattivita', in minuti. «Mai» e' [`Impostazione::Disattiva`].
 pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 6] = [
+    pub const TUTTE: [Proprieta; 10] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
         Self::Gateway,
         Self::SuffissoDns,
+        Self::Appunti,
+        Self::Colore,
+        Self::Gruppo,
+        Self::Area,
         Self::BloccoInattivita,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
         match (self, tipo) {
-            (Self::Gateway, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
+            (Self::Gateway | Self::Appunti, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
             _ => true,
         }
     }
@@ -58,6 +74,7 @@ impl Proprieta {
         match (self, tipo) {
             (Self::Porta, Tipo::Sessione(Protocollo::Ssh)) => Some(Valore::Intero(22)),
             (Self::Porta, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Intero(3389)),
+            (Self::Appunti, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Testo(APPUNTI_DUE_VERSI.into())),
             _ => None,
         }
     }
@@ -626,6 +643,9 @@ impl Albero {
                         nodo: nodo.clone(),
                         proprieta: *proprieta,
                     });
+                }
+                if let Impostazione::Fissa(v) = impostazione {
+                    dati::controlla_valore(*proprieta, v).map_err(Errore::NonValido)?;
                 }
                 match impostazione {
                     Impostazione::Eredita => n.proprieta.remove(proprieta),

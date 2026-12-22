@@ -6,8 +6,10 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Result};
 use flutter_rust_bridge::frb;
+use osf_core::albero::{APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER};
 use osf_rdp::{
-    CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata, SessioneRdp,
+    Appunti, CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata,
+    SessioneRdp,
 };
 #[cfg(any(windows, test))]
 use osf_video::Codificatore;
@@ -29,6 +31,8 @@ pub struct ParametriRdp {
     pub nla: bool,
     /// Prende la password dal vault invece che da `password`.
     pub vault: Option<RiferimentoVault>,
+    /// "due versi" o "solo dal PC al server"; ogni altro valore non condivide nulla.
+    pub appunti: String,
 }
 
 /// Fotogramma verso Dart (struttura piatta). Con `chiuso` vero e' l'ultimo evento.
@@ -43,6 +47,10 @@ pub struct FotogrammaRdp {
     pub puntatore: Option<PuntatoreRdp>,
     /// La registrazione video si e' fermata da sola: il motivo. Da solo non porta immagini.
     pub video_interrotto: Option<String>,
+    /// Il server chiede il testo degli appunti: si risponde con `DesktopRdp::rispondi_appunti`.
+    pub appunti_richiesti: bool,
+    /// Testo copiato sul desktop remoto, da mettere negli appunti del PC.
+    pub appunti: Option<String>,
 }
 
 /// Forma del puntatore remoto: `nascosto`, freccia locale (`predefinito`) o immagine RGBA
@@ -93,6 +101,11 @@ struct Uscita {
 
 #[frb(ignore)]
 impl Uscita {
+    /// Gli appunti valgono solo adesso: prima che Dart ascolti si perdono, non si accodano.
+    fn appunti(&mut self, f: FotogrammaRdp) -> bool {
+        self.sink.as_ref().is_none_or(|s| s.add(f).is_ok())
+    }
+
     fn consegna(&mut self, f: FotogrammaRdp) -> bool {
         match &self.sink {
             Some(s) => s.add(f).is_ok(),
@@ -112,15 +125,12 @@ fn fotogramma(s: Schermata) -> FotogrammaRdp {
         larghezza: s.larghezza,
         altezza: s.altezza,
         rgba: s.rgba,
-        chiuso: false,
-        errore: None,
-        puntatore: None,
-        video_interrotto: None,
+        ..vuoto()
     }
 }
 
 fn puntatore(p: Puntatore) -> FotogrammaRdp {
-    let vuoto = |nascosto, predefinito| PuntatoreRdp {
+    let senza_forma = |nascosto, predefinito| PuntatoreRdp {
         nascosto,
         predefinito,
         larghezza: 0,
@@ -130,8 +140,8 @@ fn puntatore(p: Puntatore) -> FotogrammaRdp {
         rgba: Vec::new(),
     };
     let forma = match p {
-        Puntatore::Nascosto => vuoto(true, false),
-        Puntatore::Predefinito => vuoto(false, true),
+        Puntatore::Nascosto => senza_forma(true, false),
+        Puntatore::Predefinito => senza_forma(false, true),
         Puntatore::Immagine {
             larghezza,
             altezza,
@@ -149,13 +159,8 @@ fn puntatore(p: Puntatore) -> FotogrammaRdp {
         },
     };
     FotogrammaRdp {
-        larghezza: 0,
-        altezza: 0,
-        rgba: Vec::new(),
-        chiuso: false,
-        errore: None,
         puntatore: Some(forma),
-        video_interrotto: None,
+        ..vuoto()
     }
 }
 
@@ -172,6 +177,14 @@ fn evento(uscita: &Mutex<Uscita>, e: EventoRdp) -> bool {
             u.consegna(fotogramma(s))
         }
         EventoRdp::Puntatore(p) => uscita.lock().expect("mutex").consegna(puntatore(p)),
+        EventoRdp::AppuntiRichiesti => uscita.lock().expect("mutex").appunti(FotogrammaRdp {
+            appunti_richiesti: true,
+            ..vuoto()
+        }),
+        EventoRdp::AppuntiRicevuti(t) => uscita.lock().expect("mutex").appunti(FotogrammaRdp {
+            appunti: Some(t.0),
+            ..vuoto()
+        }),
         EventoRdp::Fine(errore) => {
             // Il file si completa prima di dire a Dart che la sessione e' finita.
             uscita.lock().expect("mutex").finita = true;
@@ -196,6 +209,8 @@ fn vuoto() -> FotogrammaRdp {
         errore: None,
         puntatore: None,
         video_interrotto: None,
+        appunti_richiesti: false,
+        appunti: None,
     }
 }
 
@@ -271,10 +286,17 @@ impl DesktopRdp {
             password,
             dominio: p.dominio.filter(|d| !d.is_empty()),
         };
+        let appunti = match p.appunti.as_str() {
+            APPUNTI_DUE_VERSI => Appunti::DueVersi,
+            APPUNTI_VERSO_SERVER => Appunti::SoloVersoServer,
+            _ => Appunti::Spenti,
+        };
         let uscita = Arc::new(Mutex::new(Uscita::default()));
         let u = uscita.clone();
-        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, move |e| evento(&u, e))
-            .map_err(|e| anyhow!("{e}"))?;
+        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, appunti, move |e| {
+            evento(&u, e)
+        })
+        .map_err(|e| anyhow!("{e}"))?;
         Ok(DesktopRdp {
             sessione: Mutex::new(Some(sessione)),
             bloccato: AtomicBool::new(false),
@@ -295,13 +317,14 @@ impl DesktopRdp {
         Ok(())
     }
 
-    /// Con `si` tastiera e mouse non arrivano piu' al desktop remoto; immagini e video continuano.
+    /// Con `si` tastiera, mouse e appunti non arrivano piu' al desktop remoto; immagini e video continuano.
     #[frb(sync)]
     pub fn blocca(&self, si: bool) {
         let prima = self.bloccato.swap(si, Ordering::SeqCst);
         if si && !prima {
             if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
                 s.rilascia_tutto();
+                s.attiva(false);
             }
         }
     }
@@ -349,6 +372,49 @@ impl DesktopRdp {
             esteso,
             premuto,
         });
+    }
+
+    /// Numero che cambia ogni volta che cambiano gli appunti di Windows; 0 dove non c'e'.
+    #[frb(sync)]
+    pub fn sequenza_appunti() -> u32 {
+        #[cfg(windows)]
+        {
+            #[link(name = "user32")]
+            unsafe extern "system" {
+                safe fn GetClipboardSequenceNumber() -> u32;
+            }
+            GetClipboardSequenceNumber()
+        }
+        #[cfg(not(windows))]
+        0
+    }
+
+    /// Dice se la scheda e' quella attiva: solo lei condivide gli appunti.
+    #[frb(sync)]
+    pub fn attiva(&self, attiva: bool) {
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.attiva(attiva && !self.bloccato.load(Ordering::SeqCst));
+        }
+    }
+
+    /// Dice al server che sul PC c'e' del testo da incollare, senza mandarlo.
+    #[frb(sync)]
+    pub fn offri_appunti(&self) {
+        if self.bloccato.load(Ordering::SeqCst) {
+            return;
+        }
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.offri_appunti();
+        }
+    }
+
+    /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'. A scheda bloccata e' un rifiuto:
+    /// la richiesta puo' essere partita un attimo prima.
+    #[frb(sync)]
+    pub fn rispondi_appunti(&self, testo: Option<String>) {
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.rispondi_appunti(testo.filter(|_| !self.bloccato.load(Ordering::SeqCst)));
+        }
     }
 
     /// Registra il desktop remoto in un file MP4, dall'immagine attuale in poi.
@@ -435,6 +501,18 @@ mod tests {
         let ultimo = u.lock().unwrap().in_attesa.pop().unwrap();
         assert!(ultimo.chiuso && ultimo.video_interrotto.is_none());
         assert!(avvia_video::<Finto>(&u, nome()).is_err(), "sessione finita");
+    }
+
+    #[test]
+    fn gli_appunti_non_si_accodano_prima_che_dart_ascolti() {
+        let u = Arc::new(Mutex::new(Uscita::default()));
+        evento(&u, immagine(1));
+        let testo = osf_rdp::Testo("sintetico".into());
+        assert!(evento(&u, EventoRdp::AppuntiRicevuti(testo)));
+        assert!(evento(&u, EventoRdp::AppuntiRichiesti));
+        let u = u.lock().unwrap();
+        assert_eq!(u.in_attesa.len(), 1, "resta solo il fotogramma");
+        assert!(u.in_attesa[0].appunti.is_none());
     }
 
     #[test]

@@ -11,6 +11,7 @@ Non aprire una issue pubblica. Usare **Security › Report a vulnerability** nel
 | Rischio | Controllo progettato | Verifica richiesta |
 |---|---|---|
 | File Xshell alterato | Importazione limitata, senza esecuzione di script, percorsi esterni o comandi | File malformati, troppo grandi o con percorsi fuori cartella vengono isolati |
+| Appunti letti dal desktop remoto | Condivisione solo testo e solo per la scheda RDP attiva, contenuto inviato su richiesta del server, proprietà ereditabile per spegnerla, nessun contenuto nei log | Una scheda non attiva rifiuta la richiesta; da spenta il canale non esiste |
 | Destinazione sostituita | Controllo chiave host SSH e certificati RDP e gateway prima dell'invio di credenziali | Cambio inatteso interrompe la connessione |
 | Profilo propagato per errore | Anteprima delle identità effettive e approvazione delle nuove associazioni host-credenziale | Spostamento di una cartella o modifica remota non invia segreti a nuovi host senza consenso |
 | Dispositivo perso | Protezione delle chiavi locali tramite DPAPI, Android Keystore o Keychain, blocco per inattività e revoca sincronizzazione | Verificare blocco e revoca. Una revoca non cancella le copie offline già presenti |

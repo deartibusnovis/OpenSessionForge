@@ -12,12 +12,15 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/appunti_rdp.dart';
 import 'package:osf_app/src/rust/api/aggiornamento.dart' show appAvviata;
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart' show bloccaConPrincipale, dimenticaBlocco;
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/anteprima.dart';
+import 'package:osf_app/aree.dart';
+import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/desktop_rdp.dart';
@@ -121,16 +124,25 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Cartelle aperte nell'albero, ricordate in `ui.json` accanto all'archivio.
   Set<String> _aperte = {};
 
-  /// Schede delle sessioni aperte, nell'ordine della barra.
-  final List<_Scheda> _schede = [];
+  /// Aree di lavoro (R13) e quella che si vede. Ce n'e' sempre almeno una; con una sola il
+  /// selettore non compare.
+  final List<_Area> _aree = [_Area(areaIniziale)];
+  late _Area _area = _aree.first;
+
+  /// Le schede di tutte le aree: anche quelle nascoste restano collegate.
+  Iterable<_Scheda> get _tutte => _aree.expand((a) => a.schede);
+
+  /// Da qui in giu', cio' che riguarda schede e riquadri e' dell'area che si vede.
+  /// Schede aperte, nell'ordine della barra.
+  List<_Scheda> get _schede => _area.schede;
 
   /// Quali schede si vedono e dove; l'area e' l'ultima misurata.
-  Disposizione _vista = Disposizione();
+  Disposizione get _vista => _area.vista;
   Size _areaVista = const Size(800, 600);
   final GlobalKey _chiaveVista = GlobalKey();
 
-  /// Disposizione da riaprire a richiesta: percorsi delle sessioni e proporzioni, in `ui.json`.
-  Map<String, dynamic>? _ultimaVista;
+  Map<String, dynamic>? get _ultimaVista => _area.ultimaVista;
+  Set<String> get _compressi => _area.compressi;
 
   /// Le schede non si trascinano.
   bool _schedeBloccate = false;
@@ -138,6 +150,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Pannelli mostrati prima dello schermo intero dell'app, che li nasconde.
   ({bool albero, bool proprieta})? _pannelliPrima;
+
+  /// Ha la tastiera quando nessuna scheda deve riceverla.
+  final FocusNode _nessunaScheda = FocusNode(debugLabel: 'nessuna scheda', skipTraversal: true);
 
   /// Tasti gia' usati per una scorciatoia: ripetizioni e rilascio non arrivano alla sessione.
   final Set<PhysicalKeyboardKey> _tastiUsati = {};
@@ -202,7 +217,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
   /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
   /// Restituisce la chiave della scheda, `null` se non si e' aperta.
-  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false}) {
+  /// La scheda va in `area`; se manca, in quella della sessione o, senza, in quella che si vede.
+  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false, _Area? area}) {
     final a = _archivio;
     if (a == null || v.cartella) return null;
     final DatiConnessione d;
@@ -239,8 +255,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     connessa.addListener(() {
+      final s = _tutte.where((s) => s.chiave == id).firstOrNull;
+      s?.caduta = !connessa.value && !_schede.contains(s);
       if (connessa.value) {
-        _schede.where((s) => s.chiave == id).firstOrNull?.haContenuto = true;
+        s?.haContenuto = true;
         _inattivita.tocca(id, _orologio.adesso());
       }
       aggiornaMenu();
@@ -260,8 +278,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         connessa: connessa,
         chiusa: chiusa,
         onTerminata: () {
-          final i = _schede.indexWhere((s) => s.chiave == id);
-          if (mounted && i >= 0) _chiudiScheda(i);
+          final s = _tutte.where((s) => s.chiave == id).firstOrNull;
+          if (mounted && s != null) _schede.contains(s) ? _chiudiScheda(_schede.indexOf(s)) : _chiudiNascosta(s);
         },
       ),
       'RDP' => PaginaDesktopRdp(
@@ -276,12 +294,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
-    var titolo = d.nome;
-    for (var n = 2; _schede.any((s) => s.titolo == titolo); n++) {
-      titolo = '${d.nome} ($n)';
-    }
+    final titolo = _titoloLibero(d.nome);
+    final assegnata = _aspettoDi(v, 'area');
+    final dove = area ?? (assegnata == null ? _area : _areaDiNome(assegnata));
+    if (dove != _area) _vaiAArea(dove);
     setState(() {
       _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, registratore, connessa, chiusa));
+      _affiancaGruppi();
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -295,10 +314,270 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return id;
   }
 
+  String _titoloLibero(String nome, [_Scheda? di]) {
+    var titolo = nome;
+    for (var n = 2; _tutte.any((s) => s != di && s.titolo == titolo); n++) {
+      titolo = '$nome ($n)';
+    }
+    return titolo;
+  }
+
+  /// Valore effettivo di «colore» o «gruppo» di una voce dell'albero.
+  static String? _aspettoDi(VoceAlbero? v, String proprieta) =>
+      v?.proprieta.where((p) => p.nome == proprieta).firstOrNull?.valore;
+
+  VoceAlbero? _voceDi(_Scheda s) => _voci.where((v) => v.percorso == s.percorso).firstOrNull;
+
+  /// Il valore proprio della scheda vince su quello della sessione; vuoto = nessuno.
+  String? _effettivo(_Scheda s, String? proprio, String proprieta) {
+    final v = proprio ?? _aspettoDi(_voceDi(s), proprieta);
+    return v == null || v.isEmpty ? null : v;
+  }
+
+  String? _coloreDi(_Scheda s) => _effettivo(s, s.colore, 'colore');
+  String? _gruppoDi(_Scheda s) => _effettivo(s, s.gruppo, 'gruppo');
+
+  /// Da chiamare quando cambiano schede o gruppi: chi sta insieme resta vicino nella barra.
+  void _affiancaGruppi() {
+    for (final a in _aree) {
+      final gruppi = {for (final s in a.schede) s: _gruppoDi(s)};
+      final ordinate = affiancaGruppi(a.schede, (s) => gruppi[s]);
+      a.schede
+        ..clear()
+        ..addAll(ordinate);
+      a.compressi.retainAll(gruppi.values);
+    }
+  }
+
+  /// L'area con quel nome, creata se manca.
+  _Area _areaDiNome(String nome) {
+    final trovata = _aree.where((a) => a.nome == nome).firstOrNull;
+    if (trovata != null) return trovata;
+    final nuova = _Area(nome);
+    _aree.add(nuova);
+    return nuova;
+  }
+
+  /// Le aree a cui l'albero assegna qualche sessione esistono sempre, anche se ancora vuote.
+  void _allineaAree() {
+    for (final v in _voci) {
+      if (_aspettoDi(v, 'area') case final a?) _areaDiNome(a);
+    }
+  }
+
+  void _vaiAArea(_Area a) {
+    if (a == _area) return;
+    if (_intero == SchermoIntero.sessione) _schermoIntero(null);
+    setState(() {
+      _area = a;
+      for (final s in a.schede) {
+        s.caduta = false;
+      }
+      _riempiVista(0);
+      if (_schedaAttiva case final s?) _selezionaSessioneDi(s);
+    });
+    _tastieraAllaScheda();
+    _salvaUi();
+  }
+
+  /// Sposta una scheda in un'altra area, senza seguirla: la connessione resta com'e'.
+  void _spostaInArea(_Scheda s, _Area a) {
+    final da = _aree.where((x) => x.schede.contains(s)).firstOrNull;
+    if (da == null || da == a) return;
+    setState(() {
+      final i = da.schede.indexOf(s);
+      da.togli(s);
+      a.schede.add(s);
+      a.vista.attivo.scheda ??= s.chiave;
+      if (da == _area) _riempiVista(i);
+      _affiancaGruppi();
+    });
+    _tastieraAllaScheda();
+    _salvaVista();
+    _salvaUi();
+  }
+
+  Future<void> _scegliArea(_Scheda s) async {
+    final scelta = await chiediArea(
+      context,
+      titolo: 'Sposta ${s.titolo} in un\'altra area',
+      aree: [
+        for (final a in _aree)
+          if (a != _area) a.nome,
+      ],
+    );
+    if (scelta?.valore case final nome? when mounted && _schede.contains(s)) _spostaInArea(s, _areaDiNome(nome));
+  }
+
+  Future<void> _nuovaArea() async {
+    final scelta = await chiediArea(context, titolo: 'Nuova area di lavoro');
+    if (scelta?.valore case final nome? when mounted) _vaiAArea(_areaDiNome(nome));
+  }
+
+  Future<void> _rinominaArea(_Area area) async {
+    final scelta = await chiediArea(context, titolo: 'Rinomina l\'area', iniziale: area.nome);
+    final nome = scelta?.valore;
+    if (nome == null || nome == area.nome || !mounted) return;
+    if (_aree.any((a) => a.nome == nome)) return _mostraErrore('C\'è già un\'area che si chiama «$nome».');
+    try {
+      final a = _archivio;
+      if (a != null && a.rinominaArea(vecchio: area.nome, nuovo: nome) > 0) {
+        a.salvaLocale(percorso: widget.percorsoArchivio);
+      }
+    } catch (e) {
+      return _mostraErrore(testoErrore(e));
+    }
+    setState(() {
+      area.nome = nome;
+      if (_archivio case final a?) _rileggiVoci(a);
+    });
+    _salvaUi();
+  }
+
+  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla.
+  void _eliminaArea(_Area area) {
+    if (_aree.length < 2) return;
+    if (_voci.any((v) => v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome))) {
+      return _mostraErrore(
+        'Nell\'albero ci sono cartelle o sessioni collegate a «${area.nome}»: togli prima il collegamento.',
+      );
+    }
+    final erede = _aree.firstWhere((a) => a != area);
+    if (_area == area) _vaiAArea(erede);
+    for (final s in [...area.schede]) {
+      _spostaInArea(s, erede);
+    }
+    setState(() => _aree.remove(area));
+    _salvaUi();
+  }
+
+  Future<void> _menuArea(_Area area, Offset dove) async {
+    final scelta = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
+      items: [
+        PopupMenuItem(
+          key: const Key('area-menu:rinomina'),
+          height: 36,
+          value: () => _rinominaArea(area),
+          child: const Text('Rinomina...'),
+        ),
+        PopupMenuItem(
+          key: const Key('area-menu:elimina'),
+          height: 36,
+          value: () => _eliminaArea(area),
+          child: const Text('Elimina, le schede restano aperte'),
+        ),
+      ],
+    );
+    if (mounted) scelta?.call();
+  }
+
+  /// La sessione di una scheda che non si vede e' terminata: la scheda si chiude e l'area resta com'e'.
+  void _chiudiNascosta(_Scheda s) {
+    s.registratore?.fermaRegistrazione?.call();
+    setState(() => _aree.firstWhere((a) => a.schede.contains(s)).togli(s));
+    _dimentica(s);
+    WidgetsBinding.instance.addPostFrameCallback((_) => s.fuoco.dispose());
+    if (_tutte.isEmpty && _chiudiConUltima) esciApp();
+  }
+
+  List<_Scheda> _schedeDelGruppo(String g) => [
+    for (final s in _schede)
+      if (_gruppoDi(s) == g) s,
+  ];
+
+  /// Colore dell'etichetta di un gruppo: quello delle sue schede, se e' uno solo.
+  String? _coloreDelGruppo(String g) {
+    final colori = {for (final s in _schedeDelGruppo(g)) _coloreDi(s)};
+    return colori.length == 1 ? colori.single : null;
+  }
+
+  /// Gruppi gia' usati nell'albero o dalle schede aperte.
+  List<String> _gruppiNoti() =>
+      {for (final v in _voci) ?_aspettoDi(v, 'gruppo'), for (final s in _tutte) ?_gruppoDi(s)}.toList()..sort();
+
+  Future<void> _cambiaNome(_Scheda s) async {
+    final nome = _voceDi(s)?.nome ?? s.titolo;
+    final scelta = await chiediNome(context, attuale: s.titolo, sessione: nome);
+    _cambiaAspetto(s, scelta, (v) {
+      s.nome = v;
+      s.titolo = _titoloLibero(v ?? nome, s);
+    });
+  }
+
+  Future<void> _cambiaColore(_Scheda s) async {
+    final scelta = await scegliColore(
+      context,
+      titolo: 'Colore di ${s.titolo}',
+      eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
+      attuale: s.colore,
+    );
+    _cambiaAspetto(s, scelta, (v) => s.colore = v);
+  }
+
+  Future<void> _cambiaGruppo(_Scheda s) async {
+    final scelta = await scegliGruppo(
+      context,
+      titolo: 'Gruppo di ${s.titolo}',
+      eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'gruppo') ?? 'nessun gruppo'}',
+      attuale: s.gruppo,
+      noti: _gruppiNoti(),
+    );
+    _cambiaAspetto(s, scelta, (v) => s.gruppo = v);
+  }
+
+  /// Mentre la finestra era aperta la scheda puo' essersi chiusa.
+  void _cambiaAspetto(_Scheda s, SceltaAspetto? scelta, void Function(String?) cambia) {
+    if (!mounted) return;
+    if (scelta != null && _schede.contains(s)) {
+      setState(() {
+        cambia(scelta.valore);
+        _affiancaGruppi();
+      });
+      _salvaVista();
+    }
+    _tastieraAllaScheda();
+  }
+
+  /// Menu del tasto destro sull'etichetta di un gruppo.
+  Future<void> _menuGruppo(String g, Offset dove) async {
+    final schede = _schedeDelGruppo(g);
+    await _mostraVoci(schede.first, dove, [
+      VoceMenu(_compressi.contains(g) ? 'Mostra le schede' : 'Comprimi', azione: () => _comprimi(g)),
+      VoceMenu('Griglia del gruppo', azione: schede.length < 2 ? null : () => _grigliaGruppo(g)),
+      VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
+    ]);
+  }
+
+  void _comprimi(String g) => setState(() => _compressi.remove(g) || _compressi.add(g));
+
+  void _grigliaGruppo(String g) {
+    final schede = _schedeDelGruppo(g);
+    if (schede.isEmpty) return;
+    _griglia(schede);
+  }
+
+  /// Menu del tasto destro su una cartella.
+  Future<void> _menuCartella(VoceAlbero v, Offset dove) async {
+    final scelta = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
+      items: _vociAspetto,
+    );
+    if (scelta != null && mounted) await _modifica(v, scelta);
+  }
+
+  static const _vociAspetto = [
+    PopupMenuItem(key: Key('menu:colore'), value: 'colore', child: Text('Colore...')),
+    PopupMenuItem(key: Key('menu:gruppo'), value: 'gruppo', child: Text('Gruppo...')),
+    PopupMenuItem(key: Key('menu:area'), value: 'area', child: Text('Area di lavoro...')),
+  ];
+
   /// Menu del tasto destro su una sessione.
   Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
     final schermo = Offset.zero & MediaQuery.of(context).size;
-    final scelta = await showMenu<_Apertura>(
+    final scelta = await showMenu<Object>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, schermo),
       items: [
@@ -314,9 +593,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             value: _Apertura.senzaPassi,
             child: Text('Connetti senza eseguire i passi'),
           ),
+        ..._vociAspetto,
       ],
     );
     if (scelta == null || !mounted) return;
+    if (scelta is String) return _modifica(v, scelta);
     _apri(v, altre: scelta == _Apertura.altre, senzaPassi: scelta == _Apertura.senzaPassi);
   }
 
@@ -398,7 +679,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       archivio: widget.percorsoArchivio,
     );
     if (!mounted) return;
-    if (!_schede.contains(s)) return dimenticaBlocco(chiave: s.chiave);
+    if (!_tutte.contains(s)) return dimenticaBlocco(chiave: s.chiave);
     if (conTemporanea != null) _copri(s, conTemporanea: conTemporanea);
     _tastieraAllaScheda();
   }
@@ -436,7 +717,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// A scheda o app bloccata nessun input dell'utente arriva al server: lo scarta Rust.
   void _aggiornaChiuse() {
-    for (final s in _schede) {
+    // Anche quelle delle altre aree, che restano collegate.
+    for (final s in _tutte) {
       s.chiusa.value = s.bloccata || widget.blocco.bloccata;
     }
   }
@@ -468,7 +750,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_bloccoDopo > 0 && _inattivita.scaduta(BloccoApp.chiave, Duration(minutes: _bloccoDopo), ora)) {
       if (_bloccoAutomaticoPossibile()) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
     }
-    for (final s in _schede.where((s) => s.haContenuto && !s.bloccata)) {
+    for (final s in _tutte.where((s) => s.haContenuto && !s.bloccata)) {
       final voce = _voci.where((v) => v.percorso == s.percorso).firstOrNull;
       final minuti = voce == null ? null : minutiDi(voce);
       if (minuti == null || !_inattivita.scaduta(s.chiave, Duration(minutes: minuti), ora)) continue;
@@ -517,6 +799,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _voceBlocca(s),
     VoceMenu('Affianca a destra', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.destra)),
     VoceMenu('Affianca sotto', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.sotto)),
+    VoceMenu('Nome...', azione: () => _cambiaNome(s)),
+    VoceMenu('Colore...', azione: () => _cambiaColore(s)),
+    VoceMenu('Gruppo...', azione: () => _cambiaGruppo(s)),
+    if (_gruppoDi(s) case final g?)
+      VoceMenu('Griglia del gruppo', azione: _schedeDelGruppo(g).length < 2 ? null : () => _grigliaGruppo(g)),
+    VoceMenu('Sposta in un\'altra area...', id: 'area', azione: () => _scegliArea(s)),
     VoceMenu('Duplica', azione: s.bloccata ? null : () => _duplicaScheda(s)),
     VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
@@ -555,6 +843,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         for (final v in voci)
           PopupMenuItem(
             key: Key('scheda-menu:${v.id ?? v.testo}'),
+            height: 36,
             value: v,
             enabled: v.azione != null,
             child: Text(v.testo),
@@ -571,7 +860,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   void _fermaRegistrazioni() {
-    for (final s in _schede) {
+    for (final s in _tutte) {
       s.registratore?.fermaRegistrazione?.call();
     }
   }
@@ -594,7 +883,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
     _dimentica(chiusa);
     WidgetsBinding.instance.addPostFrameCallback((_) => chiusa.fuoco.dispose());
-    if (_schede.isEmpty) {
+    if (_tutte.isEmpty) {
       if (_chiudiConUltima) esciApp();
     } else {
       inPrimoPiano && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
@@ -652,7 +941,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         s.fuoco.dispose();
       }
     });
-    if (_schede.isNotEmpty) {
+    if (_tutte.isNotEmpty) {
       // Se quella in primo piano è fra le chiuse, le proprietà passano alla nuova.
       chiuse.contains(inPrimoPiano) && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
     } else if (chiuse.isNotEmpty && _chiudiConUltima) {
@@ -701,7 +990,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _salvaVista() {
     if (_vista.visibili.length < 2) return;
     final percorsi = {for (final s in _schede) s.chiave: s.percorso};
-    _ultimaVista = _vista.toJson((k) => percorsi[k]);
+    _area.ultimaVista = _vista.toJson((k) => percorsi[k]);
+    _area.ultimiAspetti = [
+      for (final r in _vista.riquadri)
+        for (final s in _schede)
+          if (s.chiave == r.scheda) {'nome': ?s.nome, 'colore': ?s.colore, 'gruppo': ?s.gruppo},
+    ];
     _salvaUi();
   }
 
@@ -725,10 +1019,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _cambiaVista(() => _vista.sposta(s.chiave, attivo, lato));
   }
 
-  void _griglia() {
+  /// Tutte le schede affiancate, o solo quelle indicate.
+  void _griglia([List<_Scheda>? scelte]) {
+    final schede = scelte ?? _schede;
     if (_schede.isEmpty || _intero == SchermoIntero.sessione) return;
-    _cambiaVista(() => _vista.griglia([for (final s in _schede) s.chiave], _areaVista));
-    final fuori = _schede.length - _vista.riquadri.length;
+    _cambiaVista(() {
+      // La griglia tiene in vista la scheda attiva: deve essere una di quelle scelte.
+      if (!schede.contains(_schedaAttiva)) _vista.mostra(schede.first.chiave);
+      _vista.griglia([for (final s in schede) s.chiave], _areaVista);
+    });
+    final fuori = schede.length - _vista.riquadri.length;
     if (fuori > 0) {
       _mostraErrore(
         fuori == 1
@@ -753,26 +1053,44 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _riapriVista() {
     final salvata = _ultimaVista;
     if (salvata == null) return;
+    // Aprire una scheda aggiorna la disposizione ricordata: si parte da quella salvata.
+    final aspetti = _area.ultimiAspetti;
     final mancanti = <String>[];
     try {
       final libere = [..._schede];
       final chiavi = <String, List<String>>{};
-      for (final p in Disposizione.sessioni(salvata)) {
+      final sessioni = Disposizione.sessioni(salvata);
+      for (final (i, p) in sessioni.indexed) {
         final aperta = libere.where((s) => s.percorso == p).firstOrNull;
         libere.remove(aperta);
         final voce = _voci.where((v) => v.percorso == p && !v.cartella).firstOrNull;
-        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce));
+        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce, area: _area));
         if (chiave == null) {
           mancanti.add(p);
         } else {
           (chiavi[p] ??= []).add(chiave);
+          // Una scheda gia' aperta tiene l'aspetto che ha adesso.
+          if (aperta == null && aspetti.length == sessioni.length) {
+            final s = _schede.firstWhere((s) => s.chiave == chiave);
+            final nome = aspetti[i]['nome'] as String?;
+            s
+              ..nome = nome
+              ..colore = aspetti[i]['colore'] as String?
+              ..gruppo = aspetti[i]['gruppo'] as String?;
+            if (nome != null) s.titolo = _titoloLibero(nome, s);
+          }
         }
       }
       final nuova = Disposizione.daJson(salvata, (p) {
         final k = chiavi[p];
         return k == null || k.isEmpty ? null : k.removeAt(0);
       });
-      if (nuova != null) _cambiaVista(() => _vista = nuova);
+      if (nuova != null) {
+        _cambiaVista(() {
+          _area.vista = nuova;
+          _affiancaGruppi();
+        });
+      }
     } catch (_) {
       _mostraErrore('La disposizione salvata non si legge.');
       return;
@@ -805,12 +1123,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Dopo il layout, la tastiera va alla scheda in primo piano: senza, continuerebbe a scrivere
   /// in quella di prima.
   void _tastieraAllaScheda() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (!mounted || _schede.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (!mounted || _tutte.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     if (_schedaAttiva case final s?) {
       s.fuoco.requestFocus();
     } else {
       // Riquadro vuoto: i tasti non devono finire nella sessione di prima.
-      FocusManager.instance.primaryFocus?.unfocus();
+      _nessunaScheda.requestFocus();
     }
   });
 
@@ -820,7 +1138,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final percorso = da.percorso;
     for (final v in _voci) {
       if (v.percorso == percorso) {
-        _apri(v);
+        _apri(v, area: _area);
         return;
       }
     }
@@ -905,7 +1223,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (_schede.isNotEmpty) ...{
         scDividiDestra: () => _dividi(Lato.destra),
         scDividiSotto: () => _dividi(Lato.sotto),
-        scGriglia: _griglia,
+        scGriglia: () => _griglia(),
       },
       if (scheda != null) ...{
         scDuplica: _duplicaScheda,
@@ -1018,11 +1336,27 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             scorciatoia: scDividiSotto,
             azione: _schede.isEmpty ? null : () => _dividi(Lato.sotto),
           ),
-          VoceMenu('Griglia', scorciatoia: scGriglia, azione: _schede.length < 2 ? null : _griglia),
+          VoceMenu('Griglia', scorciatoia: scGriglia, azione: _schede.length < 2 ? null : () => _griglia()),
           VoceMenu('Riquadro singolo', azione: _vista.divisa ? () => _cambiaVista(_vista.singolo) : null),
           VoceMenu(
             'Riapri ultima disposizione',
             azione: _ultimaVista == null || _archivio == null ? null : _riapriVista,
+          ),
+          VoceMenu(
+            'Area di lavoro',
+            id: 'aree',
+            figli: [
+              if (_aree.length > 1)
+                for (final a in _aree)
+                  VoceMenu(a.nome, id: 'area:${a.nome}', spunta: a == _area, azione: () => _vaiAArea(a)),
+              VoceMenu('Nuova...', id: 'nuova-area', azione: _nuovaArea),
+              VoceMenu('Rinomina...', id: 'rinomina-area', azione: () => _rinominaArea(_area)),
+              VoceMenu(
+                'Elimina, le schede restano aperte',
+                id: 'elimina-area',
+                azione: _aree.length < 2 ? null : () => _eliminaArea(_area),
+              ),
+            ],
           ),
           VoceMenu(
             'Blocca schede',
@@ -1125,10 +1459,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final sc = _schede[i];
       final attiva = i == _attiva;
       final visibile = visibili.contains(sc.chiave);
+      final tinta = tinte[_coloreDi(sc)];
       final colore = attiva ? Osf.focus : (visibile ? Osf.focus.withValues(alpha: 0.45) : Colors.transparent);
       return Material(
         key: Key('scheda:${sc.titolo}'),
-        color: visibile ? Osf.centro : Colors.transparent,
+        color: tinta == null
+            ? (visibile ? Osf.centro : Colors.transparent)
+            : Color.alphaBlend(tinta.withValues(alpha: visibile ? 0.24 : 0.1), visibile ? Osf.centro : Osf.pannello),
         child: Listener(
           onPointerDown: (e) => _premuto = e.timeStamp,
           child: InkWell(
@@ -1141,6 +1478,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 border: Border(
                   top: BorderSide(color: colore, width: 2),
                   right: const BorderSide(color: Osf.bordo),
+                  bottom: BorderSide(color: tinta ?? Colors.transparent, width: 3),
                 ),
               ),
               child: Row(
@@ -1208,9 +1546,35 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     // Le schede che non ci stanno vanno a capo: restano tutte visibili e il terminale sotto si adatta.
+    // Le etichette dei gruppi sono voci della barra: `posti` dice a quale scheda corrisponde ognuna.
+    final posti = <int>[];
+    final voci = <({String chiave, Widget vista})>[];
+    String? precedente;
+    for (final (i, s) in _schede.indexed) {
+      final g = _gruppoDi(s);
+      if (g != null && g != precedente) {
+        posti.add(i);
+        voci.add((
+          chiave: 'gruppo-$g',
+          vista: EtichettaGruppo(
+            key: Key('gruppo:$g'),
+            nome: g,
+            colore: _coloreDelGruppo(g),
+            quante: _schedeDelGruppo(g).length,
+            compresso: _compressi.contains(g),
+            onTap: () => _comprimi(g),
+            onMenu: (dove) => _menuGruppo(g, dove),
+          ),
+        ));
+      }
+      precedente = g;
+      if (_compressi.contains(g) && !visibili.contains(s.chiave)) continue;
+      posti.add(i);
+      voci.add((chiave: s.chiave, vista: scheda(i)));
+    }
     return BarraSchede(
-      schede: [for (final (i, s) in _schede.indexed) (chiave: s.chiave, vista: scheda(i))],
-      onSposta: _riordina,
+      schede: voci,
+      onSposta: (chiave, p) => _riordina(chiave, p < posti.length ? posti[p] : _schede.length),
     );
   }
 
@@ -1246,7 +1610,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final da = _schede.indexWhere((s) => s.chiave == chiave);
     if (da < 0) return;
     if (posto == da || posto == da + 1) return _vaiAScheda(da);
-    setState(() => _schede.insert(posto > da ? posto - 1 : posto, _schede.removeAt(da)));
+    setState(() {
+      _schede.insert(posto > da ? posto - 1 : posto, _schede.removeAt(da));
+      _affiancaGruppi();
+    });
     _tastieraAllaScheda();
   }
 
@@ -1283,16 +1650,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               ),
             ),
           ),
-          Align(
-            alignment: Alignment.topRight,
-            child: IconButton(
-              key: const Key('togli-vuoto'),
-              tooltip: 'Togli il riquadro',
-              iconSize: 15,
-              icon: const Icon(Icons.remove),
-              onPressed: () => _cambiaVista(() => _vista.togli(r)),
+          if (_vista.divisa)
+            Align(
+              alignment: Alignment.topRight,
+              child: IconButton(
+                key: const Key('togli-vuoto'),
+                tooltip: 'Togli il riquadro',
+                iconSize: 15,
+                icon: const Icon(Icons.remove),
+                onPressed: () => _cambiaVista(() => _vista.togli(r)),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -1333,7 +1701,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           _versioneSaltata = v;
           _salvaUi();
         },
-        sessioniAperte: () => _schede.where((s) => s.connessa.value).length,
+        sessioniAperte: () => _tutte.where((s) => s.connessa.value).length,
         esci: () async => _esci(),
       )..automatico(_avvisaVersioni);
     }
@@ -1353,6 +1721,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     vaultCambiato.removeListener(_aggiornaVault);
     profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
+    _nessunaScheda.dispose();
     _versioni?.dispose();
     _scorriAlbero.dispose();
     super.dispose();
@@ -1368,7 +1737,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
-      _ultimaVista = dati['ultimaDisposizione'] as Map<String, dynamic>?;
+      if (_tutte.isEmpty) _leggiAree(dati);
       _schedeBloccate = dati['schedeBloccate'] as bool? ?? false;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
@@ -1393,13 +1762,42 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
+  /// La prima area sta anche nei campi che le versioni prima della 0.1.16 leggono.
+  void _leggiAree(Map<String, dynamic> dati) {
+    final salvate = [for (final a in dati['aree'] as List<dynamic>? ?? const []) a as Map<String, dynamic>];
+    final lette = <_Area>[];
+    for (final (i, j) in (salvate.isEmpty ? [dati] : salvate).indexed) {
+      final da = i == 0 ? dati : j;
+      lette.add(
+        _Area(j['nome'] as String? ?? areaIniziale)
+          ..ultimaVista = da['ultimaDisposizione'] as Map<String, dynamic>?
+          ..ultimiAspetti = [
+            for (final a in da['ultimiAspetti'] as List<dynamic>? ?? const []) a as Map<String, dynamic>,
+          ],
+      );
+    }
+    _aree
+      ..clear()
+      ..addAll(lette);
+    _area = lette.where((a) => a.nome == dati['areaAttiva']).firstOrNull ?? lette.first;
+  }
+
   void _salvaUi() {
     try {
       _fileUi.writeAsStringSync(
         jsonEncode({
           'aperte': _aperte.toList()..sort(),
           'albero': _pannelliPrima?.albero ?? _mostraAlbero,
-          'ultimaDisposizione': ?_ultimaVista,
+          'ultimaDisposizione': ?_aree.first.ultimaVista,
+          'ultimiAspetti': _aree.first.ultimiAspetti,
+          'aree': [
+            for (final a in _aree)
+              {
+                'nome': a.nome,
+                if (a != _aree.first) ...{'ultimaDisposizione': ?a.ultimaVista, 'ultimiAspetti': a.ultimiAspetti},
+              },
+          ],
+          'areaAttiva': _area.nome,
           'schedeBloccate': _schedeBloccate,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
@@ -1454,6 +1852,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _voci = a.voci();
     _leggiProfili(a);
     _caricaUi();
+    _allineaAree();
+    _affiancaGruppi();
     _rapporto = a.rapporto();
     _errore = null;
     _selezionata = null;
@@ -1500,10 +1900,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final attuale = voce.proprieta.firstWhere((p) => p.nome == proprieta);
     final campo = TextEditingController(text: attuale.locale ? attuale.valore ?? '' : '');
     // null = eredita; '' = disattiva; altro = valore
+    final proprio = attuale.locale ? attuale.valore ?? '' : null;
     final scelta = proprieta == 'profilo'
         ? await _scegliProfilo(a, voce)
         : proprieta == proprietaBlocco
         ? await _scegliMinuti(voce)
+        : proprieta == 'appunti'
+        ? switch (await scegliAppunti(context, voce.percorso, attuale)) {
+            final s? => _Scelta(s.valore),
+            null => null,
+          }
+        : proprieta == 'colore' || proprieta == 'gruppo' || proprieta == 'area'
+        ? await _scegliAspetto(voce, proprieta, proprio)
         : await showDialog<_Scelta>(
             context: context,
             builder: (ctx) => FinestraRidimensionabile(
@@ -1582,15 +1990,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final selezionata = _selezionata?.id;
     _voci = a.voci();
     _selezionata = _voci.where((v) => v.id == selezionata).firstOrNull;
+    _allineaAree();
     final ora = {for (final v in _voci) v.id: v.percorso};
     String nuovo(String p) => ora[prima[p]] ?? p;
-    if (prima.keys.every((p) => nuovo(p) == p)) return;
+    if (prima.keys.every((p) => nuovo(p) == p)) return _affiancaGruppi();
     _aperte = {for (final p in _aperte) nuovo(p)};
     _recenti = [for (final p in _recenti) nuovo(p)];
-    if (_ultimaVista case final v?) _ultimaVista = Disposizione.rinomina(v, nuovo);
-    for (final s in _schede) {
+    for (final a in _aree) {
+      if (a.ultimaVista case final v?) a.ultimaVista = Disposizione.rinomina(v, nuovo);
+    }
+    for (final s in _tutte) {
       s.percorso = nuovo(s.percorso);
     }
+    _affiancaGruppi();
     _salvaUi();
   }
 
@@ -1615,6 +2027,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   Future<_Scelta?> _scegliMinuti(VoceAlbero voce) async {
     final s = await chiediMinuti(context, voce);
+    return s == null ? null : _Scelta(s.valore);
+  }
+
+  Future<_Scelta?> _scegliAspetto(VoceAlbero voce, String proprieta, String? proprio) async {
+    final titolo = '$proprieta su ${voce.percorso}';
+    const eredita = 'Eredita dalla cartella sopra';
+    final s = proprieta == 'colore'
+        ? await scegliColore(context, titolo: titolo, eredita: eredita, attuale: proprio)
+        : proprieta == 'area'
+        ? await scegliAreaAlbero(
+            context,
+            titolo: titolo,
+            eredita: eredita,
+            attuale: proprio,
+            aree: [for (final a in _aree) a.nome],
+          )
+        : await scegliGruppo(context, titolo: titolo, eredita: eredita, attuale: proprio, noti: _gruppiNoti());
     return s == null ? null : _Scelta(s.valore);
   }
 
@@ -1661,17 +2090,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Osf.sfondo,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _corpo()),
-          if (_intero case final modo?)
-            BarraUscita(
-              key: ValueKey(modo),
-              titolo: modo == SchermoIntero.app ? 'OpenSessionForge' : _schedaAttiva?.titolo ?? '',
-              tasti: modo == SchermoIntero.app ? 'Ctrl+Maiusc+F11' : 'Ctrl+Maiusc+Invio',
-              onEsci: () => _schermoIntero(null),
-            ),
-        ],
+      body: Focus(
+        focusNode: _nessunaScheda,
+        child: Stack(
+          children: [
+            Positioned.fill(child: _corpo()),
+            if (_intero case final modo?)
+              BarraUscita(
+                key: ValueKey(modo),
+                titolo: modo == SchermoIntero.app ? 'OpenSessionForge' : _schedaAttiva?.titolo ?? '',
+                tasti: modo == SchermoIntero.app ? 'Ctrl+Maiusc+F11' : 'Ctrl+Maiusc+Invio',
+                onEsci: () => _schermoIntero(null),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -2088,7 +2520,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Centro: schede delle sessioni aperte, oppure un invito ad aprirne una.
   Widget _centro() {
-    if (_schede.isEmpty) {
+    if (_tutte.isEmpty && _aree.length == 1) {
       return ColoredBox(
         color: Osf.centro,
         child: Center(
@@ -2119,15 +2551,34 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     return Column(
       children: [
-        if (_intero != SchermoIntero.sessione) _barraSchede(),
+        if (_intero != SchermoIntero.sessione) ...[
+          if (_aree.length > 1)
+            SelettoreAree(
+              aree: [
+                for (final a in _aree)
+                  (nome: a.nome, schede: a.schede.length, attiva: a == _area, caduta: a.schede.any((s) => s.caduta)),
+              ],
+              onScegli: (i) => _vaiAArea(_aree[i]),
+              onMenu: (i, dove) => _menuArea(_aree[i], dove),
+              onNuova: _nuovaArea,
+              onRilascio: (chiave, i) {
+                final s = _schede.where((s) => s.chiave == chiave).firstOrNull;
+                if (s != null) _spostaInArea(s, _aree[i]);
+              },
+            ),
+          if (_schede.isNotEmpty) _barraSchede(),
+        ],
         Expanded(
           child: VistaRiquadri(
             key: _chiaveVista,
             disposizione: _vista,
             sessioni: {
-              for (final sc in _schede)
+              // Anche quelle delle altre aree, nascoste: smontarle chiuderebbe le connessioni.
+              for (final sc in _tutte)
                 sc.chiave: (
                   titolo: sc.titolo,
+                  nome: sc.nome,
+                  colore: tinte[_coloreDi(sc)],
                   corpo: FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
                   azioni: [
                     if (sc.haContenuto && !sc.bloccata)
@@ -2252,7 +2703,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           onDoppioTap: v.cartella ? null : () => _apri(v),
           onEspandi: () => _apriChiudi(v),
           onApri: () => _apri(v),
-          onMenu: v.cartella ? null : (dove) => _menuSessione(v, dove),
+          onMenu: (dove) => v.cartella ? _menuCartella(v, dove) : _menuSessione(v, dove),
+          colore: tinte[_aspettoDi(v, 'colore')],
         );
       },
     );
@@ -2310,8 +2762,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ],
           ),
         ),
-        for (final p in v.proprieta) _rigaProprieta(v, p),
+        for (final p in v.proprieta)
+          if (!proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
         if (_archivio case final a?) SezionePassi(archivio: a, voce: v, onModifica: () => _modificaPassi(a, v)),
+        // In fondo: prima cio' che riguarda la connessione.
+        for (final p in v.proprieta)
+          if (proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
       ],
     );
   }
@@ -2412,7 +2868,8 @@ class _RigaAlbero extends StatefulWidget {
     required this.onDoppioTap,
     required this.onEspandi,
     required this.onApri,
-    this.onMenu,
+    required this.onMenu,
+    this.colore,
   });
 
   static const altezza = 22.0;
@@ -2428,7 +2885,10 @@ class _RigaAlbero extends StatefulWidget {
   final VoidCallback? onDoppioTap;
   final VoidCallback onEspandi;
   final VoidCallback onApri;
-  final ValueChanged<Offset>? onMenu;
+  final ValueChanged<Offset> onMenu;
+
+  /// Colore delle sue schede (R13), mostrato con un punto.
+  final Color? colore;
 
   @override
   State<_RigaAlbero> createState() => _RigaAlberoState();
@@ -2465,7 +2925,7 @@ class _RigaAlberoState extends State<_RigaAlbero> {
             hoverColor: Osf.hover,
             onTap: widget.onTap,
             onDoubleTap: widget.onDoppioTap,
-            onSecondaryTapUp: widget.onMenu == null ? null : (e) => widget.onMenu!(e.globalPosition),
+            onSecondaryTapUp: (e) => widget.onMenu(e.globalPosition),
             child: Stack(
               children: [
                 Positioned.fill(child: CustomPaint(painter: _PittoreGuide(widget.guide, livello))),
@@ -2499,6 +2959,11 @@ class _RigaAlberoState extends State<_RigaAlbero> {
                           ),
                         ),
                       ),
+                      if (widget.colore case final c?)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Icon(Icons.circle, key: Key('colore-nodo:${v.percorso}'), size: 8, color: c),
+                        ),
                       if (!v.cartella && (_sopra || widget.selezionata))
                         IconButton(
                           key: Key('apri:${v.percorso}'),
@@ -2643,6 +3108,29 @@ class _ManigliaState extends State<_Maniglia> {
   }
 }
 
+/// Un'area di lavoro: schede, riquadri e gruppi compressi suoi.
+class _Area {
+  _Area(this.nome);
+
+  String nome;
+  final List<_Scheda> schede = [];
+  Disposizione vista = Disposizione();
+
+  /// Gruppi di cui nella barra si vedono solo le schede nei riquadri.
+  final Set<String> compressi = {};
+
+  /// Disposizione da riaprire a richiesta: percorsi delle sessioni e proporzioni, in `ui.json`.
+  Map<String, dynamic>? ultimaVista;
+
+  /// Nome, colore e gruppo propri delle schede di `ultimaVista`, nello stesso ordine.
+  List<Map<String, dynamic>> ultimiAspetti = const [];
+
+  void togli(_Scheda s) {
+    schede.remove(s);
+    vista.chiusa(s.chiave);
+  }
+}
+
 class _Scheda {
   _Scheda(
     this.chiave,
@@ -2667,6 +3155,9 @@ class _Scheda {
   bool bloccata = false;
   bool conTemporanea = false;
 
+  /// La connessione e' caduta mentre la sua area era nascosta.
+  bool caduta = false;
+
   /// Ogni scheda ha il suo ambito: cambiando scheda la tastiera passa a quella in primo piano.
   final FocusScopeNode fuoco = FocusScopeNode(debugLabel: 'scheda');
 
@@ -2679,7 +3170,13 @@ class _Scheda {
   };
   final String chiave;
 
-  final String titolo;
+  /// Nome mostrato, diverso per ogni scheda aperta.
+  String titolo;
+
+  /// Nome, colore e gruppo solo di questa scheda: `null` = quelli della sessione, `''` = nessuno.
+  String? nome;
+  String? colore;
+  String? gruppo;
   final String protocollo;
   final Widget corpo;
 

@@ -1,4 +1,4 @@
-# Registra in video il desktop remoto di questa stessa macchina (127.0.0.1, NLA) con un utente
+# Registra in video e scambia gli appunti con il desktop remoto di questa stessa macchina (127.0.0.1, NLA) con un utente
 # creato per la prova. Cambia la configurazione di Windows: gira solo sui runner usa e getta della CI.
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Solo per la CI: crea un utente e attiva il desktop remoto.' }
@@ -19,6 +19,20 @@ foreach ($i in 1..30) {
     if (Get-NetTCPConnection -LocalPort 3389 -State Listen -ErrorAction SilentlyContinue) { break }
     Start-Sleep 1
 }
+
+# All'accesso l'utente di prova avvia questo ciclo: a un testo noto arrivato dal PC risponde
+# copiandone un altro.
+$appunti = 'C:\Users\Public\osf-appunti.ps1'
+@'
+while ($true) {
+    Start-Sleep 1
+    try {
+        if ((Get-Clipboard -Raw) -eq 'appunti dal pc') { Set-Clipboard 'appunti dal server' }
+    } catch { }
+}
+'@ | Set-Content -Encoding ASCII $appunti
+New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' osf-appunti -Force -Value `
+    "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $appunti" | Out-Null
 
 $dir = Join-Path $env:RUNNER_TEMP 'video-rdp'
 New-Item -ItemType Directory -Force $dir | Out-Null

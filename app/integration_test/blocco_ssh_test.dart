@@ -190,6 +190,25 @@ void main() {
     await prova('principale-di-prova');
     await attendi(() => !bloccata(), 'sbloccata con la principale');
 
+    // Il tempo passa anche per una sessione in un'area di lavoro che non si vede.
+    await menu(['Visualizza', 'aree', 'nuova-area']);
+    await t.enterText(k('campo-nome'), 'Casa');
+    await t.pump();
+    await t.tap(k('conferma-nome'));
+    await t.pumpAndSettle();
+    expect(k('scheda:uno'), findsNothing);
+    avanti += const Duration(minutes: 6);
+    await t.pump(const Duration(seconds: 2));
+    term.textInput('echo nascosta-\$((6*7))\r');
+    await t.tap(k('area:Principale'));
+    await attendi(bloccata, 'bloccata nell\'area nascosta');
+    await t.pumpAndSettle();
+    await prova('principale-di-prova');
+    await attendi(() => !bloccata(), 'sbloccata dopo l\'area');
+    term.textInput('echo dopo-\$((6*7))\r');
+    await attendi(() => testo().contains('dopo-42'), 'terminale sbloccato');
+    expect(testo(), isNot(contains('nascosta')));
+
     // Chiudere una scheda bloccata e collegata chiede conferma.
     await t.tap(k('blocca:uno'));
     await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'richiesta');

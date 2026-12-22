@@ -162,6 +162,10 @@ abstract class Archivio implements RustOpaqueInterface {
 
   List<String> rapporto();
 
+  /// Rinomina un'area di lavoro nelle cartelle e sessioni che vi si aprono. Non salva.
+  /// Restituisce quante ne ha cambiate.
+  int rinominaArea({required String vecchio, required String nuovo});
+
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
   String salvaLocale({String? percorso});
 
@@ -304,6 +308,9 @@ class DatiConnessione {
   /// Profilo a cui appartiene la password; vuoto se e' della sessione.
   final String profiloPassword;
 
+  /// Appunti condivisi con il desktop remoto, come per `ParametriRdp`. Vuoto = nessuno.
+  final String appunti;
+
   const DatiConnessione({
     required this.nome,
     required this.protocollo,
@@ -318,6 +325,7 @@ class DatiConnessione {
     required this.sessione,
     required this.utenteProprio,
     required this.profiloPassword,
+    required this.appunti,
   });
 
   @override
@@ -334,7 +342,8 @@ class DatiConnessione {
       profiloSessioni.hashCode ^
       sessione.hashCode ^
       utenteProprio.hashCode ^
-      profiloPassword.hashCode;
+      profiloPassword.hashCode ^
+      appunti.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -353,7 +362,8 @@ class DatiConnessione {
           profiloSessioni == other.profiloSessioni &&
           sessione == other.sessione &&
           utenteProprio == other.utenteProprio &&
-          profiloPassword == other.profiloPassword;
+          profiloPassword == other.profiloPassword &&
+          appunti == other.appunti;
 }
 
 /// Un dato della sessione modificabile dal riepilogo.

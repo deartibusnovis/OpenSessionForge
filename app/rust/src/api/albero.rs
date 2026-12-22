@@ -3,8 +3,10 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
-use osf_core::albero::{host_completo, Portata, Variazione};
-use osf_core::dati::Campo;
+use osf_core::albero::{
+    host_completo, Portata, Variazione, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
+};
+use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte, unione};
@@ -107,6 +109,8 @@ pub struct DatiConnessione {
     pub utente_proprio: bool,
     /// Profilo a cui appartiene la password; vuoto se e' della sessione.
     pub profilo_password: String,
+    /// Appunti condivisi con il desktop remoto, come per `ParametriRdp`. Vuoto = nessuno.
+    pub appunti: String,
 }
 
 /// Un dato della sessione modificabile dal riepilogo.
@@ -455,6 +459,10 @@ impl Archivio {
             sessione: n.id.clone(),
             utente_proprio: n.propri.utente.is_some(),
             profilo_password: String::new(),
+            appunti: match self.albero.risolvi(&n.id, Proprieta::Appunti)?.valore {
+                Some(Valore::Testo(t)) => t,
+                _ => String::new(),
+            },
             protocollo,
         };
         if !nome_profilo.is_empty() {
@@ -671,6 +679,22 @@ impl Archivio {
             }
         }
         p.salva(&file).map_err(|e| anyhow!("{e}"))
+    }
+
+    /// Rinomina un'area di lavoro nelle cartelle e sessioni che vi si aprono. Non salva.
+    /// Restituisce quante ne ha cambiate.
+    #[frb(sync)]
+    pub fn rinomina_area(&mut self, vecchio: String, nuovo: String) -> Result<u32> {
+        dati::controlla_valore(Proprieta::Area, &Valore::Testo(nuovo.clone()))
+            .map_err(|e| anyhow!(e))?;
+        let n = self
+            .albero
+            .sostituisci_testo(Proprieta::Area, &vecchio, &nuovo);
+        if n > 0 {
+            // Annullare riporterebbe nell'albero il nome vecchio dell'area.
+            self.annullabile = None;
+        }
+        Ok(n as u32)
     }
 
     /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
@@ -894,6 +918,10 @@ impl Archivio {
             "timeout" => Proprieta::Timeout,
             "gateway" => Proprieta::Gateway,
             "suffisso DNS" => Proprieta::SuffissoDns,
+            "appunti" => Proprieta::Appunti,
+            "colore" => Proprieta::Colore,
+            "gruppo" => Proprieta::Gruppo,
+            "area" => Proprieta::Area,
             "blocco per inattività" => Proprieta::BloccoInattivita,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
@@ -916,6 +944,9 @@ impl Archivio {
             Some(v) => match p {
                 Proprieta::Porta | Proprieta::Timeout | Proprieta::BloccoInattivita => {
                     Impostazione::Fissa(numero(&v)?)
+                }
+                Proprieta::Appunti if v != APPUNTI_DUE_VERSI && v != APPUNTI_VERSO_SERVER => {
+                    bail!("appunti: {v} non e' tra le scelte")
                 }
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
@@ -985,6 +1016,10 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Timeout => "timeout",
         Proprieta::Gateway => "gateway",
         Proprieta::SuffissoDns => "suffisso DNS",
+        Proprieta::Appunti => "appunti",
+        Proprieta::Colore => "colore",
+        Proprieta::Gruppo => "gruppo",
+        Proprieta::Area => "area",
         Proprieta::BloccoInattivita => "blocco per inattività",
     }
 }

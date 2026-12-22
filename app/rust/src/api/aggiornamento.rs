@@ -54,7 +54,11 @@ pub fn cerca_versione(installata: String) -> Result<Option<VersioneTrovata>> {
         novita: a
             .novita
             .iter()
-            .map(|n| NovitaVersione { versione: n.versione.to_string(), data: n.data.clone(), voci: n.voci.clone() })
+            .map(|n| NovitaVersione {
+                versione: n.versione.to_string(),
+                data: n.data.clone(),
+                voci: n.voci.clone(),
+            })
             .collect(),
     });
     *TROVATA.lock().unwrap_or_else(PoisonError::into_inner) = avviso;
@@ -71,7 +75,10 @@ pub fn scarica_versione(avanzamento: StreamSink<f64>) {
 
 fn scarica(avanzamento: &StreamSink<f64>) -> Result<()> {
     ANNULLATO.store(false, Ordering::Relaxed);
-    let avviso = TROVATA.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let avviso = TROVATA
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     let avviso = avviso.context("nessuna versione da scaricare")?;
     let installazione = Installazione::corrente()?;
     installazione.controlla().map_err(semplice)?; // prima di scaricare per niente
@@ -101,11 +108,19 @@ pub fn installa_alla_chiusura(percorso_archivio_app: Option<String>) -> Result<(
     if canale.is_some() {
         bail!("l'aggiornamento è già in corso");
     }
-    let versione = TROVATA.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|a| a.versione.to_string());
+    let versione = TROVATA
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .map(|a| a.versione.to_string());
     let archivio = percorso_archivio(percorso_archivio_app)?;
     let dati = archivio.parent().context("cartella dei dati non trovata")?;
     let versione = versione.context("nessuna versione da installare")?;
-    *canale = Some(Installazione::corrente()?.avvia(dati, &versione).map_err(semplice)?);
+    *canale = Some(
+        Installazione::corrente()?
+            .avvia(dati, &versione)
+            .map_err(semplice)?,
+    );
     Ok(())
 }
 

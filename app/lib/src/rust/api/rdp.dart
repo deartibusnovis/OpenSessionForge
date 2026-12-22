@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `consegna`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
+// These functions are ignored because they are not marked as `pub`: `appunti`, `consegna`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Uscita`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
@@ -23,10 +23,13 @@ bool videoDisponibile() => RustLib.instance.api.crateApiRdpVideoDisponibile();
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>>
 abstract class DesktopRdp implements RustOpaqueInterface {
+  /// Dice se la scheda e' quella attiva: solo lei condivide gli appunti.
+  void attiva({required bool attiva});
+
   /// Registra il desktop remoto in un file MP4, dall'immagine attuale in poi.
   Future<void> avviaVideo({required String file});
 
-  /// Con `si` tastiera e mouse non arrivano piu' al desktop remoto; immagini e video continuano.
+  /// Con `si` tastiera, mouse e appunti non arrivano piu' al desktop remoto; immagini e video continuano.
   void blocca({required bool si});
 
   Future<void> chiudi();
@@ -43,12 +46,22 @@ abstract class DesktopRdp implements RustOpaqueInterface {
 
   void mouse({required int x, required int y});
 
+  /// Dice al server che sul PC c'e' del testo da incollare, senza mandarlo.
+  void offriAppunti();
+
   void pulsante({required bool destro, required bool premuto});
+
+  /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'. A scheda bloccata e' un rifiuto:
+  /// la richiesta puo' essere partita un attimo prima.
+  void rispondiAppunti({String? testo});
 
   void rotella({required int verticale});
 
   /// Pressione o rilascio di un tasto per scancode PC/AT (set 1).
   void scancode({required int codice, required bool esteso, required bool premuto});
+
+  /// Numero che cambia ogni volta che cambiano gli appunti di Windows; 0 dove non c'e'.
+  static int sequenzaAppunti() => RustLib.instance.api.crateApiRdpDesktopRdpSequenzaAppunti();
 
   /// Tasto per scancode PC/AT (set 1), ad esempio 0x1c Invio, 0x0e Backspace.
   void tasto({required int codice, required bool esteso});
@@ -72,6 +85,12 @@ class FotogrammaRdp {
   /// La registrazione video si e' fermata da sola: il motivo. Da solo non porta immagini.
   final String? videoInterrotto;
 
+  /// Il server chiede il testo degli appunti: si risponde con `DesktopRdp::rispondi_appunti`.
+  final bool appuntiRichiesti;
+
+  /// Testo copiato sul desktop remoto, da mettere negli appunti del PC.
+  final String? appunti;
+
   const FotogrammaRdp({
     required this.larghezza,
     required this.altezza,
@@ -80,6 +99,8 @@ class FotogrammaRdp {
     this.errore,
     this.puntatore,
     this.videoInterrotto,
+    required this.appuntiRichiesti,
+    this.appunti,
   });
 
   @override
@@ -90,7 +111,9 @@ class FotogrammaRdp {
       chiuso.hashCode ^
       errore.hashCode ^
       puntatore.hashCode ^
-      videoInterrotto.hashCode;
+      videoInterrotto.hashCode ^
+      appuntiRichiesti.hashCode ^
+      appunti.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -103,7 +126,9 @@ class FotogrammaRdp {
           chiuso == other.chiuso &&
           errore == other.errore &&
           puntatore == other.puntatore &&
-          videoInterrotto == other.videoInterrotto;
+          videoInterrotto == other.videoInterrotto &&
+          appuntiRichiesti == other.appuntiRichiesti &&
+          appunti == other.appunti;
 }
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -123,6 +148,9 @@ class ParametriRdp {
   /// Prende la password dal vault invece che da `password`.
   final RiferimentoVault? vault;
 
+  /// "due versi" o "solo dal PC al server"; ogni altro valore non condivide nulla.
+  final String appunti;
+
   const ParametriRdp({
     required this.host,
     required this.porta,
@@ -132,6 +160,7 @@ class ParametriRdp {
     this.dominio,
     required this.nla,
     this.vault,
+    required this.appunti,
   });
 
   @override
@@ -143,7 +172,8 @@ class ParametriRdp {
       password.hashCode ^
       dominio.hashCode ^
       nla.hashCode ^
-      vault.hashCode;
+      vault.hashCode ^
+      appunti.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -157,7 +187,8 @@ class ParametriRdp {
           password == other.password &&
           dominio == other.dominio &&
           nla == other.nla &&
-          vault == other.vault;
+          vault == other.vault &&
+          appunti == other.appunti;
 }
 
 /// Forma del puntatore remoto: `nascosto`, freccia locale (`predefinito`) o immagine RGBA

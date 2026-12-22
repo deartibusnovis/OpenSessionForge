@@ -141,6 +141,36 @@ schede resta unica, e quelle visibili hanno il bordo blu.
 Limiti: il desktop RDP è fisso a 1280×800 e viene solo scalato. Di R11 manca la scelta fra divisori della griglia
 indipendenti per riga o per colonna (oggi per riga).
 
+## Colori e gruppi (0.1.15)
+
+Colore e gruppo (R13) sono proprietà ereditabili come le altre (R02): si impostano con il tasto destro su una cartella o
+una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». Le schede aperte si aggiornano subito.
+
+- Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
+- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
+  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo» e «Chiudi il gruppo».
+- Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
+  all'ereditato. La sessione nell'albero non cambia.
+- «Riapri ultima disposizione» riporta anche nome, colore e gruppo dati alle singole schede (`ultimiAspetti` in `ui.json`).
+- Con almeno un colore o un gruppo nell'albero l'archivio passa alla versione 5, che le app precedenti non leggono. La copia
+  di prima resta accanto, con il numero della sua versione (per esempio `archivio.v3.json`).
+
+## Aree di lavoro (0.1.16)
+
+Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché ce n'è una sola il
+selettore non compare e tutto resta com'era.
+
+- Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
+  un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.
+- Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
+  nome dell'area compare un avviso finché non la si guarda.
+- «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
+  come le altre (R02). Senza, si apre nell'area che si vede. Un'area collegata all'albero non si elimina.
+- Una scheda si sposta trascinandola sull'area, o con «Sposta in un'altra area...» dal tasto destro.
+- Griglia, «Chiudi tutte» e «Riapri ultima disposizione» valgono per la sola area che si vede. Nomi e disposizioni stanno in
+  `ui.json`; l'avvio non apre nulla da solo.
+- Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
@@ -198,9 +228,26 @@ Nel terminale SSH il testo evidenziato va negli appunti appena si rilascia il mo
 triplo clic la riga. Le righe andate a capo solo per la larghezza della finestra si copiano come una riga sola. Un
 clic semplice o una zona vuota non toccano gli appunti.
 
-Il tasto destro incolla. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo vale
-come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
+Il tasto destro, Ctrl+V, Ctrl+Maiusc+V e Modifica › Incolla mandano al server il testo degli appunti di sistema,
+anche copiato da altri programmi. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo
+vale come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
 Copia e incolla si spengono in Strumenti › Opzioni. Ogni incolla toglie i caratteri di controllo dal testo.
+
+## Appunti condivisi con RDP (0.1.14)
+
+Il testo copiato sul PC si incolla nel desktop remoto e viceversa; immagini e file no. Condivide solo la scheda
+attiva, cioè quella che riceve la tastiera con l'app in primo piano: le altre non sanno che si è copiato qualcosa e
+non cambiano gli appunti del PC. Il server sa che c'è del testo, il contenuto parte solo quando lo chiede e non
+finisce nei log. Dopo un cambio di scheda restano 2 secondi per completare una copia o un incolla già iniziati.
+
+Un server può chiedere il testo in qualsiasi momento mentre la scheda è attiva, anche senza Ctrl+V: una password
+copiata allora è leggibile. Per questo la proprietà «appunti», ereditabile dalla cartella, ha tre scelte: «due versi»
+(predefinita), «solo dal PC al server», oppure spenti, e allora il canale non si apre nemmeno. Vale dalla connessione
+successiva. Se è impostata da qualche parte l'archivio passa alla versione 4, che la 0.1.13 non legge.
+
+`tool/prova_rdp.sh` lo prova contro xrdp e `tool/prova_video_rdp.ps1`, sulla CI, contro un desktop Windows vero.
+
+Limiti: fino a 8 MB di testo verso il server; oltre 64 MB copiati sul server la sessione si chiude.
 
 ## Propagazione (0.1.4)
 
