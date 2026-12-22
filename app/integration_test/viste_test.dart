@@ -198,6 +198,18 @@ void main() {
     await tasti(t, LogicalKeyboardKey.enter);
     expect(riquadro(t, 'srv-rdp'), rr);
 
+    // In una scheda RDP con la tastiera funzionano solo le due scorciatoie dello schermo intero.
+    await t.tap(find.byKey(const Key('scheda:srv-rdp')));
+    await attendi(t);
+    await tasti(t, LogicalKeyboardKey.keyE);
+    expect(find.byKey(const Key('togli-vuoto')), findsNothing);
+    await tasti(t, LogicalKeyboardKey.enter);
+    expect(find.byKey(const Key('menu:File')), findsNothing);
+    await tasti(t, LogicalKeyboardKey.enter);
+    expect(riquadro(t, 'srv-rdp'), rr);
+    await t.tap(find.byKey(const Key('scheda:host-b')));
+    await attendi(t);
+
     // Schermo intero dell'app: riquadri e schede restano, i pannelli tornano all'uscita.
     await tasti(t, LogicalKeyboardKey.f11);
     expect(find.byKey(const Key('nodo:Azienda')), findsNothing);
