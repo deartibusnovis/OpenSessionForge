@@ -13,7 +13,7 @@ delle variazioni prima di applicarle.
 
 All'avvio l'app carica `%APPDATA%\OpenSessionForge\archivio.json` (su Linux `~/.config/opensessionforge/`).
 Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti (o il laboratorio sintetico) e importa
-in sola lettura: l'anteprima mostra sessioni importate, parziali ed escluse e il file si scrive solo dopo
+in sola lettura (l'icona della cartella accanto al percorso apre il selettore di sistema): l'anteprima mostra sessioni importate, parziali ed escluse e il file si scrive solo dopo
 «Salva archivio». Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (restano
 le chiavi, con valore vuoto). «Reimporta» sostituisce l'archivio: per ora le modifiche fatte nell'app
 su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano subito.
@@ -22,8 +22,8 @@ su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano 
 
 Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH o RDP. Al primo collegamento
 l'app mostra l'impronta della chiave host (SSH) o del certificato (RDP) e chiede di fidarsi; l'impronta si
-salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere. Le
-credenziali si chiedono a ogni connessione e non si salvano (il vault arriva dopo la 0.1). Per RDP un
+salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere.
+Password e passphrase si chiedono alla connessione e non si salvano (il vault arriva dopo la 0.1). Per RDP un
 utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è attivo di default.
 
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
@@ -41,9 +41,46 @@ legge anche i profili di Xshell (`Common\Credential\*.xcrf`, cercata sopra la ca
 metodo, mai la password; anche «Importa da Xshell» nella finestra dei profili, senza toccare quelli già
 compilati nell'app. Le chiavi di Xshell stanno nel suo gestore in formato proprio: vanno esportate in
 formato OpenSSH e indicate nel profilo. I nomi usati dalle sessioni ma assenti in Xshell compaiono come
-profili «da compilare». Rinominare
+profili da completare, e l'elenco dice cosa manca. Alcune versioni di Xshell salvano il nome utente in forma cifrata: l'import
+lo riconoscе dalla struttura, non lo decifra e lascia il profilo da compilare, così nel campo utente
+non compare mai una stringa cifrata (vale anche per i profili già importati da una versione precedente). Rinominare
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
+
+## Menu, scorciatoie e opzioni (0.1.4)
+
+File, Modifica, Visualizza, Strumenti, Scheda, Finestra e Aiuto contengono solo funzioni che esistono. Le
+scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
+Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
+i tasti vanno tutti al desktop remoto. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
+scheda», spenta di serie, salvata in `ui.json`.
+
+## Propagazione (0.1.4)
+
+Modificando una proprietà di una cartella, l'anteprima chiede fin dove applicarla: solo la cartella, anche le
+sottocartelle (a ogni livello), anche le sessioni direttamente dentro, oppure tutto il ramo. Chi non ha un
+valore proprio eredita già: propagare toglie i valori propri sotto, e accanto a ogni scelta c'è quanti sono.
+«Annulla» in fondo al pannello proprietà ripristina l'ultima modifica, propagazione compresa, finché l'app
+resta aperta.
+
+## Connessione (0.1.3)
+
+- Profilo completo con chiave senza passphrase, o metodo interattivo: connessione diretta, senza finestra.
+- Serve una passphrase o una password: finestra ridotta che chiede solo quella.
+- Profilo incompleto, chiave non valida o accesso rifiutato: finestra completa, con il motivo. Si apre anche
+  con «Altre credenziali» o dal tasto destro sulla sessione. «Salva nel profilo» compila il profilo con
+  utente, metodo e percorso della chiave, solo se la connessione riesce.
+- L'impronta dell'host si verifica sempre prima.
+
+Il campo della chiave ha il selettore di file e propone le chiavi note: quelle degli altri profili, le ultime
+usate (`chiavi_recenti.json`) e quelle in `.ssh` nella cartella dell'utente. Si salvano solo percorsi. Il file
+si controlla dall'intestazione: se manca, è pubblico o ha un formato non riconosciuto arriva un avviso che non
+blocca il salvataggio.
+
+Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
+entro 2 secondi, resta aperta con l'output. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
+Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensionano e ricordano la dimensione
+(`finestre.json`).
 
 ## Aspetto (0.1)
 

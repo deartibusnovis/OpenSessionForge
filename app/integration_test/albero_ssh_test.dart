@@ -6,16 +6,19 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
 
 /// File .xsh sintetico (UTF-16 LE con BOM), nessun segreto.
-Uint8List xsh(String host, String porta, {String protocollo = 'SSH'}) {
+Uint8List xsh(String host, String porta, {String protocollo = 'SSH', String profilo = ''}) {
   final testo = [
     '[SessionInfo]',
     'Version=8.0',
@@ -27,6 +30,7 @@ Uint8List xsh(String host, String porta, {String protocollo = 'SSH'}) {
     'UserName=lab-user',
     'Method=0',
     'Password=',
+    if (profilo.isNotEmpty) ...['UseAuthProfile=1', 'AuthProfile=$profilo'],
   ].join('\r\n');
   final b = BytesBuilder()..add([0xff, 0xfe]);
   for (final u in testo.codeUnits) {
@@ -34,6 +38,9 @@ Uint8List xsh(String host, String porta, {String protocollo = 'SSH'}) {
   }
   return b.toBytes();
 }
+
+/// Chiave di laboratorio senza passphrase, generata da tool/prova_terminale.sh.
+const chiaveLab = String.fromEnvironment('OSF_SSH_CHIAVE');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +51,10 @@ void main() {
   final archivio = '${tmp.path}${sep}dati${sep}archivio.json';
   final sessioni = Directory('${tmp.path}${sep}Sessions${sep}Lab')..createSync(recursive: true);
   File('${sessioni.path}${sep}sshd.xsh').writeAsBytesSync(xsh(PredefinitiSsh.host, PredefinitiSsh.porta));
+  if (chiaveLab.isNotEmpty) {
+    File('${sessioni.path}${sep}chiave.xsh')
+        .writeAsBytesSync(xsh(PredefinitiSsh.host, PredefinitiSsh.porta, profilo: 'LabChiave'));
+  }
   // Sessione RDP verso un host che non esiste: la connessione fallisce gia' alla sonda.
   File('${sessioni.path}${sep}rdp-ko.xsh').writeAsBytesSync(xsh('nessuno.example.invalid', '3389', protocollo: 'RDP'));
   tearDownAll(() => tmp.deleteSync(recursive: true));
@@ -134,7 +145,10 @@ void main() {
     await t.tap(find.byKey(const Key('scheda:sshd')));
     await t.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(PaginaTerminale, skipOffstage: false), matching: find.text('Connetti', skipOffstage: false)),
+      find.descendant(
+        of: find.byType(PaginaTerminale, skipOffstage: false),
+        matching: find.text('Connetti', skipOffstage: false),
+      ),
       findsNothing,
       reason: 'SSH ancora connessa dopo le RDP fallite',
     );
@@ -144,6 +158,27 @@ void main() {
     }
     expect(terminal.buffer.getText(), contains('dopo-rdp'));
     expect(find.byKey(const Key('scheda:rdp-ko (2)')), findsOneWidget, reason: 'seconda apertura numerata');
+    // Finestra stretta: le schede vanno a capo, tutte visibili, e il terminale perde righe.
+    final righe = terminal.viewHeight;
+    double y(String titolo) => t.getTopLeft(find.byKey(Key('scheda:$titolo'))).dy;
+    expect(y('rdp-ko (2)'), y('sshd'));
+    await t.binding.setSurfaceSize(const Size(900, 720));
+    await t.pumpAndSettle();
+    expect(y('rdp-ko (2)'), greaterThan(y('sshd')));
+    expect(t.getTopRight(find.byKey(const Key('scheda:rdp-ko (2)'))).dx, lessThanOrEqualTo(900));
+    final strette = terminal.viewHeight;
+    await t.binding.setSurfaceSize(null);
+    await t.pumpAndSettle();
+    expect(terminal.viewHeight, righe);
+    expect(strette, isNot(righe));
+
+    expect(
+      t.getCenter(find.byKey(const Key('chiudi:rdp-ko'))).dx,
+      lessThan(
+        t.getTopLeft(find.descendant(of: find.byKey(const Key('scheda:rdp-ko')), matching: find.text('rdp-ko'))).dx,
+      ),
+      reason: 'la x sta a sinistra del nome',
+    );
     await t.tap(find.byKey(const Key('chiudi:rdp-ko')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('chiudi:rdp-ko (2)')));
@@ -157,7 +192,10 @@ void main() {
       t.getTopLeft(find.byKey(const Key('recente:Lab/rdp-ko'))).dy,
       lessThan(t.getTopLeft(find.byKey(const Key('recente:Lab/sshd'))).dy),
     );
-    expect(File('${tmp.path}${sep}dati${sep}ui.json').readAsStringSync(), contains('"recenti":["Lab/rdp-ko","Lab/sshd"]'));
+    expect(
+      File('${tmp.path}${sep}dati${sep}ui.json').readAsStringSync(),
+      contains('"recenti":["Lab/rdp-ko","Lab/sshd"]'),
+    );
 
     // Chiusura della scheda (chiude la connessione) e riapertura: impronta gia' nota.
     await t.tap(find.byKey(const Key('chiudi:sshd')));
@@ -165,6 +203,93 @@ void main() {
     expect(find.byType(PaginaTerminale), findsNothing);
     await apriEdAccedi(t, primaVolta: false);
     await t.tap(find.byKey(const Key('chiudi:sshd')));
+    await t.pumpAndSettle();
+
+    if (chiaveLab.isEmpty) return;
+    // Profilo completo con chiave senza passphrase: connessione diretta, nessuna finestra.
+    compilaProfilo(archivio: archivio, nome: 'LabChiave', utente: 'lab-user', metodo: 'chiave', chiave: chiaveLab);
+    Future<Terminal> diretta() async {
+      await apri(t, 'Lab/chiave');
+      await attendi(t, find.byType(PaginaTerminale), 'scheda');
+      final term = (t.state<State<PaginaTerminale>>(find.byType(PaginaTerminale)) as dynamic).terminal as Terminal;
+      for (var i = 0; i < 150 && !term.buffer.getText().contains('\$'); i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const Key('cred:utente')), findsNothing, reason: 'nessuna finestra di credenziali');
+      }
+      expect(term.buffer.getText(), contains('\$'));
+      return term;
+    }
+
+    var term = await diretta();
+    // Ctrl+rotella: carattere piu' grande, meno colonne, e il server lo sa; Ctrl+0 ripristina.
+    final colonne = term.viewWidth;
+    final centro = t.getCenter(find.byType(TerminalView));
+    final mouse = TestPointer(7, PointerDeviceKind.mouse)..hover(centro);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    for (var i = 0; i < 5; i++) {
+      await t.sendEventToBinding(mouse.scroll(const Offset(0, -100)));
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(term.viewWidth, lessThan(colonne));
+    term.textInput('stty size\r');
+    final attesa = '${term.viewHeight} ${term.viewWidth}';
+    for (var i = 0; i < 50 && !term.buffer.getText().contains(attesa); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(term.buffer.getText(), contains(attesa));
+    await t.tap(find.byType(TerminalView));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.digit0);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(term.viewWidth, colonne);
+
+    // Ctrl+A arriva al server (inizio riga); seleziona tutto e copia passano dal menu.
+    Future<void> ctrl(LogicalKeyboardKey k) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(k);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump(const Duration(milliseconds: 200));
+    }
+
+    term.textInput('riga-\$((6*7))');
+    await t.pump(const Duration(milliseconds: 300));
+    await ctrl(LogicalKeyboardKey.keyA);
+    term.textInput('echo inizio-\r');
+    for (var i = 0; i < 50 && !term.buffer.getText().contains('inizio-riga-42'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(term.buffer.getText(), contains('inizio-riga-42'));
+    for (final v in ['Modifica', 'Seleziona tutto', 'Modifica', 'Copia']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, contains('inizio-riga-42'));
+    expect(
+      t.state<TerminalViewState>(find.byType(TerminalView)).hasInputConnection,
+      isTrue,
+      reason: 'dopo il menu la tastiera torna al terminale',
+    );
+
+    // La shell termina da se' (con un codice diverso da zero): la scheda si chiude.
+    await t.pump(const Duration(seconds: 2));
+    term.textInput('false\r');
+    term.textInput('\x04');
+    for (var i = 0; i < 100 && find.byType(PaginaTerminale).evaluate().isNotEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(PaginaTerminale), findsNothing, reason: 'scheda chiusa dopo Ctrl+D');
+
+    // La connessione cade (processo sshd della sessione terminato): la scheda resta con l'output.
+    term = await diretta();
+    await t.pump(const Duration(seconds: 2));
+    term.textInput('kill -9 \$PPID\r');
+    await attendi(t, find.textContaining('Connessione interrotta'), 'connessione caduta');
+    expect(find.byType(PaginaTerminale), findsOneWidget);
+    expect(find.text('Connetti'), findsOneWidget);
+    await t.tap(find.byKey(const Key('chiudi:chiave')));
     await t.pumpAndSettle();
   }, skip: PredefinitiSsh.impronta.isEmpty);
 }

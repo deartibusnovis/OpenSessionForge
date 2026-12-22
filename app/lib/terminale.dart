@@ -3,7 +3,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/menu.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -19,13 +22,43 @@ class PredefinitiSsh {
   static const password = String.fromEnvironment('OSF_SSH_PASSWORD');
 }
 
+/// Comandi del terminale richiamabili dai menu; li collega la pagina quando nasce.
+class ComandiTerminale {
+  VoidCallback? copia;
+  VoidCallback? incolla;
+  VoidCallback? selezionaTutto;
+
+  /// Punti da aggiungere al carattere; 0 = dimensione normale.
+  void Function(int punti)? zoom;
+}
+
 class PaginaTerminale extends StatefulWidget {
   /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
   /// (impronta al primo uso, credenziali chieste alla connessione).
-  const PaginaTerminale({super.key, this.dati, this.archivio});
+  const PaginaTerminale({
+    super.key,
+    this.dati,
+    this.archivio,
+    this.rileggi,
+    this.altre = false,
+    this.onTerminata,
+    this.comandi,
+  });
 
   final DatiConnessione? dati;
   final String? archivio;
+
+  /// Rilegge i dati dall'albero a ogni connessione: profilo e proprietà possono essere cambiati
+  /// dopo l'apertura della scheda.
+  final DatiConnessione Function()? rileggi;
+
+  /// Alla prima connessione mostra subito la finestra completa delle credenziali.
+  final bool altre;
+
+  /// La shell remota è terminata da sé (exit, Ctrl+D): la scheda si può chiudere.
+  final VoidCallback? onTerminata;
+
+  final ComandiTerminale? comandi;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -48,15 +81,86 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   String _stato = 'Non connesso';
   bool _connessione = false;
 
+  /// Dimensione del carattere di questa scheda: Ctrl+rotella la cambia, Ctrl+0 la ripristina.
+  double _carattere = stileTerminale.fontSize;
+  static const _carattereMin = 7.0;
+  static const _carattereMax = 36.0;
+
+  /// Sotto questa durata una shell che termina è quasi sempre un rifiuto (account disabilitato,
+  /// comando forzato): la scheda resta aperta, così il messaggio si legge.
+  static const _durataMinima = Duration(seconds: 2);
+
+  final _selezione = TerminalController();
+
+  /// Come quelle di xterm, ma Ctrl+A resta al server (inizio riga, prefisso di screen e tmux).
+  static final Map<ShortcutActivator, Intent> _scorciatoie = {
+    scCopia: CopySelectionTextIntent.copy,
+    scIncolla: const PasteTextIntent(SelectionChangedCause.keyboard),
+    const SingleActivator(LogicalKeyboardKey.keyV, control: true): const PasteTextIntent(
+      SelectionChangedCause.keyboard,
+    ),
+    scTutto: const SelectAllTextIntent(SelectionChangedCause.keyboard),
+  };
+
+  void _copia() {
+    final s = _selezione.selection;
+    if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
+  }
+
+  Future<void> _incolla() async {
+    final testo = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (testo == null || !mounted) return;
+    terminal.paste(testo);
+    _selezione.clearSelection();
+  }
+
+  void _selezionaTutto() {
+    final b = terminal.buffer;
+    _selezione.setSelection(
+      b.createAnchor(0, b.height - terminal.viewHeight),
+      b.createAnchor(terminal.viewWidth, b.height - 1),
+      mode: SelectionMode.line,
+    );
+  }
+
+  void _zoom(int punti) => setState(() {
+    _carattere = punti == 0
+        ? stileTerminale.fontSize
+        : (_carattere + punti).clamp(_carattereMin, _carattereMax).toDouble();
+  });
+
+  void _rotella(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || e.scrollDelta.dy == 0 || !HardwareKeyboard.instance.isControlPressed) return;
+    // Il primo che si registra vince: senza Ctrl la rotella resta allo scorrimento del terminale.
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      _zoom(e.scrollDelta.dy < 0 ? 1 : -1);
+    });
+  }
+
+  KeyEventResult _tasto(FocusNode _, KeyEvent e) {
+    final k = HardwareKeyboard.instance;
+    final zero = e.logicalKey == LogicalKeyboardKey.digit0 || e.logicalKey == LogicalKeyboardKey.numpad0;
+    if (e is! KeyDownEvent || !zero || !k.isControlPressed || k.isAltPressed || k.isShiftPressed) {
+      return KeyEventResult.ignored;
+    }
+    _zoom(0);
+    return KeyEventResult.handled;
+  }
+
   @override
   void initState() {
     super.initState();
-    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero());
+    widget.comandi
+      ?..copia = _copia
+      ..incolla = _incolla
+      ..selezionaTutto = _selezionaTutto
+      ..zoom = _zoom;
+    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
   /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
-  Future<void> _avviaDaAlbero() async {
-    final d = widget.dati!;
+  Future<void> _avviaDaAlbero({bool altre = false}) async {
+    final d = widget.rileggi?.call() ?? widget.dati!;
     setState(() => _stato = 'Verifica host...');
     final impronta = await improntaConfermata(
       context,
@@ -71,24 +175,30 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       if (_stato == 'Verifica host...') setState(() => _stato = 'Annullato');
       return;
     }
-    final c = await chiediCredenziali(context, d);
-    if (c == null) {
-      setState(() => _stato = 'Annullato');
-      return;
-    }
-    _host.text = d.host;
-    _porta.text = '${d.porta}';
-    _impronta.text = impronta;
-    _utente.text = c.utente;
-    _password.text = c.metodo == 'password' ? c.password : '';
-    _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
-    _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
-    await _connetti();
-    _password.clear();
-    _passphrase.clear();
+    final proseguita = await accedi(
+      context,
+      d,
+      archivio: widget.archivio,
+      altre: altre,
+      prova: (c) async {
+        _host.text = d.host;
+        _porta.text = '${d.porta}';
+        _impronta.text = impronta;
+        _utente.text = c.utente;
+        _password.text = c.metodo == 'password' ? c.password : '';
+        _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
+        _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
+        final errore = await _connetti();
+        _password.clear();
+        _passphrase.clear();
+        return errore;
+      },
+    );
+    if (!proseguita && mounted) setState(() => _stato = 'Annullato');
   }
 
-  Future<void> _connetti() async {
+  /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
+  Future<Object?> _connetti() async {
     setState(() {
       _connessione = true;
       _stato = 'Connessione...';
@@ -113,18 +223,26 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       );
       // I byte UTF-8 possono arrivare spezzati tra due pacchetti: decodifica a blocchi.
       final decodifica = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_SinkTerminale(terminal));
+      final durata = Stopwatch()..start();
+      // Il codice d'uscita arriva solo se la shell termina regolarmente (qualunque sia il valore);
+      // se cade la connessione non c'è, e la scheda resta aperta con l'output.
+      var terminata = false;
       _flusso = t.uscita().listen((ev) {
         if (ev.dati.isNotEmpty) decodifica.add(ev.dati);
-        if (ev.uscita != null) setState(() => _stato = 'Uscita ${ev.uscita}');
+        if (ev.uscita != null) {
+          terminata = true;
+          setState(() => _stato = 'Uscita ${ev.uscita}');
+        }
         if (ev.chiuso) {
           decodifica.close();
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
           terminal.onResize = null;
           setState(() {
-            _stato = 'Disconnesso';
+            _stato = terminata ? 'Sessione terminata' : 'Connessione interrotta';
             _remoto = null;
           });
+          if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
         }
       });
       terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo));
@@ -134,10 +252,12 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _stato = 'Connesso a ${_host.text}';
       });
       _vista.currentState?.requestKeyboard();
+      return null;
     } catch (e) {
-      setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
+      if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
+      return e;
     } finally {
-      setState(() => _connessione = false);
+      if (mounted) setState(() => _connessione = false);
     }
   }
 
@@ -150,6 +270,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     _flusso?.cancel();
     _remoto?.chiudi();
     _focus.dispose();
+    _selezione.dispose();
     super.dispose();
   }
 
@@ -180,7 +301,17 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           if (_remoto == null && widget.dati != null)
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    key: const Key('altre-credenziali'),
+                    onPressed: _connessione ? null : () => _avviaDaAlbero(altre: true),
+                    child: const Text('Altre credenziali'),
+                  ),
+                  TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+                ],
+              ),
             )
           else if (_remoto == null)
             Padding(
@@ -215,14 +346,24 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
             // una selezione o il focus era passato all'albero o a un altro campo.
             child: Listener(
               onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
-              child: TerminalView(
-                terminal,
-                key: _vista,
-                focusNode: _focus,
-                autofocus: true,
-                textStyle: stileTerminale,
-                theme: temaTerminale,
-                padding: const EdgeInsets.all(6),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  TerminalView(
+                    terminal,
+                    key: _vista,
+                    focusNode: _focus,
+                    autofocus: true,
+                    textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
+                    theme: temaTerminale,
+                    padding: const EdgeInsets.all(6),
+                    onKeyEvent: _tasto,
+                    controller: _selezione,
+                    shortcuts: _scorciatoie,
+                  ),
+                  // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
+                  Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
+                ],
               ),
             ),
           ),

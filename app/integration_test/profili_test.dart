@@ -11,6 +11,9 @@ import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
+/// USERNAME cifrato sintetico di lab/.../Cifrato.xcrf: non deve finire nei profili.
+const utenteCifrato = 'AAcOFRwjKjE4P0ZNVFtiaXB3foWMk5qhqK';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => await RustLib.init());
@@ -42,6 +45,9 @@ void main() {
     expect(find.byKey(const Key('profilo:P')), findsOneWidget);
     expect(find.byKey(const Key('profilo:Q')), findsOneWidget);
     expect(find.textContaining('lab-user · Password'), findsOneWidget);
+    // Il profilo con USERNAME cifrato è presente ma senza utente (da compilare).
+    expect(find.byKey(const Key('profilo:Cifrato')), findsOneWidget);
+    expect(fileProfili.readAsStringSync(), isNot(contains(utenteCifrato)));
 
     // Reimport dal pulsante: nessun cambiamento, nota sulla chiave da esportare.
     await t.tap(find.byKey(const Key('importa-profili')));
@@ -63,6 +69,10 @@ void main() {
     await scrivi(t, 'profilo:chiave', '/chiavi/lab.example.invalid');
     await t.tap(find.byKey(const Key('profilo:salva')));
     await t.pumpAndSettle();
+    // Il file non esiste: avviso, e il secondo clic salva comunque.
+    expect(find.textContaining('non esiste'), findsOneWidget);
+    await t.tap(find.text('Salva comunque'));
+    await t.pumpAndSettle();
     expect(find.byKey(const Key('profilo:Lab P')), findsOneWidget);
     expect(find.byKey(const Key('profilo:P')), findsNothing);
 
@@ -82,7 +92,9 @@ void main() {
     // Nessun segreto nel file dei profili.
     final json = fileProfili.readAsStringSync();
     expect(json, contains('lab-admin'));
-    expect(json.toLowerCase(), isNot(contains('password"')));
+    // Nessun valore segreto (password marcata, chiave base64 cifrata): solo utente e metodo.
+    expect(json.toLowerCase(), isNot(contains("segreto")));
+    expect(json, isNot(contains(utenteCifrato)));
     expect(json.toLowerCase(), isNot(contains('passphrase')));
 
     // La rinomina e' salvata nell'archivio e i dati di connessione arrivano dal profilo.
@@ -92,5 +104,22 @@ void main() {
     expect(d.utente, 'lab-admin');
     expect(d.metodo, 'chiave');
     expect(d.chiave, '/chiavi/lab.example.invalid');
+    expect(d.profiloManca, isEmpty);
+
+    // Profilo a chiave senza utente, ereditato dalla cartella: metodo e chiave valgono lo stesso,
+    // l'utente resta quello della sessione e si sa cosa manca.
+    compilaProfilo(
+      archivio: archivio,
+      nome: 'Senza utente',
+      utente: '',
+      metodo: 'chiave',
+      chiave: '/chiavi/lab.example.invalid',
+    );
+    a.applica(percorso: 'Azienda/Linux/Produzione', proprieta: 'profilo', valore: 'Senza utente', portata: 'cartella');
+    a.applica(percorso: 'Azienda/Linux/Produzione/host-b', proprieta: 'profilo', valore: null, portata: 'cartella');
+    final e = a.connessione(percorso: 'Azienda/Linux/Produzione/host-b', archivio: archivio);
+    expect(e.profilo, 'Senza utente');
+    expect((e.utente, e.metodo, e.chiave), ('lab-user', 'chiave', '/chiavi/lab.example.invalid'));
+    expect(e.profiloManca, "l'utente");
   });
 }

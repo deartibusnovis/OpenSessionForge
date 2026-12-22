@@ -24,10 +24,17 @@ class PredefinitiRdp {
 class PaginaDesktopRdp extends StatefulWidget {
   /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
   /// con NLA (certificato al primo uso, credenziali chieste alla connessione).
-  const PaginaDesktopRdp({super.key, this.dati, this.archivio});
+  const PaginaDesktopRdp({super.key, this.dati, this.archivio, this.rileggi, this.altre = false});
 
   final DatiConnessione? dati;
   final String? archivio;
+
+  /// Rilegge i dati dall'albero a ogni connessione: profilo e proprietà possono essere cambiati
+  /// dopo l'apertura della scheda.
+  final DatiConnessione Function()? rileggi;
+
+  /// Alla prima connessione mostra subito la finestra completa delle credenziali.
+  final bool altre;
 
   @override
   State<PaginaDesktopRdp> createState() => _PaginaDesktopRdpState();
@@ -62,12 +69,12 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   void initState() {
     super.initState();
-    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero());
+    if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
   /// Sessione dall'albero: certificato (noto o confermato), credenziali, connessione con NLA.
-  Future<void> _avviaDaAlbero() async {
-    final d = widget.dati!;
+  Future<void> _avviaDaAlbero({bool altre = false}) async {
+    final d = widget.rileggi?.call() ?? widget.dati!;
     setState(() => _stato = 'Verifica certificato...');
     final impronta = await improntaConfermata(
       context,
@@ -82,24 +89,30 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       if (_stato.startsWith('Verifica')) setState(() => _stato = 'Annullato');
       return;
     }
-    final c = await chiediCredenziali(context, d);
-    if (c == null) {
-      setState(() => _stato = 'Annullato');
-      return;
-    }
-    // DOMINIO\utente oppure utente@dominio restano all'utente; solo la prima forma separa il dominio.
-    final parti = c.utente.split('\\');
-    _dominio = parti.length == 2 ? parti[0] : null;
-    _host.text = d.host;
-    _porta.text = '${d.porta}';
-    _impronta.text = impronta;
-    _utente.text = parti.last;
-    _password.text = c.password;
-    await _connetti();
-    _password.clear();
+    final proseguita = await accedi(
+      context,
+      d,
+      archivio: widget.archivio,
+      altre: altre,
+      prova: (c) async {
+        // DOMINIO\utente oppure utente@dominio restano all'utente; solo la prima forma separa il dominio.
+        final parti = c.utente.split('\\');
+        _dominio = parti.length == 2 ? parti[0] : null;
+        _host.text = d.host;
+        _porta.text = '${d.porta}';
+        _impronta.text = impronta;
+        _utente.text = parti.last;
+        _password.text = c.password;
+        final errore = await _connetti();
+        _password.clear();
+        return errore;
+      },
+    );
+    if (!proseguita && mounted) setState(() => _stato = 'Annullato');
   }
 
-  Future<void> _connetti() async {
+  /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
+  Future<Object?> _connetti() async {
     setState(() {
       _connessione = true;
       _stato = 'Connessione...';
@@ -139,10 +152,12 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         _stato = 'Connesso a ${_host.text}';
       });
       _focus.requestFocus();
+      return null;
     } catch (e) {
-      setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
+      if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
+      return e;
     } finally {
-      setState(() => _connessione = false);
+      if (mounted) setState(() => _connessione = false);
     }
   }
 
@@ -307,7 +322,17 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       body: _remoto == null && widget.dati != null
           ? Align(
               alignment: Alignment.topRight,
-              child: TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    key: const Key('altre-credenziali'),
+                    onPressed: _connessione ? null : () => _avviaDaAlbero(altre: true),
+                    child: const Text('Altre credenziali'),
+                  ),
+                  TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+                ],
+              ),
             )
           : _remoto == null
           ? Padding(

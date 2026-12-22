@@ -3,10 +3,10 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
-use osf_core::albero::{host_completo, Variazione};
+use osf_core::albero::{host_completo, Portata, Variazione};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
-use osf_core::{archivio, impronte};
+use osf_core::{archivio, chiavi, impronte};
 use osf_core::{
     Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -45,6 +45,15 @@ pub struct Archivio {
     rapporto: Vec<String>,
     conteggi: (u32, u32, u32),
     sorgente: String,
+    /// Ultima modifica annullabile: descrizione e modifiche inverse. Solo in memoria.
+    annullabile: Option<(String, Vec<Modifica>)>,
+}
+
+/// Elementi sotto una cartella con un valore proprio, per ogni portata della propagazione.
+pub struct ConteggiPropagazione {
+    pub sottocartelle: u32,
+    pub sessioni: u32,
+    pub ramo: u32,
 }
 
 fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
@@ -77,6 +86,10 @@ pub struct DatiConnessione {
     pub chiave: String,
     /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
     pub profilo: String,
+    /// Cosa manca al profilo per questa sessione (vuoto se completo o assente).
+    pub profilo_manca: String,
+    /// Sessioni che usano il profilo.
+    pub profilo_sessioni: u32,
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
@@ -87,6 +100,14 @@ pub struct ProfiloAuth {
     pub metodo: String,
     pub chiave: String,
     pub sessioni: u32,
+    /// Cosa resta da compilare (vuoto se completo).
+    pub manca: String,
+}
+
+/// Una chiave privata da proporre: solo il percorso e da dove viene.
+pub struct ChiaveNota {
+    pub percorso: String,
+    pub origine: String,
 }
 
 fn file_profili(archivio: Option<String>) -> Result<std::path::PathBuf> {
@@ -99,6 +120,82 @@ fn carica_profili(archivio: Option<String>) -> Result<Profili> {
 
 fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
     Ok(impronte::percorso_accanto(&percorso_archivio(archivio)?))
+}
+
+/// Avviso sul file della chiave privata; `None` se esiste ed e' in un formato leggibile.
+#[frb(sync)]
+pub fn avviso_chiave(percorso: String) -> Option<String> {
+    chiavi::esamina(std::path::Path::new(percorso.trim()))
+        .avviso()
+        .map(str::to_owned)
+}
+
+/// Vero se la chiave privata e' protetta da passphrase.
+#[frb(sync)]
+pub fn chiave_cifrata(percorso: String) -> bool {
+    chiavi::cifrata(std::path::Path::new(percorso.trim()))
+}
+
+/// Chiavi da proporre: quelle dei profili, le usate di recente e quelle nella cartella `.ssh`
+/// dell'utente (o in `cartella`, per le prove). Quelle che non esistono piu' si saltano.
+#[frb(sync)]
+pub fn chiavi_note(archivio: Option<String>, cartella: Option<String>) -> Result<Vec<ChiaveNota>> {
+    let mut note: Vec<ChiaveNota> = Vec::new();
+    let mut aggiungi = |percorso: String, origine: String| {
+        if !percorso.is_empty()
+            && !note.iter().any(|n| n.percorso == percorso)
+            && chiavi::esamina(std::path::Path::new(&percorso)) == chiavi::Stato::Privata
+        {
+            note.push(ChiaveNota { percorso, origine });
+        }
+    };
+    for (nome, p) in carica_profili(archivio.clone())?.voci {
+        aggiungi(p.chiave, format!("profilo {nome}"));
+    }
+    for c in chiavi::recenti(&chiavi::percorso_accanto(&percorso_archivio(archivio)?)) {
+        aggiungi(c, "usata di recente".into());
+    }
+    let ssh = cartella.map(std::path::PathBuf::from).or_else(|| {
+        let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+        Some(std::path::PathBuf::from(casa).join(".ssh"))
+    });
+    for c in ssh.map(|c| chiavi::in_cartella(&c)).unwrap_or_default() {
+        aggiungi(c.to_string_lossy().into_owned(), "cartella .ssh".into());
+    }
+    Ok(note)
+}
+
+/// Ricorda il percorso di una chiave con cui la connessione e' riuscita.
+#[frb(sync)]
+pub fn ricorda_chiave(archivio: Option<String>, percorso: String) -> Result<()> {
+    Ok(chiavi::ricorda(
+        &chiavi::percorso_accanto(&percorso_archivio(archivio)?),
+        &percorso,
+    )?)
+}
+
+/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso della
+/// chiave. Non riceve segreti.
+#[frb(sync)]
+pub fn compila_profilo(
+    archivio: Option<String>,
+    nome: String,
+    utente: String,
+    metodo: String,
+    chiave: String,
+) -> Result<()> {
+    let file = file_profili(archivio)?;
+    let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+    let metodo = Metodo::da_nome(&metodo).with_context(|| format!("metodo {metodo} sconosciuto"))?;
+    p.voci.insert(
+        nome,
+        Profilo {
+            utente: utente.trim().to_owned(),
+            metodo,
+            chiave: chiave.trim().to_owned(),
+        },
+    );
+    p.salva(&file).map_err(|e| anyhow!("{e}"))
 }
 
 /// Impronta gia' confermata per `tipo` ("ssh" o "rdp"), host e porta.
@@ -174,6 +271,7 @@ impl Archivio {
             rapporto,
             conteggi,
             sorgente: percorso,
+            annullabile: None,
         })
     }
 
@@ -190,6 +288,7 @@ impl Archivio {
             rapporto: Vec::new(),
             conteggi: (0, 0, 0),
             sorgente: a.sorgente,
+            annullabile: None,
         }))
     }
 
@@ -269,19 +368,32 @@ impl Archivio {
             metodo: metodo.to_owned(),
             chiave: String::new(),
             profilo: String::new(),
+            profilo_manca: String::new(),
+            profilo_sessioni: 0,
             protocollo,
         };
         if let Some(Valore::Testo(nome)) = self.albero.risolvi(&n.id, Proprieta::Profilo)?.valore {
-            // Un profilo non ancora compilato (solo il nome, dall'import) non toglie l'utente
-            // della sessione: vince solo cio' che il profilo definisce.
-            if let Some(p) = carica_profili(archivio)?.voci.get(&nome) {
+            // Metodo e chiave del profilo arrivano sempre precompilati, anche se manca l'utente
+            // (che allora resta quello della sessione). Un profilo di cui si conosce solo il nome
+            // non dice nulla: vale tutto cio' che dice la sessione.
+            let p = carica_profili(archivio)?.voci.remove(&nome).unwrap_or_default();
+            if !p.vuoto() {
+                dati.metodo = p.metodo.nome().to_owned();
+                dati.chiave = p.chiave.clone();
                 if !p.utente.is_empty() {
                     dati.utente = p.utente.clone();
-                    dati.metodo = p.metodo.nome().to_owned();
-                    dati.chiave = p.chiave.clone();
                 }
             }
+            dati.profilo_manca = p.manca(dati.protocollo == "SSH").to_owned();
+            dati.profilo_sessioni = profili::nomi_usati(&self.albero)
+                .get(&nome)
+                .copied()
+                .unwrap_or(0);
             dati.profilo = nome;
+        }
+        // Protezione: un USERNAME cifrato di Xshell non deve mai arrivare al campo utente.
+        if profili::utente_cifrato(&dati.utente) {
+            dati.utente = String::new();
         }
         Ok(dati)
     }
@@ -301,6 +413,7 @@ impl Archivio {
             .map(|(nome, v)| ProfiloAuth {
                 sessioni: uso.get(&nome).copied().unwrap_or(0),
                 nome,
+                manca: v.manca(true).to_owned(),
                 utente: v.utente,
                 metodo: v.metodo.nome().to_owned(),
                 chiave: v.chiave,
@@ -334,6 +447,8 @@ impl Archivio {
             .map_err(|e| anyhow!("{e}"))?;
         if let Some(v) = vecchio.filter(|v| *v != nome) {
             if profili::rinomina_nell_albero(&mut self.albero, &v, &nome) > 0 {
+                // Annullare riporterebbe nell'albero il nome vecchio del profilo.
+                self.annullabile = None;
                 self.salva_locale(archivio)?;
             }
         }
@@ -356,6 +471,7 @@ impl Archivio {
             .with_context(|| format!("lettura di {}", cartella.display()))?;
         let file = file_profili(archivio)?;
         let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        let puliti = p.pulisci_utenti_cifrati();
         let cambiati = p.unisci(&imp.profili);
         p.completa_da_albero(&self.albero);
         p.salva(&file).map_err(|e| anyhow!("{e}"))?;
@@ -364,6 +480,13 @@ impl Archivio {
             imp.profili.len(),
             cambiati.len()
         )];
+        if !puliti.is_empty() {
+            righe.push(format!(
+                "nome utente cifrato rimosso da {} profili importati prima della correzione: {}",
+                puliti.len(),
+                puliti.join(", ")
+            ));
+        }
         let mancanti: Vec<String> = profili::nomi_usati(&self.albero)
             .into_iter()
             .filter(|(n, _)| !imp.profili.contains_key(n))
@@ -440,6 +563,7 @@ impl Archivio {
     }
 
     /// Variazioni che produrrebbe l'impostazione, senza applicarla.
+    /// `portata`: "cartella", "sottocartelle", "sessioni" o "ramo" (vedi `Portata`).
     /// `valore`: `None` = eredita, `Some("")` = disattiva, altrimenti il valore.
     #[frb(sync)]
     pub fn anteprima(
@@ -447,9 +571,10 @@ impl Archivio {
         percorso: String,
         proprieta: String,
         valore: Option<String>,
+        portata: String,
     ) -> Result<Vec<String>> {
-        let m = self.modifica(&percorso, &proprieta, valore)?;
-        self.descrivi(&self.albero.anteprima(&[m])?)
+        let m = self.modifiche(&percorso, &proprieta, valore, &portata)?;
+        self.descrivi(&self.albero.anteprima(&m)?)
     }
 
     /// Applica l'impostazione in un'unica transazione.
@@ -459,15 +584,80 @@ impl Archivio {
         percorso: String,
         proprieta: String,
         valore: Option<String>,
+        portata: String,
     ) -> Result<Vec<String>> {
-        let m = self.modifica(&percorso, &proprieta, valore)?;
+        let m = self.modifiche(&percorso, &proprieta, valore, &portata)?;
+        let inverse = self.albero.inverse(&m)?;
         let prima = self.albero.clone();
-        let v = self.albero.applica(&[m])?;
+        let v = self.albero.applica(&m)?;
+        self.annullabile = Some((format!("{proprieta} su {percorso}"), inverse));
         // Le descrizioni usano i percorsi di prima, come l'anteprima.
         let corrente = std::mem::replace(&mut self.albero, prima);
         let testo = self.descrivi(&v);
         self.albero = corrente;
         testo
+    }
+
+    /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
+    #[frb(sync)]
+    pub fn conteggi_propagazione(
+        &self,
+        percorso: String,
+        proprieta: String,
+    ) -> Result<ConteggiPropagazione> {
+        let conta = |portata: &str| -> Result<u32> {
+            Ok(self
+                .modifiche(&percorso, &proprieta, None, portata)?
+                .len() as u32
+                - 1)
+        };
+        Ok(ConteggiPropagazione {
+            sottocartelle: conta("sottocartelle")?,
+            sessioni: conta("sessioni")?,
+            ramo: conta("ramo")?,
+        })
+    }
+
+    /// Descrizione dell'ultima modifica annullabile.
+    #[frb(sync)]
+    pub fn annullabile(&self) -> Option<String> {
+        self.annullabile.as_ref().map(|(d, _)| d.clone())
+    }
+
+    /// Annulla l'ultima modifica, propagazione compresa.
+    #[frb(sync)]
+    pub fn annulla(&mut self) -> Result<()> {
+        let (_, inverse) = self.annullabile.clone().context("niente da annullare")?;
+        self.albero.applica(&inverse)?;
+        self.annullabile = None;
+        Ok(())
+    }
+
+    /// La modifica richiesta seguita dai valori propri da togliere sotto, secondo la portata.
+    fn modifiche(
+        &self,
+        percorso: &str,
+        proprieta: &str,
+        valore: Option<String>,
+        portata: &str,
+    ) -> Result<Vec<Modifica>> {
+        let portata = match portata {
+            "cartella" => Portata::Cartella,
+            "sottocartelle" => Portata::Sottocartelle,
+            "sessioni" => Portata::Sessioni,
+            "ramo" => Portata::Ramo,
+            altro => bail!("portata sconosciuta: {altro}"),
+        };
+        let m = self.modifica(percorso, proprieta, valore)?;
+        let mut tutte = Vec::new();
+        if let Modifica::Imposta {
+            nodo, proprieta, ..
+        } = &m
+        {
+            tutte = self.albero.propaga(nodo, *proprieta, portata);
+        }
+        tutte.insert(0, m);
+        Ok(tutte)
     }
 
     fn modifica(

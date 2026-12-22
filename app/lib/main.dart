@@ -5,11 +5,16 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppExitType;
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/finestra.dart';
+import 'package:osf_app/menu.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
@@ -25,6 +30,9 @@ Future<void> main() async {
   await RustLib.init();
   runApp(const OsfApp());
 }
+
+/// Chiude l'app. Sostituibile nelle prove.
+Future<void> Function() esciApp = () => ServicesBinding.instance.exitApplication(AppExitType.required);
 
 class OsfApp extends StatelessWidget {
   const OsfApp({super.key, this.percorsoIniziale, this.percorsoArchivio});
@@ -81,13 +89,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Pannelli laterali (mostrati e larghezze), ricordati in `ui.json`.
   bool _mostraAlbero = true;
+
+  /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
+  bool _chiudiConUltima = false;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
   double _larghezzaProprieta = 340;
   int _contatore = 0;
 
   /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
-  void _apri(VoceAlbero v) {
+  /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
+  void _apri(VoceAlbero v, {bool altre = false}) {
     final a = _archivio;
     if (a == null || v.cartella) return;
     final DatiConnessione d;
@@ -101,9 +113,29 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraErrore('${v.percorso}: host mancante');
       return;
     }
+    DatiConnessione rileggi() {
+      try {
+        return _archivio!.connessione(percorso: v.percorso, archivio: widget.percorsoArchivio);
+      } catch (_) {
+        return d; // la sessione non c'e' piu' nell'albero: valgono i dati dell'apertura
+      }
+    }
+
+    final id = 'scheda-${_contatore++}';
+    final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
     final Widget corpo = switch (d.protocollo) {
-      'SSH' => PaginaTerminale(dati: d, archivio: widget.percorsoArchivio),
-      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio),
+      'SSH' => PaginaTerminale(
+        dati: d,
+        archivio: widget.percorsoArchivio,
+        rileggi: rileggi,
+        altre: altre,
+        comandi: comandi,
+        onTerminata: () {
+          final i = _schede.indexWhere((s) => s.chiave == id);
+          if (mounted && i >= 0) _chiudiScheda(i);
+        },
+      ),
+      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio, rileggi: rileggi, altre: altre),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
@@ -112,7 +144,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda('scheda-${_contatore++}', titolo, d.protocollo, corpo, v.percorso));
+      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi));
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -120,15 +152,246 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _selezionata = v;
       _attiva = _schede.length - 1;
     });
+    _tastieraAllaScheda();
     _salvaUi();
   }
 
+  /// Menu del tasto destro su una sessione.
+  Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
+    final schermo = Offset.zero & MediaQuery.of(context).size;
+    final altre = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromRect(dove & Size.zero, schermo),
+      items: const [
+        PopupMenuItem(value: false, child: Text('Connetti')),
+        PopupMenuItem(key: Key('menu:altre'), value: true, child: Text('Connetti con altre credenziali...')),
+      ],
+    );
+    if (altre != null && mounted) _apri(v, altre: altre);
+  }
+
   void _chiudiScheda(int i) {
+    final chiusa = _schede[i];
     setState(() {
       _schede.removeAt(i);
       if (_attiva > i || _attiva >= _schede.length) _attiva--;
       if (_attiva < 0) _attiva = 0;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => chiusa.fuoco.dispose());
+    if (_schede.isEmpty) {
+      if (_chiudiConUltima) esciApp();
+    } else {
+      _attiva == i || i == _schede.length ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+    }
+  }
+
+  void _chiudiAltre() {
+    final resta = _schede[_attiva];
+    final chiuse = [
+      for (final s in _schede)
+        if (s != resta) s,
+    ];
+    setState(() {
+      _schede.removeWhere((s) => s != resta);
+      _attiva = 0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final s in chiuse) {
+        s.fuoco.dispose();
+      }
+    });
+    _tastieraAllaScheda();
+  }
+
+  /// Porta in primo piano una scheda: il pannello proprietà mostra la sua sessione.
+  void _vaiAScheda(int i) {
+    if (_schede.isEmpty) return;
+    setState(() {
+      _attiva = i % _schede.length;
+      for (final v in _voci) {
+        if (v.percorso == _schede[_attiva].percorso) _selezionata = v;
+      }
+    });
+    _tastieraAllaScheda();
+  }
+
+  /// Dopo il layout, la tastiera va alla scheda in primo piano: senza, continuerebbe a scrivere
+  /// in quella di prima.
+  void _tastieraAllaScheda() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _schede.isNotEmpty && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _schede[_attiva].fuoco.requestFocus();
+    }
+  });
+
+  void _duplicaScheda() {
+    final percorso = _schede[_attiva].percorso;
+    for (final v in _voci) {
+      if (v.percorso == percorso) return _apri(v);
+    }
+  }
+
+  void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
+
+  Future<void> _opzioni() async {
+    final scelta = await chiediOpzioni(context, chiudiConUltima: _chiudiConUltima);
+    if (scelta == null || !mounted) return;
+    setState(() => _chiudiConUltima = scelta);
+    _salvaUi();
+  }
+
+  /// Scorciatoie dell'app, prima che il tasto arrivi al terminale. In una scheda RDP attiva vanno
+  /// tutte al desktop remoto; con una finestra di dialogo aperta non fanno nulla.
+  KeyEventResult _scorciatoia(KeyEvent e) {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return KeyEventResult.ignored;
+    final scheda = _schede.isEmpty ? null : _schede[_attiva];
+    if (scheda != null && scheda.protocollo == 'RDP' && scheda.fuoco.hasFocus) return KeyEventResult.ignored;
+    final a = _archivio;
+    final azioni = <SingleActivator, VoidCallback>{
+      scAlbero: () => _pannelli(albero: !_mostraAlbero),
+      if (a != null) scProfili: () => _profili(a),
+      if (scheda != null) ...{
+        scSuccessiva: () => _vaiAScheda(_attiva + 1),
+        scPrecedente: () => _vaiAScheda(_attiva - 1),
+        scDuplica: _duplicaScheda,
+        scChiudi: () => _chiudiScheda(_attiva),
+      },
+    };
+    for (final MapEntry(key: tasti, value: azione) in azioni.entries) {
+      if (tasti.accepts(e, HardwareKeyboard.instance)) {
+        azione();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  List<VoceMenu> _menu() {
+    final a = _archivio;
+    final scheda = _schede.isEmpty ? null : _schede[_attiva];
+    final t = scheda?.comandi;
+    // Le azioni sulla scheda restituiscono la tastiera al terminale.
+    VoidCallback? sulTerminale(VoidCallback? f) => f == null
+        ? null
+        : () {
+            f();
+            _tastieraAllaScheda();
+          };
+    final cosa = a?.annullabile();
+    final recenti = [for (final p in _recenti) ..._voci.where((v) => v.percorso == p)];
+    return [
+      VoceMenu(
+        'File',
+        figli: [
+          VoceMenu('Scegli cartella Sessions di Xshell...', azione: _scegliCartella),
+          VoceMenu(a == null ? 'Importa da Xshell...' : 'Reimporta da Xshell...', azione: _importa),
+          VoceMenu(
+            'Riapri recente',
+            figli: [
+              if (recenti.isEmpty) const VoceMenu('Nessuna sessione recente'),
+              for (final v in recenti) VoceMenu(v.percorso, id: 'recente:${v.percorso}', azione: () => _apri(v)),
+            ],
+          ),
+          VoceMenu('Esci', azione: () => esciApp()),
+        ],
+      ),
+      VoceMenu(
+        'Modifica',
+        figli: [
+          VoceMenu('Copia', scorciatoia: scCopia, azione: sulTerminale(t == null ? null : () => t.copia?.call())),
+          VoceMenu('Incolla', scorciatoia: scIncolla, azione: sulTerminale(t == null ? null : () => t.incolla?.call())),
+          VoceMenu(
+            'Seleziona tutto',
+            scorciatoia: scTutto,
+            azione: sulTerminale(t == null ? null : () => t.selezionaTutto?.call()),
+          ),
+          VoceMenu(
+            cosa == null ? 'Annulla modifica alle proprietà' : 'Annulla: $cosa',
+            id: 'annulla',
+            azione: a == null || cosa == null ? null : () => _annullaModifica(a),
+          ),
+        ],
+      ),
+      VoceMenu(
+        'Visualizza',
+        figli: [
+          VoceMenu(
+            'Albero',
+            spunta: _mostraAlbero,
+            scorciatoia: scAlbero,
+            azione: () => _pannelli(albero: !_mostraAlbero),
+          ),
+          VoceMenu(
+            'Proprietà',
+            spunta: _mostraProprieta,
+            azione: () => _pannelli(proprieta: !_mostraProprieta),
+          ),
+          VoceMenu(
+            'Recenti',
+            spunta: _mostraRecenti,
+            azione: () {
+              setState(() => _mostraRecenti = !_mostraRecenti);
+              _salvaUi();
+            },
+          ),
+          VoceMenu('Ingrandisci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(1))),
+          VoceMenu('Riduci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(-1))),
+          VoceMenu(
+            'Dimensione normale',
+            scorciatoia: scZoomNormale,
+            azione: sulTerminale(t == null ? null : () => t.zoom?.call(0)),
+          ),
+        ],
+      ),
+      VoceMenu(
+        'Strumenti',
+        figli: [
+          VoceMenu(
+            'Profili di autenticazione...',
+            scorciatoia: scProfili,
+            azione: a == null ? null : () => _profili(a),
+          ),
+          VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
+          VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
+          VoceMenu('Opzioni...', azione: _opzioni),
+        ],
+      ),
+      VoceMenu(
+        'Scheda',
+        figli: [
+          VoceMenu(
+            'Successiva',
+            scorciatoia: scSuccessiva,
+            azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
+          ),
+          VoceMenu(
+            'Precedente',
+            scorciatoia: scPrecedente,
+            azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva - 1),
+          ),
+          VoceMenu('Duplica', scorciatoia: scDuplica, azione: scheda == null ? null : _duplicaScheda),
+          VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
+          VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : _chiudiAltre),
+        ],
+      ),
+      VoceMenu(
+        'Finestra',
+        figli: [
+          for (final (i, s) in _schede.indexed)
+            VoceMenu(s.titolo, id: 'vai:${s.titolo}', spunta: i == _attiva, azione: () => _vaiAScheda(i)),
+          VoceMenu(
+            'Ripristina dimensioni delle finestre di dialogo',
+            azione: () => MemoriaFinestre.istanza.ripristina(),
+          ),
+        ],
+      ),
+      VoceMenu(
+        'Aiuto',
+        figli: [
+          VoceMenu('Scorciatoie...', azione: () => mostraScorciatoie(context)),
+          VoceMenu('Informazioni...', azione: () => mostraInformazioni(context)),
+        ],
+      ),
+    ];
   }
 
   /// Barra delle schede delle sessioni aperte (stile del mockup).
@@ -140,16 +403,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         key: Key('scheda:${sc.titolo}'),
         color: attiva ? Osf.centro : Colors.transparent,
         child: InkWell(
-          onTap: () => setState(() {
-            _attiva = i;
-            // Il pannello proprieta' mostra la sessione della scheda in primo piano.
-            for (final v in _voci) {
-              if (v.percorso == sc.percorso) _selezionata = v;
-            }
-          }),
+          onTap: () => _vaiAScheda(i),
           child: Container(
             height: 34,
-            padding: const EdgeInsets.only(left: 12, right: 4),
+            padding: const EdgeInsets.only(left: 4, right: 12),
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
@@ -159,10 +416,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
-                const SizedBox(width: 8),
-                Text(sc.titolo, style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato)),
-                const SizedBox(width: 4),
                 IconButton(
                   key: Key('chiudi:${sc.titolo}'),
                   tooltip: 'Chiudi',
@@ -173,6 +426,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   icon: const Icon(Icons.close),
                   onPressed: () => _chiudiScheda(i),
                 ),
+                const SizedBox(width: 4),
+                Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    sc.titolo,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
+                  ),
+                ),
               ],
             ),
           ),
@@ -180,22 +443,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       );
     }
 
+    // Le schede che non ci stanno vanno a capo: restano tutte visibili e il terminale sotto si adatta.
     return Container(
-      height: 34,
+      width: double.infinity,
       decoration: const BoxDecoration(
         color: Osf.pannello,
         border: Border(bottom: BorderSide(color: Osf.bordo)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [for (var i = 0; i < _schede.length; i++) scheda(i)]),
-      ),
+      child: Wrap(children: [for (var i = 0; i < _schede.length; i++) scheda(i)]),
     );
   }
 
   @override
   void initState() {
     super.initState();
+    MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
+    FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     try {
       final a = Archivio.caricaLocale(percorso: widget.percorsoArchivio);
       if (a != null) _mostra(a);
@@ -203,6 +466,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _errore = 'Archivio locale non leggibile: $e';
     }
     if (_archivio == null) _caricaUi();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_scorciatoia);
+    super.dispose();
   }
 
   File get _fileUi {
@@ -216,6 +485,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
+      _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
@@ -237,6 +507,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'albero': _mostraAlbero,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
+          'chiudiConUltima': _chiudiConUltima,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
@@ -284,6 +555,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Importa in memoria, mostra l'anteprima e salva l'archivio solo dopo conferma.
+  /// Percorso assoluto senza `..`, che il selettore di Windows non accetta.
+  static String _assoluto(Directory d) => d.absolute.uri.normalizePath().toFilePath();
+
+  /// Selettore di cartelle del sistema, aperto sulla cartella nel campo se esiste. Riempie solo
+  /// il campo: l'import resta un passo separato. Annullando non cambia nulla.
+  Future<void> _scegliCartella() async {
+    final attuale = Directory(_percorso.text.trim());
+    try {
+      final scelta = await getDirectoryPath(
+        initialDirectory: attuale.path.isNotEmpty && attuale.existsSync() ? _assoluto(attuale) : null,
+        confirmButtonText: 'Scegli',
+      );
+      if (scelta != null && mounted) _percorso.text = scelta;
+    } catch (e) {
+      if (mounted) _mostraErrore('Selettore di cartelle non disponibile: $e');
+    }
+  }
+
   Future<void> _importa() async {
     final Archivio nuovo;
     try {
@@ -296,39 +585,41 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final rapporto = nuovo.rapporto();
     final conferma = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Anteprima import'),
-        content: SizedBox(
-          width: 620,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
-                key: const Key('conteggi-import'),
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'anteprima-import',
+        larghezza: 640,
+        altezza: 440,
+        larghezzaMin: 420,
+        altezzaMin: 280,
+        titolo: const Text('Anteprima import'),
+        contenuto: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 4),
+            Text(
+              '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
+              key: const Key('conteggi-import'),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _archivio == null
+                  ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
+                  : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
+            ),
+            const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final r in rapporto.where((r) => !r.startsWith('importata:')))
+                    Text(r, style: Theme.of(ctx).textTheme.bodySmall),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                _archivio == null
-                    ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
-                    : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
-              ),
-              const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final r in rapporto.where((r) => !r.startsWith('importata:')))
-                      Text(r, style: Theme.of(ctx).textTheme.bodySmall),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        actions: [
+        azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
           FilledButton(
             key: const Key('conferma-import'),
@@ -366,37 +657,45 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     // null = eredita; '' = disattiva; altro = valore
     final scelta = await showDialog<_Scelta>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$proprieta su ${voce.percorso}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              key: const Key('campo-valore'),
-              controller: campo,
-              decoration: const InputDecoration(
-                labelText: 'Nuovo valore',
-                helperText: 'Vuoto = disattiva esplicitamente',
-              ),
-            ),
-            if (suggeriti.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: 420,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final n in suggeriti)
-                      ActionChip(key: Key('suggerito:$n'), label: Text(n), onPressed: () => campo.text = n),
-                  ],
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'modifica-valore',
+        larghezza: 460,
+        altezza: 320,
+        larghezzaMin: 360,
+        altezzaMin: 220,
+        titolo: Text('$proprieta su ${voce.percorso}'),
+        contenuto: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              TextField(
+                key: const Key('campo-valore'),
+                controller: campo,
+                decoration: const InputDecoration(
+                  labelText: 'Nuovo valore',
+                  helperText: 'Vuoto = disattiva esplicitamente',
                 ),
               ),
+              if (suggeriti.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 420,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final n in suggeriti)
+                        ActionChip(key: Key('suggerito:$n'), label: Text(n), onPressed: () => campo.text = n),
+                    ],
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-        actions: [
+        azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
           TextButton(onPressed: () => Navigator.pop(ctx, const _Scelta(null)), child: const Text('Eredita')),
           FilledButton(
@@ -409,37 +708,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
     if (scelta == null || !mounted) return;
 
-    List<String> variazioni;
+    final portata = await _chiediPortata(a, voce, proprieta, scelta.valore);
+    if (portata == null || !mounted) return;
     try {
-      variazioni = a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
-    } catch (e) {
-      _mostraErrore('$e');
-      return;
-    }
-    if (!mounted) return;
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Anteprima: ${variazioni.length} variazioni'),
-        content: SizedBox(
-          width: 520,
-          child: variazioni.isEmpty
-              ? const Text('Nessun valore effettivo cambia.')
-              : ListView(shrinkWrap: true, children: [for (final v in variazioni) Text(v)]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('applica'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Applica'),
-          ),
-        ],
-      ),
-    );
-    if (conferma != true) return;
-    try {
-      a.applica(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
+      a.applica(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore, portata: portata);
       a.salvaLocale(percorso: widget.percorsoArchivio);
     } catch (e) {
       _mostraErrore('$e');
@@ -448,6 +720,116 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     setState(() {
       _voci = a.voci();
       _selezionata = _voci.firstWhere((v) => v.percorso == voce.percorso);
+    });
+  }
+
+  /// Anteprima delle variazioni. Su una cartella chiede anche fin dove propagare: chi non ha un
+  /// valore proprio eredita già, propagare toglie i valori propri sotto. `null` = annullato.
+  Future<String?> _chiediPortata(Archivio a, VoceAlbero voce, String proprieta, String? valore) async {
+    List<String> calcola(String portata) =>
+        a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: valore, portata: portata);
+    var portata = 'cartella';
+    List<String> variazioni;
+    ConteggiPropagazione? conteggi;
+    try {
+      variazioni = calcola(portata);
+      if (voce.cartella) conteggi = a.conteggiPropagazione(percorso: voce.percorso, proprieta: proprieta);
+    } catch (e) {
+      _mostraErrore('$e');
+      return null;
+    }
+    String quanti(int n, String uno, String molti) => switch (n) {
+      0 => 'nessuna ha un valore proprio',
+      1 => '1 $uno torna a ereditare',
+      _ => '$n $molti tornano a ereditare',
+    };
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, aggiorna) => FinestraRidimensionabile(
+          chiave: conteggi == null ? 'anteprima-variazioni' : 'anteprima-propagazione',
+          larghezza: 560,
+          altezza: conteggi == null ? 360 : 520,
+          larghezzaMin: 380,
+          altezzaMin: conteggi == null ? 240 : 400,
+          titolo: Text('Anteprima: ${variazioni.length} variazioni'),
+          contenuto: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (conteggi case final c?) ...[
+                const Text('Chi non ha un valore proprio segue già la cartella. Applica a:'),
+                RadioGroup<String>(
+                  groupValue: portata,
+                  onChanged: (v) {
+                    if (v == null) return;
+                    aggiorna(() {
+                      portata = v;
+                      variazioni = calcola(v);
+                    });
+                  },
+                  child: Column(
+                    children: [
+                      for (final (valore, titolo, nota) in [
+                        ('cartella', 'Solo questa cartella', 'i valori propri sotto restano com\'erano'),
+                        (
+                          'sottocartelle',
+                          'Anche le sottocartelle',
+                          quanti(c.sottocartelle, 'sottocartella', 'sottocartelle'),
+                        ),
+                        (
+                          'sessioni',
+                          'Anche le sessioni di questa cartella',
+                          quanti(c.sessioni, 'sessione', 'sessioni'),
+                        ),
+                        ('ramo', 'Sottocartelle e sessioni, tutto il ramo', quanti(c.ramo, 'voce', 'voci')),
+                      ])
+                        RadioListTile<String>(
+                          key: Key('portata:$valore'),
+                          value: valore,
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(titolo),
+                          subtitle: Text(nota),
+                        ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 12),
+              ],
+              Expanded(
+                child: variazioni.isEmpty
+                    ? const Align(alignment: Alignment.topLeft, child: Text('Nessun valore effettivo cambia.'))
+                    : ListView(children: [for (final v in variazioni) Text(v)]),
+              ),
+            ],
+          ),
+          azioni: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+            FilledButton(
+              key: const Key('applica'),
+              onPressed: () => Navigator.pop(ctx, portata),
+              child: const Text('Applica'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Annulla l'ultima modifica alle proprietà, propagazione compresa.
+  void _annullaModifica(Archivio a) {
+    try {
+      a.annulla();
+      a.salvaLocale(percorso: widget.percorsoArchivio);
+    } catch (e) {
+      _mostraErrore('$e');
+      return;
+    }
+    final sel = _selezionata?.percorso;
+    setState(() {
+      _voci = a.voci();
+      _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
     });
   }
 
@@ -461,6 +843,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       backgroundColor: Osf.sfondo,
       body: Column(
         children: [
+          BarraMenu(menu: _menu()),
           _barraStrumenti(),
           if (_errore != null)
             Container(
@@ -470,28 +853,36 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               child: Text(_errore!, style: const TextStyle(color: Osf.errore, fontSize: 13)),
             ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_mostraAlbero) ...[
-                  SizedBox(width: _larghezzaAlbero, child: _pannelloAlbero()),
-                  _Maniglia(
-                    key: const Key('maniglia-albero'),
-                    onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
-                    onFine: _salvaUi,
-                  ),
-                ],
-                Expanded(child: _centro()),
-                if (_mostraProprieta) ...[
-                  _Maniglia(
-                    key: const Key('maniglia-proprieta'),
-                    onTrascina: (dx) =>
-                        setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
-                    onFine: _salvaUi,
-                  ),
-                  SizedBox(width: _larghezzaProprieta, child: _pannelloProprieta()),
-                ],
-              ],
+            child: LayoutBuilder(
+              builder: (context, vincoli) {
+                // Finestra stretta: i pannelli laterali cedono spazio, il centro resta usabile.
+                final chiesto = (_mostraAlbero ? _larghezzaAlbero : 0) + (_mostraProprieta ? _larghezzaProprieta : 0);
+                final libero = (vincoli.maxWidth - 260).clamp(0.0, double.infinity);
+                final scala = chiesto > libero ? libero / chiesto : 1.0;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_mostraAlbero) ...[
+                      SizedBox(width: _larghezzaAlbero * scala, child: _pannelloAlbero()),
+                      _Maniglia(
+                        key: const Key('maniglia-albero'),
+                        onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
+                        onFine: _salvaUi,
+                      ),
+                    ],
+                    Expanded(child: _centro()),
+                    if (_mostraProprieta) ...[
+                      _Maniglia(
+                        key: const Key('maniglia-proprieta'),
+                        onTrascina: (dx) =>
+                            setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
+                        onFine: _salvaUi,
+                      ),
+                      SizedBox(width: _larghezzaProprieta * scala, child: _pannelloProprieta()),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           _barraStato(),
@@ -526,70 +917,97 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         color: Osf.barra,
         border: Border(bottom: BorderSide(color: Osf.bordo)),
       ),
-      child: Row(
-        children: [
-          Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
-          const SizedBox(width: 8),
-          const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-          const SizedBox(width: 16),
-          interruttore('Albero', _mostraAlbero, () => _pannelli(albero: !_mostraAlbero), const Key('mostra-albero')),
-          interruttore(
-            'Proprietà',
-            _mostraProprieta,
-            () => _pannelli(proprieta: !_mostraProprieta),
-            const Key('mostra-proprieta'),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              a == null ? 'Archivio locale vuoto' : '${a.sessioni()} sessioni da ${a.sorgente()}',
-              key: const Key('titolo-archivio'),
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Osf.tenue, fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 300,
-            child: TextField(
-              key: const Key('cartella-sessions'),
-              controller: _percorso,
-              style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
-              decoration: const InputDecoration(
-                hintText: 'Cartella Sessions di Xshell (sola lettura)',
-                prefixIcon: Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
-                prefixIconConstraints: BoxConstraints(minWidth: 32),
+      child: LayoutBuilder(
+        builder: (context, vincoli) {
+          // Finestra stretta: prima spariscono nome e testo dell'archivio, poi il campo del percorso.
+          final largo = vincoli.maxWidth >= 1000;
+          final conPercorso = vincoli.maxWidth >= 640;
+          final campo = TextField(
+            key: const Key('cartella-sessions'),
+            controller: _percorso,
+            style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
+            decoration: InputDecoration(
+              hintText: 'Cartella Sessions di Xshell (sola lettura)',
+              prefixIcon: IconButton(
+                key: const Key('scegli-cartella'),
+                icon: const Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
+                tooltip: 'Scegli la cartella',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
+                onPressed: _scegliCartella,
               ),
-              onSubmitted: (_) => _importa(),
+              prefixIconConstraints: const BoxConstraints(minWidth: 32),
             ),
-          ),
-          const SizedBox(width: 6),
-          FilledButton.icon(
-            key: const Key('importa'),
-            onPressed: _importa,
-            icon: const Icon(Icons.download, size: 16),
-            label: Text(a == null ? 'Importa' : 'Reimporta'),
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            key: const Key('apri-profili'),
-            icon: const Icon(Icons.badge_outlined, size: 18),
-            tooltip: 'Profili di autenticazione',
-            onPressed: a == null ? null : () => _profili(a),
-          ),
-          IconButton(
-            key: const Key('apri-terminale'),
-            icon: const Icon(Icons.terminal, size: 18),
-            tooltip: 'Terminale SSH di prova',
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
-          ),
-          IconButton(
-            key: const Key('apri-rdp'),
-            icon: const Icon(Icons.desktop_windows_outlined, size: 18),
-            tooltip: 'Desktop RDP di prova',
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
-          ),
-        ],
+            onSubmitted: (_) => _importa(),
+          );
+          return Row(
+            children: [
+              Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
+              if (largo) ...[
+                const SizedBox(width: 8),
+                const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              ],
+              const SizedBox(width: 16),
+              interruttore(
+                'Albero',
+                _mostraAlbero,
+                () => _pannelli(albero: !_mostraAlbero),
+                const Key('mostra-albero'),
+              ),
+              interruttore(
+                'Proprietà',
+                _mostraProprieta,
+                () => _pannelli(proprieta: !_mostraProprieta),
+                const Key('mostra-proprieta'),
+              ),
+              const SizedBox(width: 10),
+              if (largo)
+                Flexible(
+                  child: Text(
+                    a == null ? 'Archivio locale vuoto' : '${a.sessioni()} sessioni da ${a.sorgente()}',
+                    key: const Key('titolo-archivio'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Osf.tenue, fontSize: 12),
+                  ),
+                ),
+              const SizedBox(width: 12),
+              if (largo)
+                SizedBox(width: 300, child: campo)
+              else if (conPercorso)
+                Expanded(child: campo)
+              else
+                const Spacer(),
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                key: const Key('importa'),
+                onPressed: _importa,
+                icon: const Icon(Icons.download, size: 16),
+                label: Text(a == null ? 'Importa' : 'Reimporta'),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                key: const Key('apri-profili'),
+                icon: const Icon(Icons.badge_outlined, size: 18),
+                tooltip: 'Profili di autenticazione',
+                onPressed: a == null ? null : () => _profili(a),
+              ),
+              IconButton(
+                key: const Key('apri-terminale'),
+                icon: const Icon(Icons.terminal, size: 18),
+                tooltip: 'Terminale SSH di prova',
+                onPressed: () =>
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
+              ),
+              IconButton(
+                key: const Key('apri-rdp'),
+                icon: const Icon(Icons.desktop_windows_outlined, size: 18),
+                tooltip: 'Desktop RDP di prova',
+                onPressed: () =>
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -715,6 +1133,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                     hoverColor: Osf.hover,
                     onTap: () {},
                     onDoubleTap: () => _apri(v),
+                    onSecondaryTapUp: (e) => _menuSessione(v, e.globalPosition),
                     child: SizedBox(
                       height: _RigaAlbero.altezza,
                       child: Padding(
@@ -772,6 +1191,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             sinistra: false,
           ),
           Expanded(child: _dettaglio()),
+          if (_archivio case final a?)
+            if (a.annullabile() case final cosa?)
+              Tooltip(
+                message: 'Annulla: $cosa',
+                child: TextButton.icon(
+                  key: const Key('annulla-modifica'),
+                  onPressed: () => _annullaModifica(a),
+                  icon: const Icon(Icons.undo, size: 16),
+                  label: Text('Annulla: $cosa', overflow: TextOverflow.ellipsis),
+                ),
+              ),
         ],
       ),
     );
@@ -805,7 +1235,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         Expanded(
           child: IndexedStack(
             index: _attiva,
-            children: [for (final sc in _schede) KeyedSubtree(key: sc.globale, child: sc.corpo)],
+            children: [
+              for (final sc in _schede)
+                KeyedSubtree(
+                  key: sc.globale,
+                  child: FocusScope(node: sc.fuoco, child: sc.corpo),
+                ),
+            ],
           ),
         ),
       ],
@@ -847,22 +1283,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _mostraRapporto() {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Rapporto import (${_rapporto.length} file)'),
-        content: SizedBox(
-          width: 640,
-          height: 420,
-          child: ListView(
-            children: [
-              for (final r in _rapporto)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(r, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12)),
-                ),
-            ],
-          ),
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'rapporto',
+        larghezza: 660,
+        altezza: 440,
+        larghezzaMin: 420,
+        altezzaMin: 300,
+        titolo: Text('Rapporto import (${_rapporto.length} file)'),
+        contenuto: ListView(
+          children: [
+            for (final r in _rapporto)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(r, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12)),
+              ),
+          ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
+        azioni: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
       ),
     );
   }
@@ -905,6 +1342,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           onDoppioTap: v.cartella ? null : () => _apri(v),
           onEspandi: () => _apriChiudi(v),
           onApri: () => _apri(v),
+          onMenu: v.cartella ? null : (dove) => _menuSessione(v, dove),
         );
       },
     );
@@ -1051,6 +1489,7 @@ class _RigaAlbero extends StatefulWidget {
     required this.onDoppioTap,
     required this.onEspandi,
     required this.onApri,
+    this.onMenu,
   });
 
   static const altezza = 22.0;
@@ -1066,6 +1505,7 @@ class _RigaAlbero extends StatefulWidget {
   final VoidCallback? onDoppioTap;
   final VoidCallback onEspandi;
   final VoidCallback onApri;
+  final ValueChanged<Offset>? onMenu;
 
   @override
   State<_RigaAlbero> createState() => _RigaAlberoState();
@@ -1102,6 +1542,7 @@ class _RigaAlberoState extends State<_RigaAlbero> {
             hoverColor: Osf.hover,
             onTap: widget.onTap,
             onDoubleTap: widget.onDoppioTap,
+            onSecondaryTapUp: widget.onMenu == null ? null : (e) => widget.onMenu!(e.globalPosition),
             child: Stack(
               children: [
                 Positioned.fill(child: CustomPaint(painter: _PittoreGuide(widget.guide, livello))),
@@ -1270,7 +1711,13 @@ class _ManigliaState extends State<_Maniglia> {
 }
 
 class _Scheda {
-  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso);
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi);
+
+  /// Ogni scheda ha il suo ambito: cambiando scheda la tastiera passa a quella in primo piano.
+  final FocusScopeNode fuoco = FocusScopeNode(debugLabel: 'scheda');
+
+  /// Comandi del terminale, solo per le schede SSH.
+  final ComandiTerminale? comandi;
   final String chiave;
 
   /// Chiave globale: la scheda conserva stato e connessione anche se il layout attorno cambia.

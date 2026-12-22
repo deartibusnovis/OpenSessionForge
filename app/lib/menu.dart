@@ -1,0 +1,189 @@
+// Barra dei menu, scorciatoie dell'app, finestre Opzioni, Scorciatoie e Informazioni.
+// Nei menu ci sono solo funzioni che esistono. Le scorciatoie usano Ctrl+Maiusc (e Ctrl+Tab):
+// tutto il resto, da Ctrl+D ad Alt+lettera, arriva al server.
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/finestra.dart';
+import 'package:osf_app/tema.dart';
+
+/// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
+const versioneApp = '0.1.4';
+
+SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
+
+final scProfili = _ctrlMaiusc(LogicalKeyboardKey.keyP);
+final scAlbero = _ctrlMaiusc(LogicalKeyboardKey.keyB);
+final scDuplica = _ctrlMaiusc(LogicalKeyboardKey.keyD);
+final scChiudi = _ctrlMaiusc(LogicalKeyboardKey.keyW);
+final scCopia = _ctrlMaiusc(LogicalKeyboardKey.keyC);
+final scIncolla = _ctrlMaiusc(LogicalKeyboardKey.keyV);
+final scTutto = _ctrlMaiusc(LogicalKeyboardKey.keyA);
+const scSuccessiva = SingleActivator(LogicalKeyboardKey.tab, control: true);
+const scPrecedente = SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true);
+const scZoomNormale = SingleActivator(LogicalKeyboardKey.digit0, control: true);
+
+/// Una voce di menu; senza `azione` e' disattivata, con `figli` apre un sottomenu.
+class VoceMenu {
+  const VoceMenu(this.testo, {this.id, this.azione, this.scorciatoia, this.spunta, this.figli});
+  final String testo;
+  final String? id;
+  final VoidCallback? azione;
+  final MenuSerializableShortcut? scorciatoia;
+
+  /// Acceso o spento, per le voci che si commutano.
+  final bool? spunta;
+  final List<VoceMenu>? figli;
+}
+
+class BarraMenu extends StatelessWidget {
+  const BarraMenu({super.key, required this.menu});
+
+  final List<VoceMenu> menu;
+
+  Widget _voce(VoceMenu v) {
+    final chiave = Key('menu:${v.id ?? v.testo}');
+    final testo = Text(v.testo, style: const TextStyle(fontSize: 13));
+    if (v.figli case final figli?) {
+      return SubmenuButton(key: chiave, menuChildren: [for (final f in figli) _voce(f)], child: testo);
+    }
+    return MenuItemButton(
+      key: chiave,
+      onPressed: v.azione,
+      shortcut: v.scorciatoia,
+      leadingIcon: v.spunta == null
+          ? null
+          : Icon(Icons.check, size: 14, color: v.spunta! ? Osf.accento : Colors.transparent),
+      child: testo,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 28,
+      width: double.infinity,
+      color: Osf.barra,
+      // Finestra molto stretta: i menu scorrono invece di uscire dallo spazio.
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: MenuBar(
+          style: const MenuStyle(
+            backgroundColor: WidgetStatePropertyAll(Osf.barra),
+            elevation: WidgetStatePropertyAll(0),
+            padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4)),
+            shape: WidgetStatePropertyAll(RoundedRectangleBorder()),
+          ),
+          children: [for (final m in menu) _voce(m)],
+        ),
+      ),
+    );
+  }
+}
+
+/// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
+Future<bool?> chiediOpzioni(BuildContext context, {required bool chiudiConUltima}) {
+  var scelta = chiudiConUltima;
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, aggiorna) => FinestraRidimensionabile(
+        chiave: 'opzioni',
+        larghezza: 460,
+        altezza: 240,
+        larghezzaMin: 340,
+        altezzaMin: 200,
+        titolo: const Text('Opzioni'),
+        contenuto: SingleChildScrollView(
+          child: CheckboxListTile(
+            key: const Key('opzione:chiudi-con-ultima'),
+            value: scelta,
+            onChanged: (v) => aggiorna(() => scelta = v ?? false),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
+            subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+          ),
+        ),
+        azioni: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+          FilledButton(
+            key: const Key('opzioni:salva'),
+            onPressed: () => Navigator.pop(ctx, scelta),
+            child: const Text('Salva'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (ctx) => FinestraRidimensionabile(
+    chiave: 'scorciatoie',
+    larghezza: 520,
+    altezza: 460,
+    titolo: const Text('Scorciatoie'),
+    contenuto: ListView(
+      children: [
+        for (final (tasti, cosa) in const [
+          ('Ctrl+Maiusc+C', 'Copia la selezione del terminale'),
+          ('Ctrl+Maiusc+V o Ctrl+V', 'Incolla nel terminale'),
+          ('Ctrl+Maiusc+A', 'Seleziona tutto nel terminale'),
+          ('Ctrl+rotella', 'Dimensione del carattere della scheda'),
+          ('Ctrl+0', 'Dimensione normale del carattere'),
+          ('Ctrl+Tab, Ctrl+Maiusc+Tab', 'Scheda successiva, precedente'),
+          ('Ctrl+Maiusc+D', 'Duplica la scheda'),
+          ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
+          ('Ctrl+Maiusc+B', 'Mostra o nascondi l\'albero'),
+          ('Ctrl+Maiusc+P', 'Profili di autenticazione'),
+        ])
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 190,
+                  child: Text(tasti, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12)),
+                ),
+                Expanded(child: Text(cosa)),
+              ],
+            ),
+          ),
+        const SizedBox(height: 8),
+        const Text(
+          'Le altre combinazioni arrivano al server. In una scheda RDP attiva ci arrivano tutte: lì si usano i menu.',
+          style: TextStyle(color: Osf.tenue, fontSize: 12),
+        ),
+      ],
+    ),
+    azioni: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
+  ),
+);
+
+Future<void> mostraInformazioni(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (ctx) => FinestraRidimensionabile(
+    chiave: 'informazioni',
+    larghezza: 420,
+    altezza: 240,
+    titolo: const Text('OpenSessionForge'),
+    contenuto: const Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Versione $versioneApp'),
+        SizedBox(height: 8),
+        Text('Gestore di connessioni open source con profili ereditabili. Licenza Apache 2.0.'),
+      ],
+    ),
+    azioni: [
+      TextButton(
+        onPressed: () => showLicensePage(context: ctx, applicationName: 'OpenSessionForge'),
+        child: const Text('Licenze dei componenti'),
+      ),
+      FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi')),
+    ],
+  ),
+);

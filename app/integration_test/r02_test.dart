@@ -75,6 +75,30 @@ void main() {
     await seleziona(t, b);
     expect(testoProp(t, b, 'porta'), 'porta: 2222 | locale');
 
+    // Propagazione: di serie solo la cartella; su tutto il ramo B torna a ereditare.
+    await seleziona(t, 'Azienda');
+    await t.tap(find.byKey(const Key('modifica:porta')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('campo-valore')), '2201');
+    await t.tap(find.byKey(const Key('vai-anteprima')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('$b: porta'), findsNothing);
+    expect(find.text('nessuna ha un valore proprio'), findsWidgets);
+    await t.tap(find.byKey(const Key('portata:ramo')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('$b: porta 2222 → 2201'), findsOneWidget);
+    await t.tap(find.byKey(const Key('applica')));
+    await t.pumpAndSettle();
+    await seleziona(t, b);
+    expect(testoProp(t, b, 'porta'), 'porta: 2201 | da Azienda');
+
+    // Annulla riporta sia la cartella sia il valore proprio di B, anche su disco.
+    await t.tap(find.byKey(const Key('annulla-modifica')));
+    await t.pumpAndSettle();
+    expect(testoProp(t, b, 'porta'), 'porta: 2222 | locale');
+    expect(find.byKey(const Key('annulla-modifica')), findsNothing);
+    expect(File(archivio).readAsStringSync(), isNot(contains('2201')));
+
     // Gateway: non modificabile su una sessione SSH.
     expect(find.byKey(const Key('modifica:gateway')), findsNothing);
 

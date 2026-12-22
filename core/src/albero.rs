@@ -182,6 +182,20 @@ pub enum Modifica {
     },
 }
 
+/// Fin dove propagare una proprieta' impostata su una cartella. Chi non ha un valore proprio la
+/// eredita gia': propagare vuol dire togliere i valori propri sotto, cosi' tornano a ereditare.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Portata {
+    /// Solo la cartella: i valori propri sotto restano.
+    Cartella,
+    /// Tutte le sottocartelle, a ogni livello, ma non le sessioni.
+    Sottocartelle,
+    /// Le sessioni direttamente nella cartella.
+    Sessioni,
+    /// Sottocartelle e sessioni di tutto il ramo.
+    Ramo,
+}
+
 /// Effetto di una modifica su un nodo, mostrato in anteprima prima di applicarla.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Variazione {
@@ -283,6 +297,48 @@ impl Albero {
             }
         }
         out
+    }
+
+    /// Modifiche che tolgono il valore proprio di `p` ai nodi sotto `id` compresi in `portata`.
+    pub fn propaga(&self, id: &str, p: Proprieta, portata: Portata) -> Vec<Modifica> {
+        self.discendenti(id)
+            .into_iter()
+            .filter(|n| *n.impostazione(p) != Impostazione::Eredita)
+            .filter(|n| match portata {
+                Portata::Cartella => false,
+                Portata::Sottocartelle => n.tipo == Tipo::Cartella,
+                Portata::Sessioni => n.tipo != Tipo::Cartella && n.genitore.as_deref() == Some(id),
+                Portata::Ramo => true,
+            })
+            .map(|n| Modifica::Imposta {
+                nodo: n.id.clone(),
+                proprieta: p,
+                impostazione: Impostazione::Eredita,
+            })
+            .collect()
+    }
+
+    /// Modifiche che riportano com'erano adesso le proprieta' toccate da `modifiche`.
+    pub fn inverse(&self, modifiche: &[Modifica]) -> Result<Vec<Modifica>, Errore> {
+        modifiche
+            .iter()
+            .rev()
+            .map(|m| match m {
+                Modifica::Imposta { nodo, proprieta, .. } => Ok(Modifica::Imposta {
+                    nodo: nodo.clone(),
+                    proprieta: *proprieta,
+                    impostazione: self.nodo(nodo)?.impostazione(*proprieta).clone(),
+                }),
+                Modifica::Sposta { nodo, .. } => Ok(Modifica::Sposta {
+                    nodo: nodo.clone(),
+                    destinazione: self
+                        .nodo(nodo)?
+                        .genitore
+                        .clone()
+                        .ok_or_else(|| Errore::RadiceNonSpostabile(nodo.clone()))?,
+                }),
+            })
+            .collect()
     }
 
     /// Sostituisce il testo `vecchio` con `nuovo` nelle impostazioni locali di `p` (rinomina di
@@ -473,6 +529,48 @@ mod test {
                 origine: Origine::Nodo("c".into())
             }
         );
+    }
+
+    #[test]
+    fn propaga_per_portata_e_annulla() {
+        // r > (s1, c > (s2, d > s3)); tutti con un profilo proprio tranne r.
+        let mut a = Albero::new();
+        a.aggiungi(Nodo::cartella("r", "R", None)).unwrap();
+        a.aggiungi(Nodo::cartella("c", "C", Some("r".into()))).unwrap();
+        a.aggiungi(Nodo::cartella("d", "D", Some("c".into()))).unwrap();
+        for (s, g) in [("s1", "r"), ("s2", "c"), ("s3", "d")] {
+            a.aggiungi(Nodo::sessione(s, s, Some(g.into()), Protocollo::Ssh))
+                .unwrap();
+        }
+        let imposta = |nodo: &str, v: &str| Modifica::Imposta {
+            nodo: nodo.into(),
+            proprieta: Proprieta::Profilo,
+            impostazione: Impostazione::Fissa(Valore::Testo(v.into())),
+        };
+        let propri: Vec<_> = ["c", "d", "s1", "s2", "s3"].iter().map(|n| imposta(n, n)).collect();
+        a.applica(&propri).unwrap();
+        let originale = a.clone();
+
+        for (portata, ereditano) in [
+            (Portata::Cartella, vec![]),
+            (Portata::Sottocartelle, vec!["c", "d"]),
+            (Portata::Sessioni, vec!["s1"]),
+            (Portata::Ramo, vec!["c", "d", "s1", "s2", "s3"]),
+        ] {
+            let mut m = vec![imposta("r", "Q")];
+            m.extend(a.propaga("r", Proprieta::Profilo, portata));
+            let indietro = a.inverse(&m).unwrap();
+            a.applica(&m).unwrap();
+            for n in ["c", "d", "s1", "s2", "s3"] {
+                let atteso = if ereditano.contains(&n) { "Q" } else { n };
+                let r = a.risolvi(n, Proprieta::Profilo).unwrap();
+                assert_eq!(r.valore, Some(Valore::Testo(atteso.into())), "{portata:?} {n}");
+            }
+            a.applica(&indietro).unwrap();
+            for n in originale.nodi() {
+                assert_eq!(a.nodo(&n.id).unwrap().proprieta, n.proprieta, "{portata:?} {}", n.id);
+            }
+        }
     }
 
     #[test]

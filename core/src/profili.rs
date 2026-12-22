@@ -62,6 +62,24 @@ pub struct Profilo {
     pub chiave: String,
 }
 
+impl Profilo {
+    /// Profilo di cui si conosce solo il nome: non dice nulla nemmeno sul metodo.
+    pub fn vuoto(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Cosa resta da compilare (vuoto se completo). Per RDP conta solo l'utente.
+    pub fn manca(&self, ssh: bool) -> &'static str {
+        let senza_chiave = ssh && self.metodo == Metodo::Chiave && self.chiave.is_empty();
+        match (self.utente.is_empty(), senza_chiave) {
+            (true, true) => "l'utente e il file della chiave",
+            (true, false) => "l'utente",
+            (false, true) => "il file della chiave",
+            (false, false) => "",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileProfili {
@@ -173,6 +191,28 @@ impl Profili {
     }
 }
 
+/// Vero se il valore di USERNAME non e' testo in chiaro ma un blob cifrato di Xshell (base64 di
+/// una lunghezza da testo cifrato). Riconosciuto solo per struttura: non viene mai decifrato, e
+/// non deve mai finire nel campo utente. Un nome utente in chiaro e' corto o contiene caratteri
+/// fuori dall'alfabeto base64, quindi non corrisponde.
+pub fn utente_cifrato(v: &str) -> bool {
+    let v = v.trim();
+    if v.len() < 24 || !v.len().is_multiple_of(4) {
+        return false;
+    }
+    let corpo = v.trim_end_matches('=');
+    let pad = v.len() - corpo.len();
+    if pad > 2
+        || !corpo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+    {
+        return false;
+    }
+    // Lunghezza decodificata: oltre i 24 byte non e' un nome utente ma dati cifrati.
+    v.len() / 4 * 3 - pad >= 24
+}
+
 /// Profili letti dai file `.xcrf` di Xshell 8 (`Common\Credential`), senza segreti.
 #[derive(Debug, Default)]
 pub struct ImportXshell {
@@ -231,10 +271,19 @@ pub fn importa_xshell(cartella: &Path) -> io::Result<ImportXshell> {
                 "profilo {nome}: la chiave {chiave_xshell} e' nel gestore chiavi di Xshell, esportala in formato OpenSSH e indica il file"
             ));
         }
+        let grezzo = valore("USERNAME");
+        let utente = if utente_cifrato(&grezzo) {
+            out.note.push(format!(
+                "profilo {nome}: nome utente cifrato da Xshell, lascialo da compilare a mano"
+            ));
+            String::new()
+        } else {
+            grezzo
+        };
         out.profili.insert(
             nome,
             Profilo {
-                utente: valore("USERNAME"),
+                utente,
                 metodo,
                 chiave: String::new(),
             },
@@ -244,6 +293,20 @@ pub fn importa_xshell(cartella: &Path) -> io::Result<ImportXshell> {
 }
 
 impl Profili {
+    /// Svuota l'utente dei profili il cui valore importato era un blob cifrato (bug di un import
+    /// precedente). Un utente scritto a mano e' in chiaro, quindi non viene toccato. Restituisce
+    /// i nomi ripuliti.
+    pub fn pulisci_utenti_cifrati(&mut self) -> Vec<String> {
+        let mut puliti = Vec::new();
+        for (nome, p) in &mut self.voci {
+            if utente_cifrato(&p.utente) {
+                p.utente.clear();
+                puliti.push(nome.clone());
+            }
+        }
+        puliti
+    }
+
     /// Aggiunge i profili importati. Un profilo gia' compilato nell'app (utente non vuoto)
     /// non viene toccato. Restituisce i nomi aggiunti o completati.
     pub fn unisci(&mut self, importati: &BTreeMap<String, Profilo>) -> Vec<String> {
@@ -335,6 +398,24 @@ mod test {
         assert_eq!(p.metodo, Metodo::Password);
         assert_eq!(imp.profili["Q"].metodo, Metodo::Chiave);
         assert!(imp.note.iter().any(|n| n.contains("lab-chiave")), "{:?}", imp.note);
+        // Un USERNAME cifrato non entra nel campo utente e il profilo resta da compilare.
+        assert_eq!(imp.profili["Cifrato"].utente, "");
+        assert_eq!(imp.profili["Cifrato"].manca(true), "l'utente");
+        assert!(imp.profili["Cifrato"].vuoto());
+        let chiave = Profilo {
+            metodo: Metodo::Chiave,
+            ..Profilo::default()
+        };
+        assert!(!chiave.vuoto());
+        assert_eq!(
+            (chiave.manca(true), chiave.manca(false)),
+            ("l'utente e il file della chiave", "l'utente")
+        );
+        assert!(
+            imp.note.iter().any(|n| n.contains("Cifrato") && n.contains("cifrato")),
+            "{:?}",
+            imp.note
+        );
         // La password sintetica marcata non compare da nessuna parte.
         assert!(!format!("{imp:?}").contains("SEGRETO-SINTETICO"));
 
@@ -349,9 +430,38 @@ mod test {
                 },
             )
             .unwrap();
-        assert_eq!(profili.unisci(&imp.profili), vec!["P"]);
+        assert_eq!(profili.unisci(&imp.profili), vec!["Cifrato", "P"]);
         assert_eq!(profili.voci["Q"].utente, "scelto-a-mano");
         assert!(profili.unisci(&imp.profili).is_empty());
+    }
+
+    #[test]
+    fn riconosce_e_pulisce_utente_cifrato() {
+        assert!(!utente_cifrato(""));
+        assert!(!utente_cifrato("root"));
+        assert!(!utente_cifrato("ansible-user"));
+        assert!(!utente_cifrato("DOMINIO\\amministratore"));
+        // base64 lungo (36 byte) = blob cifrato.
+        let blob = "QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=";
+        assert!(utente_cifrato(blob));
+        let mut p = Profili::default();
+        p.voci.insert(
+            "a".into(),
+            Profilo {
+                utente: blob.into(),
+                ..Profilo::default()
+            },
+        );
+        p.voci.insert(
+            "b".into(),
+            Profilo {
+                utente: "root".into(),
+                ..Profilo::default()
+            },
+        );
+        assert_eq!(p.pulisci_utenti_cifrati(), vec!["a"]);
+        assert_eq!(p.voci["a"].utente, "");
+        assert_eq!(p.voci["b"].utente, "root");
     }
 
     #[test]
