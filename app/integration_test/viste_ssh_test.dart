@@ -168,5 +168,26 @@ void main() {
     await calma(t);
     expect(terminali[0].viewWidth, larga);
     expect(await chiedi(0, r'echo $$'), shell);
+
+    // In un'altra area la sessione resta collegata; se cade, il selettore lo dice finche' non si guarda.
+    await t.tap(find.byKey(const Key('menu:Visualizza')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('menu:aree')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('menu:nuova-area')));
+    await calma(t);
+    await t.enterText(find.byKey(const Key('campo-nome')), 'Casa');
+    await t.pump();
+    await t.tap(find.byKey(const Key('conferma-nome')));
+    await calma(t);
+    expect(find.byKey(const Key('scheda:uno')), findsNothing);
+    expect(await chiedi(0, r'echo $$'), shell);
+    expect(find.byKey(const Key('caduta:Principale')), findsNothing);
+    terminali[0].textInput('kill -9 \$PPID\r');
+    await finche(t, () => find.byKey(const Key('caduta:Principale')).evaluate().isNotEmpty, 'avviso di caduta');
+    await t.tap(find.byKey(const Key('area:Principale')));
+    await calma(t);
+    expect(find.byKey(const Key('scheda:uno')), findsOneWidget);
+    expect(find.byKey(const Key('caduta:Principale')), findsNothing);
   }, skip: PredefinitiSsh.impronta.isEmpty);
 }

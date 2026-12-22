@@ -1,9 +1,9 @@
-//! Colore e gruppo delle schede (R13): ereditarieta', valori ammessi, formato dell'archivio.
+//! Colore, gruppo e area di lavoro delle schede (R13): ereditarieta', valori ammessi, formato dell'archivio.
 
 use std::fs;
 
 use osf_core::archivio::{carica, salva};
-use osf_core::dati::{COLORI, GRUPPO_MAX};
+use osf_core::dati::{COLORI, NOME_MAX};
 use osf_core::{Albero, Errore, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Valore};
 
 /// r > (p > (a, b), t > c)
@@ -69,7 +69,7 @@ fn valori_ammessi() {
     for c in COLORI {
         a.applica(&[imposta("a", Proprieta::Colore, c)]).unwrap();
     }
-    a.applica(&[imposta("a", Proprieta::Gruppo, &"è".repeat(GRUPPO_MAX))])
+    a.applica(&[imposta("a", Proprieta::Gruppo, &"è".repeat(NOME_MAX))])
         .unwrap();
     let prima = a.clone();
     for (p, v) in [
@@ -78,7 +78,9 @@ fn valori_ammessi() {
         (Proprieta::Gruppo, "  "),
         (Proprieta::Gruppo, " Produzione"),
         (Proprieta::Gruppo, "a\nb"),
-        (Proprieta::Gruppo, &"x".repeat(GRUPPO_MAX + 1)),
+        (Proprieta::Gruppo, ""),
+        (Proprieta::Area, " Casa"),
+        (Proprieta::Gruppo, &"x".repeat(NOME_MAX + 1)),
     ] {
         let r = a.applica(&[imposta("b", Proprieta::Porta, "0"), imposta("a", p, v)]);
         assert!(matches!(r, Err(Errore::NonValido(_))), "{p:?} {v:?}: {r:?}");
@@ -117,5 +119,35 @@ fn formato_5_solo_quando_serve() {
     a.applica(&indietro).unwrap();
     salva(&file, &a, "x").unwrap();
     assert_eq!(versione(), 1);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn l_area_si_eredita_si_rinomina_e_usa_il_formato_6() {
+    let mut a = albero();
+    a.applica(&[
+        imposta("p", Proprieta::Area, "Lavoro"),
+        imposta("c", Proprieta::Area, "Casa"),
+    ])
+    .unwrap();
+    assert_eq!(a.sostituisci_testo(Proprieta::Area, "Lavoro", "Ufficio"), 1);
+    let aree: Vec<_> = ["a", "b", "c", "t"].map(|n| valore(&a, n, Proprieta::Area)).into();
+    assert_eq!(
+        aree,
+        [
+            Some("Ufficio".into()),
+            Some("Ufficio".into()),
+            Some("Casa".into()),
+            None
+        ]
+    );
+
+    let tmp = std::env::temp_dir().join(format!("osf-aree-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let file = tmp.join("archivio.json");
+    salva(&file, &a, "x").unwrap();
+    let j: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert_eq!(j["versione"], 6);
+    assert_eq!(carica(&file).unwrap().albero, a);
     fs::remove_dir_all(&tmp).unwrap();
 }

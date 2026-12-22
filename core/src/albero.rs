@@ -37,13 +37,15 @@ pub enum Proprieta {
     Colore,
     /// Gruppo in cui stanno le schede della sessione (R13).
     Gruppo,
+    /// Area di lavoro in cui si aprono le schede della sessione (R13).
+    Area,
 }
 
 pub const APPUNTI_DUE_VERSI: &str = "due versi";
 pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 8] = [
+    pub const TUTTE: [Proprieta; 9] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
@@ -52,6 +54,7 @@ impl Proprieta {
         Self::Appunti,
         Self::Colore,
         Self::Gruppo,
+        Self::Area,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {

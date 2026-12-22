@@ -155,6 +155,22 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 - Con almeno un colore o un gruppo nell'albero l'archivio passa alla versione 5, che le app precedenti non leggono. La copia
   di prima resta accanto, con il numero della sua versione (per esempio `archivio.v3.json`).
 
+## Aree di lavoro (0.1.16)
+
+Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché ce n'è una sola il
+selettore non compare e tutto resta com'era.
+
+- Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
+  un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.
+- Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
+  nome dell'area compare un avviso finché non la si guarda.
+- «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
+  come le altre (R02). Senza, si apre nell'area che si vede. Un'area collegata all'albero non si elimina.
+- Una scheda si sposta trascinandola sull'area, o con «Sposta in un'altra area...» dal tasto destro.
+- Griglia, «Chiudi tutte» e «Riapri ultima disposizione» valgono per la sola area che si vede. Nomi e disposizioni stanno in
+  `ui.json`; l'avvio non apre nulla da solo.
+- Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le

@@ -1,3 +1,9 @@
+## 0.1.16 · 2026-12-22
+
+- Aree di lavoro, per esempio Casa e Lavoro: ognuna ha le sue schede, i suoi riquadri e la sua ultima disposizione. Si creano da Visualizza › Area di lavoro e si cambiano dal selettore sopra le schede.
+- Le sessioni delle aree nascoste restano collegate. Se una connessione cade, il selettore lo segnala.
+- Una cartella o una sessione si può collegare a un'area: si aprirà sempre lì. Le schede si spostano anche a mano, trascinandole sull'area.
+
 ## 0.1.15 · 2026-12-22
 
 - Colore e gruppo per cartelle, sessioni e singole schede: tasto destro nell'albero o sulla scheda. Le sessioni li ereditano, per esempio produzione rossa e test verde.
