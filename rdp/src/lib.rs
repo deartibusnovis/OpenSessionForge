@@ -11,7 +11,7 @@ mod appunti;
 use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, Read, Write};
-use std::net::{TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -146,11 +146,7 @@ pub fn cattura(
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
     let mut grafica = false;
     let mut scadenza = Instant::now() + dest.timeout;
-    framed
-        .get_inner_mut()
-        .0
-        .get_mut()
-        .timeout(Some(Duration::from_millis(300)));
+    framed.get_inner_mut().0.get_mut().attesa = Duration::from_millis(300);
     while Instant::now() < scadenza {
         let (azione, dati) = match framed.read_pdu() {
             Ok(x) => x,
@@ -254,14 +250,17 @@ pub struct SessioneRdp {
     filo: Option<thread::JoinHandle<Result<(), ErroreRdp>>>,
 }
 
-/// Intervallo minimo tra due fotogrammi consegnati (circa 15 al secondo).
+/// Pausa minima tra due fotogrammi consegnati (al massimo 15 al secondo). Parte a consegna finita:
+/// se consegnare e' lento resta comunque il tempo di leggere il server, che a chi resta indietro
+/// smette di offrire il cambio di risoluzione.
 const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
 
-/// Attesa della risposta a una richiesta di risoluzione; raddoppia a ogni tentativo.
+/// Attesa della risposta a una richiesta di risoluzione prima di mandarne un'altra.
 const ATTESA_RISOLUZIONE: Duration = Duration::from_secs(3);
-const ATTESA_RISOLUZIONE_MASSIMA: Duration = Duration::from_secs(15);
-/// In tutto oltre due minuti: il primo accesso di un utente a Windows puo' durare cosi'.
-const TENTATIVI_RISOLUZIONE: u32 = 12;
+
+/// All'accesso Windows avvia gli appunti insieme al canale della risoluzione: se questa cambia in
+/// quell'istante a volte non partono piu'. Il primo cambio li aspetta, al massimo per questo tempo.
+const ATTESA_APPUNTI: Duration = Duration::from_secs(5);
 
 /// Tempo concesso al server per riattivare la sessione dopo averla sospesa.
 const ATTESA_RIATTIVAZIONE: Duration = Duration::from_secs(10);
@@ -289,11 +288,7 @@ pub fn avvia(
     mut su_evento: impl FnMut(EventoRdp) -> bool + Send + 'static,
 ) -> Result<SessioneRdp, ErroreRdp> {
     let (risultato, mut framed) = connetti(dest, cred, dimensioni, appunti)?;
-    framed
-        .get_inner_mut()
-        .0
-        .get_mut()
-        .timeout(Some(Duration::from_millis(15)));
+    framed.get_inner_mut().0.get_mut().attesa = Duration::from_millis(15);
     let (comandi, ricevi) = mpsc::channel();
     let filo = thread::Builder::new()
         .name("osf-rdp".into())
@@ -423,6 +418,7 @@ fn ciclo(
     let riattivazione = risultato.activation_factory.clone();
     let (mut attivo, mut immagine) = fase_attiva(risultato);
     let mut risoluzione = Risoluzione::nuova(iniziali);
+    let mut canale_risoluzione: Option<Instant> = None;
     let mut stato_input = Database::new();
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
@@ -463,14 +459,16 @@ fn ciclo(
                 }
                 Ok(Comando::RispondiAppunti(testo)) => {
                     if let Some(c) = attivo.get_svc_processor_mut::<CliprdrClient>() {
-                        let m = c.submit_format_data(appunti::risposta(testo)).map_err(|e| p(&e))?;
-                        uscite.push_back(ActiveStageOutput::ResponseFrame(
-                            attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
-                        ));
+                        // Un errore qui dice solo che il canale non e' pronto: la sessione continua.
+                        if let Ok(m) = c.submit_format_data(appunti::risposta(testo)) {
+                            uscite.push_back(ActiveStageOutput::ResponseFrame(
+                                attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
+                            ));
+                        }
                     }
                 }
                 Ok(Comando::Fotogramma) => cambiato = true,
-                Ok(Comando::Ridimensiona(d)) => risoluzione.chiedi(d),
+                Ok(Comando::Ridimensiona(d)) => risoluzione.voluta = Some(d),
                 Ok(Comando::TieniRisoluzione(si)) => risoluzione.ferma = si,
                 Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
                     for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
@@ -503,14 +501,20 @@ fn ciclo(
                     }
                     continue;
                 }
-            }
-            .map_err(|e| p(&e))?;
+            };
+            // Come sopra: un problema degli appunti non chiude la sessione.
+            let Ok(m) = m else { continue };
             uscite.push_back(ActiveStageOutput::ResponseFrame(
                 attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
             ));
         }
-        if let Some(d) = risoluzione.da_inviare((immagine.width(), immagine.height()), Instant::now())
-            // `None` finche' il server non apre il canale: la richiesta resta in attesa.
+        if canale_risoluzione.is_none() && attivo.display_control_capabilities().is_some() {
+            canale_risoluzione = Some(Instant::now());
+        }
+        // Finche' il server non apre il canale la richiesta resta in attesa.
+        if canale_risoluzione
+            .is_some_and(|t| t.elapsed() >= ATTESA_APPUNTI || appunti(&mut attivo).is_none_or(|c| c.pronto()))
+            && let Some(d) = risoluzione.da_inviare(Instant::now())
             && let Some(f) = attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
         {
             uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
@@ -525,7 +529,7 @@ fn ciclo(
                     immagine = nuova;
                     uscite.extend(altre);
                     cambiato = false;
-                    risoluzione.riattivata();
+                    risoluzione.in_corso = None;
                 }
                 ActiveStageOutput::Terminate(_) => return Ok(()),
                 ActiveStageOutput::PointerDefault => {
@@ -555,7 +559,6 @@ fn ciclo(
         }
         if cambiato && ultimo.elapsed() >= INTERVALLO_FOTOGRAMMI {
             cambiato = false;
-            ultimo = Instant::now();
             let s = Schermata {
                 larghezza: immagine.width(),
                 altezza: immagine.height(),
@@ -564,18 +567,18 @@ fn ciclo(
             if !su_evento(EventoRdp::Fotogramma(s)) {
                 return Ok(());
             }
+            ultimo = Instant::now();
         }
     }
 }
 
-/// La risoluzione da chiedere al server. Mentre prepara il desktop, dopo l'accesso, Windows ignora
-/// le richieste senza dirlo: si ripetono finche' l'immagine non ha la misura voluta.
+/// La risoluzione da chiedere al server: una richiesta alla volta, poi vale l'ultima voluta.
 struct Risoluzione {
     voluta: Option<Dimensioni>,
     /// L'ultima mandata, o quella della connessione.
     ultima: Dimensioni,
-    tentativi: u32,
-    quando: Option<Instant>,
+    /// Quando e' partita la richiesta a cui il server non ha ancora risposto.
+    in_corso: Option<Instant>,
     ferma: bool,
 }
 
@@ -584,42 +587,24 @@ impl Risoluzione {
         Self {
             voluta: None,
             ultima: iniziali,
-            tentativi: 0,
-            quando: None,
+            in_corso: None,
             ferma: false,
         }
     }
 
-    fn chiedi(&mut self, d: Dimensioni) {
-        if self.voluta != Some(d) {
-            self.voluta = Some(d);
-            self.tentativi = 0;
-        }
-    }
-
-    fn da_inviare(&mut self, immagine: (u16, u16), ora: Instant) -> Option<Dimensioni> {
+    fn da_inviare(&mut self, ora: Instant) -> Option<Dimensioni> {
         let d = self.voluta.filter(|_| !self.ferma)?;
-        let ottenuta = immagine == (d.larghezza, d.altezza);
-        if (ottenuta && d == self.ultima) || self.tentativi >= TENTATIVI_RISOLUZIONE {
+        if d == self.ultima {
             self.voluta = None;
             return None;
         }
-        let attesa =
-            (ATTESA_RISOLUZIONE * 2u32.pow(self.tentativi.saturating_sub(1).min(4))).min(ATTESA_RISOLUZIONE_MASSIMA);
-        self.quando.is_none_or(|q| ora - q >= attesa).then_some(d)
+        self.in_corso.is_none_or(|q| ora - q >= ATTESA_RISOLUZIONE).then_some(d)
     }
 
     fn inviata(&mut self, d: Dimensioni, ora: Instant) {
         self.ultima = d;
-        self.tentativi += 1;
-        self.quando = Some(ora);
-    }
-
-    /// Il server ha risposto: una richiesta arrivata nel frattempo puo' partire subito.
-    fn riattivata(&mut self) {
-        if self.tentativi == 0 {
-            self.quando = None;
-        }
+        self.voluta = None;
+        self.in_corso = Some(ora);
     }
 }
 
@@ -750,30 +735,77 @@ fn appunti(attivo: &mut ActiveStage) -> Option<&mut Canale> {
         .downcast_backend_mut::<Canale>()
 }
 
-type Flusso = rustls::StreamOwned<rustls::ClientConnection, Timeout>;
+type Flusso = rustls::StreamOwned<rustls::ClientConnection, Rete>;
 type Incorniciato = ironrdp_blocking::Framed<Flusso>;
 
-/// TcpStream con timeout di lettura regolabile.
-struct Timeout(TcpStream);
+/// Il socket, letto da un thread a parte: chi legge puo' smettere di aspettare in ogni momento. Con i
+/// timeout di lettura del socket Windows non garantisce i dati arrivati proprio allo scadere, e a
+/// volte segnala un errore che non c'e'.
+struct Rete {
+    tcp: TcpStream,
+    arrivi: mpsc::Receiver<io::Result<Vec<u8>>>,
+    pezzo: io::Cursor<Vec<u8>>,
+    attesa: Duration,
+}
 
-impl Timeout {
-    fn timeout(&mut self, t: Option<Duration>) {
-        let _ = self.0.set_read_timeout(t);
+/// Pezzi letti in anticipo; oltre, il server aspetta.
+const PEZZI_IN_ARRIVO: usize = 32;
+
+impl Rete {
+    fn nuova(tcp: TcpStream, attesa: Duration) -> io::Result<Self> {
+        tcp.set_read_timeout(None)?;
+        let mut lettore = tcp.try_clone()?;
+        let (consegna, arrivi) = mpsc::sync_channel(PEZZI_IN_ARRIVO);
+        thread::Builder::new().name("osf-rdp-rete".into()).spawn(move || {
+            let mut dati = vec![0; 64 * 1024];
+            loop {
+                let pezzo = match lettore.read(&mut dati) {
+                    Ok(0) => return,
+                    Ok(n) => Ok(dati[..n].to_vec()),
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => Err(e),
+                };
+                let fine = pezzo.is_err();
+                if consegna.send(pezzo).is_err() || fine {
+                    return;
+                }
+            }
+        })?;
+        Ok(Self {
+            tcp,
+            arrivi,
+            pezzo: io::Cursor::default(),
+            attesa,
+        })
     }
 }
 
-impl Read for Timeout {
+impl Read for Rete {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buf)
+        if self.pezzo.position() == self.pezzo.get_ref().len() as u64 {
+            self.pezzo = match self.arrivi.recv_timeout(self.attesa) {
+                Ok(pezzo) => io::Cursor::new(pezzo?),
+                Err(mpsc::RecvTimeoutError::Timeout) => return Err(io::ErrorKind::TimedOut.into()),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(0),
+            };
+        }
+        self.pezzo.read(buf)
     }
 }
 
-impl Write for Timeout {
+impl Write for Rete {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.write(buf)
+        self.tcp.write(buf)
     }
     fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
+        self.tcp.flush()
+    }
+}
+
+impl Drop for Rete {
+    /// Sveglia il thread che legge, che cosi' finisce.
+    fn drop(&mut self) {
+        let _ = self.tcp.shutdown(Shutdown::Both);
     }
 }
 
@@ -821,7 +853,7 @@ fn connetti(
         .with_no_client_auth();
     let nome = ServerName::try_from(dest.host.clone()).map_err(|e| c(&e))?;
     let client = rustls::ClientConnection::new(Arc::new(config), nome).map_err(|e| p(&e))?;
-    let mut tls = rustls::StreamOwned::new(client, Timeout(tcp));
+    let mut tls = rustls::StreamOwned::new(client, Rete::nuova(tcp, dest.timeout).map_err(|e| c(&e))?);
     if let Err(e) = tls.flush() {
         if let Some(r) = ricevuta.lock().expect("mutex").clone()
             && r != dest.impronta_certificato
@@ -1057,52 +1089,38 @@ mod test {
     }
 
     #[test]
-    fn la_risoluzione_si_richiede_finche_il_server_non_risponde() {
+    fn una_risoluzione_alla_volta_poi_vale_l_ultima() {
         let d = |l| Dimensioni::nuove(l, 600, 100);
         let zero = Instant::now();
         let s = |n| zero + Duration::from_secs(n);
         let mut r = Risoluzione::nuova(d(800));
-        assert_eq!(r.da_inviare((800, 600), zero), None);
-        r.chiedi(d(800));
-        assert_eq!(r.da_inviare((800, 600), zero), None, "gia' quella");
+        assert_eq!(r.da_inviare(zero), None);
+        r.voluta = Some(d(800));
+        assert_eq!(r.da_inviare(zero), None, "gia' quella");
 
-        r.chiedi(d(1000));
-        assert_eq!(r.da_inviare((800, 600), zero), Some(d(1000)));
+        r.voluta = Some(d(1000));
+        assert_eq!(r.da_inviare(zero), Some(d(1000)));
         r.inviata(d(1000), zero);
-        assert_eq!(r.da_inviare((800, 600), s(2)), None);
-        // Riattivazione con la misura di prima: non era la risposta.
-        r.riattivata();
-        assert_eq!(r.da_inviare((800, 600), s(2)), None);
-        assert_eq!(r.da_inviare((800, 600), s(3)), Some(d(1000)));
-        r.inviata(d(1000), s(3));
-        assert_eq!(r.da_inviare((800, 600), s(8)), None, "attesa raddoppiata");
+        assert_eq!(r.da_inviare(s(60)), None, "gia' chiesta");
 
         // Una misura nuova aspetta la risposta alla precedente, poi parte subito.
-        r.chiedi(d(900));
-        assert_eq!(r.da_inviare((800, 600), s(4)), None);
-        r.riattivata();
-        assert_eq!(r.da_inviare((1000, 600), s(4)), Some(d(900)));
-        r.inviata(d(900), s(4));
-        assert_eq!(r.da_inviare((900, 600), s(60)), None, "ottenuta");
+        r.inviata(d(1000), s(60));
+        r.voluta = Some(d(900));
+        assert_eq!(r.da_inviare(s(61)), None);
+        r.in_corso = None;
+        assert_eq!(r.da_inviare(s(61)), Some(d(900)));
+        // Se la risposta non arriva, dopo un po' parte lo stesso.
+        r.in_corso = Some(s(60));
+        assert_eq!(r.da_inviare(s(63)), Some(d(900)));
+        r.inviata(d(900), s(63));
 
         // Durante un video si aspetta; poi vale l'ultima.
         r.ferma = true;
-        r.chiedi(d(1100));
-        r.chiedi(d(1200));
-        assert_eq!(r.da_inviare((900, 600), s(70)), None);
+        r.voluta = Some(d(1100));
+        assert_eq!(r.da_inviare(s(70)), None);
+        r.voluta = Some(d(1200));
         r.ferma = false;
-        assert_eq!(r.da_inviare((900, 600), s(70)), Some(d(1200)));
-
-        // Un server che non risponde mai non si disturba all'infinito.
-        r.chiedi(d(700));
-        let mut inviate = 0;
-        for n in 100..1000 {
-            if let Some(d) = r.da_inviare((900, 600), s(n)) {
-                r.inviata(d, s(n));
-                inviate += 1;
-            }
-        }
-        assert_eq!(inviate, TENTATIVI_RISOLUZIONE);
+        assert_eq!(r.da_inviare(s(70)), Some(d(1200)));
     }
 
     #[test]
