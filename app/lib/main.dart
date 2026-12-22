@@ -131,6 +131,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final List<_Area> _aree = [_Area(areaIniziale)];
   late _Area _area = _aree.first;
 
+  /// Vero da quando si usano le aree: il selettore resta anche se poi ne rimane una sola.
+  bool _mostraAree = false;
+
   /// Le schede di tutte le aree: anche quelle nascoste restano collegate.
   Iterable<_Scheda> get _tutte => _aree.expand((a) => a.schede);
 
@@ -188,11 +191,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: minuti di inattività prima di bloccare l'app, 0 = mai.
   int _bloccoDopo = 0;
+
+  /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
+  int _vaultDopo = 0;
+  int _usiVault = 0;
   final _orologio = creaOrologio();
   final _inattivita = Inattivita();
   final _diretta = Diretta();
   final _composizione = Composizione();
   bool _mostraComponi = false;
+
+  /// Riquadro ridotto dalla diretta, da rimostrare quando finisce.
+  bool _componiDopo = false;
   double _altezzaComponi = 240;
   Timer? _controlloBlocco;
 
@@ -273,6 +283,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       aggiornaMenu();
     });
     registratore?.registrazione.addListener(aggiornaMenu);
+    registratore?.inAvvio.addListener(aggiornaMenu);
     comandi?.passi.addListener(aggiornaMenu);
     comandi
       ?..digitato = ((d) => _ripeti(id, d))
@@ -426,7 +437,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   Future<void> _nuovaArea() async {
     final scelta = await chiediArea(context, titolo: 'Nuova area di lavoro');
-    if (scelta?.valore case final nome? when mounted) _vaiAArea(_areaDiNome(nome));
+    if (scelta?.valore case final nome? when mounted) {
+      _mostraAree = true;
+      _vaiAArea(_areaDiNome(nome));
+    }
   }
 
   Future<void> _rinominaArea(_Area area) async {
@@ -449,7 +463,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _salvaUi();
   }
 
-  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla.
+  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla. Chi
+  /// resta si vede ancora, anche se è sola e vuota.
   void _eliminaArea(_Area area) {
     if (_aree.length < 2) return;
     if (_voci.any((v) => v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome))) {
@@ -462,7 +477,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     for (final s in [...area.schede]) {
       _spostaInArea(s, erede);
     }
-    setState(() => _aree.remove(area));
+    setState(() {
+      _aree.remove(area);
+      _mostraAree = true;
+    });
     _salvaUi();
   }
 
@@ -491,12 +509,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           value: () => _rinominaArea(area),
           child: const Text('Rinomina...'),
         ),
-        PopupMenuItem(
-          key: const Key('area-menu:elimina'),
-          height: 36,
-          value: () => _eliminaArea(area),
-          child: const Text('Elimina, le schede restano aperte'),
-        ),
+        if (_aree.length > 1)
+          PopupMenuItem(
+            key: const Key('area-menu:elimina'),
+            height: 36,
+            value: () => _eliminaArea(area),
+            child: const Text('Elimina, le schede restano aperte'),
+          )
+        else
+          PopupMenuItem(
+            key: const Key('area-menu:nascondi'),
+            height: 36,
+            value: () {
+              setState(() => _mostraAree = false);
+              _salvaUi();
+            },
+            child: const Text('Nascondi il selettore delle aree'),
+          ),
       ],
     );
     if (mounted) scelta?.call();
@@ -635,7 +664,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   void _chiudiComponi() {
-    setState(() => _mostraComponi = false);
+    setState(() => _mostraComponi = _componiDopo = false);
     // Riaperto, il primo invio a più sessioni si conferma di nuovo.
     _composizione
       ..confermate = {}
@@ -680,8 +709,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     ];
     if (chi.length < 2) return _mostraErrore('Per la diretta servono almeno due sessioni collegate.');
     _diretta.avvia([for (final s in chi) s.chiave]);
+    // Si scrive nei terminali: il riquadro si toglie di mezzo e torna com'era quando la diretta finisce.
+    if (_mostraComponi) {
+      _chiudiComponi();
+      _componiDopo = true;
+    }
     _direttaInPausa ? _vaiAScheda(_schede.indexOf(chi.first)) : _tastieraAllaScheda();
   }
+
+  /// Vero se la tastiera è nel riquadro e non in un terminale.
+  bool get _staComponendo => _mostraComponi && _composizione.fuoco.hasFocus;
 
   void _fermaDiretta([String? perche]) {
     if (!_diretta.attiva) return;
@@ -837,6 +874,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         : null,
   );
 
+  /// Connessione non riuscita, annullata o caduta.
+  bool _riconnettibile(_Scheda? s) =>
+      s?.registratore?.riconnetti != null && !s!.connessa.value && !s.bloccata && !s.registratore!.inAvvio.value;
+
+  /// Nella stessa scheda: posizione, nome, colore e gruppo restano.
+  VoceMenu _voceRiconnetti(_Scheda? s) => VoceMenu(
+    'Riconnetti',
+    id: 'riconnetti',
+    azione: !_riconnettibile(s)
+        ? null
+        : () {
+            _vaiAScheda(_schede.indexOf(s!));
+            s.registratore?.riconnetti?.call();
+          },
+  );
+
   VoceMenu _voceBlocca(_Scheda? s) => VoceMenu(
     'Blocca sessione...',
     id: 'blocca-sessione',
@@ -953,6 +1006,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Blocca app e schede senza attività da troppo tempo.
   void _bloccaScadute(Duration ora) {
     if (widget.blocco.bloccata) return;
+    _chiudiVaultScaduto(ora);
     final f = widget.percorsoArchivio;
     if (_bloccoDopo > 0 && _inattivita.scaduta(BloccoApp.chiave, Duration(minutes: _bloccoDopo), ora)) {
       if (_bloccoAutomaticoPossibile()) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
@@ -967,6 +1021,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         _copri(s, conTemporanea: false);
       });
     }
+  }
+
+  /// Chiude il vault dopo il tempo scelto dall'ultimo uso, anche se l'utente sta lavorando.
+  void _chiudiVaultScaduto(Duration ora) {
+    const chiave = 'vault';
+    final usi = usiVault();
+    // I passi dopo il login leggono le risposte dal vault solo al loro turno.
+    if (usi != _usiVault || _tutte.any((s) => s.comandi?.passi.value ?? false)) {
+      _usiVault = usi;
+      _inattivita.tocca(chiave, ora);
+    }
+    if (_vaultDopo == 0 || !_inattivita.scaduta(chiave, Duration(minutes: _vaultDopo), ora)) return;
+    if (_vault.aperto) chiudiVault();
   }
 
   /// Nessuno è lì a scegliere una password temporanea: il blocco automatico richiede il vault.
@@ -1001,6 +1068,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Menu del tasto destro su una scheda.
   Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
+    if (_riconnettibile(s)) _voceRiconnetti(s),
     _voceRegistra(s),
     if (s.protocollo == 'SSH') _voceRiesegui(s),
     _voceBlocca(s),
@@ -1404,6 +1472,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       copiaSelezione: _copiaSelezione,
       incollaDestro: _incollaDestro,
       bloccoDopo: _bloccoDopo,
+      vaultDopo: _vaultDopo,
     ), vault: _vault.esiste);
     if (scelta == null || !mounted) return;
     setState(() {
@@ -1413,6 +1482,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = scelta.copiaSelezione;
       _incollaDestro = scelta.incollaDestro;
       _bloccoDopo = scelta.bloccoDopo;
+      _vaultDopo = scelta.vaultDopo;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -1663,6 +1733,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'Schede',
         figli: [
+          _voceRiconnetti(scheda),
           _voceRegistra(scheda),
           _voceRiesegui(scheda),
           _voceBlocca(scheda),
@@ -1919,8 +1990,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         if (mounted) _mostraErrore('Digitazione in diretta fermata: 5 minuti senza tasti.');
       }
       ..addListener(() {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {
+          if (_diretta.attiva || !_componiDopo) return;
+          _componiDopo = false;
+          _mostraComponi = true;
+        });
       });
+    _composizione.fuoco.addListener(() {
+      if (mounted && _diretta.attiva) setState(() {});
+    });
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     widget.blocco
@@ -1998,6 +2077,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
+      _vaultDopo = minutiBlocco.contains(dati['vaultDopo']) ? dati['vaultDopo'] as int : 0;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
       _versioneSaltata = dati['versioneSaltata'] as String?;
@@ -2035,6 +2115,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ..clear()
       ..addAll(lette);
     _area = lette.where((a) => a.nome == dati['areaAttiva']).firstOrNull ?? lette.first;
+    // Prima della 0.1.26 non c'era: un'area rimasta sola con un nome suo dice che le aree si usano.
+    _mostraAree = dati['mostraAree'] as bool? ?? lette.length > 1 || lette.first.nome != areaIniziale;
   }
 
   void _salvaUi() {
@@ -2053,6 +2135,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               },
           ],
           'areaAttiva': _area.nome,
+          'mostraAree': _mostraAree,
           'schedeBloccate': _schedeBloccate,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
@@ -2063,6 +2146,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'bloccoDopo': _bloccoDopo,
+          'vaultDopo': _vaultDopo,
           'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'altezzaComponi': _altezzaComponi.round(),
@@ -2784,7 +2868,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Centro: schede delle sessioni aperte, oppure un invito ad aprirne una.
   Widget _centro() {
-    if (_tutte.isEmpty && _aree.length == 1) {
+    final conAree = _mostraAree || _aree.length > 1;
+    if (_tutte.isEmpty && !conAree) {
       return ColoredBox(
         color: Osf.centro,
         child: Center(
@@ -2816,7 +2901,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return Column(
       children: [
         if (_intero != SchermoIntero.sessione) ...[
-          if (_aree.length > 1)
+          if (conAree)
             SelettoreAree(
               aree: [
                 for (final a in _aree)
@@ -2843,6 +2928,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           BarraDiretta(
             nomi: [for (final s in _schedeInDiretta) s.titolo],
             inPausa: _direttaInPausa,
+            compone: _staComponendo,
             onFerma: _fermaDiretta,
           ),
         Expanded(

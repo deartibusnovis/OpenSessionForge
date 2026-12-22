@@ -93,6 +93,9 @@ class _GestioneProfili extends StatefulWidget {
 
 class _GestioneProfiliState extends State<_GestioneProfili> {
   List<ProfiloAuth> _profili = [];
+
+  /// Titolo della voce di Dashlane, per nome del profilo. Vuoto a vault chiuso.
+  Map<String, String> _daDashlane = const {};
   String? _errore;
   bool _cambiato = false;
 
@@ -105,6 +108,10 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   void _ricarica() {
     try {
       _profili = widget.archivio.profili(archivio: widget.percorsoArchivio);
+      _daDashlane = {
+        for (final p in _profili)
+          if (p.metodo == 'password') p.nome: ?voceCollegata(_riferimento(p)),
+      };
       _errore = null;
     } catch (e) {
       _errore = '$e';
@@ -150,12 +157,11 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   }
 
   /// Da dove arriva la password, se il vault aperto lo dice.
-  String _descrivi(ProfiloAuth p) {
-    final voce = p.metodo == 'password'
-        ? voceCollegata(RiferimentoVault(archivio: widget.percorsoArchivio, profilo: p.nome, sessione: ''))
-        : null;
-    return [descriviProfilo(p), if (voce != null) 'da Dashlane, voce «$voce»'].join(' · ');
-  }
+  String _descrivi(ProfiloAuth p) =>
+      [descriviProfilo(p), if (_daDashlane[p.nome] case final voce?) 'da Dashlane, voce «$voce»'].join(' · ');
+
+  RiferimentoVault _riferimento(ProfiloAuth p) =>
+      RiferimentoVault(archivio: widget.percorsoArchivio, profilo: p.nome, sessione: '');
 
   void _elimina(ProfiloAuth p) {
     try {

@@ -37,6 +37,7 @@ use sha2::{Digest, Sha256};
 
 pub use appunti::{Appunti, Testo};
 use appunti::{Azione, Canale};
+use zeroize::Zeroize;
 
 #[derive(Debug, Clone)]
 pub struct DestinazioneRdp {
@@ -54,6 +55,13 @@ pub struct CredenzialiRdp {
     pub utente: String,
     pub password: String,
     pub dominio: Option<String>,
+}
+
+impl Drop for CredenzialiRdp {
+    /// IronRDP tiene una copia sua durante l'accesso, che non si puo' azzerare da qui.
+    fn drop(&mut self) {
+        self.password.zeroize();
+    }
 }
 
 impl fmt::Debug for CredenzialiRdp {
@@ -244,6 +252,7 @@ enum Comando {
     RispondiAppunti(Option<Testo>),
     Fotogramma,
     Ridimensiona(Dimensioni),
+    TieniRisoluzione(bool),
     Chiudi,
 }
 
@@ -256,8 +265,11 @@ pub struct SessioneRdp {
 /// Intervallo minimo tra due fotogrammi consegnati (circa 15 al secondo).
 const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
 
-/// Attesa massima fra una richiesta di risoluzione e la successiva, se il server non risponde.
+/// Attesa della risposta a una richiesta di risoluzione; raddoppia a ogni tentativo.
 const ATTESA_RISOLUZIONE: Duration = Duration::from_secs(3);
+const ATTESA_RISOLUZIONE_MASSIMA: Duration = Duration::from_secs(15);
+/// In tutto oltre due minuti: il primo accesso di un utente a Windows puo' durare cosi'.
+const TENTATIVI_RISOLUZIONE: u32 = 12;
 
 /// Tempo concesso al server per riattivare la sessione dopo averla sospesa.
 const ATTESA_RIATTIVAZIONE: Duration = Duration::from_secs(10);
@@ -341,6 +353,11 @@ impl SessioneRdp {
         let _ = self.comandi.send(Comando::Ridimensiona(dimensioni));
     }
 
+    /// Con `si` la risoluzione non cambia: le richieste aspettano. Serve ai video, che ne hanno una sola.
+    pub fn tieni_risoluzione(&self, si: bool) {
+        let _ = self.comandi.send(Comando::TieniRisoluzione(si));
+    }
+
     /// Chiude la sessione e attende la fine del thread; restituisce l'eventuale errore di sessione.
     pub fn chiudi(mut self) -> Result<(), ErroreRdp> {
         self.ferma()
@@ -406,15 +423,14 @@ fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
 fn ciclo(
     risultato: ConnectionResult,
     mut framed: Incorniciato,
-    mut attuali: Dimensioni,
+    iniziali: Dimensioni,
     comandi: mpsc::Receiver<Comando>,
     su_evento: &mut impl FnMut(EventoRdp) -> bool,
 ) -> Result<(), ErroreRdp> {
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
     let riattivazione = risultato.activation_factory.clone();
     let (mut attivo, mut immagine) = fase_attiva(risultato);
-    let mut volute = None;
-    let mut richiesta: Option<Instant> = None;
+    let mut risoluzione = Risoluzione::nuova(iniziali);
     let mut stato_input = Database::new();
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
@@ -462,7 +478,8 @@ fn ciclo(
                     }
                 }
                 Ok(Comando::Fotogramma) => cambiato = true,
-                Ok(Comando::Ridimensiona(d)) => volute = Some(d),
+                Ok(Comando::Ridimensiona(d)) => risoluzione.chiedi(d),
+                Ok(Comando::TieniRisoluzione(si)) => risoluzione.ferma = si,
                 Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
                     for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
                         if let ActiveStageOutput::ResponseFrame(f) = u {
@@ -500,18 +517,12 @@ fn ciclo(
                 attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
             ));
         }
-        if let Some(d) = volute
-            && richiesta.is_none_or(|q| q.elapsed() > ATTESA_RISOLUZIONE)
+        if let Some(d) = risoluzione.da_inviare((immagine.width(), immagine.height()), Instant::now())
+            // `None` finche' il server non apre il canale: la richiesta resta in attesa.
+            && let Some(f) = attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
         {
-            if d == attuali {
-                volute = None;
-            } else if let Some(f) =
-                // `None` finche' il server non apre il canale: la richiesta resta in attesa.
-                attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
-            {
-                uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
-                (volute, attuali, richiesta) = (None, d, Some(Instant::now()));
-            }
+            uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
+            risoluzione.inviata(d, Instant::now());
         }
         while let Some(u) = uscite.pop_front() {
             match u {
@@ -522,7 +533,7 @@ fn ciclo(
                     immagine = nuova;
                     uscite.extend(altre);
                     cambiato = false;
-                    richiesta = None;
+                    risoluzione.riattivata();
                 }
                 ActiveStageOutput::Terminate(_) => return Ok(()),
                 ActiveStageOutput::PointerDefault => {
@@ -561,6 +572,61 @@ fn ciclo(
             if !su_evento(EventoRdp::Fotogramma(s)) {
                 return Ok(());
             }
+        }
+    }
+}
+
+/// La risoluzione da chiedere al server. Mentre prepara il desktop, dopo l'accesso, Windows ignora
+/// le richieste senza dirlo: si ripetono finche' l'immagine non ha la misura voluta.
+struct Risoluzione {
+    voluta: Option<Dimensioni>,
+    /// L'ultima mandata, o quella della connessione.
+    ultima: Dimensioni,
+    tentativi: u32,
+    quando: Option<Instant>,
+    ferma: bool,
+}
+
+impl Risoluzione {
+    fn nuova(iniziali: Dimensioni) -> Self {
+        Self {
+            voluta: None,
+            ultima: iniziali,
+            tentativi: 0,
+            quando: None,
+            ferma: false,
+        }
+    }
+
+    fn chiedi(&mut self, d: Dimensioni) {
+        if self.voluta != Some(d) {
+            self.voluta = Some(d);
+            self.tentativi = 0;
+        }
+    }
+
+    fn da_inviare(&mut self, immagine: (u16, u16), ora: Instant) -> Option<Dimensioni> {
+        let d = self.voluta.filter(|_| !self.ferma)?;
+        let ottenuta = immagine == (d.larghezza, d.altezza);
+        if (ottenuta && d == self.ultima) || self.tentativi >= TENTATIVI_RISOLUZIONE {
+            self.voluta = None;
+            return None;
+        }
+        let attesa =
+            (ATTESA_RISOLUZIONE * 2u32.pow(self.tentativi.saturating_sub(1).min(4))).min(ATTESA_RISOLUZIONE_MASSIMA);
+        self.quando.is_none_or(|q| ora - q >= attesa).then_some(d)
+    }
+
+    fn inviata(&mut self, d: Dimensioni, ora: Instant) {
+        self.ultima = d;
+        self.tentativi += 1;
+        self.quando = Some(ora);
+    }
+
+    /// Il server ha risposto: una richiesta arrivata nel frattempo puo' partire subito.
+    fn riattivata(&mut self) {
+        if self.tentativi == 0 {
+            self.quando = None;
         }
     }
 }
@@ -782,7 +848,7 @@ fn connetti(
 
     let aggiornato = ironrdp_blocking::mark_as_upgraded(da_aggiornare, &mut connettore);
     let mut framed = ironrdp_blocking::Framed::new(tls);
-    let risultato = ironrdp_blocking::connect_finalize(
+    let mut risultato = ironrdp_blocking::connect_finalize(
         aggiornato,
         connettore,
         &mut framed,
@@ -793,6 +859,18 @@ fn connetti(
     )
     .and_then(connector::ConnectionOutcome::into_connected)
     .map_err(|e| ErroreRdp::Protocollo(catena(&e)))?;
+    // Le sequenze di riattivazione tengono la configurazione per tutta la sessione, ma la password
+    // serve solo all'accesso.
+    let senza_password = CredenzialiRdp {
+        utente: cred.utente.clone(),
+        password: String::new(),
+        dominio: cred.dominio.clone(),
+    };
+    risultato.activation_factory = ConnectionActivationFactory::new(
+        configurazione(dest, &senza_password, dimensioni),
+        risultato.activation_factory.io_channel_id(),
+        risultato.activation_factory.user_channel_id(),
+    );
     Ok((risultato, framed))
 }
 
@@ -996,6 +1074,55 @@ mod test {
                 scala: 500
             }
         );
+    }
+
+    #[test]
+    fn la_risoluzione_si_richiede_finche_il_server_non_risponde() {
+        let d = |l| Dimensioni::nuove(l, 600, 100);
+        let zero = Instant::now();
+        let s = |n| zero + Duration::from_secs(n);
+        let mut r = Risoluzione::nuova(d(800));
+        assert_eq!(r.da_inviare((800, 600), zero), None);
+        r.chiedi(d(800));
+        assert_eq!(r.da_inviare((800, 600), zero), None, "gia' quella");
+
+        r.chiedi(d(1000));
+        assert_eq!(r.da_inviare((800, 600), zero), Some(d(1000)));
+        r.inviata(d(1000), zero);
+        assert_eq!(r.da_inviare((800, 600), s(2)), None);
+        // Riattivazione con la misura di prima: non era la risposta.
+        r.riattivata();
+        assert_eq!(r.da_inviare((800, 600), s(2)), None);
+        assert_eq!(r.da_inviare((800, 600), s(3)), Some(d(1000)));
+        r.inviata(d(1000), s(3));
+        assert_eq!(r.da_inviare((800, 600), s(8)), None, "attesa raddoppiata");
+
+        // Una misura nuova aspetta la risposta alla precedente, poi parte subito.
+        r.chiedi(d(900));
+        assert_eq!(r.da_inviare((800, 600), s(4)), None);
+        r.riattivata();
+        assert_eq!(r.da_inviare((1000, 600), s(4)), Some(d(900)));
+        r.inviata(d(900), s(4));
+        assert_eq!(r.da_inviare((900, 600), s(60)), None, "ottenuta");
+
+        // Durante un video si aspetta; poi vale l'ultima.
+        r.ferma = true;
+        r.chiedi(d(1100));
+        r.chiedi(d(1200));
+        assert_eq!(r.da_inviare((900, 600), s(70)), None);
+        r.ferma = false;
+        assert_eq!(r.da_inviare((900, 600), s(70)), Some(d(1200)));
+
+        // Un server che non risponde mai non si disturba all'infinito.
+        r.chiedi(d(700));
+        let mut inviate = 0;
+        for n in 100..1000 {
+            if let Some(d) = r.da_inviare((900, 600), s(n)) {
+                r.inviata(d, s(n));
+                inviate += 1;
+            }
+        }
+        assert_eq!(inviate, TENTATIVI_RISOLUZIONE);
     }
 
     #[test]

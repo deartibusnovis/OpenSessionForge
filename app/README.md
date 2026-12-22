@@ -93,11 +93,29 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
   «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
   connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
+- «Chiudi il vault dopo l'ultimo uso» (0.1.27), in Opzioni: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
+  chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
+  non scorre, perché leggono le risposte al loro turno. Di serie è spento.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
-- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Mancano ancora Windows Hello (R15)
-  e Dashlane.
+- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Manca ancora Windows Hello (R15).
 - Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
+
+## Password da Dashlane (0.1.28)
+
+Una password può restare in Dashlane: il vault conserva solo il collegamento alla voce, cifrato, e l'app rilegge la
+password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, regole e limiti sono in
+[esterni/README.md](../esterni/README.md).
+
+- Si collega dalla finestra di connessione («Leggi la password da Dashlane...») o dalla nuvola nell'elenco dei profili.
+  Si cerca per titolo, URL o utente. Il collegamento sostituisce la password salvata nel vault, se c'è.
+- Il vault deve essere aperto e l'host approvato, come per le altre password. Se il vault si chiude mentre Dashlane
+  risponde, la connessione si ferma.
+- Se `dcli` manca, Dashlane è bloccato o il server rifiuta la password, si apre la finestra con il motivo: si scrive la
+  password a mano per quella volta, oppure «Aggiorna da Dashlane e riprova».
+- Per scollegare: Strumenti › Vault › Segreti salvati, oppure una password nuova con «Ricorda nel vault».
+- `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
+- Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
 
 ## Passi dopo il login (0.1.8)
 
@@ -156,6 +174,7 @@ Limite: di R11 manca la scelta fra divisori della griglia indipendenti per riga 
 - Una scheda nascosta o una finestra ridotta a icona conserva la risoluzione.
 - Durante un video la richiesta aspetta la fine della registrazione. Un video avviato mentre il cambio è ancora in
   corso può interrompersi per la risoluzione cambiata: basta riavviarlo.
+- Dopo l'accesso, mentre prepara il desktop, Windows ignora i cambi: l'app li ripete per circa due minuti e mezzo.
 - Un server senza Display Control, o con il ridimensionamento spento, tiene la risoluzione iniziale e l'immagine si
   scala.
 
@@ -178,8 +197,9 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 
 ## Aree di lavoro (0.1.16)
 
-Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché ce n'è una sola il
-selettore non compare e tutto resta com'era.
+Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché non se ne crea una il
+selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quella resta in vista anche vuota (0.1.26); il
+suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
   un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
@@ -210,7 +230,9 @@ terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina
 
 ### Digitazione in diretta (0.1.22)
 
-Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma.
+Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma. Il
+riquadro si riduce e la tastiera passa al terminale (0.1.26); il testo già composto non parte e torna con il riquadro
+quando la diretta si ferma.
 
 - Una barra rossa con i nomi resta sopra i terminali, anche a schermo intero; schede e riquadri che ricevono hanno
   un'icona rossa. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».
@@ -358,7 +380,8 @@ si controlla dall'intestazione: se manca, è pubblico o ha un formato non ricono
 blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
-entro 2 secondi, resta aperta con l'output. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
+da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
+rifà la connessione nella stessa scheda SSH o RDP. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
 Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensionano e ricordano la dimensione
 (`finestre.json`).
 

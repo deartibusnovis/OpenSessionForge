@@ -149,8 +149,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   static const _carattereMin = 7.0;
   static const _carattereMax = 36.0;
 
-  /// Sotto questa durata una shell che termina è quasi sempre un rifiuto (account disabilitato,
-  /// comando forzato): la scheda resta aperta, così il messaggio si legge.
+  /// Una shell che termina da sola entro questo tempo è quasi sempre un rifiuto (account disabilitato,
+  /// comando forzato): la scheda resta aperta, così il messaggio si legge. Se l'utente ha già scritto,
+  /// per esempio Ctrl+D, è lui che ha chiuso.
   static const _durataMinima = Duration(seconds: 2);
 
   final _selezione = TerminalController();
@@ -314,6 +315,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..registra = _registra
       ..rieseguiPassi = _rieseguiPassi
       ..condivisibile = _condivisibile
+      ..riconnetti = _avviaDaAlbero
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre, copiaDi: widget.copiaDi));
@@ -361,8 +363,24 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     }
   }
 
-  /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
+  /// Un tentativo già in corso, con le sue finestre aperte.
+  bool _avvio = false;
+
   Future<void> _avviaDaAlbero({bool altre = false, ComandiTerminale? copiaDi}) async {
+    final avvio = widget.comandi?.inAvvio;
+    if (_avvio) return;
+    _avvio = true;
+    avvio?.value = true;
+    try {
+      await _collega(altre: altre, copiaDi: copiaDi);
+    } finally {
+      _avvio = false;
+      avvio?.value = false;
+    }
+  }
+
+  /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
+  Future<void> _collega({bool altre = false, ComandiTerminale? copiaDi}) async {
     final d = widget.rileggi?.call() ?? widget.dati!;
     if (copiaDi != null && (await _apriCopia(d, copiaDi) || !mounted)) return;
     setState(() => _stato = 'Verifica host...');
@@ -504,6 +522,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       // Il codice d'uscita arriva solo se la shell termina regolarmente (qualunque sia il valore);
       // se cade la connessione non c'è, e la scheda resta aperta con l'output.
       var terminata = false;
+      var haScritto = false;
       _flusso = t.uscita().listen((ev) {
         if (ev.dati.isNotEmpty) decodifica.add(ev.dati);
         if (ev.passi case final s?) _mostraPassi(s);
@@ -523,13 +542,14 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
             _remoto = null;
             widget.connessa?.value = false;
           });
-          if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
+          if (terminata && (haScritto || durata.elapsed >= _durataMinima)) widget.onTerminata?.call();
         }
       });
       final coda = CodaScritture<({String testo, bool utente})>(
         (d) => t.scrivi(dati: utf8.encode(d.testo), utente: d.utente),
       );
       terminal.onOutput = (testo) {
+        if (!_rispondeDaSolo && !_chiusa) haScritto = true;
         // A scheda bloccata Rust scarta l'input dell'utente: qui non entra in coda, dove uscirebbe dopo lo sblocco.
         if (_rispondeDaSolo || !_chiusa) coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
       };

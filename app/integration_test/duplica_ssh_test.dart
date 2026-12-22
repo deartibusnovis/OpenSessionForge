@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -130,6 +131,37 @@ void main() {
       await t.tap(k('conferma-impronta'));
     }, conAccesso: true);
     final porta = await connessione(uno);
+
+    // Ctrl+D appena aperta: la chiude chi scrive, anche entro il tempo in cui si aspetta un rifiuto.
+    final breve = await nuova(() => menu('uno', 'Duplica'));
+    t
+        .state<TerminalViewState>(find.byWidgetPredicate((w) => w is TerminalView && w.terminal == breve))
+        .requestKeyboard();
+    await t.pump();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await finche(t, () => k('scheda:uno (2)').evaluate().isEmpty, 'Ctrl+D chiude la scheda');
+    expect(await connessione(uno), porta, reason: 'la scheda di partenza resta');
+
+    // Caduta la connessione la scheda resta, e «Riconnetti» la riprende li'; prima la voce non c'e'.
+    final caduta = await nuova(() => menu('uno', 'duplica-nuova'), conAccesso: true);
+    await t.tap(k('scheda:uno (2)'), buttons: kSecondaryMouseButton);
+    await t.pumpAndSettle();
+    expect(k('scheda-menu:riconnetti'), findsNothing);
+    await t.tapAt(Offset.zero);
+    await t.pumpAndSettle();
+    final prima = await connessione(caduta);
+    final schermo = caduta.buffer.getText();
+    caduta.textInput('kill -9 \$PPID\r');
+    await finche(t, () => find.textContaining('Connessione interrotta').evaluate().isNotEmpty, 'caduta');
+    await menu('uno (2)', 'riconnetti');
+    await accedi();
+    await finche(t, () => find.textContaining('Connesso a').evaluate().isNotEmpty, 'ricollegata');
+    expect(await connessione(caduta), isNot(prima));
+    expect(caduta.buffer.getText(), startsWith(schermo.trimRight().split('\n').first), reason: 'stesso terminale');
+    await menu('uno (2)', 'Chiudi');
+    await finche(t, () => k('scheda:uno (2)').evaluate().isEmpty, 'chiusa');
 
     final due = await nuova(() => menu('uno', 'Duplica'));
     expect(await connessione(due), porta);

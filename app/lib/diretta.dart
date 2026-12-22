@@ -142,12 +142,21 @@ class Diretta extends ChangeNotifier {
 
 /// Striscia sempre in vista mentre si digita in diretta: chi riceve e come fermarsi.
 class BarraDiretta extends StatelessWidget {
-  const BarraDiretta({super.key, required this.nomi, required this.inPausa, required this.onFerma});
+  const BarraDiretta({
+    super.key,
+    required this.nomi,
+    required this.inPausa,
+    required this.compone,
+    required this.onFerma,
+  });
 
   final List<String> nomi;
 
   /// La scheda attiva non è nell'elenco: ciò che si scrive resta lì.
   final bool inPausa;
+
+  /// La tastiera è nel riquadro sotto i terminali: lì i tasti non si ripetono.
+  final bool compone;
   final VoidCallback onFerma;
 
   static const _sfondo = Color(0xFF8E1519);
@@ -156,17 +165,19 @@ class BarraDiretta extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     key: const Key('diretta'),
     height: 30,
-    color: inPausa ? Osf.rialzato : _sfondo,
+    color: inPausa || compone ? Osf.rialzato : _sfondo,
     padding: const EdgeInsets.only(left: 10, right: 4),
     child: Row(
       children: [
-        Icon(inPausa ? Icons.pause : Icons.keyboard, size: 16, color: Colors.white),
+        Icon(inPausa || compone ? Icons.pause : Icons.keyboard, size: 16, color: Colors.white),
         const SizedBox(width: 8),
         Expanded(
           child: Tooltip(
             message: nomi.join('\n'),
             child: Text(
-              inPausa
+              compone
+                  ? 'Diretta in pausa: stai scrivendo nel riquadro. Fai clic in un terminale per continuare'
+                  : inPausa
                   ? 'Diretta in pausa: questa scheda non è nell\'elenco (${nomi.join(', ')})'
                   : 'Scrivi in diretta su ${nomi.length} sessioni: ${nomi.join(', ')}',
               overflow: TextOverflow.ellipsis,

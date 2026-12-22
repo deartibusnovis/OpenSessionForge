@@ -8,11 +8,11 @@ use anyhow::{Context, Result};
 use flutter_rust_bridge::frb;
 use osf_esterni::dashlane::{self, Dashlane};
 use osf_esterni::{ErroreEsterno, Stato, VaultEsterno};
-use osf_vault::{Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Segreto};
+use osf_vault::{Ambito, Destinazione, Esterno, Fornitore, Origine, Segreto};
 use tokio::runtime::{Handle, RuntimeFlavor};
 
 use super::albero::percorso_archivio;
-use super::vault::{con_vault, destinazioni, stato_vault, testo, HostVault, RiferimentoVault};
+use super::vault::{con_vault, destinazioni, HostVault, RiferimentoVault};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatoDashlane {
@@ -47,12 +47,9 @@ fn apri(archivio: Option<String>) -> Result<Dashlane, ErroreEsterno> {
     Dashlane::new(scelto)
 }
 
+/// Errore se il vault e' chiuso. Conta come uso, per il timer che lo chiude.
 fn vault_aperto(archivio: &Option<String>) -> Result<()> {
-    if stato_vault(archivio.clone())?.aperto {
-        Ok(())
-    } else {
-        Err(testo(ErroreVault::Chiuso))
-    }
+    con_vault(archivio.clone(), |_| Ok(()))
 }
 
 /// Password approvata per la destinazione, dal vault o da quello esterno a cui e' collegata.

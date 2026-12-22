@@ -1,11 +1,27 @@
+## 0.1.28 · 2026-12-22
+
+- La password di un profilo o di una sessione si può leggere da Dashlane: «Leggi la password da Dashlane...» nella finestra di connessione, o la nuvola nell'elenco dei profili. OSF ricorda solo quale voce usare, cifrata nel vault, e rilegge la password a ogni connessione.
+- Serve dcli, il programma da riga di comando di Dashlane, che si scarica a parte. La password principale di Dashlane si scrive solo lì. Se dcli manca o Dashlane è bloccato, OSF lo dice e puoi scrivere la password a mano.
+- A vault chiuso o app bloccata non si legge nulla da Dashlane, e la password parte solo verso gli host approvati. Per ora solo lettura, e solo password.
+- Dopo il primo collegamento il vault passa a un formato che la 0.1.27 non apre. Togliendo i collegamenti torna leggibile.
+
+## 0.1.27 · 2026-12-22
+
+- «Chiudi il vault dopo l'ultimo uso» in Opzioni: dopo 1, 5 o 15 minuti senza che serva una password salvata il vault si chiude da solo, anche mentre lavori. App e sessioni restano aperte.
+- Corretto: la password di una connessione RDP restava in memoria finché il desktop era aperto. Ora serve solo all'accesso.
+
 ## 0.1.26 · 2026-12-22
 
 - «Blocca area» nel tasto destro sulla linguetta di un'area (Principale, Casa...): una sola password temporanea copre tutte le sue schede. «Sblocca area» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda. Lo stesso per un gruppo, dal tasto destro sulla sua etichetta.
 - Una scheda già bloccata tiene la sua password. Quella principale apre sempre tutto.
+- Eliminando un'area, l'ultima che resta si vede ancora, anche vuota. Se non ti serve, il suo tasto destro nasconde il selettore.
+- Digitazione in diretta: all'avvio il riquadro in basso si riduce e scrivi subito nel terminale. Quando la fermi il riquadro torna, con il testo che avevi composto.
 
 ## 0.1.25 · 2026-12-22
 
 - Nome e versione non sono più nella barra in alto: restano nel titolo della finestra e in Aiuto › Informazioni. Quando esce una versione nuova, lì compare «Disponibile la...».
+- «Riconnetti», nel tasto destro sulla scheda e nel menu Schede: rifà una connessione SSH o RDP non riuscita o caduta nella stessa scheda, che conserva posizione, nome, colore e gruppo.
+- Corretto: chiudendo la shell con Ctrl+D o exit nei primi due secondi, la scheda restava aperta con «Sessione terminata».
 
 ## 0.1.24 · 2026-12-22
 

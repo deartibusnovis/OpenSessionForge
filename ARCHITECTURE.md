@@ -14,7 +14,7 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 
 ## Integrazioni da provare
 
-Su Windows valutare la [CLI Dashlane](https://cli.dashlane.com/install). Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
+Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0.1.28. Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
 
 ## Vault locale (R04)
 
@@ -24,7 +24,15 @@ Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio.
 - Ogni segreto appartiene a un profilo o a una sessione tramite identificatore stabile. Il profilo riceve l'identificatore in `profili.json` al primo segreto salvato e lo conserva se cambia nome.
 - L'app chiede il segreto indicando la destinazione. Se protocollo, host o porta non sono approvati il vault rifiuta e l'app chiede conferma.
 - Il segreto passa dal vault al protocollo dentro Rust; l'interfaccia maneggia solo riferimenti, tranne quando l'utente lo digita.
-- Dashlane sarà un provider alternativo per profilo, tramite la sua CLI.
+- Una password può stare in un vault esterno: il vault locale ne conserva solo il collegamento, con gli host approvati. Vedi sotto.
+
+## Vault esterni (R04)
+
+Il modulo Rust `esterni/` legge le password da altri gestori dietro l'interfaccia `VaultEsterno` (stato, ricerca, password, sincronizzazione). Il primo è Dashlane, tramite la sua CLI. Regole e limiti sono in [esterni/README.md](esterni/README.md).
+
+- Il collegamento sta nel vault locale, quindi a vault chiuso o app bloccata non si chiede nulla al vault esterno. Se il vault si chiude mentre la CLI risponde, la password si scarta.
+- La password si legge a ogni connessione e resta in Rust. Nessuna cache.
+- L'interfaccia riceve solo titolo, utente e URL delle voci trovate.
 
 ## Dati modificati nell'app
 

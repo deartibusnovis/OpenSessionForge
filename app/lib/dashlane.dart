@@ -40,7 +40,8 @@ Future<bool> collegaConnessione(BuildContext context, DatiConnessione d, String?
   final voce = await _scegliVoce(context, archivio, rif.profilo.isEmpty ? d.nome : rif.profilo);
   if (voce == null || !context.mounted) return false;
   final approvati = await hostDaApprovare(context, d, rif);
-  if (approvati == null) return false;
+  // Nel frattempo il timer puo' aver chiuso il vault.
+  if (approvati == null || !context.mounted || !await apriVault(context, archivio)) return false;
   collegaDashlane(rif: rif, voce: voce.id, titolo: voce.titolo, approvati: approvati);
   vaultCambiato.value++;
   return true;
@@ -62,6 +63,7 @@ Future<bool> collegaProfilo(BuildContext context, String profilo, String? archiv
             'alla prima connessione.',
         rifiuto: 'Non ora',
       );
+  if (!context.mounted || !await apriVault(context, archivio)) return false;
   collegaDashlane(
     rif: RiferimentoVault(archivio: archivio, profilo: profilo, sessione: ''),
     voce: voce.id,
