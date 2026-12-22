@@ -1,3 +1,17 @@
+## 0.1.18 · 2026-12-22
+
+- Blocca sessione (Ctrl+Maiusc+L, tasto destro sulla scheda o lucchetto nel riquadro): il contenuto si copre e tastiera, mouse e incolla non arrivano al server. La sessione resta collegata e i comandi in corso continuano.
+- Si sblocca con una password temporanea, scelta al momento e mai salvata, oppure sempre con la password principale del vault.
+- Blocca app (Ctrl+Maiusc+Alt+L) copre tutto, finestre di dialogo comprese, e chiude il vault.
+- Blocco dopo 1, 5 o 15 minuti senza attività: per tutta l'app in Opzioni, per sessione o cartella nel pannello proprietà. Richiede la password principale.
+- Dopo tre password errate l'attesa cresce fino a un minuto, anche per aprire il vault.
+
+## 0.1.17 · 2026-12-22
+
+- «Invia a» (Ctrl+Maiusc+I): lo stesso comando a una sessione, a un gruppo, a un colore, alle schede con un certo nome o a tutte quelle dell'area. Vedi sempre chi riceve e confermi prima dell'invio.
+- Restano fuori, con il motivo accanto, i desktop RDP, le sessioni non collegate e quelle con i passi dopo il login in corso.
+- Corretto: nel terminale SSH due scritture molto ravvicinate, per esempio un testo e il suo Invio, potevano arrivare al server in ordine scambiato.
+
 ## 0.1.16 · 2026-12-22
 
 - Aree di lavoro, per esempio Casa e Lavoro: ognuna ha le sue schede, i suoi riquadri e la sua ultima disposizione. Si creano da Visualizza › Area di lavoro e si cambiano dal selettore sopra le schede.

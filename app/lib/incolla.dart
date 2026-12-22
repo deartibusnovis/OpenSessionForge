@@ -54,9 +54,7 @@ Future<void> incollaDagliAppunti(
 
 /// Mostra il testo prima di mandarlo al server. Vero se si conferma.
 Future<bool> confermaIncolla(BuildContext context, String testo) async {
-  const massimo = 20000;
-  final righe = testo.replaceFirst(RegExp(r'\r$'), '').split('\r');
-  final intero = righe.join('\n');
+  final righe = _righe(testo);
   final si = await showDialog<bool>(
     context: context,
     builder: (ctx) => FinestraRidimensionabile(
@@ -69,22 +67,7 @@ Future<bool> confermaIncolla(BuildContext context, String testo) async {
         children: [
           const Text('Ogni a capo vale come Invio e può eseguire un comando sul server.'),
           const SizedBox(height: 8),
-          Expanded(
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(border: Border.all(color: Osf.bordo)),
-              child: SingleChildScrollView(
-                child: Text(
-                  intero.length > massimo
-                      ? '${intero.substring(0, massimo)}\n[... altri ${intero.length - massimo} caratteri]'
-                      : intero,
-                  key: const Key('incolla:testo'),
-                  style: const TextStyle(fontFamily: Osf.mono, fontSize: 13),
-                ),
-              ),
-            ),
-          ),
+          Expanded(child: AnteprimaTesto(testo, chiaveTesto: const Key('incolla:testo'))),
         ],
       ),
       azioni: [
@@ -99,4 +82,35 @@ Future<bool> confermaIncolla(BuildContext context, String testo) async {
     ),
   );
   return si ?? false;
+}
+
+/// Le righe del testo, senza contare l'a capo finale.
+List<String> _righe(String testo) => testo.replaceFirst(RegExp(r'\r$'), '').split('\r');
+
+/// Testo pronto per il terminale, da leggere prima dell'invio; i testi molto lunghi sono tagliati.
+class AnteprimaTesto extends StatelessWidget {
+  const AnteprimaTesto(this.testo, {super.key, this.chiaveTesto});
+  final String testo;
+  final Key? chiaveTesto;
+
+  static const _massimo = 20000;
+
+  @override
+  Widget build(BuildContext context) {
+    final intero = _righe(testo).join('\n');
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(border: Border.all(color: Osf.bordo)),
+      child: SingleChildScrollView(
+        child: Text(
+          intero.length > _massimo
+              ? '${intero.substring(0, _massimo)}\n[... altri ${intero.length - _massimo} caratteri]'
+              : intero,
+          key: chiaveTesto,
+          style: const TextStyle(fontFamily: Osf.mono, fontSize: 13),
+        ),
+      ),
+    );
+  }
 }

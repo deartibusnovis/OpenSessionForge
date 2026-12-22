@@ -27,7 +27,9 @@ Il file rivela quante voci esistono, non nomi, host o lunghezza delle password.
 - Senza password principale i segreti non si recuperano.
 - Il ripristino dell'intero file a una copia vecchia ma autentica non viene riconosciuto. La copia vecchia si apre con la password di allora.
 - Un programma che gira con lo stesso utente può leggere la memoria mentre il vault è aperto.
-- Il ritardo crescente dopo i tentativi errati (R15) spetta all'app e manca ancora.
+- `Tentativi` calcola l'attesa crescente dopo le password errate (R15), ma la fa rispettare l'app e il conteggio sta solo in
+  memoria: riavviando si riparte da zero.
+- `Temporanea` tiene l'impronta Argon2id di una password temporanea, solo in memoria. Non apre il vault.
 - Il modulo non ha ricevuto una revisione indipendente.
 
 Prove: `cargo test`, solo con dati sintetici.

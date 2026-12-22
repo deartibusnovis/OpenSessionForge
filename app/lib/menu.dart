@@ -47,6 +47,7 @@ final scDividiSotto = _ctrlMaiusc(LogicalKeyboardKey.keyO);
 final scGriglia = _ctrlMaiusc(LogicalKeyboardKey.keyG);
 final scBlocca = _ctrlMaiusc(LogicalKeyboardKey.keyL);
 const scBloccaApp = SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true, alt: true);
+final scInvia = _ctrlMaiusc(LogicalKeyboardKey.keyI);
 final scInteroApp = _ctrlMaiusc(LogicalKeyboardKey.f11);
 final scInteroSessione = _ctrlMaiusc(LogicalKeyboardKey.enter);
 
@@ -256,6 +257,7 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
           ('Ctrl+Maiusc+L', 'Blocca la sessione con una password'),
           ('Ctrl+Maiusc+Alt+L', 'Blocca tutta l\'app'),
+          ('Ctrl+Maiusc+I', 'Invia un testo a più sessioni'),
           ('Ctrl+Maiusc+E', 'Dividi a destra'),
           ('Ctrl+Maiusc+O', 'Dividi sotto'),
           ('Ctrl+Maiusc+G', 'Griglia di tutte le schede'),

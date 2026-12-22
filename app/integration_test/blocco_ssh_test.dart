@@ -147,7 +147,12 @@ void main() {
     for (final v in ['registra', 'riesegui-passi', 'blocca-sessione', 'Duplica']) {
       expect(voce(v).onPressed, isNull, reason: v);
     }
-    await menu(['Schede']);
+    // «Invia a» la mostra tra chi resta fuori.
+    await menu(['invia']);
+    expect(find.text('bloccata'), findsOneWidget);
+    expect(find.text('Attendi...'), findsNothing);
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
 
     // Anche chi scavalca la copertura si ferma prima del server.
     term.textInput('echo digitato-\$((6*7))\r');

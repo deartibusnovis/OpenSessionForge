@@ -91,7 +91,9 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
   connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
-- Mancano ancora: blocco per inattività, ritardo dopo i tentativi errati, Windows Hello (R15) e Dashlane.
+- Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
+- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Mancano ancora Windows Hello (R15)
+  e Dashlane.
 - Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
 
 ## Passi dopo il login (0.1.8)
@@ -170,6 +172,38 @@ selettore non compare e tutto resta com'era.
 - Griglia, «Chiudi tutte» e «Riapri ultima disposizione» valgono per la sola area che si vede. Nomi e disposizioni stanno in
   `ui.json`; l'avvio non apre nulla da solo.
 - Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
+
+## Invia a (0.1.17)
+
+Schede › «Invia a...» (Ctrl+Maiusc+I, o tasto destro su una scheda o su un gruppo) manda lo stesso testo a più sessioni SSH.
+
+- I destinatari si scelgono per sessione, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti. Valgono
+  solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
+- L'elenco di chi riceve e di chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade.
+  Desktop RDP, sessioni non collegate e sessioni con i passi dopo il login in corso non ricevono mai.
+- Prima dell'invio una conferma ripete testo e destinatari; parte da «Annulla», così un Invio di troppo non invia. Chi si
+  scollega durante la conferma non riceve, e un messaggio lo dice. Nessuna scheda si aggiunge dopo la conferma.
+- Il testo passa dalla stessa pulizia dell'incolla e non viene salvato. «Premi Invio alla fine» si può togliere.
+
+## Blocco di sessione e app (0.1.18)
+
+«Blocca sessione» (Schede, tasto destro sulla scheda, lucchetto nel riquadro, Ctrl+Maiusc+L) copre il contenuto di una
+scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra e chiude il vault.
+
+- La connessione resta aperta: i comandi in corso continuano e una registrazione già avviata prosegue. Tastiera, mouse,
+  incolla, appunti RDP e «Invia a» non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
+  dopo il login ancora da inviare si fermano e si rilanciano a mano.
+- Si sblocca con la password temporanea scelta al momento (almeno 4 caratteri) o con quella principale, che vale sempre.
+  Della temporanea resta in memoria solo un'impronta Argon2id: non si salva e sparisce chiudendo l'app. Se si dimentica
+  e non c'è un vault, resta solo chiudere la scheda, con conferma.
+- Blocco automatico dopo 1, 5 o 15 minuti senza tastiera né mouse: per l'app in Opzioni, per sessione con la proprietà
+  «blocco per inattività», ereditabile dalla cartella. Serve un vault, perché si sblocca con la password principale.
+  Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.
+- Dopo tre password errate l'attesa raddoppia, da 2 a 60 secondi.
+- Con la tastiera in un desktop RDP la scorciatoia va al server: si usa il lucchetto o il menu.
+
+Protegge da chi passa davanti al PC, non da chi può usare altri programmi con lo stesso utente di Windows: per quello c'è
+Win+L. A sola sessione bloccata l'albero resta usabile e può aprire altre sessioni: per chiudere tutto c'è «Blocca app».
 
 ## Menu, scorciatoie e opzioni (0.1.4)
 

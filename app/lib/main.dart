@@ -26,6 +26,7 @@ import 'package:osf_app/blocco.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
+import 'package:osf_app/invia.dart';
 import 'package:osf_app/licenze.dart';
 import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/menu.dart';
@@ -546,6 +547,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     await _mostraVoci(schede.first, dove, [
       VoceMenu(_compressi.contains(g) ? 'Mostra le schede' : 'Comprimi', azione: () => _comprimi(g)),
       VoceMenu('Griglia del gruppo', azione: schede.length < 2 ? null : () => _grigliaGruppo(g)),
+      VoceMenu(
+        'Invia al gruppo...',
+        id: 'invia',
+        azione: () => _inviaA(s: schede.first, ambito: Ambito.gruppo),
+      ),
       VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
     ]);
   }
@@ -556,6 +562,63 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final schede = _schedeDelGruppo(g);
     if (schede.isEmpty) return;
     _griglia(schede);
+  }
+
+  /// Perche' una scheda non puo' ricevere un testo inviato a piu' sessioni; `null` = puo'.
+  String? _nonRiceve(_Scheda s) {
+    final c = s.comandi;
+    if (c == null) return 'desktop ${s.protocollo}';
+    if (!s.connessa.value) return 'non collegata';
+    if (s.chiusa.value) return 'bloccata';
+    // Il testo finirebbe tra le risposte dei passi, per esempio in una richiesta di password.
+    if (c.passi.value) return 'passi dopo il login in corso';
+    return null;
+  }
+
+  /// Invia un testo a piu' schede dell'area attiva, dopo aver mostrato chi riceve e chiesto conferma.
+  Future<void> _inviaA({_Scheda? s, Ambito ambito = Ambito.una}) async {
+    final schede = [..._schede];
+    final rif = s ?? _schedaAttiva ?? schede.first;
+    final invio = await chiediInvio(
+      context,
+      schede: () => [
+        for (final x in _schede)
+          (chiave: x.chiave, titolo: x.titolo, colore: _coloreDi(x), gruppo: _gruppoDi(x), motivo: _nonRiceve(x)),
+      ],
+      stato: Listenable.merge([
+        for (final x in schede) ...[x.connessa, x.chiusa, ?x.comandi?.passi],
+      ]),
+      riferimento: rif.chiave,
+      ambito: ambito,
+      area: _aree.length > 1 ? _area.nome : null,
+    );
+    if (!mounted) return;
+    if (invio != null) {
+      // Solo chi era nella conferma; chi nel frattempo non puo' piu' ricevere resta fuori e si dice.
+      final fuori = <String>[];
+      var ricevuto = 0;
+      for (final x in schede.where((x) => invio.chiavi.contains(x.chiave))) {
+        final motivo = _schede.contains(x) ? _nonRiceve(x) : 'chiusa';
+        final invia = x.comandi?.invia;
+        if (motivo != null || invia == null) {
+          fuori.add('${x.titolo} (${motivo ?? 'non collegata'})');
+          continue;
+        }
+        invia(invio.testo, conInvio: invio.conInvio);
+        ricevuto++;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            [
+              ricevuto == 1 ? 'Inviato a 1 sessione.' : 'Inviato a $ricevuto sessioni.',
+              if (fuori.isNotEmpty) 'Non hanno ricevuto: ${fuori.join(', ')}.',
+            ].join(' '),
+          ),
+        ),
+      );
+    }
+    _tastieraAllaScheda();
   }
 
   /// Menu del tasto destro su una cartella.
@@ -797,6 +860,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _voceRegistra(s),
     if (s.protocollo == 'SSH') _voceRiesegui(s),
     _voceBlocca(s),
+    VoceMenu(
+      'Invia a...',
+      id: 'invia',
+      azione: () => _inviaA(s: s),
+    ),
     VoceMenu('Affianca a destra', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.destra)),
     VoceMenu('Affianca sotto', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.sotto)),
     VoceMenu('Nome...', azione: () => _cambiaNome(s)),
@@ -1225,6 +1293,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         scDividiSotto: () => _dividi(Lato.sotto),
         scGriglia: () => _griglia(),
       },
+      if (_schede.isNotEmpty) scInvia: _inviaA,
       if (scheda != null) ...{
         scDuplica: _duplicaScheda,
         scChiudi: () => _chiudiScheda(_attiva),
@@ -1410,6 +1479,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           _voceRegistra(scheda),
           _voceRiesegui(scheda),
           _voceBlocca(scheda),
+          VoceMenu('Invia a...', id: 'invia', scorciatoia: scInvia, azione: _schede.isEmpty ? null : _inviaA),
           VoceMenu(
             'Successiva',
             scorciatoia: scSuccessiva,
