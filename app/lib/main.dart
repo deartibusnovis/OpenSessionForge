@@ -1247,10 +1247,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_bloccoDopo > 0 && _inattivita.scaduta(BloccoApp.chiave, Duration(minutes: _bloccoDopo), ora)) {
       if (_bloccoAutomaticoPossibile()) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
     }
-    for (final s in _tutte.where((s) => s.haContenuto && !s.bloccata)) {
+    // Le schede che ereditano i minuti dalla stessa cartella hanno il cronometro in comune: finché si
+    // lavora in una restano aperte tutte, poi si bloccano insieme.
+    final insieme = <Object, ({int minuti, List<_Scheda> schede})>{};
+    for (final s in _tutte.where((s) => !s.bloccata)) {
       final voce = _voci.where((v) => v.percorso == s.percorso).firstOrNull;
       final minuti = voce == null ? null : minutiDi(voce);
-      if (minuti == null || !_inattivita.scaduta(s.chiave, Duration(minutes: minuti), ora)) continue;
+      if (minuti == null) continue;
+      final cartella = cartellaMinuti(voce!);
+      (insieme[cartella == null ? s : (cartella,)] ??= (minuti: minuti, schede: [])).schede.add(s);
+    }
+    final scadute = [
+      for (final g in insieme.values)
+        if (_inattivita.scaduteInsieme(g.schede.map((s) => s.chiave), Duration(minutes: g.minuti), ora)) ...g.schede,
+    ];
+    for (final s in scadute.where((s) => s.haContenuto)) {
       if (!_bloccoAutomaticoPossibile()) return;
       _bloccaConPrincipale(() {
         bloccaConPrincipale(archivio: f, chiavi: [s.chiave]);

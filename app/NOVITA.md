@@ -1,3 +1,7 @@
+## 0.1.39 · 2026-12-23
+
+- Blocco per inattività: le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune. Finché lavori in una restano aperte tutte, e quando ti fermi si bloccano insieme. Una sessione con un tempo suo conta da sola.
+
 ## 0.1.37 · 2026-12-22
 
 - Nuovo metodo di accesso «Agente SSH», accanto a password, chiave privata e interattiva: la chiave resta nell'agente (OpenSSH per Windows o Pageant) e l'app gli chiede solo la firma. Vale per SSH e SFTP.

@@ -34,4 +34,14 @@ void main() {
     i.togli('a');
     expect(i.scaduta('a', m, m * 900), isFalse);
   });
+
+  test('il cronometro in comune parte dall\'ultima attività di una qualsiasi', () {
+    final i = Inattivita()
+      ..tocca('a', m * 10)
+      ..tocca('b', m * 12);
+    expect(i.scaduteInsieme(['a', 'b'], m * 5, m * 16), isFalse);
+    expect(i.scaduteInsieme(['a', 'b'], m * 5, m * 17), isTrue);
+    expect(i.scaduteInsieme(['a'], m * 5, m * 15), isTrue);
+    expect(i.scaduteInsieme(['a', 'nuova'], m * 5, m * 17), isFalse, reason: 'mai vista: conta da adesso');
+  });
 }
