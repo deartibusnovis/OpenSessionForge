@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
@@ -49,6 +49,7 @@ jobs:
       - run: flutter test integration_test/aggiornamento_test.dart -d windows
       - run: cargo test
         working-directory: app/rust
+      - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
 
   zip:
     runs-on: windows-latest

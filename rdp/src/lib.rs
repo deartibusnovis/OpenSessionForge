@@ -201,6 +201,7 @@ pub enum Ingresso {
 
 enum Comando {
     Ingresso(Ingresso),
+    Fotogramma,
     Chiudi,
 }
 
@@ -255,6 +256,11 @@ pub fn avvia(
 impl SessioneRdp {
     pub fn invia(&self, ingresso: Ingresso) {
         let _ = self.comandi.send(Comando::Ingresso(ingresso));
+    }
+
+    /// Chiede di riconsegnare il desktop intero anche se non cambia (inizio di una registrazione).
+    pub fn richiedi_fotogramma(&self) {
+        let _ = self.comandi.send(Comando::Fotogramma);
     }
 
     /// Chiude la sessione e attende la fine del thread; restituisce l'eventuale errore di sessione.
@@ -352,6 +358,7 @@ fn ciclo(
                             .map_err(|e| p(&e))?,
                     );
                 }
+                Ok(Comando::Fotogramma) => cambiato = true,
                 Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
                     for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
                         if let ActiveStageOutput::ResponseFrame(f) = u {

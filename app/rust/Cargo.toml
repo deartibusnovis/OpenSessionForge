@@ -15,6 +15,7 @@ osf-aggiornamento = { path = "../../aggiornamento" }
 osf-core = { path = "../../core" }
 osf-ssh = { path = "../../ssh" }
 osf-rdp = { path = "../../rdp" }
+osf-video = { path = "../../video" }
 osf-vault = { path = "../../vault" }
 tokio = { version = "1", features = ["sync", "rt", "time", "macros"] }
 zeroize = "1"

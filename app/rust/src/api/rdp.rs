@@ -8,6 +8,9 @@ use flutter_rust_bridge::frb;
 use osf_rdp::{
     CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata, SessioneRdp,
 };
+#[cfg(any(windows, test))]
+use osf_video::Codificatore;
+use osf_video::RegistrazioneVideo;
 
 use crate::api::vault::RiferimentoVault;
 use crate::frb_generated::StreamSink;
@@ -37,6 +40,8 @@ pub struct FotogrammaRdp {
     pub errore: Option<String>,
     /// Se presente, l'evento cambia solo la forma del puntatore (`rgba` del desktop vuoto).
     pub puntatore: Option<PuntatoreRdp>,
+    /// La registrazione video si e' fermata da sola: il motivo. Da solo non porta immagini.
+    pub video_interrotto: Option<String>,
 }
 
 /// Forma del puntatore remoto: `nascosto`, freccia locale (`predefinito`) o immagine RGBA
@@ -79,6 +84,10 @@ struct Uscita {
     sink: Option<StreamSink<FotogrammaRdp>>,
     /// Eventi arrivati prima che Dart apra il flusso (ultimo fotogramma e ultimo puntatore).
     in_attesa: Vec<FotogrammaRdp>,
+    video: Option<RegistrazioneVideo>,
+    /// Dimensioni dell'ultimo fotogramma: il video nasce con quelle.
+    dimensioni: Option<(usize, usize)>,
+    finita: bool,
 }
 
 #[frb(ignore)]
@@ -105,6 +114,7 @@ fn fotogramma(s: Schermata) -> FotogrammaRdp {
         chiuso: false,
         errore: None,
         puntatore: None,
+        video_interrotto: None,
     }
 }
 
@@ -144,7 +154,93 @@ fn puntatore(p: Puntatore) -> FotogrammaRdp {
         chiuso: false,
         errore: None,
         puntatore: Some(forma),
+        video_interrotto: None,
     }
+}
+
+/// Evento della sessione: al video in corso, se c'e', e a Dart.
+fn evento(uscita: &Mutex<Uscita>, e: EventoRdp) -> bool {
+    match e {
+        EventoRdp::Fotogramma(s) => {
+            let mut u = uscita.lock().expect("mutex");
+            let (l, a) = (usize::from(s.larghezza), usize::from(s.altezza));
+            u.dimensioni = Some((l, a));
+            if let Some(v) = &u.video {
+                v.aggiungi(&s.rgba, l, a);
+            }
+            u.consegna(fotogramma(s))
+        }
+        EventoRdp::Puntatore(p) => uscita.lock().expect("mutex").consegna(puntatore(p)),
+        EventoRdp::Fine(errore) => {
+            // Il file si completa prima di dire a Dart che la sessione e' finita.
+            uscita.lock().expect("mutex").finita = true;
+            let video = ferma(uscita);
+            uscita.lock().expect("mutex").consegna(FotogrammaRdp {
+                chiuso: true,
+                errore: errore.map(|e| e.to_string()),
+                video_interrotto: video.err().map(|e| e.to_string()),
+                ..vuoto()
+            });
+            false
+        }
+    }
+}
+
+fn vuoto() -> FotogrammaRdp {
+    FotogrammaRdp {
+        larghezza: 0,
+        altezza: 0,
+        rgba: Vec::new(),
+        chiuso: false,
+        errore: None,
+        puntatore: None,
+        video_interrotto: None,
+    }
+}
+
+/// Completa il file del video in corso, se c'e'. Il registratore esce dal mutex prima di attendere
+/// il suo thread, che per segnalare un errore ha bisogno dello stesso mutex.
+fn ferma(uscita: &Mutex<Uscita>) -> Result<()> {
+    let video = uscita.lock().expect("mutex").video.take();
+    match video {
+        Some(v) => v.chiudi().map_err(|e| anyhow!("{e}")),
+        None => Ok(()),
+    }
+}
+
+#[cfg(any(windows, test))]
+fn avvia_video<C: Codificatore>(uscita: &Arc<Mutex<Uscita>>, file: String) -> Result<()> {
+    // Resti di una registrazione interrotta da sola: il motivo e' gia' stato mostrato.
+    let _ = ferma(uscita);
+    let (larghezza, altezza) = uscita
+        .lock()
+        .expect("mutex")
+        .dimensioni
+        .ok_or_else(|| anyhow!("il desktop remoto non ha ancora mostrato nulla"))?;
+    let debole = Arc::downgrade(uscita);
+    let video = RegistrazioneVideo::avvia::<C>(file.into(), larghezza, altezza, move |e| {
+        if let Some(u) = debole.upgrade() {
+            u.lock().expect("mutex").consegna(FotogrammaRdp {
+                video_interrotto: Some(e),
+                ..vuoto()
+            });
+        }
+    })
+    .map_err(|e| anyhow!("{e}"))?;
+    let mut u = uscita.lock().expect("mutex");
+    if u.finita {
+        drop(u);
+        let _ = video.chiudi();
+        return Err(anyhow!("la sessione e' terminata"));
+    }
+    u.video = Some(video);
+    Ok(())
+}
+
+/// Vero se su questo sistema il desktop remoto si puo' registrare in video.
+#[frb(sync)]
+pub fn video_disponibile() -> bool {
+    cfg!(windows)
 }
 
 #[frb(opaque)]
@@ -174,25 +270,8 @@ impl DesktopRdp {
         };
         let uscita = Arc::new(Mutex::new(Uscita::default()));
         let u = uscita.clone();
-        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, move |e| {
-            let mut u = u.lock().expect("mutex");
-            match e {
-                EventoRdp::Fotogramma(s) => u.consegna(fotogramma(s)),
-                EventoRdp::Puntatore(p) => u.consegna(puntatore(p)),
-                EventoRdp::Fine(errore) => {
-                    u.consegna(FotogrammaRdp {
-                        larghezza: 0,
-                        altezza: 0,
-                        rgba: Vec::new(),
-                        chiuso: true,
-                        errore: errore.map(|e| e.to_string()),
-                        puntatore: None,
-                    });
-                    false
-                }
-            }
-        })
-        .map_err(|e| anyhow!("{e}"))?;
+        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, move |e| evento(&u, e))
+            .map_err(|e| anyhow!("{e}"))?;
         Ok(DesktopRdp {
             sessione: Mutex::new(Some(sessione)),
             uscita,
@@ -254,11 +333,112 @@ impl DesktopRdp {
         });
     }
 
+    /// Registra il desktop remoto in un file MP4, dall'immagine attuale in poi.
+    pub fn avvia_video(&self, file: String) -> Result<()> {
+        #[cfg(windows)]
+        {
+            avvia_video::<osf_video::Registratore>(&self.uscita, file)?;
+            if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+                s.richiedi_fotogramma();
+            }
+            Ok(())
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = file;
+            Err(anyhow!("registrazione video disponibile solo su Windows"))
+        }
+    }
+
+    /// Completa il file. Sincrona, perche' serve anche mentre l'app si chiude.
+    #[frb(sync)]
+    pub fn ferma_video(&self) -> Result<()> {
+        ferma(&self.uscita)
+    }
+
     pub fn chiudi(&self) -> Result<()> {
         let sessione = self.sessione.lock().expect("mutex").take();
         match sessione {
             Some(s) => s.chiudi().map_err(|e| anyhow!("{e}")),
             None => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use osf_video::ErroreVideo;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    /// Codificatore finto: scrive nel file quanti fotogrammi ha ricevuto; il colore 9 lo rompe.
+    struct Finto(u32, PathBuf);
+
+    impl Codificatore for Finto {
+        fn avvia(file: &Path, _: usize, _: usize) -> Result<Self, ErroreVideo> {
+            Ok(Self(0, file.into()))
+        }
+        fn fotogramma(&mut self, rgba: &[u8], _: Duration) -> Result<(), ErroreVideo> {
+            if rgba[0] == 9 {
+                return Err(ErroreVideo::Sistema("disco pieno".into()));
+            }
+            self.0 += 1;
+            Ok(())
+        }
+        fn chiudi(self, _: Duration) -> Result<(), ErroreVideo> {
+            std::fs::write(&self.1, self.0.to_string())
+                .map_err(|e| ErroreVideo::Sistema(e.to_string()))
+        }
+    }
+
+    fn immagine(c: u8) -> EventoRdp {
+        EventoRdp::Fotogramma(Schermata {
+            larghezza: 2,
+            altezza: 2,
+            rgba: vec![c; 16],
+        })
+    }
+
+    #[test]
+    fn il_video_segue_la_sessione_e_si_completa_alla_fine() {
+        let file = std::env::temp_dir().join(format!("osf-bridge-video-{}", std::process::id()));
+        let nome = || file.to_string_lossy().into_owned();
+        let u = Arc::new(Mutex::new(Uscita::default()));
+        let e = avvia_video::<Finto>(&u, nome()).unwrap_err();
+        assert!(e.to_string().contains("non ha ancora mostrato"));
+
+        evento(&u, immagine(1));
+        avvia_video::<Finto>(&u, nome()).unwrap();
+        evento(&u, immagine(2));
+        evento(&u, EventoRdp::Fine(None));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "1");
+        std::fs::remove_file(&file).unwrap();
+        let ultimo = u.lock().unwrap().in_attesa.pop().unwrap();
+        assert!(ultimo.chiuso && ultimo.video_interrotto.is_none());
+        assert!(avvia_video::<Finto>(&u, nome()).is_err(), "sessione finita");
+    }
+
+    #[test]
+    fn un_errore_del_video_arriva_a_dart_e_la_sessione_continua() {
+        let u = Arc::new(Mutex::new(Uscita::default()));
+        evento(&u, immagine(1));
+        avvia_video::<Finto>(&u, "x".into()).unwrap();
+        evento(&u, immagine(9));
+        let scade = std::time::Instant::now() + Duration::from_secs(5);
+        let motivo = loop {
+            let m = u
+                .lock()
+                .unwrap()
+                .in_attesa
+                .iter()
+                .find_map(|f| f.video_interrotto.clone());
+            if m.is_some() || std::time::Instant::now() > scade {
+                break m;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(motivo.as_deref(), Some("disco pieno"));
+        assert!(evento(&u, immagine(3)), "la sessione continua");
     }
 }

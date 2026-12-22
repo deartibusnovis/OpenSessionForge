@@ -1,0 +1,94 @@
+// Registrazione video contro un desktop remoto Windows vero, con NLA. Solo su Windows e solo con i
+// --dart-define di tool/prova_video_rdp.ps1; altrove e' saltata.
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/sessione.dart';
+import 'package:osf_app/src/rust/api/rdp.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+
+const cartella = String.fromEnvironment('OSF_VIDEO_DIR');
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  Future<void> attendi(WidgetTester t, bool Function() condizione, String cosa, {int secondi = 60}) async {
+    for (var i = 0; i < secondi * 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      if (condizione()) return;
+    }
+    final stato = find.byKey(const Key('stato-rdp')).evaluate();
+    fail('timeout: $cosa (${stato.isEmpty ? '' : (stato.single.widget as Text).data})');
+  }
+
+  testWidgets(
+    'NLA, password sbagliata, video fermato a mano e dalla disconnessione',
+    (t) async {
+      final porta = int.parse(PredefinitiRdp.porta);
+      final impronta = await sondaImprontaRdp(host: PredefinitiRdp.host, porta: porta, nla: true);
+      expect(impronta, startsWith('SHA256:'));
+
+      // Password sbagliata: l'app deve riconoscerla come tale e richiederla.
+      Object? rifiuto;
+      try {
+        final d = await DesktopRdp.connetti(
+          p: ParametriRdp(
+            host: PredefinitiRdp.host,
+            porta: porta,
+            improntaCertificato: impronta,
+            utente: PredefinitiRdp.utente,
+            password: 'sbagliata',
+            nla: true,
+          ),
+          larghezza: 1280,
+          altezza: 800,
+        );
+        await d.chiudi();
+      } catch (e) {
+        rifiuto = e;
+      }
+      expect(rifiuto, isNotNull);
+      expect(accessoRifiutato(rifiuto!), isTrue, reason: testoErrore(rifiuto));
+
+      final registratore = ComandiRegistrazione();
+      await t.pumpWidget(MaterialApp(home: PaginaDesktopRdp(registratore: registratore)));
+      await t.enterText(find.byKey(const Key('rdp:impronta certificato')), impronta);
+      await t.tap(find.byKey(const Key('connetti-rdp')));
+      await attendi(t, () => find.byKey(const Key('rdp-immagine')).evaluate().isNotEmpty, 'primo fotogramma');
+
+      // Primo video durante l'accesso, mentre lo schermo cambia; si ferma a mano.
+      const primo = '$cartella/a-mano.mp4';
+      await registratore.registra!(primo);
+      expect(registratore.registrazione.value, primo);
+      await t.pump(const Duration(seconds: 1));
+      for (var i = 0; i < 80; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(registratore.fermaRegistrazione!(), isTrue);
+      expect(registratore.registrazione.value, isNull);
+
+      // Secondo video a schermo probabilmente fermo: il file nasce comunque con l'immagine attuale e
+      // lo completa la disconnessione.
+      const secondo = '$cartella/disconnesso.mp4';
+      await registratore.registra!(secondo);
+      for (var i = 0; i < 20; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      await t.tap(find.text('Disconnetti'));
+      await attendi(t, () => find.textContaining('Disconnesso').evaluate().isNotEmpty, 'chiusura');
+      expect(registratore.registrazione.value, isNull);
+      for (final f in [primo, secondo]) {
+        expect(File(f).lengthSync(), greaterThan(1000), reason: f);
+      }
+      await t.pumpWidget(const SizedBox());
+    },
+    skip: cartella.isEmpty || !Platform.isWindows,
+    timeout: const Timeout(Duration(minutes: 4)),
+  );
+}
