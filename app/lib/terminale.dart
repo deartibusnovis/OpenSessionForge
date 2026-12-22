@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -61,6 +62,7 @@ class PaginaTerminale extends StatefulWidget {
     this.comandi,
     this.copiaSelezione,
     this.incollaDestro,
+    this.chiusa,
   });
 
   final DatiConnessione? dati;
@@ -89,6 +91,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Dice se il tasto destro incolla (sì se manca).
   final bool Function()? incollaDestro;
+
+  /// Vero mentre la scheda o l'app sono bloccate (R15): nulla di ciò che fa l'utente arriva al server.
+  final ValueListenable<bool>? chiusa;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -141,7 +146,15 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   Registrazione? _registrazione;
 
+  bool get _chiusa => widget.chiusa?.value ?? false;
+
+  void _applicaBlocco() {
+    _remoto?.blocca(si: _chiusa);
+    if (!_chiusa) TestataRiquadro.dopoSblocco(context, () => _vista.currentState?.requestKeyboard());
+  }
+
   void _registra(String percorso) {
+    if (_chiusa) throw StateError('sessione bloccata');
     _fermaRegistrazione();
     final b = terminal.buffer;
     final alternativo = terminal.isUsingAltBuffer;
@@ -192,18 +205,18 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   void _copia() {
     final s = _selezione.selection;
-    if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
+    if (s != null && !_chiusa) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
   }
 
   /// Con `chiedi` (tasto destro) mostra il testo prima di mandare degli Invio al server.
   Future<void> _incolla({bool chiedi = false}) async {
     final testo = testoDaIncollare((await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '');
-    if (testo.isEmpty || !mounted) return;
+    if (testo.isEmpty || !mounted || _chiusa) return;
     if (chiedi && testo.contains('\r')) {
       final si = await confermaIncolla(context, testo);
       if (!mounted) return;
       _vista.currentState?.requestKeyboard();
-      if (!si) return;
+      if (!si || _chiusa) return;
     }
     terminal.paste(testo);
     _selezione.clearSelection();
@@ -248,6 +261,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   void initState() {
     super.initState();
+    widget.chiusa?.addListener(_applicaBlocco);
     widget.comandi
       ?..copia = _copia
       ..incolla = _incolla
@@ -389,6 +403,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         righe: terminal.viewHeight,
         rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
       );
+      // Bloccata mentre si collegava: prima di leggere, cosi' non parte nessun passo dopo il login.
+      if (_chiusa) t.blocca(si: true);
       // I byte UTF-8 possono arrivare spezzati tra due pacchetti: decodifica a blocchi.
       final decodifica = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_SinkTerminale(_ricevi));
       final durata = Stopwatch()..start();
@@ -445,6 +461,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   @override
   void dispose() {
+    widget.chiusa?.removeListener(_applicaBlocco);
     _fermaRegistrazione(avvisa: false);
     _misura?.cancel();
     _flusso?.cancel();

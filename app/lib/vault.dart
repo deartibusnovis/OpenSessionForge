@@ -136,8 +136,9 @@ Widget _nota(String t, {Key? key, Color colore = Osf.tenue}) => Align(
 
 /// Finestra con uno o piu' campi segreti e un'operazione che puo' fallire (Argon2id impiega
 /// qualche decimo di secondo: intanto i pulsanti sono spenti). Vero se l'operazione riesce.
-class _FinestraPrincipale extends StatefulWidget {
-  const _FinestraPrincipale({
+class FinestraPrincipale extends StatefulWidget {
+  const FinestraPrincipale({
+    super.key,
     required this.chiave,
     required this.titolo,
     required this.campi,
@@ -164,10 +165,10 @@ class _FinestraPrincipale extends StatefulWidget {
   final bool conDigita;
 
   @override
-  State<_FinestraPrincipale> createState() => _FinestraPrincipaleState();
+  State<FinestraPrincipale> createState() => _FinestraPrincipaleState();
 }
 
-class _FinestraPrincipaleState extends State<_FinestraPrincipale> {
+class _FinestraPrincipaleState extends State<FinestraPrincipale> {
   late final _campi = [for (final _ in widget.campi) TextEditingController()];
   String? _errore;
   bool _inCorso = false;
@@ -257,7 +258,7 @@ class _FinestraPrincipaleState extends State<_FinestraPrincipale> {
   }
 }
 
-Future<UsoVault> _mostra(BuildContext context, Widget finestra) async {
+Future<UsoVault> mostraFinestra(BuildContext context, Widget finestra) async {
   if (!context.mounted) return UsoVault.annulla;
   final r = await showDialog<UsoVault>(context: context, barrierDismissible: false, builder: (_) => finestra);
   return r ?? UsoVault.annulla;
@@ -272,9 +273,9 @@ Future<UsoVault> chiediSblocco(BuildContext context, String? archivio, {bool con
   }
   if (statoVault(archivio: archivio).aperto) return UsoVault.usa;
   if (!context.mounted) return UsoVault.annulla;
-  final richiesta = _mostra(
+  final richiesta = mostraFinestra(
     context,
-    _FinestraPrincipale(
+    FinestraPrincipale(
       chiave: 'vault-sblocca',
       titolo: 'Sblocca il vault',
       altezza: 250,
@@ -306,9 +307,9 @@ const _avvisoPersa =
 
 /// Vero se il vault e' stato creato.
 Future<bool> chiediCreazione(BuildContext context, String? archivio) async =>
-    await _mostra(
+    await mostraFinestra(
       context,
-      _FinestraPrincipale(
+      FinestraPrincipale(
         chiave: 'vault-crea',
         titolo: 'Crea il vault',
         altezza: 350,
@@ -325,9 +326,9 @@ Future<bool> chiediCreazione(BuildContext context, String? archivio) async =>
     UsoVault.usa;
 
 Future<void> chiediCambio(BuildContext context, String? archivio) async {
-  final esito = await _mostra(
+  final esito = await mostraFinestra(
     context,
-    _FinestraPrincipale(
+    FinestraPrincipale(
       chiave: 'vault-cambia',
       titolo: 'Cambia la password principale',
       altezza: 380,
@@ -348,7 +349,7 @@ Future<void> chiediCambio(BuildContext context, String? archivio) async {
 }
 
 /// Conferma prima di inviare un segreto salvato a un host nuovo; `perche` spiega cosa e' cambiato.
-Future<UsoVault> chiediApprovazione(BuildContext context, HostVault host, String perche) => _mostra(
+Future<UsoVault> chiediApprovazione(BuildContext context, HostVault host, String perche) => mostraFinestra(
   context,
   Builder(
     builder: (ctx) => FinestraRidimensionabile(
@@ -398,7 +399,7 @@ Future<bool> chiediAltriHost(
   required String testo,
   String rifiuto = 'Solo questo host',
 }) async =>
-    await _mostra(
+    await mostraFinestra(
       context,
       Builder(
         builder: (ctx) => FinestraRidimensionabile(

@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'passi.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `compi`
+// These functions are ignored because they are not marked as `pub`: `bloccato`, `compi`, `ferma_se`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `Passi`, `RispostaDart`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `rispondi`, `rispondi`
 
@@ -20,6 +20,11 @@ Future<String> sondaImprontaSsh({required String host, required int porta}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>>
 abstract class Terminale implements RustOpaqueInterface {
+  /// Con `si` cio' che l'utente digita o incolla non arriva piu' al server. L'output continua, e
+  /// con lui le risposte automatiche del terminale, che servono ai programmi in corso.
+  /// I passi dopo il login in corso si fermano prima del prossimo invio.
+  void blocca({required bool si});
+
   Future<void> chiudi();
 
   /// Connette, autentica e apre una shell `xterm-256color`.

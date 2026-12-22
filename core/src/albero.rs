@@ -30,15 +30,21 @@ pub enum Proprieta {
     /// Suffisso DNS aggiunto ai nomi host corti (senza punto), tipicamente impostato su una
     /// cartella: Xshell non lo salva, lo prende dalla configurazione di rete del PC.
     SuffissoDns,
+    /// Minuti senza tastiera ne' mouse dopo cui la sessione si blocca (R15).
+    BloccoInattivita,
 }
 
+/// Tempi a scelta per il blocco per inattivita', in minuti. «Mai» e' [`Impostazione::Disattiva`].
+pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
+
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 5] = [
+    pub const TUTTE: [Proprieta; 6] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
         Self::Gateway,
         Self::SuffissoDns,
+        Self::BloccoInattivita,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {

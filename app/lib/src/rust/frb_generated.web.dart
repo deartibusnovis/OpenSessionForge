@@ -8,6 +8,7 @@
 
 import 'api/aggiornamento.dart';
 import 'api/albero.dart';
+import 'api/blocco.dart';
 import 'api/passi.dart';
 import 'api/rdp.dart';
 import 'api/terminale.dart';
@@ -168,6 +169,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DomandaSsh dco_decode_domanda_ssh(dynamic raw);
+
+  @protected
+  EsitoSblocco dco_decode_esito_sblocco(dynamic raw);
 
   @protected
   EsitoVault dco_decode_esito_vault(dynamic raw);
@@ -496,6 +500,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DomandaSsh sse_decode_domanda_ssh(SseDeserializer deserializer);
+
+  @protected
+  EsitoSblocco sse_decode_esito_sblocco(SseDeserializer deserializer);
 
   @protected
   EsitoVault sse_decode_esito_vault(SseDeserializer deserializer);
@@ -844,6 +851,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_domanda_ssh(DomandaSsh self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_esito_sblocco(EsitoSblocco self, SseSerializer serializer);
 
   @protected
   void sse_encode_esito_vault(EsitoVault self, SseSerializer serializer);

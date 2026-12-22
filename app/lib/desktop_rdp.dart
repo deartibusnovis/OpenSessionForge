@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,6 +38,7 @@ class PaginaDesktopRdp extends StatefulWidget {
     this.altre = false,
     this.connessa,
     this.registratore,
+    this.chiusa,
   });
 
   final DatiConnessione? dati;
@@ -54,6 +56,9 @@ class PaginaDesktopRdp extends StatefulWidget {
 
   /// Registrazione video, collegata solo dove il sistema la permette.
   final ComandiRegistrazione? registratore;
+
+  /// Vero mentre la scheda o l'app sono bloccate (R15): tastiera e mouse non arrivano al desktop.
+  final ValueListenable<bool>? chiusa;
 
   @override
   State<PaginaDesktopRdp> createState() => _PaginaDesktopRdpState();
@@ -101,6 +106,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   void initState() {
     super.initState();
+    widget.chiusa?.addListener(_applicaBlocco);
     if (videoDisponibile()) {
       widget.registratore
         ?..registra = _registra
@@ -109,7 +115,15 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
+  bool get _chiusa => widget.chiusa?.value ?? false;
+
+  void _applicaBlocco() {
+    _remoto?.blocca(si: _chiusa);
+    if (!_chiusa && _remoto != null) TestataRiquadro.dopoSblocco(context, _focus.requestFocus);
+  }
+
   Future<void> _registra(String percorso) async {
+    if (_chiusa) throw StateError('sessione bloccata');
     final d = _remoto;
     if (d == null) throw StateError('sessione non collegata');
     await d.avviaVideo(file: percorso);
@@ -197,6 +211,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         larghezza: 1280,
         altezza: 800,
       );
+      if (_chiusa) d.blocca(si: true);
       _flusso = d.fotogrammi().listen((f) {
         if (f.videoInterrotto case final motivo?) {
           _videoInterrotto(motivo);
@@ -308,6 +323,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
 
   @override
   void dispose() {
+    widget.chiusa?.removeListener(_applicaBlocco);
     _flusso?.cancel();
     // Chiudendo la sessione Rust completa anche il video.
     _remoto?.chiudi();

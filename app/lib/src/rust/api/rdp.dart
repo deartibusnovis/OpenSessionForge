@@ -26,6 +26,9 @@ abstract class DesktopRdp implements RustOpaqueInterface {
   /// Registra il desktop remoto in un file MP4, dall'immagine attuale in poi.
   Future<void> avviaVideo({required String file});
 
+  /// Con `si` tastiera e mouse non arrivano piu' al desktop remoto; immagini e video continuano.
+  void blocca({required bool si});
+
   Future<void> chiudi();
 
   /// Connette (TLS con impronta fissata) e avvia la sessione.

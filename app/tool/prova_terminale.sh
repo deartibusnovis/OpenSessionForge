@@ -19,6 +19,6 @@ mkdir -p /run/sshd
   -o PermitRootLogin=no 2>"$DIR/sshd.log" &
 PID=$!
 sleep 1
-${XVFB:-xvfb-run -a} flutter test integration_test/terminale_test.dart integration_test/albero_ssh_test.dart integration_test/passi_ssh_test.dart integration_test/viste_ssh_test.dart -d linux \
+${XVFB:-xvfb-run -a} flutter test integration_test/terminale_test.dart integration_test/albero_ssh_test.dart integration_test/passi_ssh_test.dart integration_test/viste_ssh_test.dart integration_test/blocco_ssh_test.dart -d linux \
   --dart-define=OSF_SSH_PORTA="$PORTA" --dart-define=OSF_SSH_IMPRONTA="$IMPRONTA" \
   --dart-define=OSF_SSH_PASSWORD="$PASSWORD" --dart-define=OSF_SSH_CHIAVE="$DIR/utente"
