@@ -11,9 +11,11 @@ if ($PSVersionTable.PSVersion.Major -ne 5) { throw 'Serve Windows PowerShell 5.1
 
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $Gestore = [Windows.Security.Credentials.KeyCredentialManager, Windows.Security.Credentials, ContentType = WindowsRuntime]
-$Buffer = [Windows.Security.Cryptography.CryptographicBuffer, Windows.Security.Cryptography, ContentType = WindowsRuntime]
+$Crittografia = [Windows.Security.Cryptography.CryptographicBuffer, Windows.Security.Cryptography, ContentType = WindowsRuntime]
 $Ritrovata = [Windows.Security.Credentials.KeyCredentialRetrievalResult, Windows.Security.Credentials, ContentType = WindowsRuntime]
 $Firmata = [Windows.Security.Credentials.KeyCredentialOperationResult, Windows.Security.Credentials, ContentType = WindowsRuntime]
+$TipoChiave = [Windows.Security.Credentials.KeyCredential, Windows.Security.Credentials, ContentType = WindowsRuntime]
+$Impronte = [Windows.Security.Cryptography.Core.HashAlgorithmProvider, Windows.Security.Cryptography.Core, ContentType = WindowsRuntime]
 $Attestata = [Windows.Security.Credentials.KeyCredentialAttestationResult, Windows.Security.Credentials, ContentType = WindowsRuntime]
 
 $metodi = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
@@ -22,9 +24,27 @@ $senzaEsito = $metodi | Where-Object { $_.GetParameters()[0].ParameterType.Name 
 
 function Attendi($operazione, [Type]$tipo) { $conEsito.MakeGenericMethod($tipo).Invoke($null, @($operazione)).GetAwaiter().GetResult() }
 
+# PowerShell non converte da solo un IBuffer (System.__ComObject) nel tipo chiesto dal metodo: la
+# chiamata per riflessione si'. Senza oggetto chiama un metodo statico.
+function Chiama([Type]$tipo, [string]$metodo, $oggetto, $argomento) {
+    $m = $tipo.GetMethod($metodo)
+    if (-not $m) { throw "Metodo $metodo non trovato" }
+    $o = if ($null -ne $oggetto) { $oggetto.PSObject.BaseObject }
+    , $m.Invoke($o, [object[]]@($argomento.PSObject.BaseObject))
+}
+function Esadecimale($dati) { [string](Chiama $Crittografia 'EncodeToHexString' $null $dati) }
+
 $nome = 'OpenSessionForge-prova'
 $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 Write-Output "Windows: build $($v.CurrentBuild).$($v.UBR)"
+
+# Stesso passaggio di IBuffer della firma, ma senza Hello.
+$valore = $Crittografia::GenerateRandom(32)
+$sha = $Impronte::OpenAlgorithm('SHA256')
+$uno = Esadecimale (Chiama $Impronte 'HashData' $sha $valore)
+$due = Esadecimale (Chiama $Impronte 'HashData' $sha $valore)
+if ($uno.Length -ne 64 -or $uno -cne $due -or -not $TipoChiave.GetMethod('RequestSignAsync')) { throw 'Controllo dei buffer non riuscito' }
+Write-Output 'Controllo dei buffer: ok'
 
 $disponibile = Attendi ($Gestore::IsSupportedAsync()) ([bool])
 Write-Output "Hello disponibile: $disponibile"
@@ -34,19 +54,18 @@ $creata = Attendi ($Gestore::RequestCreateAsync($nome, 'ReplaceExisting')) $Ritr
 Write-Output "Creazione chiave: $($creata.Status)"
 if ("$($creata.Status)" -ne 'Success') { exit 0 }
 try {
-    $chiave = $creata.Credential
-    $valore = $Buffer::GenerateRandom(32)
+    $credenziale = $creata.Credential
     $firme = foreach ($n in 1, 2) {
-        $f = Attendi ($chiave.RequestSignAsync($valore)) $Firmata
+        $f = Attendi (Chiama $TipoChiave 'RequestSignAsync' $credenziale $valore) $Firmata
         Write-Output "Firma ${n}: $($f.Status)" | Out-Host
-        if ("$($f.Status)" -eq 'Success') { $Buffer::EncodeToHexString($f.Result) }
+        if ("$($f.Status)" -eq 'Success') { Esadecimale $f.Result }
     }
     $firme = @($firme)
     if ($firme.Count -eq 2) {
         Write-Output "Lunghezza firma: $($firme[0].Length / 2) byte"
         Write-Output "Firme identiche: $($firme[0] -ceq $firme[1])"
     }
-    $a = Attendi ($chiave.GetAttestationAsync()) $Attestata
+    $a = Attendi ($credenziale.GetAttestationAsync()) $Attestata
     Write-Output "Attestazione TPM: $($a.Status)"
 }
 finally {
