@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/vista.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -73,7 +74,10 @@ void main() {
     await tasti(t, LogicalKeyboardKey.keyD, maiusc: true);
     await t.pump(const Duration(seconds: 1));
     expect(find.byKey(const Key('scheda:host-a (2)')), findsOneWidget);
-    int attiva() => t.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+    int attiva() => t
+        .widgetList<TestataRiquadro>(find.byType(TestataRiquadro, skipOffstage: false))
+        .toList()
+        .indexWhere((r) => r.attiva);
     expect(attiva(), 1);
     await tasti(t, LogicalKeyboardKey.tab);
     expect(attiva(), 0);

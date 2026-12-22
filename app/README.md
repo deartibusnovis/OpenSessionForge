@@ -116,12 +116,37 @@ Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sost
 - Con almeno una lista l'archivio passa alla versione 2, che la 0.1.7 non legge. La copia precedente è `archivio.v1.json`.
 - Reimportare le sessioni con «unisci» conserva i passi; con «sostituisci» si perdono, ma resta la copia.
 
+## Riquadri, griglia e schermo intero (0.1.13)
+
+Tutto sta nel menu Visualizza (R11). Ogni riquadro mostra una sessione e si può dividere ancora; la barra delle
+schede resta unica, e quelle visibili hanno il bordo blu.
+
+- «Dividi a destra» (Ctrl+Maiusc+E) e «Dividi sotto» (Ctrl+Maiusc+O) aprono un riquadro vuoto: si sceglie una scheda
+  già aperta o si fa doppio clic nell'albero. Anche con il tasto destro su una scheda («Affianca a destra»,
+  «Affianca sotto») o trascinandola sul bordo di un riquadro; al centro ne prende il posto.
+- «Griglia» (Ctrl+Maiusc+G) dispone tutte le schede aperte. Quelle che non entrano restano nella barra.
+  «Riquadro singolo» torna alla vista normale.
+- Il divisore si trascina; il doppio clic riporta a metà i due vicini, Ctrl+Maiusc+Alt+frecce lo sposta da tastiera.
+- Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
+  scheda che non si vede la mette lì.
+- Chiusa una sessione, il vicino ne prende lo spazio. Il «−» toglie il riquadro e lascia aperta la scheda. Cambiare
+  disposizione non tocca le connessioni; il server SSH riceve la misura nuova quando ci si ferma.
+- Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
+  (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
+  RDP, o portando il mouse sul bordo in alto.
+- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» le tiene ferme.
+- L'ultima disposizione con almeno due sessioni si salva in `ui.json` (percorsi e proporzioni, nessun segreto).
+  «Riapri ultima disposizione» la ricostruisce, usa le schede già aperte e collega le altre; l'avvio non apre nulla da solo.
+
+Limiti: il desktop RDP è fisso a 1280×800 e viene solo scalato. Di R11 manca la scelta fra divisori della griglia
+indipendenti per riga o per colonna (oggi per riga).
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
 Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
-i tasti vanno tutti al desktop remoto. «Chiudi tutte» e
+i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero. «Chiudi tutte» e
 «Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
 

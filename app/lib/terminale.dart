@@ -18,6 +18,7 @@ import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
+import 'package:osf_app/vista.dart';
 import 'package:xterm/xterm.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
@@ -245,6 +246,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     return KeyEventResult.handled;
   }
 
+  /// Attesa prima di mandare al server una misura nuova.
+  Timer? _misura;
+
   @override
   void initState() {
     super.initState();
@@ -408,6 +412,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
           terminal.onResize = null;
+          _misura?.cancel();
           setState(() {
             _stato = terminata ? 'Sessione terminata' : 'Connessione interrotta';
             _remoto = null;
@@ -419,14 +424,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo), utente: !_rispondeDaSolo);
       terminal.onResize = (c, r, _, _) {
         _registrazione?.estrattore.larghezza = c;
-        t.ridimensiona(colonne: c, righe: r);
+        // Mentre si trascina un divisore il server riceve solo la misura finale.
+        _misura?.cancel();
+        _misura = Timer(const Duration(milliseconds: 120), () => t.ridimensiona(colonne: c, righe: r));
       };
       setState(() {
         _remoto = t;
         widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
-      _vista.currentState?.requestKeyboard();
+      if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _vista.currentState?.requestKeyboard();
       return null;
     } catch (e) {
       if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
@@ -443,6 +450,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   void dispose() {
     _fermaRegistrazione(avvisa: false);
+    _misura?.cancel();
     _flusso?.cancel();
     _remoto?.chiudi();
     _focus.dispose();
@@ -465,12 +473,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
+      appBar: testataPagina(
+        context,
+        titolo: Text(
           widget.dati == null ? 'Terminale SSH · $_stato' : '${widget.dati!.nome} · $_stato',
           key: const Key('stato-ssh'),
         ),
-        automaticallyImplyLeading: widget.dati == null,
+        indietro: widget.dati == null,
       ),
       body: Column(
         children: [
@@ -512,7 +521,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                 ],
               ),
             )
-          else
+          else if (_passi != null || !(TestataRiquadro.of(context)?.nascosta ?? false))
             Row(
               children: [
                 Expanded(

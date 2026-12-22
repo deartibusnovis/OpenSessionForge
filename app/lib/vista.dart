@@ -1,0 +1,404 @@
+// I riquadri sullo schermo (R11): sessioni, divisori da trascinare, bersagli per le schede.
+// Ogni sessione resta nello stesso posto dell'albero dei widget e cambia solo rettangolo: dividere,
+// spostare o andare a schermo intero non tocca connessioni ne' cronologia.
+
+import 'dart:math';
+
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/riquadri.dart';
+import 'package:osf_app/tema.dart';
+
+/// La scheda che si sta trascinando.
+class SchedaTrascinata {
+  const SchedaTrascinata(this.chiave);
+  final String chiave;
+}
+
+/// Come la pagina di una sessione disegna la sua intestazione, secondo il riquadro in cui sta.
+class TestataRiquadro extends InheritedWidget {
+  const TestataRiquadro({
+    super.key,
+    required this.attiva,
+    required this.divisa,
+    required this.nascosta,
+    required this.azioni,
+    required super.child,
+  });
+
+  /// Il riquadro riceve la tastiera.
+  final bool attiva;
+
+  /// Ci sono altri riquadri: intestazione bassa, evidenziata se attiva.
+  final bool divisa;
+
+  /// Schermo intero sulla sessione: niente intestazione.
+  final bool nascosta;
+  final List<Widget> azioni;
+
+  static TestataRiquadro? of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<TestataRiquadro>();
+
+  /// Se la sessione puo' prendersi la tastiera: collegandosi non deve rubarla a un altro riquadro.
+  static bool puoPrendereTastiera(BuildContext c) => c.getInheritedWidgetOfExactType<TestataRiquadro>()?.attiva ?? true;
+
+  @override
+  bool updateShouldNotify(TestataRiquadro old) =>
+      attiva != old.attiva || divisa != old.divisa || nascosta != old.nascosta || azioni.length != old.azioni.length;
+}
+
+/// Intestazione della pagina di una sessione; `null` a schermo intero.
+PreferredSizeWidget? testataPagina(
+  BuildContext context, {
+  required Widget titolo,
+  bool indietro = false,
+  List<Widget> azioni = const [],
+}) {
+  final t = TestataRiquadro.of(context);
+  if (t?.nascosta ?? false) return null;
+  final divisa = t?.divisa ?? false;
+  return AppBar(
+    title: titolo,
+    automaticallyImplyLeading: indietro,
+    toolbarHeight: divisa ? 30 : null,
+    titleSpacing: divisa ? 10 : null,
+    backgroundColor: divisa && t!.attiva ? Osf.selezione : null,
+    actions: [...azioni, ...?t?.azioni],
+  );
+}
+
+class VistaRiquadri extends StatefulWidget {
+  const VistaRiquadri({
+    super.key,
+    required this.disposizione,
+    required this.sessioni,
+    required this.aSchermoIntero,
+    required this.vuoto,
+    required this.onAttiva,
+    required this.onTogli,
+    required this.onSchermoIntero,
+    required this.onRilascio,
+    required this.onProporzioni,
+    required this.onArea,
+  });
+
+  final Disposizione disposizione;
+
+  /// Tutte le sessioni aperte, per chiave della scheda.
+  final Map<String, ({String titolo, Widget corpo})> sessioni;
+
+  /// Scheda che occupa da sola tutta l'area.
+  final String? aSchermoIntero;
+
+  /// Contenuto di un riquadro senza scheda.
+  final Widget Function(Riquadro) vuoto;
+  final ValueChanged<Riquadro> onAttiva;
+  final ValueChanged<Riquadro> onTogli;
+  final ValueChanged<Riquadro> onSchermoIntero;
+  final void Function(String scheda, Riquadro su, Lato lato) onRilascio;
+
+  /// Un divisore e' stato lasciato in una posizione nuova.
+  final VoidCallback onProporzioni;
+  final ValueChanged<Size> onArea;
+
+  @override
+  State<VistaRiquadri> createState() => _VistaRiquadriState();
+}
+
+class _VistaRiquadriState extends State<VistaRiquadri> {
+  /// Ultima posizione di ogni sessione: una nascosta conserva la misura, cosi' il server non
+  /// riceve cambi di dimensione per una finestra che non si vede.
+  final Map<String, Rect> _ultime = {};
+  Rect? _zona;
+  Size _area = Size.zero;
+
+  ({Riquadro riquadro, Lato lato, Rect zona})? _bersaglio(Offset globale) {
+    if (widget.aSchermoIntero != null) return null;
+    final p = (context.findRenderObject()! as RenderBox).globalToLocal(globale);
+    return widget.disposizione.bersaglio(p, _area);
+  }
+
+  Widget _pulsante(Key chiave, IconData icona, String aiuto, VoidCallback premi) => IconButton(
+    key: chiave,
+    tooltip: aiuto,
+    iconSize: 15,
+    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+    padding: EdgeInsets.zero,
+    icon: Icon(icona),
+    onPressed: premi,
+  );
+
+  Widget _sessione(String chiave, String titolo, Widget corpo, Riquadro? r, Rect area) {
+    final intera = widget.aSchermoIntero == chiave;
+    final visibile = intera || (r != null && widget.aSchermoIntero == null);
+    return Positioned.fromRect(
+      key: ValueKey(chiave),
+      rect: area,
+      child: Offstage(
+        offstage: !visibile,
+        child: TickerMode(
+          enabled: visibile,
+          child: Listener(
+            onPointerDown: r == null ? null : (_) => _attiva(r),
+            child: ClipRect(
+              child: TestataRiquadro(
+                attiva: r != null && r == widget.disposizione.attivo,
+                divisa: widget.disposizione.divisa,
+                nascosta: intera,
+                azioni: [
+                  if (r != null) ...[
+                    _pulsante(
+                      Key('intero:$titolo'),
+                      Icons.fullscreen,
+                      'Schermo intero (Ctrl+Maiusc+Invio)',
+                      () => widget.onSchermoIntero(r),
+                    ),
+                    if (widget.disposizione.divisa)
+                      _pulsante(
+                        Key('togli:$titolo'),
+                        Icons.remove,
+                        'Togli il riquadro, la scheda resta aperta',
+                        () => widget.onTogli(r),
+                      ),
+                  ],
+                ],
+                child: corpo,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _attiva(Riquadro r) {
+    if (r != widget.disposizione.attivo) widget.onAttiva(r);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.disposizione;
+    return LayoutBuilder(
+      builder: (context, vincoli) {
+        _area = vincoli.biggest;
+        widget.onArea(_area);
+        final g = d.geometria(_area);
+        _ultime.removeWhere((k, _) => !widget.sessioni.containsKey(k));
+        for (final MapEntry(key: r, value: m) in g.riquadri.entries) {
+          if (r.scheda case final s?) _ultime[s] = m;
+        }
+        if (widget.aSchermoIntero case final s?) _ultime[s] = Offset.zero & _area;
+        final intero = widget.aSchermoIntero != null;
+        return DragTarget<SchedaTrascinata>(
+          onMove: (e) {
+            final b = _bersaglio(e.offset);
+            final zona = b == null || b.riquadro.scheda == e.data.chiave ? null : b.zona;
+            if (zona != _zona) setState(() => _zona = zona);
+          },
+          onLeave: (_) => setState(() => _zona = null),
+          onAcceptWithDetails: (e) {
+            setState(() => _zona = null);
+            if (_bersaglio(e.offset) case final b?) widget.onRilascio(e.data.chiave, b.riquadro, b.lato);
+          },
+          builder: (context, _, _) => Stack(
+            children: [
+              const Positioned.fill(child: ColoredBox(color: Osf.centro)),
+              for (final MapEntry(key: k, value: (:titolo, :corpo)) in widget.sessioni.entries)
+                _sessione(k, titolo, corpo, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
+              if (!intero) ...[
+                for (final MapEntry(key: r, value: m) in g.riquadri.entries)
+                  if (r.scheda == null)
+                    Positioned.fromRect(
+                      key: ObjectKey(r),
+                      rect: m,
+                      child: Listener(onPointerDown: (_) => _attiva(r), child: widget.vuoto(r)),
+                    ),
+                for (final (i, x) in g.divisori.indexed)
+                  Positioned.fromRect(
+                    key: ValueKey(('divisore', i)),
+                    rect: x.area,
+                    child: _DivisoreTrascinabile(
+                      key: Key('divisore:$i'),
+                      inRiga: x.divisione.inRiga,
+                      quota: x.divisione.pesi[x.indice] / (x.divisione.pesi[x.indice] + x.divisione.pesi[x.indice + 1]),
+                      onTrascina: (delta) => setState(() => d.trascina(x, delta)),
+                      onPareggia: () {
+                        setState(() => d.pareggia(x));
+                        widget.onProporzioni();
+                      },
+                      onFine: widget.onProporzioni,
+                    ),
+                  ),
+                if (d.divisa)
+                  Positioned.fromRect(
+                    rect: g.riquadri[d.attivo]!,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('riquadro-attivo'),
+                        decoration: BoxDecoration(border: Border.all(color: Osf.focus, width: 1.5)),
+                      ),
+                    ),
+                  ),
+                if (_zona case final z?)
+                  Positioned.fromRect(
+                    rect: z.deflate(3),
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('zona-rilascio'),
+                        decoration: BoxDecoration(
+                          color: Osf.focus.withValues(alpha: 0.25),
+                          border: Border.all(color: Osf.accento, width: 2),
+                          borderRadius: BorderRadius.circular(Osf.raggio),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Divisore tra due riquadri: si trascina, il doppio clic lo riporta a meta'. Mentre si muove
+/// mostra le proporzioni dei due vicini.
+class _DivisoreTrascinabile extends StatefulWidget {
+  const _DivisoreTrascinabile({
+    super.key,
+    required this.inRiga,
+    required this.quota,
+    required this.onTrascina,
+    required this.onPareggia,
+    required this.onFine,
+  });
+
+  final bool inRiga;
+  final double quota;
+  final ValueChanged<double> onTrascina;
+  final VoidCallback onPareggia;
+  final VoidCallback onFine;
+
+  @override
+  State<_DivisoreTrascinabile> createState() => _DivisoreTrascinabileState();
+}
+
+class _DivisoreTrascinabileState extends State<_DivisoreTrascinabile> {
+  bool _sopra = false;
+  bool _mosso = false;
+
+  void _fine() {
+    setState(() => _mosso = false);
+    widget.onFine();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final riga = widget.inRiga;
+    final acceso = _sopra || _mosso;
+    final primo = (widget.quota * 100).round();
+    return MouseRegion(
+      cursor: riga ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+      onEnter: (_) => setState(() => _sopra = true),
+      onExit: (_) => setState(() => _sopra = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onDoubleTap: widget.onPareggia,
+        onPanStart: (_) => setState(() => _mosso = true),
+        onPanUpdate: (e) => widget.onTrascina(riga ? e.delta.dx : e.delta.dy),
+        onPanEnd: (_) => _fine(),
+        onPanCancel: () => _mosso ? _fine() : null,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(child: ColoredBox(color: acceso ? Osf.focus : Osf.bordo)),
+            if (_mosso)
+              OverflowBox(
+                maxWidth: 100,
+                maxHeight: 40,
+                child: Container(
+                  key: const Key('proporzioni'),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: Osf.primario, borderRadius: BorderRadius.circular(Osf.raggio)),
+                  child: Text(
+                    '$primo : ${100 - primo}',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Barra delle schede: va a capo quando non bastano, e si riordina trascinando una scheda lungo
+/// la riga o da una riga all'altra.
+class BarraSchede extends StatefulWidget {
+  const BarraSchede({super.key, required this.schede, required this.onSposta});
+
+  final List<({String chiave, Widget vista})> schede;
+
+  /// La scheda va inserita prima di quella che ora sta al posto indicato.
+  final void Function(String chiave, int posto) onSposta;
+
+  @override
+  State<BarraSchede> createState() => _BarraSchedeState();
+}
+
+class _BarraSchedeState extends State<BarraSchede> {
+  final _righe = GlobalKey();
+  int? _posto;
+
+  /// Posizione delle schede nella barra, nell'ordine in cui si vedono.
+  List<Rect> _aree() {
+    final w = _righe.currentContext!.findRenderObject()! as RenderWrap;
+    return [for (final f in w.getChildrenAsList()) (f.parentData! as WrapParentData).offset & f.size];
+  }
+
+  int _postoIn(Offset globale) =>
+      postoNellaBarra((_righe.currentContext!.findRenderObject()! as RenderBox).globalToLocal(globale), _aree());
+
+  /// Il segno tra due schede: davanti a quella che si sposterebbe, o in fondo.
+  Rect _segno(int posto) {
+    final aree = _aree();
+    final r = posto < aree.length ? aree[posto] : aree.last;
+    return Rect.fromLTWH(max(0, (posto < aree.length ? r.left : r.right) - 1), r.top, 3, r.height);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DragTarget<SchedaTrascinata>(
+      onMove: (e) {
+        final p = _postoIn(e.offset);
+        if (p != _posto) setState(() => _posto = p);
+      },
+      onLeave: (_) => setState(() => _posto = null),
+      onAcceptWithDetails: (e) {
+        setState(() => _posto = null);
+        widget.onSposta(e.data.chiave, _postoIn(e.offset));
+      },
+      builder: (context, _, _) => Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          color: Osf.pannello,
+          border: Border(bottom: BorderSide(color: Osf.bordo)),
+        ),
+        child: Stack(
+          children: [
+            Wrap(key: _righe, children: [for (final s in widget.schede) s.vista]),
+            if (_posto case final p?)
+              Positioned.fromRect(
+                rect: _segno(p),
+                child: const IgnorePointer(
+                  child: ColoredBox(key: Key('segno-scheda'), color: Osf.focus),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

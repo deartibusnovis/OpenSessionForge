@@ -1,3 +1,10 @@
+## 0.1.13 · 2026-12-22
+
+- Sessioni affiancate: dividi a destra o sotto, anche più volte, e trascini il divisore per le proporzioni. «Griglia» dispone tutte le schede aperte.
+- Schermo intero di tutta l'app (Ctrl+Maiusc+F11) o della sola sessione (Ctrl+Maiusc+Invio), anche dentro RDP.
+- Le schede si trascinano per riordinarle, anche tra le righe, o su un riquadro. «Blocca schede» le tiene ferme.
+- «Riapri ultima disposizione» riporta riquadri e sessioni dell'ultima volta. Tutto nel menu Visualizza.
+
 ## 0.1.12 · 2026-12-22
 
 - Registrazione video delle schede RDP in un file MP4. Il video non contiene audio né puntatore del mouse.
