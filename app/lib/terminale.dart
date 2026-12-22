@@ -472,7 +472,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       appBar: testataPagina(
         context,
         titolo: Text(
-          widget.dati == null ? 'Terminale SSH · $_stato' : '${widget.dati!.nome} · $_stato',
+          widget.dati == null
+              ? 'Terminale SSH · $_stato'
+              : '${TestataRiquadro.of(context)?.nome ?? widget.dati!.nome} · $_stato',
           key: const Key('stato-ssh'),
         ),
         indietro: widget.dati == null,

@@ -382,7 +382,9 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       appBar: testataPagina(
         context,
         titolo: Text(
-          widget.dati == null ? 'Desktop RDP · $_stato' : '${widget.dati!.nome} · $_stato',
+          widget.dati == null
+              ? 'Desktop RDP · $_stato'
+              : '${TestataRiquadro.of(context)?.nome ?? widget.dati!.nome} · $_stato',
           key: const Key('stato-rdp'),
         ),
         indietro: widget.dati == null,
