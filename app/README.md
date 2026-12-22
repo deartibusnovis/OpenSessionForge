@@ -209,7 +209,9 @@ terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina
 
 ### Digitazione in diretta (0.1.22)
 
-Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma.
+Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma. Il
+riquadro si riduce e la tastiera passa al terminale (0.1.26); il testo già composto non parte e torna con il riquadro
+quando la diretta si ferma.
 
 - Una barra rossa con i nomi resta sopra i terminali, anche a schermo intero; schede e riquadri che ricevono hanno
   un'icona rossa. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».

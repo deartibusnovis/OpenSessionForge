@@ -196,6 +196,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final _diretta = Diretta();
   final _composizione = Composizione();
   bool _mostraComponi = false;
+
+  /// Riquadro ridotto dalla diretta, da rimostrare quando finisce.
+  bool _componiDopo = false;
   double _altezzaComponi = 240;
   Timer? _controlloBlocco;
 
@@ -633,7 +636,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   void _chiudiComponi() {
-    setState(() => _mostraComponi = false);
+    setState(() => _mostraComponi = _componiDopo = false);
     // Riaperto, il primo invio a più sessioni si conferma di nuovo.
     _composizione
       ..confermate = {}
@@ -678,8 +681,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     ];
     if (chi.length < 2) return _mostraErrore('Per la diretta servono almeno due sessioni collegate.');
     _diretta.avvia([for (final s in chi) s.chiave]);
+    // Si scrive nei terminali: il riquadro si toglie di mezzo e torna com'era quando la diretta finisce.
+    if (_mostraComponi) {
+      _chiudiComponi();
+      _componiDopo = true;
+    }
     _direttaInPausa ? _vaiAScheda(_schede.indexOf(chi.first)) : _tastieraAllaScheda();
   }
+
+  /// Vero se la tastiera è nel riquadro e non in un terminale.
+  bool get _staComponendo => _mostraComponi && _composizione.fuoco.hasFocus;
 
   void _fermaDiretta([String? perche]) {
     if (!_diretta.attiva) return;
@@ -1884,8 +1895,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         if (mounted) _mostraErrore('Digitazione in diretta fermata: 5 minuti senza tasti.');
       }
       ..addListener(() {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {
+          if (_diretta.attiva || !_componiDopo) return;
+          _componiDopo = false;
+          _mostraComponi = true;
+        });
       });
+    _composizione.fuoco.addListener(() {
+      if (mounted && _diretta.attiva) setState(() {});
+    });
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     widget.blocco
@@ -2806,6 +2825,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           BarraDiretta(
             nomi: [for (final s in _schedeInDiretta) s.titolo],
             inPausa: _direttaInPausa,
+            compone: _staComponendo,
             onFerma: _fermaDiretta,
           ),
         Expanded(
