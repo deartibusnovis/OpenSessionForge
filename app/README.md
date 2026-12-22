@@ -218,8 +218,20 @@ i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero.
 scheda», spenta di serie, salvata in `ui.json`.
 
 Dalla 0.1.7 il doppio clic su una scheda chiede se duplicarla o chiuderla; in Opzioni si può fissare una delle
-due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) riapre la stessa sessione con una
-connessione nuova.
+due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) apre un'altra scheda della stessa
+sessione.
+
+Dalla 0.1.20 «Duplica» in SSH usa la connessione già autenticata, come «Duplicate SSH Channel» di Xshell: apre un'altra
+shell senza chiedere password né MFA, e nessun segreto resta in memoria per questo. I passi dopo il login si eseguono
+anche nella copia.
+
+- Le schede che condividono la connessione cadono insieme se la rete si interrompe. Chiuderne una non tocca le altre: la
+  connessione si chiude con l'ultima.
+- Serve un accesso normale se la connessione è caduta, se il server non accetta altre shell (`MaxSessions` di OpenSSH,
+  di serie 10) o se host, porta o utente della sessione sono cambiati. L'app lo fa da sé.
+- «Duplica con nuova connessione» apre una scheda indipendente. È la scelta giusta con gli apparati di rete che ammettono
+  un solo canale, perché alcuni chiudono tutta la connessione alla richiesta di un secondo.
+- Una scheda bloccata non si duplica. In RDP ogni desktop richiede il suo accesso, come prima.
 
 La proprietà «profilo» si sceglie da un elenco con ricerca: ogni riga dice utente, tipo di accesso (password,
 chiave privata, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale

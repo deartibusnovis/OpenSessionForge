@@ -1,3 +1,9 @@
+## 0.1.20 · 2026-12-22
+
+- «Duplica» in SSH non chiede più la password: la nuova scheda apre un'altra shell sulla connessione già autenticata, anche con MFA. La password non viene conservata.
+- Se il server non accetta altre shell, o la connessione è caduta, si torna all'accesso normale. Lo stesso se nel frattempo host, porta o utente della sessione sono cambiati.
+- «Duplica con nuova connessione»: una scheda indipendente. Le schede che condividono la connessione, invece, cadono insieme.
+
 ## 0.1.19 · 2026-12-22
 
 - Host, utente e descrizione compaiono in cima alle proprietà della sessione con la loro origine: da Xshell, dal profilo o «modificato a mano». In questo caso vedi anche il valore sostituito e puoi ripristinarlo.
