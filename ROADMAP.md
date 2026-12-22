@@ -2,7 +2,7 @@
 
 Le fasi descrivono risultati attesi.
 
-Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04). Della fase 1 restano aperti Dashlane, RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
+Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04) e il motore dei passi dopo il login (R10), da collegare all'app. Della fase 1 restano aperti Dashlane, RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
 
 | Fase | Attività | Condizione per avanzare |
 |---|---|---|

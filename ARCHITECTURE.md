@@ -26,6 +26,16 @@ Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio.
 - Il segreto passa dal vault al protocollo dentro Rust; l'interfaccia maneggia solo riferimenti, tranne quando l'utente lo digita.
 - Dashlane sarà un provider alternativo per profilo, tramite la sua CLI.
 
+## Passi dopo il login (R10)
+
+Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole e limiti sono in [accesso/README.md](accesso/README.md).
+
+- La lista è una proprietà ereditabile con un tipo proprio (`Nodo::passi`): prima di una modifica o di uno spostamento va mostrata anche `Albero::anteprima_passi`.
+- Un passo segreto contiene solo la fonte: password del profilo o risposta propria. Il segreto è legato all'identificatore del passo, unico in tutto l'albero.
+- Il motore sta tra la shell e l'interfaccia, dentro Rust. Terminale, registrazione e agenti ricevono l'output già mascherato.
+- Con almeno una lista l'archivio passa alla versione 2, che le app precedenti rifiutano. Una copia della versione 1 resta in `archivio.v1.json`.
+- I Login Prompts si rileggono dai file di Xshell: l'archivio ne ha svuotato le risposte, anche quelle visibili.
+
 ## Accesso per agenti AI (R17)
 
 Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
