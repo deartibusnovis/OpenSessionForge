@@ -119,6 +119,25 @@ Da fare (R21), non ancora pianificato in una versione. Riferimento: finestra del
 | Doppio clic sulla scheda duplica il canale SSH | Sì | C'è: si sceglie in Opzioni, in partenza chiede ogni volta | — |
 | Non usare il Python incluso | No | Gli script non ci sono | Dipende dagli script |
 
+## Sessione persistente con tmux
+
+Molto dopo: serve quando ci sarà l'app Android, insieme al passaggio con QR (R18). Requisito R22. Niente di avviato, nemmeno la prova.
+
+**Perché.** Oggi R18 prevede che il telefono apra una connessione nuova, quindi un comando in corso resta indietro. Con tmux sul server il telefono si riaggancia alla stessa shell, che sopravvive anche alle cadute di rete.
+
+**Come.** Opzione «Sessione persistente» nel profilo, ereditabile e spenta di serie, con la modalità di controllo di tmux (`tmux -CC`): tmux passa l'output all'app senza disegnare lo schermo, così scroll, selezione e ricerca restano all'app. Il tmux normale li cambierebbe, e per questo non è il valore predefinito. Se tmux manca, per esempio su un apparato di rete, si apre la sessione normale con un avviso.
+
+**Primo passo: prova tecnica**, contro un server di laboratorio. Si va avanti solo se passano tutte:
+
+| Prova | Risultato atteso |
+|---|---|
+| Scroll, selezione e copia | Come in una sessione normale, anche con vim e htop |
+| Ricerca e registrazione (R14) | Comprendono tutto l'output, non solo la schermata |
+| Ridimensionamento | Il contenuto segue il riquadro, anche con due dispositivi di misura diversa |
+| Riaggancio dopo una caduta | Stessa shell, comando ancora in corso, nessun output perso o ripetuto |
+| Riaggancio da un secondo dispositivo | Stessa shell, e si vede chi è collegato |
+| Pulizia | Chiudendo la scheda si sceglie se terminare la shell o lasciarla. Le shell rimaste si elencano e si chiudono |
+
 ## Primo esperimento ripetibile
 
 Preparare una cartella di laboratorio con due sessioni fittizie, un override di porta e un profilo senza segreti. Eseguire il caso R02, ripetere l'importazione, confrontare i file sorgente e registrare il risultato. Estendere poi a nomi duplicati in cartelle diverse e a campi sconosciuti.
