@@ -471,10 +471,12 @@ fn ciclo(
                 }
                 Ok(Comando::RispondiAppunti(testo)) => {
                     if let Some(c) = attivo.get_svc_processor_mut::<CliprdrClient>() {
-                        let m = c.submit_format_data(appunti::risposta(testo)).map_err(|e| p(&e))?;
-                        uscite.push_back(ActiveStageOutput::ResponseFrame(
-                            attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
-                        ));
+                        // Un errore qui dice solo che il canale non e' pronto: la sessione continua.
+                        if let Ok(m) = c.submit_format_data(appunti::risposta(testo)) {
+                            uscite.push_back(ActiveStageOutput::ResponseFrame(
+                                attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
+                            ));
+                        }
                     }
                 }
                 Ok(Comando::Fotogramma) => cambiato = true,
@@ -511,8 +513,9 @@ fn ciclo(
                     }
                     continue;
                 }
-            }
-            .map_err(|e| p(&e))?;
+            };
+            // Come sopra: un problema degli appunti non chiude la sessione.
+            let Ok(m) = m else { continue };
             uscite.push_back(ActiveStageOutput::ResponseFrame(
                 attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
             ));
