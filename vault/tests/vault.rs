@@ -55,7 +55,7 @@ fn ssh(host: &str) -> Destinazione {
 
 fn con_password(c: &Cartella) -> Vault {
     let mut v = Vault::crea(&c.file(), &s(PRINCIPALE)).unwrap();
-    v.salva_password(profilo("p1"), &s(MARCATO), [ssh("host-a.example.invalid")])
+    v.salva_password(profilo("id-del-p1"), &s(MARCATO), [ssh("host-a.example.invalid")])
         .unwrap();
     v
 }
@@ -70,22 +70,28 @@ fn riapri(c: &Cartella, principale: &str) -> Result<Vault, ErroreVault> {
 fn salva_blocca_riapre() {
     let c = Cartella::new();
     let mut v = con_password(&c);
-    v.salva_passphrase(profilo("p1"), &s("passphrase-finta")).unwrap();
+    v.salva_passphrase(profilo("id-del-p1"), &s("passphrase-finta"))
+        .unwrap();
     v.blocca();
     assert!(!v.aperto());
     assert!(matches!(
-        v.password(&profilo("p1"), &ssh("host-a.example.invalid")),
+        v.password(&profilo("id-del-p1"), &ssh("host-a.example.invalid")),
         Err(ErroreVault::Chiuso)
     ));
     assert!(matches!(
-        v.salva_passphrase(profilo("p1"), &s("x")),
+        v.salva_passphrase(profilo("id-del-p1"), &s("x")),
         Err(ErroreVault::Chiuso)
     ));
 
     let v = riapri(&c, PRINCIPALE).unwrap();
-    let p = v.password(&profilo("p1"), &ssh("host-a.example.invalid")).unwrap();
+    let p = v
+        .password(&profilo("id-del-p1"), &ssh("host-a.example.invalid"))
+        .unwrap();
     assert_eq!(p.esponi(), MARCATO);
-    assert_eq!(v.passphrase(&profilo("p1")).unwrap().esponi(), "passphrase-finta");
+    assert_eq!(
+        v.passphrase(&profilo("id-del-p1")).unwrap().esponi(),
+        "passphrase-finta"
+    );
     assert_eq!(v.schede().unwrap().count(), 2);
 }
 
@@ -117,7 +123,7 @@ fn nessun_segreto_ne_nome_in_chiaro() {
     assert!(!format!("{v:?} {:?}", s(MARCATO)).contains("SEGRETO"));
     for f in fs::read_dir(&c.0).unwrap() {
         let testo = String::from_utf8(fs::read(f.unwrap().path()).unwrap()).unwrap();
-        for cercato in ["SEGRETO", "host-a", "example", "p1", "profilo", "principale"] {
+        for cercato in ["SEGRETO", "host-a", "example", "id-del-p1", "profilo", "principale"] {
             assert!(!testo.contains(cercato), "{cercato} in chiaro");
         }
     }
@@ -128,7 +134,7 @@ fn nessun_segreto_ne_nome_in_chiaro() {
 fn la_password_va_solo_agli_host_approvati() {
     let c = Cartella::new();
     let mut v = con_password(&c);
-    let p1 = profilo("p1");
+    let p1 = profilo("id-del-p1");
     assert!(v.password(&p1, &ssh(" HOST-A.example.invalid. ")).is_ok());
     for altra in [
         ssh("host-b.example.invalid"),
@@ -155,22 +161,23 @@ fn la_password_va_solo_agli_host_approvati() {
 fn elimina_i_segreti_di_un_profilo() {
     let c = Cartella::new();
     let mut v = con_password(&c);
-    v.salva_passphrase(profilo("p1"), &s("x")).unwrap();
-    v.salva_passphrase(Ambito::Sessione("p1".into()), &s("resta")).unwrap();
+    v.salva_passphrase(profilo("id-del-p1"), &s("x")).unwrap();
+    v.salva_passphrase(Ambito::Sessione("id-del-p1".into()), &s("resta"))
+        .unwrap();
     // Un passo dei comandi dopo il login (R10) segue le stesse regole di una password.
-    let passo = Ambito::Passo("p1".into());
+    let passo = Ambito::Passo("id-del-p1".into());
     v.salva_password(passo.clone(), &s("invio-finto"), [ssh("host-a.example.invalid")])
         .unwrap();
     assert!(matches!(
         v.password(&passo, &ssh("host-b.example.invalid")),
         Err(ErroreVault::HostNonApprovato(_))
     ));
-    assert_eq!(v.elimina(&profilo("p1")).unwrap(), 2);
-    assert_eq!(v.elimina(&profilo("p1")).unwrap(), 0);
+    assert_eq!(v.elimina(&profilo("id-del-p1")).unwrap(), 2);
+    assert_eq!(v.elimina(&profilo("id-del-p1")).unwrap(), 0);
     let v = riapri(&c, PRINCIPALE).unwrap();
-    assert!(matches!(v.passphrase(&profilo("p1")), Err(ErroreVault::Assente)));
+    assert!(matches!(v.passphrase(&profilo("id-del-p1")), Err(ErroreVault::Assente)));
     assert!(v.password(&passo, &ssh("host-a.example.invalid")).is_ok());
-    assert!(v.passphrase(&Ambito::Sessione("p1".into())).is_ok());
+    assert!(v.passphrase(&Ambito::Sessione("id-del-p1".into())).is_ok());
 }
 
 #[test]
@@ -187,7 +194,7 @@ fn cambio_della_password_principale() {
     assert!(matches!(riapri(&c, PRINCIPALE), Err(ErroreVault::NonSbloccato)));
     let v = riapri(&c, nuova).unwrap();
     let a = ssh("host-a.example.invalid");
-    assert_eq!(v.password(&profilo("p1"), &a).unwrap().esponi(), MARCATO);
+    assert_eq!(v.password(&profilo("id-del-p1"), &a).unwrap().esponi(), MARCATO);
 
     // Vecchia password piu' vecchia intestazione non aprono i dati nuovi.
     let mut misto = c.json();
@@ -225,7 +232,8 @@ fn file_alterato_rifiutato() {
         let mut v = buono.clone();
         altera(v.pointer_mut(campo).unwrap());
         c.scrivi(&v);
-        let esito = riapri(&c, PRINCIPALE).and_then(|v| v.password(&profilo("p1"), &ssh("host-a.example.invalid")));
+        let esito =
+            riapri(&c, PRINCIPALE).and_then(|v| v.password(&profilo("id-del-p1"), &ssh("host-a.example.invalid")));
         assert!(
             matches!(esito, Err(ErroreVault::NonSbloccato | ErroreVault::Alterato)),
             "{campo}"
@@ -239,7 +247,7 @@ fn voci_tolte_scambiate_o_vecchie_rifiutate() {
     let mut v = con_password(&c);
     let prima = c.json();
     let id1 = prima["voci"].as_object().unwrap().keys().next().unwrap().clone();
-    v.salva_password(profilo("p1"), &s("nuova-finta"), []).unwrap();
+    v.salva_password(profilo("id-del-p1"), &s("nuova-finta"), []).unwrap();
     v.salva_password(profilo("p2"), &s("altra-finta"), []).unwrap();
     let buono = c.json();
     let id2 = buono["voci"]
@@ -330,7 +338,7 @@ fn scrittura_fallita_non_cambia_lo_stato() {
     assert!(v.cambia_principale(&s(PRINCIPALE), &s("un'altra principale")).is_err());
     assert_eq!(v.schede().unwrap().count(), 1);
     let a = ssh("host-a.example.invalid");
-    assert_eq!(v.password(&profilo("p1"), &a).unwrap().esponi(), MARCATO);
+    assert_eq!(v.password(&profilo("id-del-p1"), &a).unwrap().esponi(), MARCATO);
     assert!(riapri(&c, PRINCIPALE).is_ok());
 }
 
@@ -340,7 +348,7 @@ fn segreti_vuoti_o_enormi_rifiutati() {
     let mut v = con_password(&c);
     for x in [String::new(), "x".repeat(osf_vault::SEGRETO_MASSIMO + 1)] {
         assert!(matches!(
-            v.salva_passphrase(profilo("p1"), &s(&x)),
+            v.salva_passphrase(profilo("id-del-p1"), &s(&x)),
             Err(ErroreVault::SegretoNonValido)
         ));
     }
@@ -350,7 +358,7 @@ fn segreti_vuoti_o_enormi_rifiutati() {
 fn la_dimensione_non_rivela_la_lunghezza() {
     let c = Cartella::new();
     let mut v = con_password(&c);
-    v.salva_passphrase(profilo("p1"), &s("x")).unwrap();
+    v.salva_passphrase(profilo("id-del-p1"), &s("x")).unwrap();
     let j = c.json();
     let lunghezze: Vec<usize> = j["voci"]
         .as_object()
