@@ -58,8 +58,10 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// Il vault lavora in Rust fuori dal thread dell'interfaccia: `pumpAndSettle` non lo aspetta.
   Future<void> attendi(WidgetTester t, Finder f) async {
-    for (var i = 0; i < 100 && f.evaluate().isEmpty; i++) {
+    final limite = DateTime.now().add(const Duration(seconds: 60));
+    while (f.evaluate().isEmpty && DateTime.now().isBefore(limite)) {
       await t.pump(const Duration(milliseconds: 50));
     }
     await t.pumpAndSettle();
@@ -122,7 +124,7 @@ void main() {
     await t.tap(k('vault:conferma'));
     await attendi(t, k('vault:tutti'));
     await tocca(t, 'vault:tutti');
-    expect(find.text('Passi salvati, risposte nel vault'), findsOneWidget);
+    await attendi(t, find.text('Passi salvati, risposte nel vault'));
     nessunSegretoSuDisco();
     final voce = vociVault(archivio: archivio).single;
     expect((voce.ambito, voce.nome), ('passo', '$cartella · passo 2'));

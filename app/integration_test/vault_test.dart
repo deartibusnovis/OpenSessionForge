@@ -49,15 +49,29 @@ void main() {
     await t.pump();
   }
 
-  /// Argon2id gira fuori dal thread dell'interfaccia: si attende che la finestra si chiuda.
-  Future<void> conferma(WidgetTester t, {bool riesce = true}) async {
-    await t.tap(k('vault:conferma'));
-    for (var i = 0; i < 100; i++) {
+  /// Le operazioni del vault girano in Rust fuori dal thread dell'interfaccia: `pumpAndSettle` non le
+  /// aspetta. In debug su Windows Argon2id può impiegare diversi secondi.
+  Future<void> attendi(WidgetTester t, bool Function() vero, String cosa) async {
+    final limite = DateTime.now().add(const Duration(seconds: 60));
+    while (!vero()) {
+      if (DateTime.now().isAfter(limite)) fail('$cosa: non arrivato in 60 secondi');
       await t.pump(const Duration(milliseconds: 50));
-      if (riesce ? k('vault:conferma').evaluate().isEmpty : k('vault:errore').evaluate().isNotEmpty) break;
     }
     await t.pumpAndSettle();
   }
+
+  Future<void> conferma(WidgetTester t, {bool riesce = true}) async {
+    await t.tap(k('vault:conferma'));
+    await t.pump();
+    await attendi(
+      t,
+      () => riesce ? k('vault:conferma').evaluate().isEmpty : k('vault:errore').evaluate().isNotEmpty,
+      riesce ? 'chiusura della finestra del vault' : 'errore del vault',
+    );
+  }
+
+  Future<void> salvata(WidgetTester t) =>
+      attendi(t, () => find.text('Password salvata nel vault').evaluate().isNotEmpty, 'password salvata');
 
   DatiConnessione dati(String percorso) =>
       Archivio.caricaLocale(percorso: archivio)!.connessione(percorso: percorso, archivio: archivio);
@@ -142,7 +156,7 @@ void main() {
     await scrivi(t, 'vault:ripeti', principale);
     await conferma(t);
     await tocca(t, 'vault:solo-questo');
-    expect(find.text('Password salvata nel vault'), findsOneWidget);
+    await salvata(t);
     nessunSegretoSuDisco();
 
     // La volta dopo si connette da sola; a Dart arriva solo il riferimento.
@@ -187,6 +201,7 @@ void main() {
     await tocca(t, 'cred:connetti');
     expect(c.last.ricorda, isTrue);
     if (k('vault:tutti').evaluate().isNotEmpty) await tocca(t, 'vault:tutti');
+    await salvata(t);
     final voce = vociVault(archivio: archivio).single;
     expect((voce.nome, voce.ambito), ('P', 'profilo'));
     expect(voce.approvati.length, hostDelProfilo(archivio: archivio, profilo: 'P').length);
