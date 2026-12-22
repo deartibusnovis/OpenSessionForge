@@ -1,3 +1,8 @@
+## 0.1.21 · 2026-12-22
+
+- «Colore» nel tasto destro, su cartelle, sessioni e schede: la freccia a destra apre subito i colori lì accanto, senza un'altra finestra.
+- Una scheda duplicata tiene anche il nome, il colore e il gruppo dati alla sola scheda di partenza.
+
 ## 0.1.20 · 2026-12-22
 
 - «Duplica» in SSH non chiede più la password: la nuova scheda apre un'altra shell sulla connessione già autenticata, anche con MFA. La password non viene conservata.
