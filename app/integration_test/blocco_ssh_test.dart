@@ -224,6 +224,12 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(k('chiudi:uno'));
     await t.pumpAndSettle();
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+    expect(k('scheda:uno'), findsOneWidget);
+    // Lo stesso con la X nella barra del titolo (la pagina coperta ha la sua, sotto).
+    await t.tap(k('chiudi-riquadro:uno').hitTestable());
+    await t.pumpAndSettle();
     await t.tap(k('conferma-chiudi-schede'));
     await t.pumpAndSettle();
     expect(k('scheda:uno'), findsNothing);

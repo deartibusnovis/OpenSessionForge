@@ -276,9 +276,11 @@ void main() {
     await attendi(t);
     final prima = {for (final s in barra(t)) s: riquadro(t, s)};
     expect(prima.values, everyElement(isNotNull));
-    for (final s in ['host-a', 'host-b', 'srv-rdp']) {
-      await t.tap(find.byKey(Key('chiudi:$s')));
+    // La X c'e' anche nella barra del titolo, con altri riquadri e da sola.
+    for (final x in ['chiudi-riquadro:host-a', 'chiudi:host-b', 'chiudi-riquadro:srv-rdp']) {
+      await t.tap(find.byKey(Key(x)));
       await attendi(t);
+      expect(barra(t), isNot(contains(x.split(':').last)));
     }
     expect(barra(t), isEmpty);
     await menu(t, ['Visualizza', 'Riapri ultima disposizione']);

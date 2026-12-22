@@ -155,6 +155,7 @@ class VistaRiquadri extends StatefulWidget {
     required this.vuoto,
     required this.onAttiva,
     required this.onTogli,
+    required this.onChiudi,
     required this.onSchermoIntero,
     required this.onRilascio,
     required this.onProporzioni,
@@ -178,6 +179,9 @@ class VistaRiquadri extends StatefulWidget {
   final Widget Function(Riquadro) vuoto;
   final ValueChanged<Riquadro> onAttiva;
   final ValueChanged<Riquadro> onTogli;
+
+  /// Chiude la scheda con questa chiave, come la X nella barra delle schede.
+  final ValueChanged<String> onChiudi;
   final ValueChanged<Riquadro> onSchermoIntero;
   final void Function(String scheda, Riquadro su, Lato lato) onRilascio;
 
@@ -245,6 +249,12 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                         'Togli il riquadro, la scheda resta aperta',
                         () => widget.onTogli(r),
                       ),
+                    pulsanteRiquadro(
+                      Key('chiudi-riquadro:$titolo'),
+                      Icons.close,
+                      'Chiudi la sessione',
+                      () => widget.onChiudi(chiave),
+                    ),
                   ],
                 ],
                 child: corpo,

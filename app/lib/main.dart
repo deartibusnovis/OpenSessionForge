@@ -3270,6 +3270,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             vuoto: _riquadroVuoto,
             onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
             onTogli: (r) => _cambiaVista(() => _vista.togli(r)),
+            onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
             onSchermoIntero: (r) {
               _cambiaVista(() => _vista.attivo = r);
               _schermoIntero(SchermoIntero.sessione);

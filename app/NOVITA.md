@@ -1,3 +1,7 @@
+## 0.1.35 · 2026-12-23
+
+- La X per chiudere è anche nella barra del titolo di ogni sessione, accanto a schermo intero e riduci. Fa le stesse cose della X sulla scheda: se la sessione è bloccata e collegata, o sta copiando file, chiede conferma.
+
 ## 0.1.34 · 2026-12-22
 
 - Installer per Windows: installa l'app per il tuo utente, senza diritti di amministratore, con la voce nel menu Start e, se vuoi, l'icona sul Desktop. Lo zip resta come versione portatile.
