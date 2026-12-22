@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -95,6 +96,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
   bool _chiudiConUltima = false;
+
+  /// Opzione: effetto del doppio clic su una scheda.
+  DoppioClic _doppioClic = DoppioClic.chiedi;
+
+  /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
+  /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
+  (_Scheda, DateTime)? _ultimoClic;
   late final AppLifecycleListener _cicloVita;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
@@ -222,13 +230,39 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Menu del tasto destro su una scheda.
-  Future<void> _menuScheda(_Scheda s, Offset dove) async {
-    final voci = [
-      _voceRegistra(s),
-      VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
-      VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
-      VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
-    ];
+  Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
+    _voceRegistra(s),
+    VoceMenu('Duplica', azione: () => _duplicaScheda(s)),
+    VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
+    VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
+    VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
+  ]);
+
+  /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
+  void _clicScheda(_Scheda s, Offset dove) {
+    final (ora, prima) = (DateTime.now(), _ultimoClic);
+    _vaiAScheda(_schede.indexOf(s));
+    if (prima == null || prima.$1 != s || ora.difference(prima.$2) > kDoubleTapTimeout) {
+      _ultimoClic = (s, ora);
+      return;
+    }
+    _ultimoClic = null;
+    void chiudi() => _chiudiScheda(_schede.indexOf(s));
+    switch (_doppioClic) {
+      case DoppioClic.duplica:
+        _duplicaScheda(s);
+      case DoppioClic.chiudi:
+        chiudi();
+      case DoppioClic.chiedi:
+        _mostraVoci(s, dove, [
+          VoceMenu('Duplica', azione: () => _duplicaScheda(s)),
+          VoceMenu('Chiudi', azione: chiudi),
+        ]);
+    }
+  }
+
+  /// Menu a comparsa su una scheda; la scelta vale solo se la scheda e' ancora aperta.
+  Future<void> _mostraVoci(_Scheda s, Offset dove, List<VoceMenu> voci) async {
     final scelta = await showMenu<VoceMenu>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
@@ -342,19 +376,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   });
 
-  void _duplicaScheda() {
-    final percorso = _schede[_attiva].percorso;
+  void _duplicaScheda([_Scheda? s]) {
+    final percorso = (s ?? _schede[_attiva]).percorso;
     for (final v in _voci) {
       if (v.percorso == percorso) return _apri(v);
     }
+    _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
   }
 
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
   Future<void> _opzioni() async {
-    final scelta = await chiediOpzioni(context, chiudiConUltima: _chiudiConUltima);
+    final scelta = await chiediOpzioni(context, (chiudiConUltima: _chiudiConUltima, doppioClic: _doppioClic));
     if (scelta == null || !mounted) return;
-    setState(() => _chiudiConUltima = scelta);
+    setState(() {
+      _chiudiConUltima = scelta.chiudiConUltima;
+      _doppioClic = scelta.doppioClic;
+    });
     _salvaUi();
   }
 
@@ -528,7 +566,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         key: Key('scheda:${sc.titolo}'),
         color: attiva ? Osf.centro : Colors.transparent,
         child: InkWell(
-          onTap: () => _vaiAScheda(i),
+          onTapUp: (e) => _clicScheda(sc, e.globalPosition),
           onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
           child: Container(
             height: 34,
@@ -631,6 +669,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraAlbero = dati['albero'] as bool? ?? true;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
+      _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
@@ -653,6 +692,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
           'chiudiConUltima': _chiudiConUltima,
+          'doppioClic': _doppioClic.name,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
