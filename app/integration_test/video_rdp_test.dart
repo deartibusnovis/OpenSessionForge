@@ -95,7 +95,7 @@ void main() {
         await t.pump(const Duration(milliseconds: 100));
         copiato = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
       }
-      expect(copiato, 'appunti dal server');
+      expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
 
       await t.tap(find.text('Disconnetti'));
       await attendi(t, () => find.textContaining('Disconnesso').evaluate().isNotEmpty, 'chiusura');
