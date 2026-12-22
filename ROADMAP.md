@@ -52,9 +52,11 @@ Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia l
 
 **Decisione aperta:** la distribuzione di riferimento, da cui dipende il formato del pacchetto (per esempio AppImage, `.deb` o `.rpm`).
 
-## Opzioni generali e avvio
+## Opzioni come in Xshell
 
-Da fare (R21), non ancora pianificato in una versione. Riferimento: scheda «General» delle opzioni di Xshell 8. Stato verificato nel codice il 22 dicembre 2026.
+Da fare (R21), non ancora pianificato in una versione. Riferimento: finestra delle opzioni di Xshell 8, una scheda per volta. Stato verificato nel codice il 22 dicembre 2026. «In uso» indica le scelte attive in Xshell, da cui partire per i valori proposti.
+
+### Generali e avvio (scheda «General»)
 
 | Opzione di Xshell | Oggi nell'app | Da fare |
 |---|---|---|
@@ -67,6 +69,55 @@ Da fare (R21), non ancora pianificato in una versione. Riferimento: scheda «Gen
 | All'avvio: un gruppo di sessioni | I gruppi raccolgono schede già aperte | Scegliere che cosa si apre: una cartella dell'albero, un gruppo salvato o un'area di lavoro |
 | Protocollo predefinito della barra indirizzi | La barra indirizzi non c'è | Decidere prima se aggiungerla, poi il protocollo predefinito |
 | Richiesta delle credenziali SSH con più sessioni insieme | Una finestra per ogni sessione a cui mancano | Scegliere tra finestra e richiesta dentro il terminale, almeno quando se ne aprono più insieme |
+
+### Terminale (scheda «Terminal»)
+
+| Opzione di Xshell | In uso | Oggi nell'app | Da fare |
+|---|---|---|---|
+| Tasto centrale | Incolla | Manca | Scegliere tra niente e incolla |
+| Tasto destro | Apre il menu | Incolla, si può spegnere | Aggiungere il menu nel terminale e la scelta tra menu e incolla |
+| Ctrl+clic sposta il cursore del terminale | Sì | Manca | Opzione. Da conciliare con Ctrl+clic sui link |
+| Link cliccabili, con elenco dei prefissi | Sì, con Ctrl+clic | Manca | Riconoscere gli indirizzi, aprirli con Ctrl+clic e mostrare la destinazione prima di aprire |
+| Delimitatori del doppio clic, con ripristino | Elenco esteso | Elenco fisso e più corto | Elenco modificabile |
+| Maiusc+doppio clic seleziona per delimitatori invece che per spazi | Sì | Il doppio clic usa sempre i delimitatori | Doppio clic per spazi e Maiusc+doppio clic per delimitatori, a scelta |
+| Copia automatica della selezione | Sì | C'è, si può spegnere | — |
+| Tabulazioni convertite in spazi | Sì | Manca come opzione | Verificare che cosa si copia oggi, poi decidere |
+| A capo finale incluso nella copia | No | Manca come opzione | Opzione |
+| Spazi finali tolti dalla copia | No | Manca come opzione | Opzione |
+| Solo caratteri, senza spazi vuoti | No | Manca come opzione | Opzione |
+| Incolla di più righe | Diretto | Mostra il testo e chiede conferma, sempre | Scegliere tra conferma e incolla diretto. La conferma resta il valore predefinito: ogni a capo può eseguire un comando |
+
+### Avanzate (scheda «Advanced»)
+
+| Opzione di Xshell | In uso | Oggi nell'app | Da fare |
+|---|---|---|---|
+| Passa alla tastiera inglese con Esc | No | Manca | Valutare se serve |
+| Pulsante di selezione rapida per copiare e scaricare file | Sì | Manca | Definire che cosa offre, poi decidere |
+| Non aggiornare subito le evidenziazioni | No | Le evidenziazioni non ci sono | Dipende dalle evidenziazioni |
+| Colori a 24 bit | No | Sempre attivi | — |
+| Disattiva lo zoom con Ctrl+rotella | No | Lo zoom c'è, non si può spegnere | Opzione per spegnerlo |
+| Apri in un editor il testo della stampa da terminale | No | Manca | Valutare se serve |
+| Scheda nuova come shell locale | No | Manca la shell locale | Decidere prima se aggiungerla |
+| Icona nell'area di notifica riducendo a icona o all'avvio | No | Manca | Opzione |
+| Schede visibili a schermo intero | Sì | Sì a schermo intero dell'app, no per la sola sessione | — |
+| Barra di scorrimento nascosta a schermo intero | Sì | Il terminale non ha una barra di scorrimento | Se si aggiunge, nasconderla a schermo intero |
+| Barra del titolo a schermo intero | Sì | Una barra per uscire, che compare in alto con il mouse | — |
+| Finestre sovrapposte adattate alla finestra | Sì | Non ci sono finestre sovrapposte: riquadri e griglia (R11) | — |
+| Avvio insieme a Windows | No | Manca | Opzione, da collegare all'installer (R20) |
+| Finestra delle sessioni all'avvio | No | L'elenco delle sessioni è un pannello, e la scelta si ricorda | — |
+| Menu con il tasto Alt | No | Alt arriva al server | Opzione, spenta in partenza |
+| Nome della sessione disconnessa nella scheda | Sì | La scheda resta con il suo nome se cade la connessione | — |
+| Più sessioni in una sola finestra | Sì | Sempre così | — |
+| Conferma uscendo dall'app | Sì | Manca: «Esci» chiude senza chiedere | Chiedere conferma se c'è una connessione attiva |
+| Conferma chiudendo una sessione | Sì | Solo chiudendo più schede insieme, una bloccata o una che copia file | Opzione anche per la singola scheda collegata |
+| Torna alla shell locale a connessione chiusa | Sì | Manca la shell locale. La scheda si chiude con la shell, resta se cade la connessione | Decidere insieme alla shell locale |
+| Svuota la cronologia a connessione chiusa | No | Manca | Opzione |
+| Salvataggio automatico delle modifiche alla sessione | Sì | Sempre, con «Annulla» | — |
+| Processo unico | No | Sempre un solo processo | — |
+| Trasferimento file in una scheda SFTP | No | Sempre in una scheda dell'app (R08) | — |
+| Esci quando si chiudono tutte le schede insieme, o l'ultima | No | C'è una sola opzione, spenta in partenza | — |
+| Doppio clic sulla scheda duplica il canale SSH | Sì | C'è: si sceglie in Opzioni, in partenza chiede ogni volta | — |
+| Non usare il Python incluso | No | Gli script non ci sono | Dipende dagli script |
 
 ## Primo esperimento ripetibile
 
