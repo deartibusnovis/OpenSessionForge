@@ -1,0 +1,36 @@
+name: vault
+
+on:
+  push:
+    paths: ["vault/**", ".github/workflows/vault.yml"]
+  pull_request:
+    paths: ["vault/**", ".github/workflows/vault.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: vault
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+
+  audit:
+    # Advisory RustSec (CVE) sulle dipendenze del vault.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --file vault/Cargo.lock
