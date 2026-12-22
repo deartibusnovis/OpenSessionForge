@@ -83,10 +83,18 @@ void main() {
     expect(attiva(), 0);
 
     // Doppio clic su una scheda: chiede se duplicarla o chiuderla. Due clic lenti non bastano.
+    // Conta quando si e' premuto, non quando l'app risponde: qui l'app resta ferma tra i due clic.
+    var orario = const Duration(seconds: 1);
     Future<void> clic(String scheda, {int volte = 2}) async {
+      orario += const Duration(seconds: 1);
       for (var n = 0; n < volte; n++) {
-        await t.tap(find.descendant(of: find.byKey(Key('scheda:$scheda')), matching: find.text(scheda)));
+        final g = await t.createGesture();
+        final dove = t.getCenter(find.descendant(of: find.byKey(Key('scheda:$scheda')), matching: find.text(scheda)));
+        await g.down(dove, timeStamp: orario);
+        await g.up(timeStamp: orario + const Duration(milliseconds: 40));
+        orario += const Duration(milliseconds: 150);
         await t.pump(const Duration(milliseconds: 50));
+        if (n == 0) sleep(const Duration(milliseconds: 400));
       }
       await t.pump(const Duration(seconds: 1));
     }
@@ -104,10 +112,8 @@ void main() {
     final duplica = find.byKey(const Key('scheda-menu:Duplica'));
     await clic('host-a (2)', volte: 1);
     expect(attiva(), 1);
-    await Future<void>.delayed(const Duration(milliseconds: 400));
     await clic('host-a (2)', volte: 1);
     expect(duplica, findsNothing);
-    await Future<void>.delayed(const Duration(milliseconds: 400));
     await clic('host-a (2)');
     await t.tap(duplica);
     await t.pump(const Duration(seconds: 1));
