@@ -273,6 +273,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       aggiornaMenu();
     });
     registratore?.registrazione.addListener(aggiornaMenu);
+    registratore?.inAvvio.addListener(aggiornaMenu);
     comandi?.passi.addListener(aggiornaMenu);
     comandi
       ?..digitato = ((d) => _ripeti(id, d))
@@ -814,6 +815,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         : null,
   );
 
+  /// Connessione non riuscita, annullata o caduta.
+  bool _riconnettibile(_Scheda? s) =>
+      s?.registratore?.riconnetti != null && !s!.connessa.value && !s.bloccata && !s.registratore!.inAvvio.value;
+
+  /// Nella stessa scheda: posizione, nome, colore e gruppo restano.
+  VoceMenu _voceRiconnetti(_Scheda? s) => VoceMenu(
+    'Riconnetti',
+    id: 'riconnetti',
+    azione: !_riconnettibile(s)
+        ? null
+        : () {
+            _vaiAScheda(_schede.indexOf(s!));
+            s.registratore?.riconnetti?.call();
+          },
+  );
+
   VoceMenu _voceBlocca(_Scheda? s) => VoceMenu(
     'Blocca sessione...',
     id: 'blocca-sessione',
@@ -946,6 +963,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Menu del tasto destro su una scheda.
   Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
+    if (_riconnettibile(s)) _voceRiconnetti(s),
     _voceRegistra(s),
     if (s.protocollo == 'SSH') _voceRiesegui(s),
     _voceBlocca(s),
@@ -1608,6 +1626,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'Schede',
         figli: [
+          _voceRiconnetti(scheda),
           _voceRegistra(scheda),
           _voceRiesegui(scheda),
           _voceBlocca(scheda),

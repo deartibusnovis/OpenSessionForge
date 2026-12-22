@@ -351,7 +351,8 @@ si controlla dall'intestazione: se manca, è pubblico o ha un formato non ricono
 blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
-entro 2 secondi, resta aperta con l'output. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
+da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
+rifà la connessione nella stessa scheda SSH o RDP. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
 Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensionano e ricordano la dimensione
 (`finestre.json`).
 

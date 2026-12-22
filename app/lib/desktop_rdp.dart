@@ -116,6 +116,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     widget.chiusa?.addListener(_applicaBlocco);
     _focus.addListener(_aggiornaAttiva);
     _finestra = AppLifecycleListener(onStateChange: (_) => _aggiornaAttiva());
+    widget.registratore?.riconnetti = _avviaDaAlbero;
     if (videoDisponibile()) {
       widget.registratore
         ?..registra = _registra
@@ -172,8 +173,24 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Registrazione interrotta: $motivo')));
   }
 
-  /// Sessione dall'albero: certificato (noto o confermato), credenziali, connessione con NLA.
+  /// Un tentativo già in corso, con le sue finestre aperte.
+  bool _avvio = false;
+
   Future<void> _avviaDaAlbero({bool altre = false}) async {
+    final avvio = widget.registratore?.inAvvio;
+    if (_avvio) return;
+    _avvio = true;
+    avvio?.value = true;
+    try {
+      await _collega(altre: altre);
+    } finally {
+      _avvio = false;
+      avvio?.value = false;
+    }
+  }
+
+  /// Sessione dall'albero: certificato (noto o confermato), credenziali, connessione con NLA.
+  Future<void> _collega({bool altre = false}) async {
     final d = widget.rileggi?.call() ?? widget.dati!;
     setState(() => _stato = 'Verifica certificato...');
     final impronta = await improntaConfermata(
