@@ -115,6 +115,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   bool _avvisaVersioni = true;
   String? _versioneSaltata;
 
+  /// Il testo selezionato nel terminale va subito negli appunti.
+  bool _copiaSelezione = true;
+
   /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
   /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
   (_Scheda, Duration)? _ultimoClic;
@@ -177,6 +180,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         altre: altre,
         senzaPassi: senzaPassi,
         comandi: comandi,
+        copiaSelezione: () => _copiaSelezione,
         connessa: connessa,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
@@ -449,12 +453,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       chiudiConUltima: _chiudiConUltima,
       doppioClic: _doppioClic,
       avvisaVersioni: _avvisaVersioni,
+      copiaSelezione: _copiaSelezione,
     ));
     if (scelta == null || !mounted) return;
     setState(() {
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
       _avvisaVersioni = scelta.avvisaVersioni;
+      _copiaSelezione = scelta.copiaSelezione;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -786,6 +792,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraAlbero = dati['albero'] as bool? ?? true;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
+      _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
       _versioneSaltata = dati['versioneSaltata'] as String?;
@@ -816,6 +823,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'doppioClic': _doppioClic.name,
           'avvisaVersioni': _avvisaVersioni,
           'versioneSaltata': ?_versioneSaltata,
+          'copiaSelezione': _copiaSelezione,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'riepilogo': _mostraRiepilogo,
