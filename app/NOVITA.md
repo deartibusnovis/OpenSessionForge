@@ -1,6 +1,12 @@
-## 0.1.11 · 2026-12-22
+## 0.1.12 · 2026-12-22
 
 - Registrazione video delle schede RDP in un file MP4. Il video non contiene audio né puntatore del mouse.
+
+## 0.1.11 · 2026-12-22
+
+- Riepilogo sotto l'albero: un clic su nome, host, utente, protocollo, porta o descrizione li modifica sul posto. Accesso apre la scelta del profilo.
+- Un host nuovo chiede conferma prima di ricevere una password dal vault. Un utente diverso da quello del profilo ha una password sua.
+- Profili di autenticazione: un clic su «n sessioni» mostra quali sono, con ricerca e salto nell'albero.
 
 ## 0.1.10 · 2026-12-22
 

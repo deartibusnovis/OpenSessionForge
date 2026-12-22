@@ -164,6 +164,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DatiConnessione dco_decode_dati_connessione(dynamic raw);
 
   @protected
+  DatoModificabile dco_decode_dato_modificabile(dynamic raw);
+
+  @protected
   DomandaSsh dco_decode_domanda_ssh(dynamic raw);
 
   @protected
@@ -201,6 +204,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChiaveNota> dco_decode_list_chiave_nota(dynamic raw);
+
+  @protected
+  List<DatoModificabile> dco_decode_list_dato_modificabile(dynamic raw);
 
   @protected
   List<DomandaSsh> dco_decode_list_domanda_ssh(dynamic raw);
@@ -486,6 +492,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DatiConnessione sse_decode_dati_connessione(SseDeserializer deserializer);
 
   @protected
+  DatoModificabile sse_decode_dato_modificabile(SseDeserializer deserializer);
+
+  @protected
   DomandaSsh sse_decode_domanda_ssh(SseDeserializer deserializer);
 
   @protected
@@ -523,6 +532,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChiaveNota> sse_decode_list_chiave_nota(SseDeserializer deserializer);
+
+  @protected
+  List<DatoModificabile> sse_decode_list_dato_modificabile(SseDeserializer deserializer);
 
   @protected
   List<DomandaSsh> sse_decode_list_domanda_ssh(SseDeserializer deserializer);
@@ -828,6 +840,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_dati_connessione(DatiConnessione self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dato_modificabile(DatoModificabile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_domanda_ssh(DomandaSsh self, SseSerializer serializer);
 
   @protected
@@ -865,6 +880,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_chiave_nota(List<ChiaveNota> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_dato_modificabile(List<DatoModificabile> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_domanda_ssh(List<DomandaSsh> self, SseSerializer serializer);

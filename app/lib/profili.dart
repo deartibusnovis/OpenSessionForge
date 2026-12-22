@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
+import 'package:osf_app/sessioni_profilo.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
 
@@ -48,23 +49,37 @@ Future<String?> modificaProfilo(
   return r.nome;
 }
 
-/// Finestra con l'elenco dei profili. Restituisce true se qualcosa e' cambiato.
+/// Finestra con l'elenco dei profili. `onVai` riceve il percorso di una sessione scelta tra quelle
+/// che usano un profilo, a finestra chiusa. Restituisce true se qualcosa e' cambiato.
 Future<bool> gestisciProfili(
   BuildContext context,
   Archivio archivio,
   String? percorsoArchivio, {
   required String cartellaXshell,
+  required ValueChanged<String> onVai,
 }) async {
+  String? vai;
   final cambiato = await showDialog<bool>(
     context: context,
-    builder: (_) =>
-        _GestioneProfili(archivio: archivio, percorsoArchivio: percorsoArchivio, cartellaXshell: cartellaXshell),
+    builder: (_) => _GestioneProfili(
+      archivio: archivio,
+      percorsoArchivio: percorsoArchivio,
+      cartellaXshell: cartellaXshell,
+      onVai: (p) => vai = p,
+    ),
   );
+  if (vai case final p?) onVai(p);
   return cambiato ?? false;
 }
 
 class _GestioneProfili extends StatefulWidget {
-  const _GestioneProfili({required this.archivio, required this.percorsoArchivio, required this.cartellaXshell});
+  const _GestioneProfili({
+    required this.archivio,
+    required this.percorsoArchivio,
+    required this.cartellaXshell,
+    required this.onVai,
+  });
+  final ValueChanged<String> onVai;
   final String cartellaXshell;
   final Archivio archivio;
   final String? percorsoArchivio;
@@ -113,6 +128,13 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
     if (!fatto || !mounted) return;
     _cambiato = true;
     setState(_ricarica);
+  }
+
+  Future<void> _sessioni(ProfiloAuth p) async {
+    final percorso = await mostraSessioniProfilo(context, widget.archivio, p.nome);
+    if (percorso == null || !mounted) return;
+    widget.onVai(percorso);
+    Navigator.pop(context, _cambiato);
   }
 
   void _elimina(ProfiloAuth p) {
@@ -166,13 +188,21 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                           dense: true,
                           title: Text(p.nome),
                           subtitle: Text(
-                            '${descriviProfilo(p)} · ${p.sessioni} sessioni',
+                            descriviProfilo(p),
                             style: TextStyle(color: p.manca.isNotEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
                           ),
                           onTap: () => _modifica(p),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              TextButton(
+                                key: Key('sessioni-profilo:${p.nome}'),
+                                onPressed: p.sessioni == 0 ? null : () => _sessioni(p),
+                                child: Text(
+                                  p.sessioni == 1 ? '1 sessione' : '${p.sessioni} sessioni',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ),
                               IconButton(
                                 key: Key('modifica-profilo:${p.nome}'),
                                 iconSize: 16,

@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ambito_risposta`, `applica_modifiche`, `cerca`, `da`, `descrivi_passi`, `lista_di`, `lista`, `modifiche_passi`, `modifiche`, `nodo_di`, `nome_passo`, `riferimento`, `sequenza`
+// These functions are ignored because they are not marked as `pub`: `ambito_risposta`, `applica_modifiche`, `cerca`, `da`, `descrivi_passi`, `lista_di`, `lista`, `modifiche_passi`, `modifiche`, `nodo_di`, `nome_passo`, `password_propria`, `riferimento`, `sequenza`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
 
 /// Identificatore per un passo aggiunto nell'editor.
