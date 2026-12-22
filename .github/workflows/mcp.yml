@@ -1,0 +1,42 @@
+name: mcp
+
+on:
+  push:
+    branches: [main]
+    paths: ["mcp/**", ".github/workflows/mcp.yml"]
+  pull_request:
+    paths: ["mcp/**", ".github/workflows/mcp.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --features app -- -D warnings
+      - run: cargo test --features app
+
+  audit:
+    # Advisory RustSec (CVE) sulle dipendenze del modulo.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-audit
+      - run: cargo audit --file mcp/Cargo.lock

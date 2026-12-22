@@ -1,0 +1,33 @@
+[package]
+name = "osf-mcp"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+description = "OpenSessionForge: sessioni in sola lettura per agenti AI, via MCP (R17)"
+publish = false
+
+[features]
+# La parte dentro l'app: ascolta su named pipe o socket Unix. Il ponte non ne ha bisogno.
+app = ["dep:tokio", "dep:windows"]
+
+# Il ponte che i client MCP avviano: stdio da una parte, canale locale dell'app dall'altra.
+[[bin]]
+name = "osf-mcp"
+
+[dependencies]
+getrandom = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["net", "rt", "time", "sync", "io-util", "macros"], optional = true }
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Threading",
+], optional = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
