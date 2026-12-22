@@ -1,3 +1,9 @@
+## 0.1.15 · 2026-12-22
+
+- Colore e gruppo per cartelle, sessioni e singole schede: tasto destro nell'albero o sulla scheda. Le sessioni li ereditano, per esempio produzione rossa e test verde.
+- Le schede dello stesso gruppo stanno vicine, con un'etichetta: un clic comprime il gruppo, il tasto destro lo mette in griglia o lo chiude.
+- Il colore si vede sulla scheda, nell'albero e sul bordo del riquadro. Ogni scheda può avere anche un nome suo.
+
 ## 0.1.14 · 2026-12-22
 
 - Appunti condivisi con i desktop RDP, solo testo: copi sul PC e incolli nel desktop remoto, e viceversa. Vale per la sola scheda attiva.

@@ -141,6 +141,20 @@ schede resta unica, e quelle visibili hanno il bordo blu.
 Limiti: il desktop RDP è fisso a 1280×800 e viene solo scalato. Di R11 manca la scelta fra divisori della griglia
 indipendenti per riga o per colonna (oggi per riga).
 
+## Colori e gruppi (0.1.15)
+
+Colore e gruppo (R13) sono proprietà ereditabili come le altre (R02): si impostano con il tasto destro su una cartella o
+una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». Le schede aperte si aggiornano subito.
+
+- Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
+- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
+  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo» e «Chiudi il gruppo».
+- Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
+  all'ereditato. La sessione nell'albero non cambia.
+- «Riapri ultima disposizione» riporta anche nome, colore e gruppo dati alle singole schede (`ultimiAspetti` in `ui.json`).
+- Con almeno un colore o un gruppo nell'albero l'archivio passa alla versione 5, che le app precedenti non leggono. La copia
+  di prima resta accanto, con il numero della sua versione (per esempio `archivio.v3.json`).
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le

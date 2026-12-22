@@ -33,19 +33,25 @@ pub enum Proprieta {
     /// Appunti condivisi con il desktop remoto, solo RDP: [`APPUNTI_DUE_VERSI`] o
     /// [`APPUNTI_VERSO_SERVER`]. Disattivata = niente appunti condivisi.
     Appunti,
+    /// Colore con cui riconoscere le schede della sessione (R13): uno dei nomi in [`dati::COLORI`].
+    Colore,
+    /// Gruppo in cui stanno le schede della sessione (R13).
+    Gruppo,
 }
 
 pub const APPUNTI_DUE_VERSI: &str = "due versi";
 pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 6] = [
+    pub const TUTTE: [Proprieta; 8] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
         Self::Gateway,
         Self::SuffissoDns,
         Self::Appunti,
+        Self::Colore,
+        Self::Gruppo,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
@@ -628,6 +634,9 @@ impl Albero {
                         nodo: nodo.clone(),
                         proprieta: *proprieta,
                     });
+                }
+                if let Impostazione::Fissa(v) = impostazione {
+                    dati::controlla_valore(*proprieta, v).map_err(Errore::NonValido)?;
                 }
                 match impostazione {
                     Impostazione::Eredita => n.proprieta.remove(proprieta),

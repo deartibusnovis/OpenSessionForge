@@ -23,6 +23,7 @@ class TestataRiquadro extends InheritedWidget {
     required this.divisa,
     required this.nascosta,
     required this.azioni,
+    this.nome,
     required super.child,
   });
 
@@ -36,6 +37,9 @@ class TestataRiquadro extends InheritedWidget {
   final bool nascosta;
   final List<Widget> azioni;
 
+  /// Nome dato alla scheda, al posto di quello della sessione.
+  final String? nome;
+
   static TestataRiquadro? of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<TestataRiquadro>();
 
   /// Se la sessione puo' prendersi la tastiera: collegandosi non deve rubarla a un altro riquadro.
@@ -43,7 +47,11 @@ class TestataRiquadro extends InheritedWidget {
 
   @override
   bool updateShouldNotify(TestataRiquadro old) =>
-      attiva != old.attiva || divisa != old.divisa || nascosta != old.nascosta || azioni.length != old.azioni.length;
+      attiva != old.attiva ||
+      divisa != old.divisa ||
+      nascosta != old.nascosta ||
+      azioni.length != old.azioni.length ||
+      nome != old.nome;
 }
 
 /// Intestazione della pagina di una sessione; `null` a schermo intero.
@@ -84,7 +92,8 @@ class VistaRiquadri extends StatefulWidget {
   final Disposizione disposizione;
 
   /// Tutte le sessioni aperte, per chiave della scheda.
-  final Map<String, ({String titolo, Widget corpo})> sessioni;
+  /// `nome` solo se la scheda ne ha uno proprio, `colore` colora il bordo del riquadro.
+  final Map<String, ({String titolo, String? nome, Color? colore, Widget corpo})> sessioni;
 
   /// Scheda che occupa da sola tutta l'area.
   final String? aSchermoIntero;
@@ -127,7 +136,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
     onPressed: premi,
   );
 
-  Widget _sessione(String chiave, String titolo, Widget corpo, Riquadro? r, Rect area) {
+  Widget _sessione(String chiave, String titolo, String? nome, Widget corpo, Riquadro? r, Rect area) {
     final intera = widget.aSchermoIntero == chiave;
     final visibile = intera || (r != null && widget.aSchermoIntero == null);
     return Positioned.fromRect(
@@ -144,6 +153,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                 attiva: r != null && r == widget.disposizione.attivo,
                 divisa: widget.disposizione.divisa,
                 nascosta: intera,
+                nome: nome,
                 azioni: [
                   if (r != null) ...[
                     _pulsante(
@@ -202,8 +212,20 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
           builder: (context, _, _) => Stack(
             children: [
               const Positioned.fill(child: ColoredBox(color: Osf.centro)),
-              for (final MapEntry(key: k, value: (:titolo, :corpo)) in widget.sessioni.entries)
-                _sessione(k, titolo, corpo, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
+              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :corpo)) in widget.sessioni.entries)
+                _sessione(k, titolo, nome, corpo, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
+              for (final MapEntry(key: k, value: (:titolo, nome: _, :colore, corpo: _)) in widget.sessioni.entries)
+                if (colore != null && (intero ? widget.aSchermoIntero == k : d.riquadroDi(k) != null))
+                  Positioned.fromRect(
+                    key: ValueKey(('colore', k)),
+                    rect: _ultime[k]!,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: Key('bordo-colore:$titolo'),
+                        decoration: BoxDecoration(border: Border.all(color: colore, width: 3)),
+                      ),
+                    ),
+                  ),
               if (!intero) ...[
                 for (final MapEntry(key: r, value: m) in g.riquadri.entries)
                   if (r.scheda == null)
@@ -230,7 +252,8 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                   ),
                 if (d.divisa)
                   Positioned.fromRect(
-                    rect: g.riquadri[d.attivo]!,
+                    // Dentro il bordo colorato, se c'e': sovrapposti, i due colori si mescolerebbero.
+                    rect: g.riquadri[d.attivo]!.deflate(widget.sessioni[d.attivo.scheda]?.colore == null ? 0 : 3),
                     child: IgnorePointer(
                       child: DecoratedBox(
                         key: const Key('riquadro-attivo'),

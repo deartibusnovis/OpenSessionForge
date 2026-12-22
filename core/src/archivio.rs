@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::albero::{Albero, Errore, Nodo, Proprieta};
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
-/// al posto di quelli importati.
-pub const VERSIONE: u32 = 4;
+/// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede (R13).
+pub const VERSIONE: u32 = 5;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -113,7 +113,10 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     }
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
-    let versione = if nodi.iter().any(|n| !n.impostazione(Proprieta::Appunti).eredita()) {
+    let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
+    let versione = if usa(Proprieta::Colore) || usa(Proprieta::Gruppo) {
+        5
+    } else if usa(Proprieta::Appunti) {
         4
     } else if nodi.iter().any(|n| !n.propri.vuoti()) {
         3
