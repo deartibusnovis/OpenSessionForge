@@ -9,7 +9,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.16';
+const versioneApp = '0.1.17';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -41,6 +41,7 @@ final scTutto = _ctrlMaiusc(LogicalKeyboardKey.keyA);
 final scDividiDestra = _ctrlMaiusc(LogicalKeyboardKey.keyE);
 final scDividiSotto = _ctrlMaiusc(LogicalKeyboardKey.keyO);
 final scGriglia = _ctrlMaiusc(LogicalKeyboardKey.keyG);
+final scInvia = _ctrlMaiusc(LogicalKeyboardKey.keyI);
 final scInteroApp = _ctrlMaiusc(LogicalKeyboardKey.f11);
 final scInteroSessione = _ctrlMaiusc(LogicalKeyboardKey.enter);
 
@@ -229,6 +230,7 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Doppio clic sulla scheda', 'Duplica o chiudi (si sceglie in Opzioni)'),
           ('Ctrl+Maiusc+D', 'Duplica la scheda'),
           ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
+          ('Ctrl+Maiusc+I', 'Invia un testo a più sessioni'),
           ('Ctrl+Maiusc+E', 'Dividi a destra'),
           ('Ctrl+Maiusc+O', 'Dividi sotto'),
           ('Ctrl+Maiusc+G', 'Griglia di tutte le schede'),

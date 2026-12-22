@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/coda.dart';
 import 'package:osf_app/incolla.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
@@ -35,6 +36,9 @@ class ComandiTerminale extends ComandiRegistrazione {
   VoidCallback? copia;
   VoidCallback? incolla;
   VoidCallback? selezionaTutto;
+
+  /// Scrive un testo già ripulito come se fosse incollato, poi, a richiesta, preme Invio.
+  void Function(String testo, {required bool conInvio})? invia;
 
   /// Punti da aggiungere al carattere; 0 = dimensione normale.
   void Function(int punti)? zoom;
@@ -213,6 +217,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     }
   }
 
+  void _invia(String testo, {required bool conInvio}) {
+    terminal.paste(testo);
+    if (conInvio) terminal.textInput('\r');
+  }
+
   void _selezionaTutto() {
     final b = terminal.buffer;
     _selezione.setSelection(
@@ -256,6 +265,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ?..copia = _copia
       ..incolla = _incolla
       ..selezionaTutto = _selezionaTutto
+      ..invia = _invia
       ..zoom = _zoom
       ..registra = _registra
       ..rieseguiPassi = _rieseguiPassi
@@ -421,7 +431,10 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
         }
       });
-      terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo), utente: !_rispondeDaSolo);
+      final coda = CodaScritture<({String testo, bool utente})>(
+        (d) => t.scrivi(dati: utf8.encode(d.testo), utente: d.utente),
+      );
+      terminal.onOutput = (testo) => coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
       terminal.onResize = (c, r, _, _) {
         _registrazione?.estrattore.larghezza = c;
         // Mentre si trascina un divisore il server riceve solo la misura finale.

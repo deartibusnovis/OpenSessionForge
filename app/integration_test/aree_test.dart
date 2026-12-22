@@ -153,6 +153,17 @@ void main() {
     expect(schede(t), ['host-a (2)', 'host-b', 'host-a']);
     expect(pagine(t), tutte);
 
+    // «Invia a» si ferma all'area che si vede; qui nessuna e' collegata, quindi nessuna riceve.
+    await menu(t, ['Schede', 'invia']);
+    await tocca(t, 'invia:tutte');
+    for (final nome in schede(t)) {
+      expect(find.byKey(Key('riceve:$nome')), findsOneWidget);
+    }
+    expect(find.text('Nessuna sessione riceve · escluse: 3'), findsOneWidget);
+    expect(find.text('Invia a · area Casa'), findsOneWidget);
+    await t.tap(find.text('Annulla'));
+    await attendi(t);
+
     // Rinominata, l'area resta collegata alla cartella; collegata, non si elimina.
     await destro(t, 'area:Lavoro', 'area-menu:rinomina');
     await scrivi(t, 'Casa');
