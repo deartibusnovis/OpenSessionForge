@@ -1,5 +1,5 @@
 name: verifica-zip-temporanea
-# Temporaneo: impronte e scansione ClamAV degli zip 0.1.29 e 0.1.30. Non esegue i programmi.
+# Temporaneo: analisi dello zip 0.1.30 su VirusTotal, approvata. Non esegue i programmi.
 on:
   push:
     branches: [claude/verifica-zip-0130]
@@ -7,24 +7,47 @@ permissions:
   contents: read
   actions: read
 jobs:
-  verifica:
+  virustotal:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
+      VT: ${{ secrets.VT_API_KEY }}
     steps:
       - run: |
-          mkdir v && cd v
-          for c in 0.1.29:17594649292 0.1.30:17597780976; do
-            v=${c%%:*}; gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/${c##*:}/zip" > $v.zip
-            mkdir $v; unzip -q $v.zip -d $v; unzip -q $v/*.zip -d $v/app || true
-            (cd $v/app/*/ && sha256sum *.dll *.exe data/icudtl.dat data/app.so | sed "s/^/IMPRONTA $v /")
-          done
-      - run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq clamav >/dev/null
-          sudo systemctl stop clamav-freshclam || true
-          sudo freshclam --quiet || true
-          clamscan --version
-          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' 'EICAR-STANDARD-ANTIVIRUS-' 'TEST-FILE!$H+H*' > controllo.txt
-          clamscan --no-summary controllo.txt || echo "CONTROLLO rc=$? (atteso 1)"
-          clamscan -r --detect-pua=yes --max-filesize=200M --max-scansize=500M v | sed 's/^/CLAM /'
+          if [ -z "$VT" ]; then echo "SEGRETO VUOTO"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17597780976/zip" > artifact.zip
+          mkdir d && unzip -q artifact.zip -d d && mv d/*.zip interno.zip
+          echo "27f1dfb44948180a0469d9118adee3f98d19cce08a86b3965dbd38a861040e67  artifact.zip" | sha256sum -c
+          echo "4c17cacb8fbdcda582fd8bd9f527d5bf9c5820b4544b9e15e00442186e53b282  interno.zip" | sha256sum -c
+          cat > vt.py <<'P'
+          import json, os, subprocess, sys, time
+          def vt(*a):
+              r = subprocess.run(["curl", "-sS", "-w", "\n%{http_code}", "-H", "x-apikey: " + os.environ["VT"], *a], capture_output=True, text=True)
+              corpo, _, codice = r.stdout.rpartition("\n")
+              try: return codice, json.loads(corpo)
+              except ValueError: return codice, {}
+          B = "https://www.virustotal.com/api/v3"
+          ids = {}
+          for f in ("interno.zip", "artifact.zip"):
+              c, j = vt("-F", "file=@" + f, B + "/files")
+              print("CARICATO", f, c, j.get("error", ""), flush=True)
+              if c != "200": sys.exit(1)
+              ids[f] = j["data"]["id"]
+          fine = time.time() + 18 * 60
+          while ids and time.time() < fine:
+              time.sleep(40)
+              for f, i in list(ids.items()):
+                  c, j = vt(B + "/analyses/" + i)
+                  if c != "200": print("attesa", f, c, flush=True); continue
+                  a = j["data"]["attributes"]
+                  if a["status"] != "completed": continue
+                  del ids[f]
+                  print("ESITO", f, a["stats"], flush=True)
+                  for n, m in sorted(a["results"].items()):
+                      if m["category"] in ("malicious", "suspicious"): print("SEGNALA", f, n, m["category"], m["result"])
+                  for n in ("Google", "Microsoft"):
+                      print("MOTORE", f, n, a["results"].get(n))
+          print("RESTANO", list(ids))
+          P
+          python3 -I vt.py
