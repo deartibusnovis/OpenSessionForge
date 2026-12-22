@@ -1,6 +1,12 @@
 # OpenSessionForge · Piano di sicurezza
 
-Stato preliminare. Nessuna versione è stata sottoposta ad audit. Prima del rilascio definire versioni supportate, responsabili e canale privato di segnalazione. Evitare segreti e dati reali nelle issue pubbliche.
+Stato preliminare. Nessuna versione è stata sottoposta ad audit. Le correzioni riguardano solo l'ultima versione pubblicata.
+
+## Segnalare una vulnerabilità
+
+Non aprire una issue pubblica. Usare **Security › Report a vulnerability** nella pagina GitHub di questo repository: la segnalazione resta privata tra chi scrive e il manutentore. Indicare versione, passi per riprodurre e impatto, con soli dati sintetici: niente host, utenti, password, chiavi o log reali.
+
+## Rischi e controlli
 
 | Rischio | Controllo progettato | Verifica richiesta |
 |---|---|---|

@@ -17,7 +17,7 @@ jobs:
       run:
         working-directory: rdp
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: rustup component add clippy rustfmt
       - run: sudo apt-get update -q && sudo apt-get install -y -q xrdp xorgxrdp xterm x11-xserver-utils
       - run: sudo useradd -m -s /bin/sh lab-user
@@ -32,15 +32,15 @@ jobs:
       run:
         working-directory: rdp
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: cargo test
 
   audit:
     # Advisory RustSec (CVE) sulle dipendenze di osf-rdp.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-audit
       - run: cargo audit --file rdp/Cargo.lock
