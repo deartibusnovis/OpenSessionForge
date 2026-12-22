@@ -16,6 +16,16 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 
 Su Windows valutare la [CLI Dashlane](https://cli.dashlane.com/install). Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
 
+## Vault locale (R04)
+
+Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio. Formato, regole e limiti sono in [vault/README.md](vault/README.md).
+
+- Apertura con password principale; Windows Hello arriverà come sblocco rapido, dopo almeno uno sblocco con password a ogni avvio.
+- Ogni segreto appartiene a un profilo o a una sessione tramite identificatore stabile. Oggi i profili sono identificati dal nome: prima del collegamento all'app serve un identificatore in `profili.json`.
+- L'app chiede il segreto indicando la destinazione. Se protocollo, host o porta non sono approvati il vault rifiuta e l'app chiede conferma.
+- Il segreto passa dal vault al protocollo dentro Rust; l'interfaccia maneggia solo riferimenti, tranne quando l'utente lo digita.
+- Dashlane sarà un provider alternativo per profilo, tramite la sua CLI.
+
 ## Accesso per agenti AI (R17)
 
 Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
