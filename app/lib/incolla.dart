@@ -1,5 +1,7 @@
-// Incolla nel terminale: testo ripulito e, con il tasto destro, conferma se contiene degli Invio.
+// Incolla nel terminale, da tasto destro, tastiera e menu: testo ripulito e conferma se contiene
+// degli Invio. Gli appunti sono quelli del sistema, quindi vale anche il testo copiato altrove.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
@@ -9,6 +11,46 @@ import 'package:osf_app/tema.dart';
 /// l'incolla protetto della shell ed eseguire il resto.
 String testoDaIncollare(String testo) =>
     testo.replaceAll(RegExp(r'\r\n|\n'), '\r').replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]'), '');
+
+/// Testo degli appunti di sistema, vuoto se contengono altro. Su Windows un altro programma puo'
+/// tenerli occupati per un attimo, per esempio mentre copia: si riprova prima di arrendersi.
+Future<String> leggiAppunti() async {
+  for (var tentativo = 1; ; tentativo++) {
+    try {
+      return (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+    } on PlatformException {
+      if (tentativo == 5) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+  }
+}
+
+/// Legge gli appunti e, se serve dopo la conferma, passa il testo ripulito a `invia`. `chiesto`
+/// segue la chiusura della conferma, comunque vada: il terminale riprende la tastiera.
+Future<void> incollaDagliAppunti(
+  BuildContext context, {
+  required void Function(String testo) invia,
+  VoidCallback? chiesto,
+}) async {
+  final String testo;
+  try {
+    testo = testoDaIncollare(await leggiAppunti());
+  } on PlatformException {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Appunti occupati da un altro programma: riprova.')));
+    }
+    return;
+  }
+  if (testo.isEmpty || !context.mounted) return;
+  if (testo.contains('\r')) {
+    final si = await confermaIncolla(context, testo);
+    if (!context.mounted) return;
+    chiesto?.call();
+    if (!si) return;
+  }
+  invia(testo);
+}
 
 /// Mostra il testo prima di mandarlo al server. Vero se si conferma.
 Future<bool> confermaIncolla(BuildContext context, String testo) async {

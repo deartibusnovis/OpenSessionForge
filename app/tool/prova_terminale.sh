@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Avvia un sshd di laboratorio (solo Linux, root, utente lab-user) ed esegue la prova del terminale.
+# Avvia un sshd di laboratorio (solo Linux, root, utente lab-user, pacchetto xclip) ed esegue la prova del terminale.
 # Password e chiave host sono generate a ogni esecuzione in una cartella temporanea.
 set -euo pipefail
 cd "$(dirname "$0")/.."

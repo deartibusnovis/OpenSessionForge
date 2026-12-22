@@ -128,14 +128,14 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   static const _durataMinima = Duration(seconds: 2);
 
   final _selezione = TerminalController();
+  bool _incollaInCorso = false;
 
   /// Come quelle di xterm, ma Ctrl+A resta al server (inizio riga, prefisso di screen e tmux).
-  static final Map<ShortcutActivator, Intent> _scorciatoie = {
+  /// L'incolla e' il nostro: quello di xterm manda il testo com'e', senza pulizia ne' conferma.
+  late final Map<ShortcutActivator, Intent> _scorciatoie = {
     scCopia: CopySelectionTextIntent.copy,
-    scIncolla: const PasteTextIntent(SelectionChangedCause.keyboard),
-    const SingleActivator(LogicalKeyboardKey.keyV, control: true): const PasteTextIntent(
-      SelectionChangedCause.keyboard,
-    ),
+    scIncolla: VoidCallbackIntent(_incolla),
+    const SingleActivator(LogicalKeyboardKey.keyV, control: true): VoidCallbackIntent(_incolla),
     scTutto: const SelectAllTextIntent(SelectionChangedCause.keyboard),
   };
 
@@ -195,18 +195,22 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
   }
 
-  /// Con `chiedi` (tasto destro) mostra il testo prima di mandare degli Invio al server.
-  Future<void> _incolla({bool chiedi = false}) async {
-    final testo = testoDaIncollare((await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '');
-    if (testo.isEmpty || !mounted) return;
-    if (chiedi && testo.contains('\r')) {
-      final si = await confermaIncolla(context, testo);
-      if (!mounted) return;
-      _vista.currentState?.requestKeyboard();
-      if (!si) return;
+  Future<void> _incolla() async {
+    // Ctrl+V tenuto premuto non apre piu' conferme una sull'altra.
+    if (_incollaInCorso) return;
+    _incollaInCorso = true;
+    try {
+      await incollaDagliAppunti(
+        context,
+        chiesto: () => _vista.currentState?.requestKeyboard(),
+        invia: (testo) {
+          terminal.paste(testo);
+          _selezione.clearSelection();
+        },
+      );
+    } finally {
+      _incollaInCorso = false;
     }
-    terminal.paste(testo);
-    _selezione.clearSelection();
   }
 
   void _selezionaTutto() {
@@ -564,7 +568,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                       shortcuts: _scorciatoie,
                       // Con vim, htop e simili che usano il mouse, il tasto destro va a loro.
                       onSecondaryTapUp: (_, _) {
-                        if (widget.incollaDestro?.call() ?? true) _incolla(chiedi: true);
+                        if (widget.incollaDestro?.call() ?? true) _incolla();
                       },
                     ),
                     // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
