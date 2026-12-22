@@ -3,13 +3,16 @@
 //! Spike della fase 1: lettura in sola lettura dei file Xshell 8 (`xsh`),
 //! albero di cartelle e sessioni con ereditarieta' delle proprieta' (`albero`)
 //! e importazione con promozione dei valori comuni (`import`).
-//! Archivio locale in JSON senza segreti (`archivio`) e profili di autenticazione (`profili`). Dipendenze: serde e getrandom.
+//! Archivio locale in JSON senza segreti (`archivio`), profili di autenticazione (`profili`) e
+//! passi dopo il login (`passi`, importati da Xshell con `import_passi`). Dipendenze: serde e getrandom.
 
 pub mod albero;
 pub mod archivio;
 pub mod chiavi;
 pub mod import;
+pub mod import_passi;
 pub mod impronte;
+pub mod passi;
 pub mod profili;
 pub mod xsh;
 

@@ -24,6 +24,8 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 
 `vault/` contiene il vault locale cifrato delle credenziali (R04), vedi [vault/README.md](vault/README.md).
 
+`accesso/` esegue i passi dopo il login (R10), non ancora collegato all'app, vedi [accesso/README.md](accesso/README.md).
+
 `app/` contiene il guscio Flutter collegato al core con flutter_rust_bridge (spike). Vedi [app/README.md](app/README.md).
 
 ## Stato delle decisioni
