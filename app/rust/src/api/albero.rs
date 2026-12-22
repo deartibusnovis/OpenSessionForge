@@ -275,10 +275,13 @@ impl Archivio {
             // Un profilo non ancora compilato (solo il nome, dall'import) non toglie l'utente
             // della sessione: vince solo cio' che il profilo definisce.
             if let Some(p) = carica_profili(archivio)?.voci.get(&nome) {
+                // Metodo e chiave del profilo arrivano sempre precompilati (anche per un profilo
+                // «da compilare» importato come «a chiave»). L'utente del profilo vince solo se
+                // c'e': altrimenti resta quello della sessione Xshell.
+                dati.metodo = p.metodo.nome().to_owned();
+                dati.chiave = p.chiave.clone();
                 if !p.utente.is_empty() {
                     dati.utente = p.utente.clone();
-                    dati.metodo = p.metodo.nome().to_owned();
-                    dati.chiave = p.chiave.clone();
                 }
             }
             dati.profilo = nome;

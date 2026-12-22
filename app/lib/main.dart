@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/finestra.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
@@ -197,6 +198,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   @override
   void initState() {
     super.initState();
+    MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     try {
       final a = Archivio.caricaLocale(percorso: widget.percorsoArchivio);
       if (a != null) _mostra(a);
@@ -315,39 +317,41 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final rapporto = nuovo.rapporto();
     final conferma = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Anteprima import'),
-        content: SizedBox(
-          width: 620,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
-                key: const Key('conteggi-import'),
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'anteprima-import',
+        larghezza: 640,
+        altezza: 440,
+        larghezzaMin: 420,
+        altezzaMin: 280,
+        titolo: const Text('Anteprima import'),
+        contenuto: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 4),
+            Text(
+              '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
+              key: const Key('conteggi-import'),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _archivio == null
+                  ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
+                  : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
+            ),
+            const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final r in rapporto.where((r) => !r.startsWith('importata:')))
+                    Text(r, style: Theme.of(ctx).textTheme.bodySmall),
+                ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                _archivio == null
-                    ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
-                    : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
-              ),
-              const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
-              const SizedBox(height: 8),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final r in rapporto.where((r) => !r.startsWith('importata:')))
-                      Text(r, style: Theme.of(ctx).textTheme.bodySmall),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-        actions: [
+        azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
           FilledButton(
             key: const Key('conferma-import'),
@@ -385,37 +389,45 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     // null = eredita; '' = disattiva; altro = valore
     final scelta = await showDialog<_Scelta>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('$proprieta su ${voce.percorso}'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              key: const Key('campo-valore'),
-              controller: campo,
-              decoration: const InputDecoration(
-                labelText: 'Nuovo valore',
-                helperText: 'Vuoto = disattiva esplicitamente',
-              ),
-            ),
-            if (suggeriti.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: 420,
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final n in suggeriti)
-                      ActionChip(key: Key('suggerito:$n'), label: Text(n), onPressed: () => campo.text = n),
-                  ],
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'modifica-valore',
+        larghezza: 460,
+        altezza: 320,
+        larghezzaMin: 360,
+        altezzaMin: 220,
+        titolo: Text('$proprieta su ${voce.percorso}'),
+        contenuto: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 4),
+              TextField(
+                key: const Key('campo-valore'),
+                controller: campo,
+                decoration: const InputDecoration(
+                  labelText: 'Nuovo valore',
+                  helperText: 'Vuoto = disattiva esplicitamente',
                 ),
               ),
+              if (suggeriti.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: 420,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final n in suggeriti)
+                        ActionChip(key: Key('suggerito:$n'), label: Text(n), onPressed: () => campo.text = n),
+                    ],
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
-        actions: [
+        azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
           TextButton(onPressed: () => Navigator.pop(ctx, const _Scelta(null)), child: const Text('Eredita')),
           FilledButton(
@@ -438,15 +450,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (!mounted) return;
     final conferma = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Anteprima: ${variazioni.length} variazioni'),
-        content: SizedBox(
-          width: 520,
-          child: variazioni.isEmpty
-              ? const Text('Nessun valore effettivo cambia.')
-              : ListView(shrinkWrap: true, children: [for (final v in variazioni) Text(v)]),
-        ),
-        actions: [
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'anteprima-variazioni',
+        larghezza: 540,
+        altezza: 360,
+        larghezzaMin: 380,
+        altezzaMin: 240,
+        titolo: Text('Anteprima: ${variazioni.length} variazioni'),
+        contenuto: variazioni.isEmpty
+            ? const Align(alignment: Alignment.topLeft, child: Text('Nessun valore effettivo cambia.'))
+            : ListView(children: [for (final v in variazioni) Text(v)]),
+        azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
           FilledButton(
             key: const Key('applica'),
@@ -873,22 +887,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _mostraRapporto() {
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Rapporto import (${_rapporto.length} file)'),
-        content: SizedBox(
-          width: 640,
-          height: 420,
-          child: ListView(
-            children: [
-              for (final r in _rapporto)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(r, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12)),
-                ),
-            ],
-          ),
+      builder: (ctx) => FinestraRidimensionabile(
+        chiave: 'rapporto',
+        larghezza: 660,
+        altezza: 440,
+        larghezzaMin: 420,
+        altezzaMin: 300,
+        titolo: Text('Rapporto import (${_rapporto.length} file)'),
+        contenuto: ListView(
+          children: [
+            for (final r in _rapporto)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Text(r, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12)),
+              ),
+          ],
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
+        azioni: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
       ),
     );
   }

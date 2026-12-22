@@ -3,6 +3,7 @@
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/finestra.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/tema.dart';
@@ -47,27 +48,35 @@ Future<String?> improntaConfermata(
   final ok = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
-      title: Text(tipo == 'ssh' ? 'Nuovo host SSH' : 'Nuovo certificato RDP'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Prima connessione a $host:$porta. Impronta presentata dal server:'),
-          const SizedBox(height: 8),
-          SelectableText(
-            ricevuta,
-            key: const Key('impronta-ricevuta'),
-            style: const TextStyle(fontFamily: 'monospace'),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Confrontala con quella del server prima di confermare. Verra\' ricordata: '
-            'se in futuro cambia, la connessione sara\' rifiutata.',
-          ),
-        ],
+    builder: (ctx) => FinestraRidimensionabile(
+      chiave: 'impronta',
+      larghezza: 480,
+      altezza: 340,
+      larghezzaMin: 360,
+      altezzaMin: 240,
+      titolo: Text(tipo == 'ssh' ? 'Nuovo host SSH' : 'Nuovo certificato RDP'),
+      contenuto: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 4),
+            Text('Prima connessione a $host:$porta. Impronta presentata dal server:'),
+            const SizedBox(height: 8),
+            SelectableText(
+              ricevuta,
+              key: const Key('impronta-ricevuta'),
+              style: const TextStyle(fontFamily: 'monospace'),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Confrontala con quella del server prima di confermare. Verra\' ricordata: '
+              'se in futuro cambia, la connessione sara\' rifiutata.',
+            ),
+          ],
+        ),
       ),
-      actions: [
+      azioni: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
         FilledButton(
           key: const Key('conferma-impronta'),
@@ -104,13 +113,18 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, aggiorna) => AlertDialog(
-        title: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
-        content: SizedBox(
-          width: 420,
+      builder: (ctx, aggiorna) => FinestraRidimensionabile(
+        chiave: 'credenziali',
+        larghezza: 460,
+        altezza: 420,
+        larghezzaMin: 360,
+        altezzaMin: 260,
+        titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
+        contenuto: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: campiSpaziati([
+              const SizedBox(height: 4),
               if (d.profilo.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -149,7 +163,15 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                   key: const Key('cred:chiave'),
                   controller: chiave,
                   onSubmitted: (_) => conferma(ctx),
-                  decoration: const InputDecoration(labelText: 'File chiave privata (OpenSSH)'),
+                  decoration: InputDecoration(
+                    labelText: 'File chiave privata (OpenSSH)',
+                    suffixIcon: IconButton(
+                      key: const Key('scegli-chiave-cred'),
+                      icon: const Icon(Icons.folder_open, size: 18),
+                      tooltip: 'Scegli il file',
+                      onPressed: () => scegliFileChiave(ctx, chiave),
+                    ),
+                  ),
                 ),
                 CampoTesto(
                   key: const Key('cred:passphrase'),
@@ -164,7 +186,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
             ]),
           ),
         ),
-        actions: [
+        azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
           FilledButton(key: const Key('cred:connetti'), onPressed: () => conferma(ctx), child: const Text('Connetti')),
         ],
@@ -180,14 +202,19 @@ Future<List<String>?> rispondiDomande(BuildContext context, String istruzioni, L
   return showDialog<List<String>>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Richiesta del server'),
-      content: SizedBox(
-        width: 420,
+    builder: (ctx) => FinestraRidimensionabile(
+      chiave: 'domande',
+      larghezza: 460,
+      altezza: 340,
+      larghezzaMin: 360,
+      altezzaMin: 220,
+      titolo: const Text('Richiesta del server'),
+      contenuto: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SizedBox(height: 4),
             if (istruzioni.isNotEmpty) Text(istruzioni),
             for (var i = 0; i < domande.length; i++)
               CampoTesto(
@@ -203,7 +230,7 @@ Future<List<String>?> rispondiDomande(BuildContext context, String istruzioni, L
           ],
         ),
       ),
-      actions: [
+      azioni: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
         FilledButton(
           key: const Key('domanda:invia'),
