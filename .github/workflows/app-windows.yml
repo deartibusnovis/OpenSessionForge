@@ -10,12 +10,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        ritardo: ['no']
+        include: [{n: 21, ritardo: 'si'}, {n: 22, ritardo: 'si'}, {n: 23, ritardo: 'si'}, {n: 24, ritardo: 'si'}, {n: 25, ritardo: 'si'}, {n: 26, ritardo: 'si'}, {n: 27, ritardo: 'si'}]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.3
           channel: stable
+      - if: matrix.ritardo == 'si'
+        run: echo "OSF_RITARDO=1" >> $env:GITHUB_ENV
+        shell: pwsh
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
         working-directory: app

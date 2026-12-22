@@ -38,6 +38,18 @@ use sha2::{Digest, Sha256};
 pub use appunti::{Appunti, Testo};
 use appunti::{Azione, Canale};
 
+macro_rules! diag {
+    ($($t:tt)*) => {{
+        use std::io::Write as _;
+        #[allow(unused)]
+        let r = format!($($t)*);
+        eprintln!("{r}");
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:\\osf-diag\\log.txt") {
+            let _ = writeln!(f, "{r}");
+        }
+    }};
+}
+
 #[derive(Debug, Clone)]
 pub struct DestinazioneRdp {
     pub host: String,
@@ -403,17 +415,6 @@ fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
     }
 }
 
-macro_rules! diag {
-    ($($t:tt)*) => {{
-        use std::io::Write as _;
-        let r = format!($($t)*);
-        eprintln!("{r}");
-        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:\\osf-diag\\log.txt") {
-            let _ = writeln!(f, "{r}");
-        }
-    }};
-}
-
 fn ciclo(
     risultato: ConnectionResult,
     mut framed: Incorniciato,
@@ -445,6 +446,8 @@ fn ciclo(
         lento = lento.max(q.elapsed().as_secs_f32());
         if let Ok((_, d)) = &letto {
             pdu += 1;
+            let t = descrivi(d);
+            if !t.is_empty() { diag!("    {:6.1} {t}", inizio.elapsed().as_secs_f32()); }
             byte += d.len();
         }
         if let Err(e) = &letto && !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
@@ -538,6 +541,9 @@ fn ciclo(
         let ora = attivo.display_control_capabilities().is_some();
         if ora != visto {
             visto = ora;
+            if std::env::var_os("OSF_RITARDO").is_some() {
+                risoluzione.in_corso = Some(Instant::now());
+            }
             diag!("  {:6.1} canale {ora}", inizio.elapsed().as_secs_f32());
         }
         if let Some(d) = risoluzione.da_inviare(Instant::now())
@@ -688,7 +694,7 @@ fn riattiva(
         risposta.clear();
         let scritto = match sequenza.next_pdu_hint() {
             Some(attesa) => match framed.read_by_hint(attesa) {
-                Ok(dati) => match durante_la_riattivazione(&dati, sequenza.io_channel_id()) {
+                Ok(dati) => match { diag!("    riatt {}", descrivi(&dati)); durante_la_riattivazione(&dati, sequenza.io_channel_id()) } {
                     Arrivo::Sequenza => sequenza.step(&dati, framed.last_read_at(), &mut risposta),
                     Arrivo::Canale => {
                         uscite.extend(
@@ -733,6 +739,14 @@ enum Arrivo {
     DaCapo,
     /// Grafica o puntatore della risoluzione precedente: xrdp li manda anche a sequenza in corso.
     Superato,
+}
+
+fn descrivi(dati: &[u8]) -> String {
+    match ironrdp_pdu::mcs::decode_send_data_indication(dati) {
+        Ok(c) => format!("mcs canale {} lungo {} inizio {:02x?}", c.channel_id, c.user_data.len(), &c.user_data[..c.user_data.len().min(24)]),
+        Err(_) if dati[0] == 3 => format!("x224 {} byte", dati.len()),
+        Err(_) => String::new(),
+    }
 }
 
 fn durante_la_riattivazione(dati: &[u8], canale_io: u16) -> Arrivo {
