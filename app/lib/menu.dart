@@ -8,7 +8,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.9';
+const versioneApp = '0.1.10';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -20,7 +20,13 @@ enum DoppioClic {
   final String testo;
 }
 
-typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic, bool copiaSelezione, bool incollaDestro});
+typedef Opzioni = ({
+  bool chiudiConUltima,
+  DoppioClic doppioClic,
+  bool copiaSelezione,
+  bool incollaDestro,
+  bool avvisaVersioni,
+});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -96,11 +102,18 @@ class BarraMenu extends StatelessWidget {
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
 Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
   var scelta = attuali;
-  Opzioni con({bool? chiudiConUltima, DoppioClic? doppioClic, bool? copiaSelezione, bool? incollaDestro}) => (
+  Opzioni con({
+    bool? chiudiConUltima,
+    DoppioClic? doppioClic,
+    bool? copiaSelezione,
+    bool? incollaDestro,
+    bool? avvisaVersioni,
+  }) => (
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
     copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
     incollaDestro: incollaDestro ?? scelta.incollaDestro,
+    avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
   );
   return showDialog<Opzioni>(
     context: context,
@@ -108,7 +121,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 470,
+        altezza: 570,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -150,6 +163,16 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
                 onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                key: const Key('opzione:avvisa-versioni'),
+                value: scelta.avvisaVersioni,
+                onChanged: (v) => aggiorna(() => scelta = con(avvisaVersioni: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Avvisa quando esce una versione nuova'),
+                subtitle: const Text('Controlla su GitHub all\'avvio e ogni ora, senza inviare dati tuoi.'),
               ),
             ],
           ),

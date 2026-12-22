@@ -26,5 +26,8 @@ build/
 .DS_Store
 Thumbs.db
 
+# chiave di firma degli aggiornamenti
+OSF_CHIAVE*
+
 # zip di rilascio (app/tool/rilascio.ps1)
 app/dist/

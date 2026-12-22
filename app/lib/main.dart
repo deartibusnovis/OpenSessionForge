@@ -11,10 +11,12 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/src/rust/api/aggiornamento.dart' show appAvviata;
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/anteprima.dart';
+import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
@@ -109,6 +111,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: effetto del doppio clic su una scheda.
   DoppioClic _doppioClic = DoppioClic.chiedi;
+
+  /// Avviso di nuova versione; `null` nelle build che non si aggiornano.
+  ControlloVersione? _versioni;
+  bool _avvisaVersioni = true;
+  String? _versioneSaltata;
 
   /// Il testo selezionato nel terminale va subito negli appunti.
   bool _copiaSelezione = true;
@@ -449,6 +456,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final scelta = await chiediOpzioni(context, (
       chiudiConUltima: _chiudiConUltima,
       doppioClic: _doppioClic,
+      avvisaVersioni: _avvisaVersioni,
       copiaSelezione: _copiaSelezione,
       incollaDestro: _incollaDestro,
     ));
@@ -456,9 +464,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     setState(() {
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
+      _avvisaVersioni = scelta.avvisaVersioni;
       _copiaSelezione = scelta.copiaSelezione;
       _incollaDestro = scelta.incollaDestro;
     });
+    _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
   }
 
@@ -640,6 +650,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         'Aiuto',
         figli: [
           VoceMenu('Scorciatoie...', azione: () => mostraScorciatoie(context)),
+          if (_versioni case final v?)
+            VoceMenu('Controlla nuova versione', azione: () => controllaOra(context, versioneApp, v)),
           VoceMenu('Informazioni...', azione: () => mostraInformazioni(context)),
         ],
       ),
@@ -745,6 +757,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _errore = 'Archivio locale non leggibile: $e';
     }
     if (_archivio == null) _caricaUi();
+    // Dopo _caricaUi, che legge la versione saltata.
+    if (creaMotore(versioneApp, widget.percorsoArchivio) case final motore?) {
+      _versioni = ControlloVersione(
+        motore,
+        saltata: _versioneSaltata,
+        alSalto: (v) {
+          _versioneSaltata = v;
+          _salvaUi();
+        },
+        sessioniAperte: () => _schede.where((s) => s.connessa.value).length,
+        esci: () async => _esci(),
+      )..automatico(_avvisaVersioni);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final annullato = await appAvviata();
+      if (annullato != null && mounted) _mostraErrore('Aggiornamento annullato: $annullato.');
+    });
   }
 
   @override
@@ -753,6 +782,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     vaultCambiato.removeListener(_aggiornaVault);
     profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
+    _versioni?.dispose();
     super.dispose();
   }
 
@@ -771,6 +801,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
+      _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
+      _versioneSaltata = dati['versioneSaltata'] as String?;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
@@ -796,6 +828,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'mostraRecenti': _mostraRecenti,
           'chiudiConUltima': _chiudiConUltima,
           'doppioClic': _doppioClic.name,
+          'avvisaVersioni': _avvisaVersioni,
+          'versioneSaltata': ?_versioneSaltata,
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'proprieta': _mostraProprieta,
@@ -1083,13 +1117,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               if (largo) ...[
                 const SizedBox(width: 8),
                 const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                const SizedBox(width: 5),
-                const Text(
-                  versioneApp,
-                  key: Key('versione'),
-                  style: TextStyle(color: Osf.tenue, fontSize: 12),
-                ),
               ],
+              // Anche nella finestra stretta: sotto il numero si apre il popup della versione nuova.
+              const SizedBox(width: 5),
+              NumeroVersione(installata: versioneApp, controllo: _versioni),
               const SizedBox(width: 16),
               interruttore(
                 'Albero',
