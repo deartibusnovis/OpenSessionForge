@@ -12,7 +12,7 @@ delle variazioni prima di applicarle.
 ## Archivio locale
 
 All'avvio l'app carica `%APPDATA%\OpenSessionForge\archivio.json` (su Linux `~/.config/opensessionforge/`).
-Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti (o il laboratorio sintetico) e importa
+Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti, anche se spostati su OneDrive (o il laboratorio sintetico) e importa
 in sola lettura (l'icona della cartella accanto al percorso apre il selettore di sistema): l'anteprima mostra sessioni importate, parziali ed escluse e il file si scrive solo dopo
 «Salva archivio». Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (restano
 le chiavi, con valore vuoto): i Login Prompts si importano a parte come passi dopo il login. «Reimporta» sostituisce l'archivio: per ora le modifiche fatte nell'app

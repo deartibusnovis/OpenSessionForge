@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'passi.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `documenti`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `sessioni_xshell`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -127,6 +127,9 @@ abstract class Archivio implements RustOpaqueInterface {
 
   /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
   ConteggiPropagazione conteggiPropagazione({required String percorso, required String proprieta});
+
+  /// Descrizione della sessione scritta in Xshell (vuota se manca).
+  String descrizione({required String percorso});
 
   /// Elimina un profilo non usato da nessuna sessione.
   void eliminaProfilo({String? archivio, required String nome});
