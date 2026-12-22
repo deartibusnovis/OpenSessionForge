@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/menu.dart';
+import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -30,6 +31,13 @@ class ComandiTerminale {
 
   /// Punti da aggiungere al carattere; 0 = dimensione normale.
   void Function(int punti)? zoom;
+
+  /// Avvia la registrazione dell'output nel file dato; lancia un errore se non si puo' scrivere.
+  void Function(String percorso)? registra;
+  VoidCallback? fermaRegistrazione;
+
+  /// File in cui si sta registrando, `null` se ferma.
+  final registrazione = ValueNotifier<String?>(null);
 }
 
 class PaginaTerminale extends StatefulWidget {
@@ -41,6 +49,7 @@ class PaginaTerminale extends StatefulWidget {
     this.archivio,
     this.rileggi,
     this.altre = false,
+    this.connessa,
     this.onTerminata,
     this.comandi,
   });
@@ -54,6 +63,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Alla prima connessione mostra subito la finestra completa delle credenziali.
   final bool altre;
+
+  /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
+  final ValueNotifier<bool>? connessa;
 
   /// La shell remota è terminata da sé (exit, Ctrl+D): la scheda si può chiudere.
   final VoidCallback? onTerminata;
@@ -101,6 +113,49 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     ),
     scTutto: const SelectAllTextIntent(SelectionChangedCause.keyboard),
   };
+
+  Registrazione? _registrazione;
+
+  void _registra(String percorso) {
+    _fermaRegistrazione();
+    final b = terminal.buffer;
+    final alternativo = terminal.isUsingAltBuffer;
+    final estrattore = EstrattoreRighe(larghezza: terminal.viewWidth, schermoAlternativo: alternativo);
+    // Si parte dalla riga del prompt, cosi' il primo comando si legge intero.
+    if (!alternativo) estrattore.parti(b.lines[b.absoluteCursorY].getText(0, b.cursorX), b.cursorX);
+    _registrazione = Registrazione(percorso, estrattore);
+    widget.comandi?.registrazione.value = percorso;
+  }
+
+  /// Chiude il file con le ultime righe. `avvisa` e' falso mentre la scheda viene smontata.
+  void _fermaRegistrazione({bool avvisa = true}) {
+    final r = _registrazione;
+    if (r == null) return;
+    _registrazione = null;
+    try {
+      r.chiudi();
+    } catch (e) {
+      if (avvisa) _erroreRegistrazione(e);
+    }
+    if (avvisa) widget.comandi?.registrazione.value = null;
+  }
+
+  /// Testo arrivato dal server: allo schermo e, se attiva, alla registrazione.
+  void _ricevi(String dati) {
+    terminal.write(dati);
+    try {
+      _registrazione?.aggiungi(dati);
+    } catch (e) {
+      // Disco pieno o file non piu' raggiungibile: la sessione continua.
+      _fermaRegistrazione();
+      _erroreRegistrazione(e);
+    }
+  }
+
+  void _erroreRegistrazione(Object e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Registrazione interrotta: $e')));
+  }
 
   void _copia() {
     final s = _selezione.selection;
@@ -154,7 +209,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ?..copia = _copia
       ..incolla = _incolla
       ..selezionaTutto = _selezionaTutto
-      ..zoom = _zoom;
+      ..zoom = _zoom
+      ..registra = _registra
+      ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
@@ -222,7 +279,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
       );
       // I byte UTF-8 possono arrivare spezzati tra due pacchetti: decodifica a blocchi.
-      final decodifica = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_SinkTerminale(terminal));
+      final decodifica = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_SinkTerminale(_ricevi));
       final durata = Stopwatch()..start();
       // Il codice d'uscita arriva solo se la shell termina regolarmente (qualunque sia il valore);
       // se cade la connessione non c'è, e la scheda resta aperta con l'output.
@@ -235,20 +292,26 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         }
         if (ev.chiuso) {
           decodifica.close();
+          _fermaRegistrazione();
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
           terminal.onResize = null;
           setState(() {
             _stato = terminata ? 'Sessione terminata' : 'Connessione interrotta';
             _remoto = null;
+            widget.connessa?.value = false;
           });
           if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
         }
       });
       terminal.onOutput = (testo) => t.scrivi(dati: utf8.encode(testo));
-      terminal.onResize = (c, r, _, _) => t.ridimensiona(colonne: c, righe: r);
+      terminal.onResize = (c, r, _, _) {
+        _registrazione?.estrattore.larghezza = c;
+        t.ridimensiona(colonne: c, righe: r);
+      };
       setState(() {
         _remoto = t;
+        widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
       _vista.currentState?.requestKeyboard();
@@ -267,6 +330,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   @override
   void dispose() {
+    _fermaRegistrazione(avvisa: false);
     _flusso?.cancel();
     _remoto?.chiudi();
     _focus.dispose();
@@ -374,11 +438,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 }
 
 class _SinkTerminale implements Sink<String> {
-  _SinkTerminale(this.terminal);
-  final Terminal terminal;
+  _SinkTerminale(this.ricevi);
+  final void Function(String) ricevi;
 
   @override
-  void add(String data) => terminal.write(data);
+  void add(String data) => ricevi(data);
 
   @override
   void close() {}

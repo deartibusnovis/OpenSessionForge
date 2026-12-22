@@ -16,6 +16,23 @@ import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
+import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
+
+/// Selettore «Salva con nome» finto: risponde sempre con lo stesso file.
+class _SalvaFinto extends FileSelectorPlatform {
+  _SalvaFinto(this.percorso);
+  final String percorso;
+  String? proposto;
+
+  @override
+  Future<FileSaveLocation?> getSaveLocation({
+    List<XTypeGroup>? acceptedTypeGroups,
+    SaveDialogOptions options = const SaveDialogOptions(),
+  }) async {
+    proposto = options.suggestedName;
+    return FileSaveLocation(percorso);
+  }
+}
 
 /// File .xsh sintetico (UTF-16 LE con BOM), nessun segreto.
 Uint8List xsh(String host, String porta, {String protocollo = 'SSH', String profilo = ''}) {
@@ -273,6 +290,46 @@ void main() {
       reason: 'dopo il menu la tastiera torna al terminale',
     );
 
+    // Registrazione dal menu del tasto destro: output pulito, niente password con eco spento.
+    final registro = File('${tmp.path}${sep}registro.log');
+    final finto = _SalvaFinto(registro.path);
+    FileSelectorPlatform.instance = finto;
+    Future<void> voceScheda(String voce) async {
+      await t.tap(find.byKey(const Key('scheda:chiave')), buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(Key('scheda-menu:$voce')));
+      await t.pumpAndSettle();
+    }
+
+    await voceScheda('registra');
+    expect(finto.proposto, startsWith('chiave_'));
+    expect(find.byKey(const Key('in-registrazione:chiave')), findsOneWidget);
+    // Il terminale mostra il testo digitato solo se l'eco e' attivo.
+    term.textInput("printf '\\033[31mrosso-%s\\033[0m\\n' \$((6*7)); read -s x; echo letto-\${#x}\r");
+    await t.pump(const Duration(milliseconds: 500));
+    term.textInput('SEGRETO-SINTETICO\r');
+    for (var i = 0; i < 50 && !term.buffer.getText().contains('letto-17'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await voceScheda('registra');
+    expect(find.byKey(const Key('in-registrazione:chiave')), findsNothing);
+    final testo = registro.readAsStringSync();
+    expect(testo, contains(RegExp(r'^rosso-42$', multiLine: true)));
+    expect(testo, contains('letto-17'));
+    expect(testo, isNot(contains('SEGRETO')));
+    expect(testo, isNot(contains('\x1b')));
+    expect(testo.split('\n').first, contains('printf'), reason: 'la prima riga ha il comando intero');
+
+    // Chiudi tutte con una connessione attiva: conferma con il numero; annullando resta tutto.
+    for (final v in ['Schede', 'Chiudi tutte']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    expect(find.text('Una connessione è attiva e verrà chiusa.'), findsOneWidget);
+    await t.tap(find.text('Annulla').last);
+    await t.pumpAndSettle();
+    expect(find.byType(PaginaTerminale), findsOneWidget);
+
     // La shell termina da se' (con un codice diverso da zero): la scheda si chiude.
     await t.pump(const Duration(seconds: 2));
     term.textInput('false\r');
@@ -285,11 +342,21 @@ void main() {
     // La connessione cade (processo sshd della sessione terminato): la scheda resta con l'output.
     term = await diretta();
     await t.pump(const Duration(seconds: 2));
-    term.textInput('kill -9 \$PPID\r');
+    await voceScheda('registra');
+    term.textInput('echo ultima-\$((6*7)); sleep 1; kill -9 \$PPID\r');
     await attendi(t, find.textContaining('Connessione interrotta'), 'connessione caduta');
     expect(find.byType(PaginaTerminale), findsOneWidget);
     expect(find.text('Connetti'), findsOneWidget);
+    expect(find.byKey(const Key('in-registrazione:chiave')), findsNothing, reason: 'si ferma da sola');
+    expect(registro.readAsStringSync(), contains('ultima-42'));
     await t.tap(find.byKey(const Key('chiudi:chiave')));
     await t.pumpAndSettle();
+
+    term = await diretta();
+    for (final k in ['menu:Schede', 'menu:Chiudi tutte', 'conferma-chiudi-schede']) {
+      await t.tap(find.byKey(Key(k)));
+      await t.pumpAndSettle();
+    }
+    expect(find.byType(PaginaTerminale), findsNothing);
   }, skip: PredefinitiSsh.impronta.isEmpty);
 }
