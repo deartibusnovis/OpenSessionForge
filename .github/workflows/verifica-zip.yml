@@ -1,32 +1,46 @@
 name: verifica-zip-temporanea
-# Temporaneo: ricerca su VirusTotal delle impronte dei file, senza caricarli. Non esegue i programmi.
+# Temporaneo: Defender e ClamAV sul secondo zip 0.1.30 (bd2c52a). Non esegue i programmi e non carica nulla.
 on:
   push:
     branches: [claude/verifica-zip-0130]
 permissions:
   contents: read
   actions: read
+env:
+  GH_TOKEN: ${{ github.token }}
 jobs:
-  virustotal:
+  defender:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $w = "$env:RUNNER_TEMP\v"; New-Item -ItemType Directory $w | Out-Null
+          Invoke-WebRequest "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/17601778514/zip" -Headers @{Authorization="Bearer $env:GH_TOKEN"} -OutFile "$w\a.zip"
+          "ARTIFACT $((Get-FileHash "$w\a.zip").Hash.ToLower())"
+          Expand-Archive "$w\a.zip" "$w\a"
+          $i = Get-ChildItem "$w\a" -Filter *.zip | Select-Object -First 1
+          "INTERNO $($i.Name) $((Get-FileHash $i.FullName).Hash.ToLower())"
+          Expand-Archive $i.FullName "$w\app"
+          Get-ChildItem "$w\app" -Recurse -File -Force | Where-Object { $_.Extension -match '^\.(exe|dll|ps1|bat|cmd|vbs|js|msi|scr|com|lnk|sys)$' } | ForEach-Object { "ESEGUIBILE $($_.Name) $($_.Length) $((Get-FileHash $_.FullName).Hash.ToLower())" }
+          $m = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          $m = if ($m) { $m.FullName } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $m -SignatureUpdate | Select-String 'AntiVirus Signature Version|finished'
+          $c = "$env:RUNNER_TEMP\controllo"; New-Item -ItemType Directory $c | Out-Null
+          [IO.File]::WriteAllText("$c\controllo.txt", 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-' + 'TEST-FILE!$H+H*')
+          & $m -Scan -ScanType 3 -File $c -DisableRemediation | Out-Null; "CONTROLLO rc=$LASTEXITCODE (atteso 2)"
+          & $m -Scan -ScanType 3 -File $w -DisableRemediation; "SCANSIONE rc=$LASTEXITCODE"
+          exit 0
+  clamav:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      GH_TOKEN: ${{ github.token }}
-      VT: ${{ secrets.VT_API_KEY }}
+    timeout-minutes: 15
     steps:
       - run: |
-          cerca() {
-            curl -sS -H "x-apikey: $VT" "https://www.virustotal.com/api/v3/files/$2" | python3 -Ic '
-          import json,sys
-          j=json.load(sys.stdin); n=sys.argv[1]
-          if "error" in j: print("FILE",n,j["error"]["code"]); sys.exit()
-          a=j["data"]["attributes"]
-          print("FILE",n,a["last_analysis_stats"]["malicious"],[(k,m["result"]) for k,m in a["last_analysis_results"].items() if m["category"] in ("malicious","suspicious")])' "$1"
-            sleep 16
-          }
-          cerca flutter_windows.dll a2cd07644fa514c515d690731c7e83cc754706c5891b0c8c84bfb738918d2f89
-          cerca osf_bridge.dll 0436f1f8ec688aa9dbdea28bfdf2de8e512cc0cf62a60e97612228838ddee62f
-          cerca OpenSessionForge.exe 7adb25c125d91d4bf0bceb8ae4673036d9c2fe1264b423482b224c362a7b8133
-          cerca osf-aggiorna.exe 2590f94236796dd7ab067de45bb4b863827fc4a088c1a08d418cb32b54e9dee0
-          cerca file_selector_windows_plugin.dll 1359116fc6a373c56249dcdc15e9be53697bd2031c3cf4f77cfc35e003a7d8d0
-          cerca app.so 7a6d05bcfd25cbe3b381b3dd92e0536bc93c90ee55301d6d17651f9b0a26588f
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17601778514/zip" > a.zip; mkdir -p v/app
+          unzip -q a.zip -d v; unzip -q v/*.zip -d v/app || true
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav >/dev/null
+          sudo systemctl stop clamav-freshclam || true; sudo freshclam --quiet || true
+          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' 'EICAR-STANDARD-ANTIVIRUS-' 'TEST-FILE!$H+H*' > c.txt
+          clamscan --no-summary c.txt || echo "CLAM CONTROLLO rc=$? (atteso 1)"
+          clamscan -r --detect-pua=yes --max-filesize=200M --max-scansize=500M v | sed 's/^/CLAM /'
