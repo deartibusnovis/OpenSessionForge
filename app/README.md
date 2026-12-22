@@ -131,6 +131,8 @@ schede resta unica, e quelle visibili hanno il bordo blu.
   «Affianca sotto») o trascinandola sul bordo di un riquadro; al centro ne prende il posto.
 - «Griglia» (Ctrl+Maiusc+G) dispone tutte le schede aperte. Quelle che non entrano restano nella barra.
   «Riquadro singolo» torna alla vista normale.
+- Un riquadro si sposta trascinandone la barra del titolo, con gli stessi punti di rilascio di una scheda: al centro di un
+  altro riquadro i due si scambiano, su un bordo lo divide (0.1.21).
 - Il divisore si trascina; il doppio clic riporta a metà i due vicini, Ctrl+Maiusc+Alt+frecce lo sposta da tastiera.
 - Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
   scheda che non si vede la mette lì.
@@ -139,7 +141,7 @@ schede resta unica, e quelle visibili hanno il bordo blu.
 - Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
   (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
   RDP, o portando il mouse sul bordo in alto.
-- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» le tiene ferme.
+- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» tiene fermi schede e riquadri.
 - L'ultima disposizione con almeno due sessioni si salva in `ui.json` (percorsi e proporzioni, nessun segreto).
   «Riapri ultima disposizione» la ricostruisce, usa le schede già aperte e collega le altre; l'avvio non apre nulla da solo.
 

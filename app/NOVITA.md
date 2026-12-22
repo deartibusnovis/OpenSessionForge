@@ -1,3 +1,7 @@
+## 0.1.21 · 2026-12-22
+
+- Un riquadro si sposta trascinandone la barra del titolo, come una scheda: al centro di un altro riquadro i due si scambiano, su un bordo lo divide. «Blocca schede» ferma anche questo.
+
 ## 0.1.20 · 2026-12-22
 
 - Il desktop RDP ha la risoluzione del suo riquadro, non più 1280×800 ingrandito. La segue quando ridimensioni la finestra, sposti un divisore o passi a schermo intero, senza riconnettersi.

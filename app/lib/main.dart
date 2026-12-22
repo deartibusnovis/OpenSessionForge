@@ -1652,26 +1652,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// mosso di un pixel deve chiudere, non spostare.
   Widget _trascinabile(_Scheda s, Widget contenuto) {
     if (_schedeBloccate) return contenuto;
-    return Draggable<SchedaTrascinata>(
-      key: Key('trascina:${s.titolo}'),
-      data: SchedaTrascinata(s.chiave),
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      feedback: Transform.translate(
-        offset: const Offset(12, 8),
-        child: Material(
-          color: Osf.rialzato,
-          shape: RoundedRectangleBorder(
-            side: const BorderSide(color: Osf.accento),
-            borderRadius: BorderRadius.circular(Osf.raggio),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Text(s.titolo, style: const TextStyle(fontSize: 13)),
-          ),
-        ),
-      ),
-      child: contenuto,
-    );
+    return SchedaTrascinabile(key: Key('trascina:${s.titolo}'), chiave: s.chiave, titolo: s.titolo, child: contenuto);
   }
 
   /// Scheda lasciata nella barra davanti a quella che ora sta in `posto`. Lasciata dov'era vale
@@ -2667,6 +2648,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   ],
                 ),
             },
+            trascinabili: !_schedeBloccate,
             aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
             vuoto: _riquadroVuoto,
             onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
