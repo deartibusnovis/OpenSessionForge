@@ -1,12 +1,23 @@
-## 0.1.22 · 2026-12-22
+## 0.1.24 · 2026-12-22
 
 - Un riquadro si sposta trascinandone la barra del titolo, come una scheda: al centro di un altro riquadro i due si scambiano, su un bordo lo divide. «Blocca schede» ferma anche questo.
 
-## 0.1.21 · 2026-12-22
+## 0.1.23 · 2026-12-22
 
 - Il desktop RDP ha la risoluzione del suo riquadro, non più 1280×800 ingrandito. La segue quando ridimensioni la finestra, sposti un divisore o passi a schermo intero, senza riconnettersi.
 - La scala di Windows (125%, 150%...) arriva al server: testi e icone restano leggibili sugli schermi ad alta densità.
 - Durante una registrazione video la risoluzione resta ferma e si adegua alla fine. Se il server non permette il cambio, l'immagine si scala come prima.
+
+## 0.1.22 · 2026-12-22
+
+- Riquadro «Componi e invia» sotto i terminali (Ctrl+Maiusc+I o menu Visualizza): incolli o scrivi più righe, le modifichi e le mandi con Ctrl+Invio alla scheda attiva, a un gruppo, a un colore, per nome o a tutte. Se selezioni una parte, parte solo quella. Prende il posto della finestra «Invia a».
+- La conferma arriva al primo invio verso più sessioni e ogni volta che cambia chi riceve; verso la sola scheda attiva non serve più.
+- Digitazione in diretta: ogni tasto e ogni incolla va a tutte le sessioni scelte. Chi riceve è sempre in vista e segnato in rosso; si ferma con Ctrl+Maiusc+I, cambiando area, bloccando l'app o dopo 5 minuti senza tasti.
+
+## 0.1.21 · 2026-12-22
+
+- «Colore» nel tasto destro, su cartelle, sessioni e schede: la freccia a destra apre subito i colori lì accanto, senza un'altra finestra.
+- Una scheda duplicata tiene anche il nome, il colore e il gruppo dati alla sola scheda di partenza.
 
 ## 0.1.20 · 2026-12-22
 

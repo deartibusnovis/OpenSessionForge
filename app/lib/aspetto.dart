@@ -290,3 +290,111 @@ class EtichettaGruppo extends StatelessWidget {
     );
   }
 }
+
+/// Voce «Colore» di un menu del tasto destro: la freccia a destra apre lì accanto i colori, e un
+/// clic su uno chiude tutto e lo restituisce con `valore`.
+class VoceColore<T> extends PopupMenuEntry<T> {
+  const VoceColore({
+    super.key,
+    required this.eredita,
+    required this.attuale,
+    required this.effettivo,
+    required this.valore,
+    this.height = kMinInteractiveDimension,
+  });
+
+  /// Cosa vale senza una scelta propria.
+  final String eredita;
+
+  /// Scelta propria: `null` = eredita, `''` = nessuno.
+  final String? attuale;
+
+  /// Colore che si vede adesso.
+  final String? effettivo;
+  final T Function(SceltaAspetto scelta) valore;
+
+  @override
+  final double height;
+
+  @override
+  bool represents(T? value) => false;
+
+  @override
+  State<VoceColore<T>> createState() => _VoceColoreState<T>();
+}
+
+class _VoceColoreState<T> extends State<VoceColore<T>> {
+  static const _larghezza = 260.0;
+  final _menu = MenuController();
+  final _fuoco = FocusNode(debugLabel: 'voce colore');
+  Offset _scarto = Offset.zero;
+
+  @override
+  void dispose() {
+    _fuoco.dispose();
+    super.dispose();
+  }
+
+  void _apri() {
+    final voce = context.findRenderObject()! as RenderBox;
+    final destra = voce.localToGlobal(Offset(voce.size.width, 0)).dx;
+    // Senza spazio a destra la tendina va a sinistra, per non coprire il menu.
+    final entra = destra + _larghezza <= MediaQuery.sizeOf(context).width;
+    setState(() => _scarto = Offset(entra ? 0 : -voce.size.width - _larghezza, -8));
+    _menu.open();
+  }
+
+  Widget _colore(String chiave, String? valore, Widget segno, String testo) => MenuItemButton(
+    key: Key('colore:$chiave'),
+    autofocus: valore == widget.attuale,
+    leadingIcon: SizedBox(width: 18, child: Center(child: segno)),
+    trailingIcon: valore == widget.attuale ? const Icon(Icons.check, size: 16, color: Osf.accento) : null,
+    onPressed: () => Navigator.pop(context, widget.valore((valore: valore))),
+    child: SizedBox(
+      width: _larghezza - 90,
+      child: Text(testo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+    controller: _menu,
+    childFocusNode: _fuoco,
+    alignmentOffset: _scarto,
+    style: const MenuStyle(
+      alignment: AlignmentDirectional.topEnd,
+      minimumSize: WidgetStatePropertyAll(Size(_larghezza, 0)),
+      maximumSize: WidgetStatePropertyAll(Size(_larghezza, double.infinity)),
+      side: WidgetStatePropertyAll(BorderSide(color: Osf.bordoMenu)),
+    ),
+    onOpen: () => setState(() {}),
+    onClose: () {
+      if (mounted) setState(() {});
+    },
+    menuChildren: [
+      _colore('eredita', null, const Icon(Icons.subdirectory_arrow_right, size: 16), widget.eredita),
+      _colore('nessuno', '', const Campione(null), 'Nessun colore'),
+      for (final c in tinte.keys) _colore(c, c, Campione(c), '${c[0].toUpperCase()}${c.substring(1)}'),
+    ],
+    child: CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.arrowRight): _apri},
+      child: InkWell(
+        focusNode: _fuoco,
+        onTap: () => _menu.isOpen ? _menu.close() : _apri(),
+        child: Container(
+          height: widget.height,
+          color: _menu.isOpen ? Osf.hover : null,
+          padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
+          child: Row(
+            children: [
+              const Expanded(child: Text('Colore')),
+              if (widget.effettivo != null) Campione(widget.effettivo, lato: 12),
+              const SizedBox(width: 8),
+              const Icon(Icons.arrow_right, size: 20, color: Osf.attenuato),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
