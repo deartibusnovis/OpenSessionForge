@@ -507,15 +507,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
   }
 
-  Future<void> _cambiaColore(_Scheda s) async {
-    final scelta = await scegliColore(
-      context,
-      titolo: 'Colore di ${s.titolo}',
-      eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
-      attuale: s.colore,
-    );
-    _cambiaAspetto(s, scelta, (v) => s.colore = v);
-  }
+  /// Voce «Colore» del menu di una scheda, con i colori a cascata.
+  PopupMenuEntry<VoceMenu> _voceColore(_Scheda s) => VoceColore(
+    key: const Key('scheda-menu:colore'),
+    height: 36,
+    eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
+    attuale: s.colore,
+    effettivo: _coloreDi(s),
+    valore: (scelta) => VoceMenu('Colore', azione: () => _cambiaAspetto(s, scelta, (v) => s.colore = v)),
+  );
 
   Future<void> _cambiaGruppo(_Scheda s) async {
     final scelta = await scegliGruppo(
@@ -623,19 +623,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Menu del tasto destro su una cartella.
   Future<void> _menuCartella(VoceAlbero v, Offset dove) async {
-    final scelta = await showMenu<String>(
+    final scelta = await showMenu<Object>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
-      items: _vociAspetto,
+      items: _vociAspetto(v),
     );
-    if (scelta != null && mounted) await _modifica(v, scelta);
+    if (scelta != null && mounted) await _cambiaDaMenu(v, scelta);
   }
 
-  static const _vociAspetto = [
-    PopupMenuItem(key: Key('menu:colore'), value: 'colore', child: Text('Colore...')),
-    PopupMenuItem(key: Key('menu:gruppo'), value: 'gruppo', child: Text('Gruppo...')),
-    PopupMenuItem(key: Key('menu:area'), value: 'area', child: Text('Area di lavoro...')),
-  ];
+  List<PopupMenuEntry<Object>> _vociAspetto(VoceAlbero v) {
+    final colore = v.proprieta.firstWhere((p) => p.nome == 'colore');
+    return [
+      VoceColore(
+        key: const Key('menu:colore'),
+        eredita: 'Eredita dalla cartella sopra',
+        attuale: colore.locale ? colore.valore ?? '' : null,
+        effettivo: colore.valore,
+        valore: (scelta) => _Scelta(scelta.valore),
+      ),
+      const PopupMenuItem(key: Key('menu:gruppo'), value: 'gruppo', child: Text('Gruppo...')),
+      const PopupMenuItem(key: Key('menu:area'), value: 'area', child: Text('Area di lavoro...')),
+    ];
+  }
+
+  /// Un `_Scelta` e' un colore gia' scelto, altrimenti e' il nome della proprieta' da chiedere.
+  Future<void> _cambiaDaMenu(VoceAlbero v, Object scelta) =>
+      scelta is _Scelta ? _modifica(v, 'colore', gia: scelta) : _modifica(v, scelta as String);
 
   /// Menu del tasto destro su una sessione.
   Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
@@ -656,11 +669,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             value: _Apertura.senzaPassi,
             child: Text('Connetti senza eseguire i passi'),
           ),
-        ..._vociAspetto,
+        ..._vociAspetto(v),
       ],
     );
     if (scelta == null || !mounted) return;
-    if (scelta is String) return _modifica(v, scelta);
+    if (scelta is! _Apertura) return _cambiaDaMenu(v, scelta);
     _apri(v, altre: scelta == _Apertura.altre, senzaPassi: scelta == _Apertura.senzaPassi);
   }
 
@@ -868,7 +881,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     VoceMenu('Affianca a destra', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.destra)),
     VoceMenu('Affianca sotto', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.sotto)),
     VoceMenu('Nome...', azione: () => _cambiaNome(s)),
-    VoceMenu('Colore...', azione: () => _cambiaColore(s)),
+    VoceMenu('Colore', voce: _voceColore(s)),
     VoceMenu('Gruppo...', azione: () => _cambiaGruppo(s)),
     if (_gruppoDi(s) case final g?)
       VoceMenu('Griglia del gruppo', azione: _schedeDelGruppo(g).length < 2 ? null : () => _grigliaGruppo(g)),
@@ -909,13 +922,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
       items: [
         for (final v in voci)
-          PopupMenuItem(
-            key: Key('scheda-menu:${v.id ?? v.testo}'),
-            height: 36,
-            value: v,
-            enabled: v.azione != null,
-            child: Text(v.testo),
-          ),
+          v.voce ??
+              PopupMenuItem(
+                key: Key('scheda-menu:${v.id ?? v.testo}'),
+                height: 36,
+                value: v,
+                enabled: v.azione != null,
+                child: Text(v.testo),
+              ),
       ],
     );
     if (scelta != null && mounted && _schede.contains(s)) scelta.azione?.call();
@@ -1200,13 +1214,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   });
 
+  /// La scheda duplicata ha anche nome, colore e gruppo dati alla sola scheda di partenza.
+  void _copiaAspetto(_Scheda da, String? copia) {
+    final s = _schede.where((s) => s.chiave == copia).firstOrNull;
+    if (s == null || (da.nome, da.colore, da.gruppo) == (null, null, null)) return;
+    setState(() {
+      s
+        ..nome = da.nome
+        ..colore = da.colore
+        ..gruppo = da.gruppo;
+      if (da.nome case final nome?) s.titolo = _titoloLibero(nome, s);
+      // Aprendosi e' andata vicino al gruppo della sessione, che puo' non essere il suo.
+      _schede
+        ..remove(s)
+        ..add(s);
+      _affiancaGruppi();
+    });
+    _salvaVista();
+  }
+
   void _duplicaScheda([_Scheda? s]) {
     final da = s ?? _schedaAttiva;
     if (da == null || da.bloccata) return;
     final percorso = da.percorso;
     for (final v in _voci) {
       if (v.percorso == percorso) {
-        _apri(v, area: _area);
+        _copiaAspetto(da, _apri(v, area: _area));
         return;
       }
     }
@@ -1964,14 +1997,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (await modificaPassi(context, a, voce, percorsoArchivio: widget.percorsoArchivio)) _rileggi();
   }
 
-  Future<void> _modifica(VoceAlbero voce, String proprieta) async {
-    final a = _archivio;
-    if (a == null) return;
+  /// Chiede il valore di una proprieta' con la finestra adatta.
+  Future<_Scelta?> _chiediValore(Archivio a, VoceAlbero voce, String proprieta) async {
     final attuale = voce.proprieta.firstWhere((p) => p.nome == proprieta);
     final campo = TextEditingController(text: attuale.locale ? attuale.valore ?? '' : '');
     // null = eredita; '' = disattiva; altro = valore
     final proprio = attuale.locale ? attuale.valore ?? '' : null;
-    final scelta = proprieta == 'profilo'
+    return proprieta == 'profilo'
         ? await _scegliProfilo(a, voce)
         : proprieta == proprietaBlocco
         ? await _scegliMinuti(voce)
@@ -2019,6 +2051,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               ],
             ),
           );
+  }
+
+  /// Cambia una proprieta' dopo anteprima e portata. `gia` e' il valore, se e' stato scelto prima.
+  Future<void> _modifica(VoceAlbero voce, String proprieta, {_Scelta? gia}) async {
+    final a = _archivio;
+    if (a == null) return;
+    final scelta = gia ?? await _chiediValore(a, voce, proprieta);
     if (scelta == null || !mounted) return;
 
     final portata = await chiediPortata(

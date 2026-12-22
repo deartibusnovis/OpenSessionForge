@@ -1,3 +1,8 @@
+## 0.1.21 · 2026-12-22
+
+- «Colore» nel tasto destro, su cartelle, sessioni e schede: la freccia a destra apre subito i colori lì accanto, senza un'altra finestra.
+- Una scheda duplicata tiene anche il nome, il colore e il gruppo dati alla sola scheda di partenza.
+
 ## 0.1.19 · 2026-12-22
 
 - Host, utente e descrizione compaiono in cima alle proprietà della sessione con la loro origine: da Xshell, dal profilo o «modificato a mano». In questo caso vedi anche il valore sostituito e puoi ripristinarlo.
