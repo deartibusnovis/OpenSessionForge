@@ -12,7 +12,7 @@ use osf_core::archivio;
 use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
-use super::albero::{destinazione, file_profili, percorso_archivio};
+use super::albero::{carica_profili, destinazione, file_profili, percorso_archivio};
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
@@ -266,11 +266,16 @@ pub(super) fn destinazioni(host: &[HostVault]) -> Result<Vec<Destinazione>> {
     host.iter().map(HostVault::destinazione).collect()
 }
 
-/// Gli host delle sessioni che usano il profilo (valore ereditato compreso), senza ripetizioni.
+/// Gli host delle sessioni che usano la password del profilo (valore ereditato compreso), senza
+/// ripetizioni. Chi accede con un utente suo ha una password sua e resta fuori.
 /// Legge l'archivio salvato.
 #[frb(sync)]
 pub fn host_del_profilo(archivio: Option<String>, profilo: String) -> Result<Vec<HostVault>> {
-    let albero = carica_albero(&percorso_archivio(archivio)?)?;
+    let albero = carica_albero(&percorso_archivio(archivio.clone())?)?;
+    let del_profilo = carica_profili(archivio)?
+        .voci
+        .remove(&profilo)
+        .unwrap_or_default();
     let mut host = std::collections::BTreeSet::new();
     for n in albero
         .nodi()
@@ -280,7 +285,7 @@ pub fn host_del_profilo(archivio: Option<String>, profilo: String) -> Result<Vec
             albero.risolvi(&n.id, Proprieta::Profilo)?.valore,
             Some(Valore::Testo(t)) if t == profilo
         );
-        if !usa {
+        if !usa || n.password_propria(&del_profilo) {
             continue;
         }
         host.extend(host_da_approvare(&albero, n));

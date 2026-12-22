@@ -26,9 +26,25 @@ Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (re
 vuoto). Le modifiche alle proprietà si salvano subito.
 
 Sotto l'albero il riepilogo mostra i valori effettivi dell'elemento selezionato: nome, host, utente, protocollo,
-porta, accesso e descrizione; per una cartella, il numero di sessioni e i valori impostati lì. Doppio clic su
-porta o accesso per modificarli, tasto destro per copiare. L'altezza si trascina e il pannello si nasconde da
-Visualizza › Riepilogo. Nome, host, utente e descrizione vengono dal file di Xshell e non si modificano ancora.
+porta, accesso e descrizione; per una cartella, il numero di sessioni e i valori impostati lì. Tasto destro per
+copiare. L'altezza si trascina e il pannello si nasconde da Visualizza › Riepilogo.
+
+Dalla 0.1.11 un clic modifica il valore sul posto: Invio salva, Esc annulla, e un valore non valido resta nel campo
+con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell non cambiano.
+
+- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH e RDP; accesso apre la scelta
+  del profilo. Di una cartella si cambia il nome; le sue proprietà si aprono nella finestra con la propagazione.
+- Porta e utente ereditati cambiano solo per quella sessione. La freccia accanto al campo, o il tasto destro, torna al
+  valore ereditato o a quello di Xshell; per porta e utente basta anche svuotare il campo.
+- Cambiando protocollo, la porta standard diventa quella del protocollo nuovo; una porta scelta resta. Se la sessione ha
+  passi dopo il login o un gateway propri, che il protocollo nuovo non ammette, l'app chiede di toglierli prima.
+- L'utente scritto nella sessione vince su quello del profilo. La password salvata per il profilo allora non si usa: la
+  sessione ha la sua. La passphrase della chiave resta quella del profilo.
+- Host, porta o protocollo nuovi richiedono una conferma prima di inviare una password del vault. Una scheda già aperta
+  resta collegata a dov'era e usa i valori nuovi alla riconnessione; un protocollo nuovo vale da una scheda nuova.
+- Una sessione rinominata si riconosce anche reimportando da Xshell con «unisci».
+- Con host, utente o descrizione cambiati l'archivio passa alla versione 3, che la 0.1.10 non legge. La copia
+  precedente è `archivio.v1.json` o `archivio.v2.json`.
 
 La versione dell'app è accanto al nome, nella barra e nel titolo della finestra.
 
@@ -55,7 +71,8 @@ legge anche i profili di Xshell (`Common\Credential\*.xcrf`, cercata sopra la ca
 metodo, mai la password; anche «Importa da Xshell» nella finestra dei profili, senza toccare quelli già
 compilati nell'app. Le chiavi di Xshell stanno nel suo gestore in formato proprio: vanno esportate in
 formato OpenSSH e indicate nel profilo. I nomi usati dalle sessioni ma assenti in Xshell compaiono come
-profili da completare, e l'elenco dice cosa manca. Alcune versioni di Xshell salvano il nome utente in forma cifrata: l'import
+profili da completare, e l'elenco dice cosa manca. Un clic su «n sessioni» elenca chi usa il profilo, con la
+cartella e la provenienza (impostato lì o ereditato); un clic su una riga la seleziona nell'albero. Alcune versioni di Xshell salvano il nome utente in forma cifrata: l'import
 lo riconoscе dalla struttura, non lo decifra e lascia il profilo da compilare, così nel campo utente
 non compare mai una stringa cifrata (vale anche per i profili già importati da una versione precedente). Rinominare
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
@@ -140,7 +157,7 @@ la scheda si chiude o la connessione cade. I programmi a schermo intero (vim, to
 Il file è in chiaro e può contenere dati sensibili. Di R14 mancano ancora: avvio automatico ed ereditato,
 ricerca, conservazione e cifratura dei log.
 
-## Registrazione video RDP (0.1.11)
+## Registrazione video RDP (0.1.12)
 
 Su Windows, Schede › Registra video, o il tasto destro su una scheda RDP collegata, registra il desktop remoto
 in un file MP4 (H.264 di Windows, crate `video/`), con lo stesso pallino rosso. Il video contiene solo quella

@@ -15,8 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::albero::{Albero, Errore, Nodo};
 
-/// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10).
-pub const VERSIONE: u32 = 2;
+/// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
+/// al posto di quelli importati.
+pub const VERSIONE: u32 = 3;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -110,9 +111,15 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         }
         livello = prossimo;
     }
-    // Senza passi il file resta in versione 1, leggibile anche dalle app precedenti. Con i passi no:
-    // un'app vecchia li ignorerebbe e li perderebbe al primo salvataggio.
-    let versione = if nodi.iter().all(|n| n.passi.eredita()) { 1 } else { 2 };
+    // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
+    // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
+    let versione = if nodi.iter().any(|n| !n.propri.vuoti()) {
+        3
+    } else if nodi.iter().any(|n| !n.passi.eredita()) {
+        2
+    } else {
+        1
+    };
     let file = FileArchivio {
         versione,
         sorgente: sorgente.to_owned(),
@@ -122,29 +129,29 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     if let Some(cartella) = percorso.parent() {
         fs::create_dir_all(cartella)?;
     }
-    if versione > 1 {
-        conserva_versione_1(percorso)?;
-    }
+    conserva_precedente(percorso, versione)?;
     let temporaneo = percorso.with_extension("json.tmp");
     fs::write(&temporaneo, json)?;
     fs::rename(&temporaneo, percorso)?;
     Ok(())
 }
 
-/// Copia della versione 1, scritta una volta sola prima del passaggio alla 2.
-pub fn percorso_copia_v1(percorso: &Path) -> PathBuf {
-    percorso.with_extension("v1.json")
+/// Copia dell'archivio in un formato precedente, scritta una volta sola prima di passare al successivo.
+pub fn percorso_copia(percorso: &Path, versione: u32) -> PathBuf {
+    percorso.with_extension(format!("v{versione}.json"))
 }
 
-fn conserva_versione_1(percorso: &Path) -> io::Result<()> {
+fn conserva_precedente(percorso: &Path, nuova: u32) -> io::Result<()> {
     let dati = match fs::read(percorso) {
         Ok(d) => d,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
     };
-    let copia = percorso_copia_v1(percorso);
-    let e_v1 = serde_json::from_slice::<SoloVersione>(&dati).is_ok_and(|f| f.versione == 1);
-    if e_v1 && !copia.exists() {
+    let Ok(SoloVersione { versione }) = serde_json::from_slice(&dati) else {
+        return Ok(());
+    };
+    let copia = percorso_copia(percorso, versione);
+    if versione < nuova && !copia.exists() {
         fs::write(copia, dati)?;
     }
     Ok(())

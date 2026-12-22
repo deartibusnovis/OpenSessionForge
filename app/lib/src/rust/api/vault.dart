@@ -50,7 +50,8 @@ Future<void> salvaNelVault({
 void approvaNelVault({required RiferimentoVault rif, required List<HostVault> host}) =>
     RustLib.instance.api.crateApiVaultApprovaNelVault(rif: rif, host: host);
 
-/// Gli host delle sessioni che usano il profilo (valore ereditato compreso), senza ripetizioni.
+/// Gli host delle sessioni che usano la password del profilo (valore ereditato compreso), senza
+/// ripetizioni. Chi accede con un utente suo ha una password sua e resta fuori.
 /// Legge l'archivio salvato.
 List<HostVault> hostDelProfilo({String? archivio, required String profilo}) =>
     RustLib.instance.api.crateApiVaultHostDelProfilo(archivio: archivio, profilo: profilo);
