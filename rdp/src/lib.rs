@@ -258,6 +258,10 @@ const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
 /// Attesa della risposta a una richiesta di risoluzione prima di mandarne un'altra.
 const ATTESA_RISOLUZIONE: Duration = Duration::from_secs(3);
 
+/// All'accesso Windows avvia gli appunti insieme al canale della risoluzione: se questa cambia in
+/// quell'istante a volte non partono piu'. Il primo cambio li aspetta, al massimo per questo tempo.
+const ATTESA_APPUNTI: Duration = Duration::from_secs(5);
+
 /// Tempo concesso al server per riattivare la sessione dopo averla sospesa.
 const ATTESA_RIATTIVAZIONE: Duration = Duration::from_secs(10);
 
@@ -414,6 +418,7 @@ fn ciclo(
     let riattivazione = risultato.activation_factory.clone();
     let (mut attivo, mut immagine) = fase_attiva(risultato);
     let mut risoluzione = Risoluzione::nuova(iniziali);
+    let mut canale_risoluzione: Option<Instant> = None;
     let mut stato_input = Database::new();
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
@@ -503,8 +508,13 @@ fn ciclo(
                 attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
             ));
         }
-        if let Some(d) = risoluzione.da_inviare(Instant::now())
-            // `None` finche' il server non apre il canale: la richiesta resta in attesa.
+        if canale_risoluzione.is_none() && attivo.display_control_capabilities().is_some() {
+            canale_risoluzione = Some(Instant::now());
+        }
+        // Finche' il server non apre il canale la richiesta resta in attesa.
+        if canale_risoluzione
+            .is_some_and(|t| t.elapsed() >= ATTESA_APPUNTI || appunti(&mut attivo).is_none_or(|c| c.pronto()))
+            && let Some(d) = risoluzione.da_inviare(Instant::now())
             && let Some(f) = attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
         {
             uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));

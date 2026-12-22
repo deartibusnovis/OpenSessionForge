@@ -109,6 +109,10 @@ impl Canale {
         }
     }
 
+    pub(crate) fn pronto(&self) -> bool {
+        self.pronto
+    }
+
     fn consentito(&self) -> bool {
         self.attiva || self.lasciata.is_some_and(|t| t.elapsed() < CODA)
     }
