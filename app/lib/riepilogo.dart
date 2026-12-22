@@ -43,6 +43,24 @@ List<RigaRiepilogo> righeRiepilogo(Archivio archivio, List<VoceAlbero> voci, Voc
   }
 }
 
+/// Da dove arriva il valore che si avrebbe senza quello proprio.
+String provenienza(DatoModificabile d) => switch (d.da) {
+  'Xshell' => 'dal file di Xshell',
+  'predefinito' => 'valore predefinito',
+  final da when da.startsWith('profilo ') => 'dal $da',
+  final da => 'ereditato da $da',
+};
+
+String ripristino(DatoModificabile d) => 'Torna a ${d.sotto.isEmpty ? 'vuoto' : '«${d.sotto}»'}, ${provenienza(d)}';
+
+/// I dati di cui si conserva l'originale: un valore proprio e' per forza una modifica fatta nell'app.
+/// La porta no: puo' essere propria anche perche' importata cosi'.
+const _conOriginale = {'host', 'utente', 'descrizione'};
+
+bool conOriginale(RigaRiepilogo r) => _conOriginale.contains(r.dato?.campo);
+
+bool modificatoAMano(RigaRiepilogo r) => conOriginale(r) && r.dato!.proprio;
+
 enum _Azione { copia, modifica, ripristina }
 
 class Riepilogo extends StatefulWidget {
@@ -130,16 +148,6 @@ class _RiepilogoState extends State<Riepilogo> {
     if (scelto != null && mounted) _salva(d.campo, scelto);
   }
 
-  static String _provenienza(DatoModificabile d) => switch (d.da) {
-    'Xshell' => 'dal file di Xshell',
-    'predefinito' => 'valore predefinito',
-    final da when da.startsWith('profilo ') => 'dal $da',
-    final da => 'ereditato da $da',
-  };
-
-  static String _ripristino(DatoModificabile d) =>
-      'Torna a ${d.sotto.isEmpty ? 'vuoto' : '«${d.sotto}»'}, ${_provenienza(d)}';
-
   Future<void> _menu(RigaRiepilogo r, Offset dove) async {
     final d = r.dato;
     final scelta = await showMenu<_Azione>(
@@ -159,7 +167,7 @@ class _RiepilogoState extends State<Riepilogo> {
           child: const Text('Modifica...'),
         ),
         if (d != null && d.proprio)
-          PopupMenuItem(key: const Key('riepilogo-ripristina'), value: _Azione.ripristina, child: Text(_ripristino(d))),
+          PopupMenuItem(key: const Key('riepilogo-ripristina'), value: _Azione.ripristina, child: Text(ripristino(d))),
       ],
     );
     if (!mounted) return;
@@ -188,7 +196,7 @@ class _RiepilogoState extends State<Riepilogo> {
     final nota =
         _errore ??
         (!d.proprio && d.da.isNotEmpty && d.da != 'Xshell'
-            ? '${_provenienza(d)[0].toUpperCase()}${_provenienza(d).substring(1)}: cambia solo per questa sessione.'
+            ? '${provenienza(d)[0].toUpperCase()}${provenienza(d).substring(1)}: cambia solo per questa sessione.'
             : null);
     return CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.escape): _chiudi},
@@ -213,7 +221,7 @@ class _RiepilogoState extends State<Riepilogo> {
                   ),
                 ),
               ),
-              if (d.proprio) pulsante('riepilogo-torna', Icons.undo, _ripristino(d), () => _salva(d.campo, null)),
+              if (d.proprio) pulsante('riepilogo-torna', Icons.undo, ripristino(d), () => _salva(d.campo, null)),
               pulsante('riepilogo-salva', Icons.check, 'Salva (Invio)', () => _salva(d.campo, _testo.text)),
               pulsante('riepilogo-annulla', Icons.close, 'Annulla (Esc)', _chiudi),
             ],
@@ -259,7 +267,19 @@ class _RiepilogoState extends State<Riepilogo> {
                   width: 96,
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: const BoxDecoration(border: Border(right: _bordo)),
-                  child: Text(r.nome, style: const TextStyle(fontSize: 12, color: Osf.tenue)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(r.nome, style: const TextStyle(fontSize: 12, color: Osf.tenue)),
+                      ),
+                      if (modificatoAMano(r))
+                        Tooltip(
+                          key: Key('riepilogo-modificato:${r.nome}'),
+                          message: 'Modificato a mano',
+                          child: const Icon(Icons.circle, size: 7, color: Osf.sovrascritto),
+                        ),
+                    ],
+                  ),
                 ),
                 Expanded(
                   child: aperta

@@ -140,6 +140,14 @@ void main() {
     expect(testoProp(t, '$w/srv-rdp', 'suffisso DNS'), 'suffisso DNS: lab.example.invalid | da $w');
 
     // Appunti: due versi di partenza per RDP, spenti dalla cartella; non riguardano SSH.
+    // Sulle sessioni host, utente e descrizione stanno sopra: la riga puo' essere fuori vista.
+    await t.scrollUntilVisible(
+      find.byKey(const Key('origine:$w/srv-rdp:appunti')),
+      80,
+      scrollable: find
+          .descendant(of: find.byKey(const Key('pannello-proprieta')), matching: find.byType(Scrollable))
+          .first,
+    );
     expect(testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: due versi | predefinito');
     await seleziona(t, w);
     await t.tap(find.byKey(const Key('modifica:appunti')));

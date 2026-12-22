@@ -8,10 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
-
+import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
 
 void main() {
@@ -182,6 +183,55 @@ void main() {
     await scrivi(t, 'Utente', '');
     expect(valore(t, 'Utente'), 'del-profilo');
     expect(cerca(), EsitoVault.pronto);
+  });
+
+  testWidgets('le proprietà e la finestra della password dicono cosa è modificato a mano', (t) async {
+    await apri(t);
+    String testo(String chiave) => t.widget<Text>(k(chiave)).data!;
+    String origine(String campo) => t.widget<Etichetta>(k('dato-origine:$campo')).testo;
+    // La cartella non ha questi dati.
+    await tocca(t, 'nodo:$cartella');
+    expect(k('dato:utente'), findsNothing);
+
+    // I test precedenti lasciano l'host cambiato e il profilo P con il suo utente.
+    await tocca(t, 'nodo:$a');
+    expect(origine('host'), 'modificato a mano');
+    await tocca(t, 'dato-ripristina:host');
+    expect(origine('host'), 'da Xshell');
+    expect((testo('dato-valore:utente'), origine('utente')), ('del-profilo', 'dal profilo «P»'));
+    expect(k('dato-ripristina:utente'), findsNothing);
+    expect(k('riepilogo-modificato:Utente'), findsNothing);
+
+    Future<void> chiedi() async {
+      final d = salvato().connessione(percorso: a, archivio: archivio);
+      chiediCredenziali(t.element(k('riepilogo')), d, archivio: archivio, soloSegreto: true).ignore();
+      await t.pumpAndSettle();
+    }
+
+    await chiedi();
+    expect((testo('cred:con-utente'), testo('cred:profilo')), ('Utente: del-profilo', 'Profilo: P'));
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+
+    await scrivi(t, 'Utente', 'altro-utente');
+    expect((testo('dato-valore:utente'), origine('utente')), ('altro-utente', 'modificato a mano'));
+    expect(testo('dato-sotto:utente'), 'al posto di «del-profilo», dal profilo «P»');
+    expect(k('riepilogo-modificato:Utente'), findsOneWidget);
+    await chiedi();
+    expect(testo('cred:con-utente'), 'Utente: altro-utente (modificato a mano)');
+    expect(testo('cred:profilo'), 'Profilo: P');
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+
+    // Una porta propria puo' venire dall'import: il pallino non la segna.
+    await scrivi(t, 'Porta', '2201');
+    expect(k('riepilogo-modificato:Porta'), findsNothing);
+    await scrivi(t, 'Porta', '');
+
+    await tocca(t, 'dato-ripristina:utente');
+    expect((testo('dato-valore:utente'), origine('utente')), ('del-profilo', 'dal profilo «P»'));
+    expect(valore(t, 'Utente'), 'del-profilo');
+    expect(k('riepilogo-modificato:Utente'), findsNothing);
   });
 
   testWidgets('le sessioni di un profilo: ricerca, provenienza e salto nell\'albero', (t) async {

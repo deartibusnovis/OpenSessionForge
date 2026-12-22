@@ -280,7 +280,7 @@ Future<Credenziali?> chiediCredenziali(
         key: ValueKey(ridotta),
         chiave: ridotta ? 'credenziali-segreto' : 'credenziali',
         larghezza: 460,
-        altezza: ridotta ? 290 : 590,
+        altezza: ridotta ? 310 : 590,
         larghezzaMin: 360,
         altezzaMin: ridotta ? 220 : 260,
         titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
@@ -289,12 +289,25 @@ Future<Credenziali?> chiediCredenziali(
             mainAxisSize: MainAxisSize.min,
             children: campiSpaziati([
               const SizedBox(height: 4),
-              if (d.profilo.isNotEmpty)
+              if (ridotta || d.profilo.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    ridotta ? 'Profilo: ${d.profilo} · ${d.utente}' : 'Profilo: ${d.profilo}',
-                    key: const Key('cred:profilo'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Con chi si entra: puo' non essere l'utente del profilo.
+                      if (ridotta)
+                        Text(
+                          'Utente: ${d.utente}${d.utenteProprio ? ' (modificato a mano)' : ''}',
+                          key: const Key('cred:con-utente'),
+                        ),
+                      if (d.profilo.isNotEmpty)
+                        Text(
+                          'Profilo: ${d.profilo}',
+                          key: const Key('cred:profilo'),
+                          style: ridotta ? const TextStyle(color: Osf.attenuato, fontSize: 12) : null,
+                        ),
+                    ],
                   ),
                 ),
               if (motivo != null)

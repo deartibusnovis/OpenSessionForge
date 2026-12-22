@@ -36,6 +36,9 @@ con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell no
   del profilo. Di una cartella si cambia il nome; le sue proprietà si aprono nella finestra con la propagazione.
 - Porta e utente ereditati cambiano solo per quella sessione. La freccia accanto al campo, o il tasto destro, torna al
   valore ereditato o a quello di Xshell; per porta e utente basta anche svuotare il campo.
+- Dalla 0.1.19 un pallino segna host, utente e descrizione modificati a mano. Gli stessi dati stanno in cima alle
+  proprietà con la loro origine (da Xshell, dal profilo, modificato a mano), il valore sostituito e il pulsante per
+  ripristinarlo. La porta mostra «locale» nella sua riga: può essere propria anche perché importata così.
 - Cambiando protocollo, la porta standard diventa quella del protocollo nuovo; una porta scelta resta. Se la sessione ha
   passi dopo il login o un gateway propri, che il protocollo nuovo non ammette, l'app chiede di toglierli prima.
 - L'utente scritto nella sessione vince su quello del profilo. La password salvata per il profilo allora non si usa: la
