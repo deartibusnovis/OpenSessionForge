@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+# Un nuovo push rende inutile la prova di quello prima: i minuti di Actions sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     # Prove dell'interfaccia che non richiedono server di laboratorio.

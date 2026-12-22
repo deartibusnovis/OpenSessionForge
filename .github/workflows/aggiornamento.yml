@@ -2,12 +2,18 @@ name: aggiornamento
 
 on:
   push:
+    branches: [main]
     paths: ["aggiornamento/**", "app/NOVITA.md", "app/pubspec.yaml", ".github/workflows/aggiornamento.yml"]
   pull_request:
     paths: ["aggiornamento/**", "app/NOVITA.md", "app/pubspec.yaml", ".github/workflows/aggiornamento.yml"]
 
 permissions:
   contents: read
+
+# Un nuovo push rende inutile la prova di quello prima: i minuti di Actions sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
