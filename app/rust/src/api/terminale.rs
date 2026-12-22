@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use flutter_rust_bridge::{frb, DartFnFuture};
+use osf_ssh::agente::Agenti;
 use osf_ssh::{
     Destinazione, Domanda, EventoShell, Fattore, LetturaShell, Profilo, Risponditore,
     ScritturaShell, Segreto, Sessione,
@@ -30,6 +31,8 @@ pub struct ParametriSsh {
     pub password: Option<String>,
     pub chiave: Option<String>,
     pub passphrase: Option<String>,
+    /// Impronta `SHA256:...` della chiave da usare tra quelle dell'agente SSH.
+    pub agente: Option<String>,
     /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
     /// copre i server solo interattivi e la MFA dopo chiave o password.
     pub interattiva: bool,
@@ -63,6 +66,29 @@ pub async fn sonda_impronta_ssh(host: String, porta: u16) -> Result<String> {
         Err(e) => Err(anyhow!("{e}")),
         Ok(_) => Err(anyhow!("il server non ha presentato una chiave host")),
     }
+}
+
+/// Una chiave custodita da un agente SSH.
+pub struct ChiaveAgenteSsh {
+    /// `SHA256:...`, quella che ricorda il profilo.
+    pub impronta: String,
+    pub commento: String,
+    /// Per esempio `ssh-ed25519`.
+    pub tipo: String,
+}
+
+/// Le chiavi negli agenti SSH di questo PC. Errore se non ne risponde nessuno.
+pub async fn chiavi_agente() -> Result<Vec<ChiaveAgenteSsh>> {
+    let chiavi = Agenti::predefiniti().chiavi().await;
+    Ok(chiavi
+        .map_err(|e| anyhow!("{e}"))?
+        .into_iter()
+        .map(|c| ChiaveAgenteSsh {
+            impronta: c.impronta,
+            commento: c.commento,
+            tipo: c.tipo,
+        })
+        .collect())
 }
 
 /// Evento del terminale verso Dart (struttura piatta: niente enum con dati lato Dart).
@@ -157,6 +183,12 @@ pub(crate) async fn autentica(
         }
     }
     let mut fattori = Vec::new();
+    if let Some(impronta) = p.agente.filter(|c| !c.is_empty()) {
+        fattori.push(Fattore::Agente {
+            impronta,
+            agenti: Agenti::predefiniti(),
+        });
+    }
     if let Some(c) = p.chiave.filter(|c| !c.is_empty()) {
         fattori.push(Fattore::Chiave {
             privata: PathBuf::from(c),

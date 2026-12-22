@@ -11,6 +11,7 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 - Cercare il primo valore esplicito dalla sessione alla radice, poi usare il valore predefinito. Restituire valore e origine. Un riferimento a un profilo mancante blocca la connessione.
 - Calcolare le differenze per ogni discendente prima di una modifica. Applicare in un'unica transazione dopo conferma e invalidare le configurazioni derivate. Le connessioni attive mantengono le impostazioni fino alla riconnessione.
 - Il profilo indica la sequenza dei fattori e i riferimenti alle credenziali. Separare i ruoli host, jump host e RD Gateway. Risolvere i segreti al momento dell'uso.
+- Con una chiave in un agente SSH il profilo conserva solo l'impronta; elenco e firma passano da `ssh/src/agente.rs`. `profili.json` è in versione 3 solo se un profilo usa l'agente.
 
 ## Integrazioni da provare
 

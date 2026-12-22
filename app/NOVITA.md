@@ -1,3 +1,10 @@
+## 0.1.37 · 2026-12-22
+
+- Nuovo metodo di accesso «Agente SSH», accanto a password, chiave privata e interattiva: la chiave resta nell'agente (OpenSSH per Windows o Pageant) e l'app gli chiede solo la firma. Vale per SSH e SFTP.
+- La chiave si sceglie da un elenco nel profilo, che ne ricorda soltanto l'impronta. Le sessioni la ereditano come sempre. Se il server chiede anche un codice OTP, arriva dopo la chiave.
+- Se l'agente è spento o la chiave non è caricata l'app lo dice e si ferma: non ripiega sulla password.
+- Dopo aver salvato un profilo con l'agente, le versioni precedenti non aprono più il file dei profili.
+
 ## 0.1.35 · 2026-12-23
 
 - La X per chiudere è anche nella barra del titolo di ogni sessione, accanto a schermo intero e riduci. Fa le stesse cose della X sulla scheda: se la sessione è bloccata e collegata, o sta copiando file, chiede conferma.

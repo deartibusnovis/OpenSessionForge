@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 use crate::albero::{Albero, Proprieta, Tipo, Valore};
 use crate::xsh;
 
-/// Versione del formato del file: la 2 aggiunge gli identificativi. Un file senza identificativi si
-/// scrive ancora in versione 1, cosi' chi non usa il vault puo' tornare a una versione precedente.
-pub const VERSIONE: u32 = 2;
+/// Versione del formato del file: la 2 aggiunge gli identificativi, la 3 il metodo «agente». Si scrive la
+/// piu' bassa che basta, cosi' chi non usa quelle funzioni puo' tornare a una versione precedente.
+pub const VERSIONE: u32 = 3;
 
 /// Metodo di autenticazione proposto alla connessione.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -29,6 +29,8 @@ pub enum Metodo {
     Password,
     Chiave,
     Interattiva,
+    /// Chiave custodita da un agente SSH.
+    Agente,
 }
 
 impl Metodo {
@@ -37,6 +39,7 @@ impl Metodo {
             Self::Password => "password",
             Self::Chiave => "chiave",
             Self::Interattiva => "interattiva",
+            Self::Agente => "agente",
         }
     }
 
@@ -45,6 +48,7 @@ impl Metodo {
             "password" => Some(Self::Password),
             "chiave" => Some(Self::Chiave),
             "interattiva" => Some(Self::Interattiva),
+            "agente" => Some(Self::Agente),
             _ => None,
         }
     }
@@ -62,7 +66,8 @@ pub struct Profilo {
     pub utente: String,
     #[serde(default)]
     pub metodo: Metodo,
-    /// Percorso del file della chiave privata (solo il percorso, mai il contenuto).
+    /// Percorso del file della chiave privata (solo il percorso, mai il contenuto). Con il metodo
+    /// `Agente`, l'impronta `SHA256:...` della chiave da usare.
     #[serde(default)]
     pub chiave: String,
 }
@@ -80,12 +85,14 @@ impl Profilo {
 
     /// Cosa resta da compilare (vuoto se completo). Per RDP conta solo l'utente.
     pub fn manca(&self, ssh: bool) -> &'static str {
-        let senza_chiave = ssh && self.metodo == Metodo::Chiave && self.chiave.is_empty();
-        match (self.utente.is_empty(), senza_chiave) {
-            (true, true) => "l'utente e il file della chiave",
-            (true, false) => "l'utente",
-            (false, true) => "il file della chiave",
-            (false, false) => "",
+        let senza_chiave = ssh && self.chiave.is_empty();
+        match (self.utente.is_empty(), self.metodo) {
+            (true, Metodo::Chiave) if senza_chiave => "l'utente e il file della chiave",
+            (true, Metodo::Agente) if senza_chiave => "l'utente e la chiave dell'agente",
+            (true, _) => "l'utente",
+            (false, Metodo::Chiave) if senza_chiave => "il file della chiave",
+            (false, Metodo::Agente) if senza_chiave => "la chiave dell'agente",
+            (false, _) => "",
         }
     }
 }
@@ -156,8 +163,10 @@ impl Profili {
 
     pub fn salva(&self, file: &Path) -> Result<(), ErroreProfili> {
         let f = FileProfili {
-            versione: if self.voci.values().any(|p| !p.id.is_empty()) {
-                VERSIONE
+            versione: if self.voci.values().any(|p| p.metodo == Metodo::Agente) {
+                3
+            } else if self.voci.values().any(|p| !p.id.is_empty()) {
+                2
             } else {
                 1
             },
@@ -550,6 +559,22 @@ mod test {
         p.salva(&file).unwrap();
         assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 2"));
         assert_eq!(Profili::carica(&file).unwrap(), p);
+        // Con l'agente si ricorda solo l'impronta della chiave, in un formato suo.
+        let mut agente = Profilo {
+            utente: "lab-user".into(),
+            metodo: Metodo::Agente,
+            ..Profilo::default()
+        };
+        assert_eq!((agente.manca(true), agente.manca(false)), ("la chiave dell'agente", ""));
+        agente.chiave = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into();
+        assert_eq!(agente.manca(true), "");
+        p.imposta(None, "agente", agente).unwrap();
+        p.salva(&file).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 3"));
+        assert_eq!(Profili::carica(&file).unwrap(), p);
+        p.voci.remove("agente");
+        p.salva(&file).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 2"));
         // Un campo in piu' (ad esempio una password scritta a mano) rende il file non valido.
         fs::write(
             &file,

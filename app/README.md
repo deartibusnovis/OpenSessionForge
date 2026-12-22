@@ -114,7 +114,7 @@ in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 ## Profili di autenticazione
 
 Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per RDP anche
-`DOMINIO\utente`), metodo (password, chiave, interattiva) e file della chiave privata. Nessun segreto:
+`DOMINIO\utente`), metodo (password, chiave, agente SSH, interattiva) e file della chiave privata. Nessun segreto:
 password e passphrase stanno nel vault o si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
 una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
 come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. L'import
@@ -128,6 +128,23 @@ lo riconoscе dalla struttura, non lo decifra e lascia il profilo da compilare, 
 non compare mai una stringa cifrata (vale anche per i profili già importati da una versione precedente). Rinominare
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
+
+### Chiavi dall'agente SSH (0.1.37)
+
+Con il metodo «Agente SSH» la chiave privata resta nell'agente: l'app legge l'elenco delle chiavi e chiede una firma a ogni
+connessione, SSH o SFTP. In RDP non si usa.
+
+- Su Windows si interrogano l'agente di OpenSSH (servizio «OpenSSH Authentication Agent», di serie disattivato) e Pageant,
+  anche insieme. `SSH_AUTH_SOCK` conta solo se indica una named pipe. Su Linux conta solo `SSH_AUTH_SOCK`.
+- Il profilo ricorda l'impronta di una chiave sola, nessun percorso e nessun segreto. Si prova soltanto quella: le altre chiavi
+  dell'agente non arrivano al server, che spesso chiude dopo pochi tentativi.
+- Agente spento, chiave non caricata o firma rifiutata: l'app lo dice e apre la finestra di accesso, senza ripiegare sulla password.
+- Se il server chiede altro dopo la chiave (OTP), la domanda compare come con una chiave su file.
+- L'elenco si aspetta per 15 secondi per agente, la firma per 60: l'agente può chiedere conferma o un PIN.
+- L'agente non viene inoltrato ai server. I certificati OpenSSH caricati nell'agente non si vedono.
+- Al primo profilo con l'agente `profili.json` passa alla versione 3, che le versioni precedenti alla 0.1.37 non leggono.
+- `tool/prova_terminale.sh` lo prova con un agente vero su Linux. In CI su Windows `ssh/tests/agente.rs` prova l'agente di
+  OpenSSH e Pageant contro un server nel processo.
 
 ## Vault (0.1.6)
 
@@ -382,7 +399,7 @@ anche nella copia.
 - Una scheda bloccata non si duplica. In RDP ogni desktop richiede il suo accesso, come prima.
 
 La proprietà «profilo» si sceglie da un elenco con ricerca: ogni riga dice utente, tipo di accesso (password,
-chiave privata, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale
+chiave privata, agente SSH, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale
 profilo arriverebbe e da quale cartella, «Nessun profilo» disattiva anche quello ereditato; da lì si crea o si
 modifica un profilo. Utente e tipo di accesso compaiono anche nelle proprietà, sotto il nome.
 

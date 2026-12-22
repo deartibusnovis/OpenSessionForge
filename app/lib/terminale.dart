@@ -428,6 +428,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         final errore = await _connetti(
           vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.metodo == 'chiave') : null,
           passi: passi?.connessione(c),
+          agente: c.metodo == 'agente' ? c.chiave : null,
         );
         connessa = errore == null;
         if (connessa) _collegata = d;
@@ -481,7 +482,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
   /// Con `vault` il segreto lo legge Rust; con `copiaDi` si usa quella connessione, senza accesso.
-  Future<Object?> _connetti({RiferimentoVault? vault, PassiConnessione? passi, Terminale? copiaDi}) async {
+  /// `agente` è l'impronta della chiave da chiedere all'agente SSH.
+  Future<Object?> _connetti({
+    RiferimentoVault? vault,
+    PassiConnessione? passi,
+    Terminale? copiaDi,
+    String? agente,
+  }) async {
     setState(() {
       _passi = null;
       _connessione = true;
@@ -499,6 +506,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                 password: _password.text,
                 chiave: _chiave.text.trim(),
                 passphrase: _passphrase.text,
+                agente: agente,
                 // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
                 // oppure server solo interattivi).
                 interattiva: true,

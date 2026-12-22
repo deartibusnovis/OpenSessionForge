@@ -31,8 +31,8 @@ List<ChiaveNota> chiaviNote({String? archivio, String? cartella}) =>
 void ricordaChiave({String? archivio, required String percorso}) =>
     RustLib.instance.api.crateApiAlberoRicordaChiave(archivio: archivio, percorso: percorso);
 
-/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso della
-/// chiave. Non riceve segreti.
+/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso (o impronta)
+/// della chiave. Non riceve segreti.
 void compilaProfilo({
   String? archivio,
   required String nome,
@@ -344,10 +344,10 @@ class DatiConnessione {
   /// Utente: dal profilo di autenticazione se definito, altrimenti dalla sessione Xshell.
   final String utente;
 
-  /// Metodo suggerito: "password", "chiave" o "interattiva".
+  /// Metodo suggerito: "password", "chiave", "interattiva" o "agente".
   final String metodo;
 
-  /// File della chiave privata suggerito dal profilo (vuoto se nessuno).
+  /// File della chiave privata suggerito dal profilo, o con "agente" la sua impronta (vuoto se nessuno).
   final String chiave;
 
   /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
@@ -471,7 +471,7 @@ class ProfiloAuth {
   final String nome;
   final String utente;
 
-  /// "password", "chiave" o "interattiva".
+  /// "password", "chiave", "interattiva" o "agente".
   final String metodo;
   final String chiave;
   final int sessioni;

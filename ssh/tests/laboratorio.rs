@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
+use osf_ssh::agente::Agenti;
 use osf_ssh::{
     Destinazione, Domanda, ErroreSsh, EventoShell, Fattore, LetturaShell, Profilo, Risponditore, ScritturaShell,
     Segreto, connetti,
@@ -166,6 +167,33 @@ impl Lab {
             std::thread::sleep(Duration::from_millis(100));
         }
         (Server(figlio), porta)
+    }
+
+    /// Vuole la chiave e poi il codice TOTP.
+    fn sshd_con_otp(&self) -> (Server, u16) {
+        // Servizio PAM dedicato al TOTP. OpenSSH >= 9.8 (es. Ubuntu 26.04) ha PAMServiceName;
+        // OpenSSH 9.6 no: li' il nome del servizio e' quello dell'eseguibile, quindi basta un collegamento.
+        let collegamento = self.dir.join("osf-lab-otp");
+        let pam_service_name = Command::new("/usr/sbin/sshd")
+            .args(["-T", "-f", "/dev/null", "-o", "PAMServiceName=osf-lab-otp", "-o"])
+            .arg(format!("HostKey={}", self.dir.join("host").display()))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .success();
+        let mut opzioni = vec![
+            "PubkeyAuthentication=yes",
+            "KbdInteractiveAuthentication=yes",
+            "AuthenticationMethods=publickey,keyboard-interactive",
+        ];
+        let eseguibile = if pam_service_name {
+            opzioni.push("PAMServiceName=osf-lab-otp");
+            "/usr/sbin/sshd"
+        } else {
+            collegamento.to_str().unwrap()
+        };
+        self.sshd(eseguibile, &opzioni)
     }
 
     fn destinazione(&self, porta: u16) -> Destinazione {
@@ -459,29 +487,7 @@ async fn r03_metodi_e_interruzioni() {
     ));
 
     // 5. Chiave seguita da MFA (TOTP via pam_oath)
-    // Servizio PAM dedicato al TOTP. OpenSSH >= 9.8 (es. Ubuntu 26.04) ha PAMServiceName;
-    // OpenSSH 9.6 no: li' il nome del servizio e' quello dell'eseguibile, quindi basta un collegamento.
-    let collegamento = lab.dir.join("osf-lab-otp");
-    let pam_service_name = Command::new("/usr/sbin/sshd")
-        .args(["-T", "-f", "/dev/null", "-o", "PAMServiceName=osf-lab-otp", "-o"])
-        .arg(format!("HostKey={}", lab.dir.join("host").display()))
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .unwrap()
-        .success();
-    let mut opzioni = vec![
-        "PubkeyAuthentication=yes",
-        "KbdInteractiveAuthentication=yes",
-        "AuthenticationMethods=publickey,keyboard-interactive",
-    ];
-    let eseguibile = if pam_service_name {
-        opzioni.push("PAMServiceName=osf-lab-otp");
-        "/usr/sbin/sshd"
-    } else {
-        collegamento.to_str().unwrap()
-    };
-    let (_s, porta) = lab.sshd(eseguibile, &opzioni);
+    let (_s, porta) = lab.sshd_con_otp();
     let p = profilo(vec![chiave(), Fattore::TastieraInterattiva]);
     let mut r = Risposte {
         valori: vec![lab.otp()],
@@ -775,4 +781,173 @@ async fn sftp_copie_conflitti_e_interruzioni() {
     assert_eq!(leggi("grande.bin"), "vecchio");
     tokio::time::timeout(attesa, f.finita()).await.unwrap();
     fs::remove_dir_all(&remota).unwrap();
+}
+
+/// `ssh-agent` di prova con il suo socket; si ferma alla fine.
+struct AgenteProva(Child, PathBuf);
+
+impl AgenteProva {
+    fn avvia(lab: &Lab) -> Self {
+        let socket = lab.dir.join("agente.sock");
+        // Senza finestra di conferma: una chiave aggiunta con `-c` si vede rifiutare ogni firma.
+        let figlio = Command::new("ssh-agent")
+            .args(["-D", "-a"])
+            .arg(&socket)
+            .env("SSH_ASKPASS", "/bin/false")
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        for _ in 0..50 {
+            if socket.exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Self(figlio, socket)
+    }
+
+    fn aggiungi(&self, opzioni: &[&str], chiave: &Path) {
+        esegui(
+            Command::new("ssh-add")
+                .env("SSH_AUTH_SOCK", &self.1)
+                .arg("-q")
+                .args(opzioni)
+                .arg(chiave),
+        );
+    }
+}
+
+impl Drop for AgenteProva {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[tokio::test]
+async fn chiavi_da_un_agente() {
+    if !attivo() {
+        eprintln!("saltato: impostare OSF_SSH_LAB=1");
+        return;
+    }
+    let _turno = TURNO.lock().await;
+    let lab = Lab::prepara();
+    let mut autorizzate = String::new();
+    // «estranea» sta nell'agente ma non sul server, «conferma» chiede una conferma che nessuno da'.
+    for (nome, tipo) in [
+        ("ed", "ed25519"),
+        ("rsa", "rsa"),
+        ("ecdsa", "ecdsa"),
+        ("conferma", "ed25519"),
+        ("estranea", "ed25519"),
+    ] {
+        esegui(
+            Command::new("ssh-keygen")
+                .args(["-q", "-t", tipo, "-N", "", "-C", nome, "-f"])
+                .arg(lab.dir.join(nome)),
+        );
+        if nome != "estranea" {
+            autorizzate += &fs::read_to_string(lab.dir.join(format!("{nome}.pub"))).unwrap();
+        }
+    }
+    fs::write(lab.dir.join("authorized_keys"), autorizzate).unwrap();
+
+    let agente = AgenteProva::avvia(&lab);
+    for nome in ["ed", "rsa", "ecdsa", "estranea"] {
+        agente.aggiungi(&[], &lab.dir.join(nome));
+    }
+    agente.aggiungi(&["-c"], &lab.dir.join("conferma"));
+    let agenti = Agenti::percorso(&agente.1);
+    let chiavi = agenti.chiavi().await.unwrap();
+    let elenco: Vec<_> = chiavi.iter().map(|c| (c.commento.as_str(), c.tipo.as_str())).collect();
+    assert_eq!(
+        elenco,
+        [
+            ("ed", "ssh-ed25519"),
+            ("rsa", "ssh-rsa"),
+            ("ecdsa", "ecdsa-sha2-nistp256"),
+            ("estranea", "ssh-ed25519"),
+            ("conferma", "ssh-ed25519"),
+        ]
+    );
+    // I file delle chiavi private spariscono: da qui in poi le ha solo l'agente.
+    for nome in ["ed", "rsa", "ecdsa", "conferma", "estranea"] {
+        fs::remove_file(lab.dir.join(nome)).unwrap();
+    }
+    let con = |nome: &str| {
+        let impronta = chiavi.iter().find(|c| c.commento == nome).unwrap().impronta.clone();
+        Fattore::Agente {
+            impronta,
+            agenti: agenti.clone(),
+        }
+    };
+
+    // Pochi tentativi ammessi: provare tutte le chiavi dell'agente farebbe chiudere la connessione.
+    let (_s, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &[
+            "PubkeyAuthentication=yes",
+            "AuthenticationMethods=publickey",
+            "MaxAuthTries=2",
+        ],
+    );
+    for nome in ["ed", "rsa", "ecdsa"] {
+        assert_eq!(
+            whoami(&lab, porta, &profilo(vec![con(nome)]), &mut nessuna_risposta())
+                .await
+                .unwrap(),
+            (UTENTE.into(), vec!["publickey"]),
+            "{nome}"
+        );
+    }
+    // Rifiutata dal server, senza passare ad altro.
+    assert_eq!(
+        whoami(
+            &lab,
+            porta,
+            &profilo(vec![con("estranea"), Fattore::TastieraInterattiva]),
+            &mut nessuna_risposta()
+        )
+        .await
+        .unwrap_err(),
+        ErroreSsh::FattoreRifiutato {
+            indice: 0,
+            metodo: "publickey"
+        }
+    );
+    let errore = |e: ErroreSsh| match e {
+        ErroreSsh::Agente(t) => t,
+        altro => panic!("errore inatteso {altro:?}"),
+    };
+    let e = whoami(&lab, porta, &profilo(vec![con("conferma")]), &mut nessuna_risposta()).await;
+    assert_eq!(errore(e.unwrap_err()), "l'agente SSH ha rifiutato la firma");
+
+    // Chiave e poi OTP.
+    let (_s2, porta_otp) = lab.sshd_con_otp();
+    let mut otp = Risposte {
+        valori: vec![lab.otp()],
+        domande: vec![],
+    };
+    let p = profilo(vec![con("ed"), Fattore::TastieraInterattiva]);
+    assert_eq!(
+        whoami(&lab, porta_otp, &p, &mut otp).await.unwrap().1,
+        ["publickey", "keyboard-interactive"]
+    );
+
+    // Tolta la chiave, e poi fermato l'agente.
+    let solo_ed = profilo(vec![con("ed")]);
+    esegui(
+        Command::new("ssh-add")
+            .env("SSH_AUTH_SOCK", &agente.1)
+            .args(["-q", "-D"]),
+    );
+    assert!(agenti.chiavi().await.unwrap().is_empty());
+    let e = whoami(&lab, porta, &solo_ed, &mut nessuna_risposta()).await;
+    assert!(errore(e.unwrap_err()).ends_with("non è nell'agente SSH"));
+    let socket = agente.1.clone();
+    drop(agente);
+    let _ = fs::remove_file(socket);
+    let e = whoami(&lab, porta, &solo_ed, &mut nessuna_risposta()).await;
+    assert_eq!(errore(e.unwrap_err()), "nessun agente SSH attivo");
 }

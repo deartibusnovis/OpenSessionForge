@@ -6,6 +6,7 @@
 //! interrompe con [`ErroreSsh::FattoreMancante`] senza tentativi a vuoto.
 //! La chiave dell'host va sempre confermata con un'impronta SHA256 attesa.
 
+pub mod agente;
 pub mod sftp;
 
 use std::collections::VecDeque;
@@ -49,6 +50,11 @@ pub enum Fattore {
         privata: PathBuf,
         passphrase: Option<Segreto>,
     },
+    /// Chiave custodita da un agente SSH, scelta con la sua impronta `SHA256:...`.
+    Agente {
+        impronta: String,
+        agenti: agente::Agenti,
+    },
     Certificato {
         privata: PathBuf,
         certificato: PathBuf,
@@ -61,7 +67,7 @@ impl Fattore {
         match self {
             Self::Password(_) => "password",
             Self::TastieraInterattiva => "keyboard-interactive",
-            Self::Chiave { .. } | Self::Certificato { .. } => "publickey",
+            Self::Chiave { .. } | Self::Agente { .. } | Self::Certificato { .. } => "publickey",
         }
     }
 
@@ -69,7 +75,7 @@ impl Fattore {
         match self {
             Self::Password(_) => MethodKind::Password,
             Self::TastieraInterattiva => MethodKind::KeyboardInteractive,
-            Self::Chiave { .. } | Self::Certificato { .. } => MethodKind::PublicKey,
+            Self::Chiave { .. } | Self::Agente { .. } | Self::Certificato { .. } => MethodKind::PublicKey,
         }
     }
 }
@@ -120,6 +126,8 @@ pub enum ErroreSsh {
     },
     Annullato,
     Chiave(String),
+    /// L'agente SSH non c'e', non ha la chiave o non ha firmato.
+    Agente(String),
     Comando(String),
 }
 
@@ -430,6 +438,7 @@ async fn autentica(
                 handle.authenticate_publickey(utente, k).await.map_err(rete)?,
             ))
         }
+        Fattore::Agente { impronta, agenti } => Ok(esito_auth(agenti.autentica(handle, utente, impronta).await?)),
         Fattore::Certificato {
             privata,
             certificato,
