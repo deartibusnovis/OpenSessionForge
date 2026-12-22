@@ -3,7 +3,9 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
-use osf_core::albero::{host_completo, Portata, Variazione};
+use osf_core::albero::{
+    host_completo, Portata, Variazione, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
+};
 use osf_core::dati::Campo;
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
@@ -106,6 +108,8 @@ pub struct DatiConnessione {
     pub utente_proprio: bool,
     /// Profilo a cui appartiene la password; vuoto se e' della sessione.
     pub profilo_password: String,
+    /// Appunti condivisi con il desktop remoto, come per `ParametriRdp`. Vuoto = nessuno.
+    pub appunti: String,
 }
 
 /// Un dato della sessione modificabile dal riepilogo.
@@ -454,6 +458,10 @@ impl Archivio {
             sessione: n.id.clone(),
             utente_proprio: n.propri.utente.is_some(),
             profilo_password: String::new(),
+            appunti: match self.albero.risolvi(&n.id, Proprieta::Appunti)?.valore {
+                Some(Valore::Testo(t)) => t,
+                _ => String::new(),
+            },
             protocollo,
         };
         if !nome_profilo.is_empty() {
@@ -893,6 +901,7 @@ impl Archivio {
             "timeout" => Proprieta::Timeout,
             "gateway" => Proprieta::Gateway,
             "suffisso DNS" => Proprieta::SuffissoDns,
+            "appunti" => Proprieta::Appunti,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -910,6 +919,9 @@ impl Archivio {
             Some(v) if v.is_empty() => Impostazione::Disattiva,
             Some(v) => match p {
                 Proprieta::Porta | Proprieta::Timeout => Impostazione::Fissa(numero(&v)?),
+                Proprieta::Appunti if v != APPUNTI_DUE_VERSI && v != APPUNTI_VERSO_SERVER => {
+                    bail!("appunti: {v} non e' tra le scelte")
+                }
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
         };
@@ -978,6 +990,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Timeout => "timeout",
         Proprieta::Gateway => "gateway",
         Proprieta::SuffissoDns => "suffisso DNS",
+        Proprieta::Appunti => "appunti",
     }
 }
 

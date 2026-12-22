@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/appunti_rdp.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/scancode.dart';
 import 'package:osf_app/sessione.dart';
@@ -70,6 +71,8 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   String? _dominio;
 
   DesktopRdp? _remoto;
+  AppuntiCondivisi? _appunti;
+  late final AppLifecycleListener _finestra;
   StreamSubscription<FotogrammaRdp>? _flusso;
   ui.Image? _immagine;
   FotogrammaRdp? _prossimo;
@@ -101,12 +104,20 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_aggiornaAttiva);
+    _finestra = AppLifecycleListener(onStateChange: (_) => _aggiornaAttiva());
     if (videoDisponibile()) {
       widget.registratore
         ?..registra = _registra
         ..fermaRegistrazione = _fermaRegistrazione;
     }
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
+  }
+
+  /// Gli appunti si condividono solo mentre la tastiera va a questo desktop e l'app e' in primo piano.
+  void _aggiornaAttiva() {
+    final stato = WidgetsBinding.instance.lifecycleState;
+    _appunti?.attiva(_focus.hasFocus && (stato == null || stato == AppLifecycleState.resumed));
   }
 
   Future<void> _registra(String percorso) async {
@@ -193,11 +204,26 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           dominio: _dominio,
           nla: _nla,
           vault: vault,
+          appunti: widget.dati?.appunti ?? 'due versi',
         ),
         larghezza: 1280,
         altezza: 800,
       );
+      final appunti = AppuntiCondivisi(
+        sequenza: DesktopRdp.sequenzaAppunti,
+        attiva: (si) => d.attiva(attiva: si),
+        offri: d.offriAppunti,
+        rispondi: (t) => d.rispondiAppunti(testo: t),
+      );
       _flusso = d.fotogrammi().listen((f) {
+        if (f.appuntiRichiesti) {
+          appunti.richiesti();
+          return;
+        }
+        if (f.appunti case final testo?) {
+          appunti.ricevuti(testo);
+          return;
+        }
         if (f.videoInterrotto case final motivo?) {
           _videoInterrotto(motivo);
           if (!f.chiuso) return;
@@ -207,6 +233,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           setState(() {
             _stato = f.errore == null ? 'Disconnesso' : 'Disconnesso: ${f.errore}';
             _remoto = null;
+            _appunti = null;
             widget.connessa?.value = false;
           });
           return;
@@ -221,10 +248,12 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       });
       setState(() {
         _remoto = d;
+        _appunti = appunti;
         widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
       if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _focus.requestFocus();
+      _aggiornaAttiva();
       return null;
     } catch (e) {
       if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
@@ -285,6 +314,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   KeyEventResult _tasto(FocusNode _, KeyEvent ev) {
     final d = _remoto;
     if (d == null) return KeyEventResult.ignored;
+    if (ev is KeyDownEvent) _appunti?.controlla();
     final s = scancodeDi(ev.physicalKey);
     if (s != null) {
       d.scancode(codice: s.$1, esteso: s.$2, premuto: ev is! KeyUpEvent);
@@ -308,6 +338,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
 
   @override
   void dispose() {
+    _finestra.dispose();
     _flusso?.cancel();
     // Chiudendo la sessione Rust completa anche il video.
     _remoto?.chiudi();
@@ -346,6 +377,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
             onPointerMove: (e) => _posizione(e.localPosition),
             onPointerDown: (e) {
               _focus.requestFocus();
+              _appunti?.controlla();
               _posizione(e.localPosition);
               _destroPremuto = e.buttons == kSecondaryMouseButton;
               _remoto?.pulsante(destro: _destroPremuto, premuto: true);

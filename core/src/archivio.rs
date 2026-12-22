@@ -13,11 +13,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::albero::{Albero, Errore, Nodo};
+use crate::albero::{Albero, Errore, Nodo, Proprieta};
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
 /// al posto di quelli importati.
-pub const VERSIONE: u32 = 3;
+pub const VERSIONE: u32 = 4;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -113,7 +113,9 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     }
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
-    let versione = if nodi.iter().any(|n| !n.propri.vuoti()) {
+    let versione = if nodi.iter().any(|n| !n.impostazione(Proprieta::Appunti).eredita()) {
+        4
+    } else if nodi.iter().any(|n| !n.propri.vuoti()) {
         3
     } else if nodi.iter().any(|n| !n.passi.eredita()) {
         2

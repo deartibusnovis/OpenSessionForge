@@ -12,12 +12,15 @@ import 'package:osf_app/tema.dart';
 String testoDaIncollare(String testo) =>
     testo.replaceAll(RegExp(r'\r\n|\n'), '\r').replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]'), '');
 
-/// Testo degli appunti di sistema, vuoto se contengono altro. Su Windows un altro programma puo'
-/// tenerli occupati per un attimo, per esempio mentre copia: si riprova prima di arrendersi.
-Future<String> leggiAppunti() async {
+/// Testo degli appunti di sistema, vuoto se contengono altro.
+Future<String> leggiAppunti() => conAppunti(() async => (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '');
+
+/// Usa gli appunti di sistema. Su Windows un altro programma puo' tenerli occupati per un attimo, per
+/// esempio mentre copia: si riprova prima di arrendersi.
+Future<T> conAppunti<T>(Future<T> Function() usa) async {
   for (var tentativo = 1; ; tentativo++) {
     try {
-      return (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+      return await usa();
     } on PlatformException {
       if (tentativo == 5) rethrow;
       await Future<void>.delayed(const Duration(milliseconds: 50));

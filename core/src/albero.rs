@@ -30,20 +30,27 @@ pub enum Proprieta {
     /// Suffisso DNS aggiunto ai nomi host corti (senza punto), tipicamente impostato su una
     /// cartella: Xshell non lo salva, lo prende dalla configurazione di rete del PC.
     SuffissoDns,
+    /// Appunti condivisi con il desktop remoto, solo RDP: [`APPUNTI_DUE_VERSI`] o
+    /// [`APPUNTI_VERSO_SERVER`]. Disattivata = niente appunti condivisi.
+    Appunti,
 }
 
+pub const APPUNTI_DUE_VERSI: &str = "due versi";
+pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
+
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 5] = [
+    pub const TUTTE: [Proprieta; 6] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
         Self::Gateway,
         Self::SuffissoDns,
+        Self::Appunti,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
         match (self, tipo) {
-            (Self::Gateway, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
+            (Self::Gateway | Self::Appunti, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
             _ => true,
         }
     }
@@ -52,6 +59,7 @@ impl Proprieta {
         match (self, tipo) {
             (Self::Porta, Tipo::Sessione(Protocollo::Ssh)) => Some(Valore::Intero(22)),
             (Self::Porta, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Intero(3389)),
+            (Self::Appunti, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Testo(APPUNTI_DUE_VERSI.into())),
             _ => None,
         }
     }

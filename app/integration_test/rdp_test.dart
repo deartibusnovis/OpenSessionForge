@@ -10,6 +10,8 @@ import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
+import 'copia_da_fuori.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => await RustLib.init());
@@ -54,6 +56,18 @@ void main() {
     }
     await simulateKeyDownEvent(LogicalKeyboardKey.enter);
     await attendi(t, () => fotogrammi() > prima, 'fotogrammi dopo l\'input');
+
+    // Appunti: il testo copiato da un altro programma arriva al server, che ne copia un altro
+    // (tool/xrdp-lab/xsession), e quello arriva al PC.
+    await copiaDaFuori('appunti dal pc');
+    await mouse.down(centro / 3);
+    await mouse.up();
+    String? copiato;
+    for (var i = 0; i < 100 && copiato != 'appunti dal server'; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+      copiato = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    }
+    expect(copiato, 'appunti dal server');
     await mouse.removePointer();
 
     await t.tap(find.text('Disconnetti'));

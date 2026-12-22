@@ -19,6 +19,8 @@ import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 
+import 'copia_da_fuori.dart';
+
 /// Selettore «Salva con nome» finto: risponde sempre con lo stesso file.
 class _SalvaFinto extends FileSelectorPlatform {
   _SalvaFinto(this.percorso);
@@ -33,17 +35,6 @@ class _SalvaFinto extends FileSelectorPlatform {
     proposto = options.suggestedName;
     return FileSaveLocation(percorso);
   }
-}
-
-/// Copia un testo con un altro programma, come farebbe l'utente da fuori dell'app.
-Future<void> copiaDaFuori(String testo) async {
-  final p = Platform.isWindows
-      ? await Process.start('clip', const [])
-      : await Process.start('xclip', const ['-selection', 'clipboard']);
-  p.stdin.write(testo);
-  await p.stdin.close();
-  // xclip resta in vita per servire gli appunti: finisce solo il processo iniziale.
-  expect(await p.exitCode, 0);
 }
 
 /// File .xsh sintetico (UTF-16 LE con BOM), nessun segreto.

@@ -1,4 +1,9 @@
 #!/bin/sh
 # Desktop di prova: sfondo a tinta unita e un xterm in alto a sinistra.
 xsetroot -solid "#2a6f97"
+# Prova degli appunti: a un testo noto arrivato dal PC il server risponde copiandone un altro.
+while sleep 1; do
+  [ "$(timeout 3 xclip -o -selection clipboard 2>/dev/null)" = "appunti dal pc" ] &&
+    printf 'appunti dal server' | xclip -selection clipboard
+done &
 exec xterm -geometry 80x24+40+40 -e sh -c "echo OpenSessionForge lab; exec sh"

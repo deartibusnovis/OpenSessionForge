@@ -33,6 +33,8 @@ void main() {
     final terminal = (term as dynamic).terminal as Terminal;
     await attendiTesto(t, terminal, '\$');
 
+    // La misura arriva al server 120 ms dopo l'ultimo cambio.
+    await t.pump(const Duration(milliseconds: 300));
     // Input come da tastiera: passa da Terminal.onOutput -> Rust -> PTY remoto.
     terminal.textInput('echo fine-\$((6*7)); stty size\r');
     final testo = await attendiTesto(t, terminal, 'fine-42');
