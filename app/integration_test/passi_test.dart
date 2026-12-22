@@ -30,7 +30,12 @@ void main() {
 
   Finder k(String chiave) => find.byKey(Key(chiave));
 
+  /// I passi stanno sotto le proprieta': in una finestra bassa la riga non e' ancora costruita.
+  Future<void> inFondo(WidgetTester t, String chiave) =>
+      t.dragUntilVisible(k(chiave), k('pannello-proprieta'), const Offset(0, -60));
+
   Future<void> tocca(WidgetTester t, String chiave) async {
+    if (chiave == 'modifica:passi') await inFondo(t, chiave);
     await t.ensureVisible(k(chiave));
     await t.pumpAndSettle();
     await t.tap(k(chiave));
@@ -133,6 +138,7 @@ void main() {
     // La sessione eredita; una lista propria parte dalla copia, senza la risposta.
     await tocca(t, 'nodo:$hostA');
     expect(find.text('2. attendi «password for lab-user:», invia risposta segreta'), findsOneWidget);
+    await inFondo(t, 'origine:$hostA:passi');
     expect(find.descendant(of: k('origine:$hostA:passi'), matching: find.text('da $cartella')), findsOneWidget);
     await tocca(t, 'modifica:passi');
     await modo(t, 'Lista propria');
@@ -142,6 +148,7 @@ void main() {
     await tocca(t, 'passi:2:togli');
     await tocca(t, 'passi:anteprima');
     await tocca(t, 'applica');
+    await inFondo(t, 'origine:$hostA:passi');
     expect(find.descendant(of: k('origine:$hostA:passi'), matching: find.text('locale')), findsOneWidget);
     Archivio salvato() => Archivio.caricaLocale(percorso: archivio)!;
     expect(salvato().passi(percorso: hostA).passi.single.attendi, 'password for lab-user:');
