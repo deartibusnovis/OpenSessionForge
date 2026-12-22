@@ -219,7 +219,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
   /// Restituisce la chiave della scheda, `null` se non si e' aperta.
   /// La scheda va in `area`; se manca, in quella della sessione o, senza, in quella che si vede.
-  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false, _Area? area}) {
+  /// Con `copiaDi` una sessione SSH usa la connessione di quella scheda, se si puo'.
+  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false, _Area? area, ComandiTerminale? copiaDi}) {
     final a = _archivio;
     if (a == null || v.cartella) return null;
     final DatiConnessione d;
@@ -273,6 +274,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         rileggi: rileggi,
         altre: altre,
         senzaPassi: senzaPassi,
+        copiaDi: copiaDi,
         comandi: comandi,
         copiaSelezione: () => _copiaSelezione,
         incollaDestro: () => _incollaDestro,
@@ -873,7 +875,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_gruppoDi(s) case final g?)
       VoceMenu('Griglia del gruppo', azione: _schedeDelGruppo(g).length < 2 ? null : () => _grigliaGruppo(g)),
     VoceMenu('Sposta in un\'altra area...', id: 'area', azione: () => _scegliArea(s)),
-    VoceMenu('Duplica', azione: s.bloccata ? null : () => _duplicaScheda(s)),
+    ..._vociDuplica(s),
     VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
     VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
@@ -895,10 +897,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       case DoppioClic.chiudi:
         chiudi();
       case DoppioClic.chiedi:
-        _mostraVoci(s, dove, [
-          VoceMenu('Duplica', azione: s.bloccata ? null : () => _duplicaScheda(s)),
-          VoceMenu('Chiudi', azione: chiudi),
-        ]);
+        _mostraVoci(s, dove, [..._vociDuplica(s), VoceMenu('Chiudi', azione: chiudi)]);
     }
   }
 
@@ -1200,18 +1199,29 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   });
 
-  void _duplicaScheda([_Scheda? s]) {
+  /// Un'altra scheda della stessa sessione. In SSH apre una shell sulla connessione che c'e' gia',
+  /// senza nuovo accesso; con `nuova`, o se non si puo', una connessione a parte.
+  void _duplicaScheda([_Scheda? s, bool nuova = false]) {
     final da = s ?? _schedaAttiva;
     if (da == null || da.bloccata) return;
-    final percorso = da.percorso;
-    for (final v in _voci) {
-      if (v.percorso == percorso) {
-        _apri(v, area: _area);
-        return;
-      }
+    final voce = _voceDi(da);
+    if (voce == null) {
+      _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
+      return;
     }
-    _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
+    _apri(voce, area: _area, copiaDi: nuova ? null : da.comandi);
   }
+
+  /// Le voci per duplicare una scheda; per SSH anche con una connessione indipendente.
+  List<VoceMenu> _vociDuplica(_Scheda? s, {MenuSerializableShortcut? scorciatoia}) => [
+    VoceMenu('Duplica', scorciatoia: scorciatoia, azione: s == null || s.bloccata ? null : () => _duplicaScheda(s)),
+    if (s?.comandi != null)
+      VoceMenu(
+        'Duplica con nuova connessione',
+        id: 'duplica-nuova',
+        azione: s!.bloccata ? null : () => _duplicaScheda(s, true),
+      ),
+  ];
 
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
@@ -1486,11 +1496,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
           ),
           VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
-          VoceMenu(
-            'Duplica',
-            scorciatoia: scDuplica,
-            azione: scheda == null || scheda.bloccata ? null : _duplicaScheda,
-          ),
+          ..._vociDuplica(scheda, scorciatoia: scDuplica),
           VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
           VoceMenu(
             'Chiudi le altre',
