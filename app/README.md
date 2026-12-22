@@ -178,17 +178,32 @@ selettore non compare e tutto resta com'era.
   `ui.json`; l'avvio non apre nulla da solo.
 - Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
 
-## Invia a (0.1.17)
+## Componi e invia (0.1.17, riquadro dalla 0.1.22)
 
-Schede › «Invia a...» (Ctrl+Maiusc+I, o tasto destro su una scheda o su un gruppo) manda lo stesso testo a più sessioni SSH.
+Ctrl+Maiusc+I, Visualizza › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un riquadro sotto i
+terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
 
-- I destinatari si scelgono per sessione, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti. Valgono
-  solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
-- L'elenco di chi riceve e di chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade.
-  Desktop RDP, sessioni non collegate e sessioni con i passi dopo il login in corso non ricevono mai.
-- Prima dell'invio una conferma ripete testo e destinatari; parte da «Annulla», così un Invio di troppo non invia. Chi si
-  scollega durante la conferma non riceve, e un messaggio lo dice. Nessuna scheda si aggiunge dopo la conferma.
-- Il testo passa dalla stessa pulizia dell'incolla e non viene salvato. «Premi Invio alla fine» si può togliere.
+- Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
+  parte solo quella. Il testo resta nel riquadro anche chiudendolo, fino alla chiusura dell'app, e non finisce mai su disco.
+- I destinatari si scelgono per scheda attiva, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti.
+  Valgono solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
+- Chi riceve e chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade. Desktop RDP,
+  sessioni non collegate, bloccate o con i passi dopo il login in corso non ricevono mai.
+- La conferma, con testo e destinatari, arriva al primo invio e ogni volta che cambia chi riceve; parte da «Annulla». Verso
+  la sola scheda attiva non c'è. Chi si scollega durante la conferma non riceve, e l'esito lo dice.
+- Il testo passa dalla stessa pulizia dell'incolla. «Premi Invio alla fine» si può togliere.
+
+### Digitazione in diretta (0.1.22)
+
+Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma.
+
+- Una barra rossa con i nomi resta sopra i terminali, anche a schermo intero; schede e riquadri che ricevono hanno
+  un'icona rossa. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».
+- Si ferma con Ctrl+Maiusc+I o «Ferma», cambiando area, bloccando l'app o dopo 5 minuti senza tasti. Chi cade, si blocca o
+  cambia area esce e non rientra da solo; le schede nuove non si aggiungono. Con una sola sessione la diretta finisce.
+- Si ripetono i tasti e non i byte: ogni terminale li traduce per il programma che ha davanti (`app/lib/diretta.dart`).
+  Mouse, rotella e risposte automatiche non si ripetono.
+- Una password digitata va a tutte, e chi non è alla richiesta della password la mostra in chiaro. La conferma lo ricorda.
 
 ## Blocco di sessione e app (0.1.18)
 

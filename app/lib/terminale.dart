@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/coda.dart';
+import 'package:osf_app/diretta.dart';
 import 'package:osf_app/incolla.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
@@ -37,6 +38,14 @@ class ComandiTerminale extends ComandiRegistrazione {
   VoidCallback? copia;
   VoidCallback? incolla;
   VoidCallback? selezionaTutto;
+
+  /// Digitazione in diretta: `digitato` riceve ciò che si scrive qui, `ripeti` scrive ciò che
+  /// arriva da un'altra sessione.
+  void Function(Digitato)? digitato;
+  void Function(Digitato)? ripeti;
+
+  /// Avviso in più nella conferma dell'incolla.
+  String? Function()? notaIncolla;
 
   /// Scrive un testo già ripulito come se fosse incollato, poi, a richiesta, preme Invio.
   void Function(String testo, {required bool conInvio})? invia;
@@ -120,7 +129,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   final _chiave = TextEditingController();
   final _passphrase = TextEditingController();
 
-  final terminal = Terminal(maxLines: 10000);
+  final terminal = TerminaleSessione(maxLines: 10000);
   final _vista = GlobalKey<TerminalViewState>(debugLabel: 'terminale');
   final _focus = FocusNode(debugLabel: 'terminale');
   Terminale? _remoto;
@@ -227,6 +236,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     try {
       await incollaDagliAppunti(
         context,
+        nota: widget.comandi?.notaIncolla?.call(),
         chiesto: () => _vista.currentState?.requestKeyboard(),
         invia: (testo) {
           // Bloccata mentre si chiedeva conferma: il testo non parte.
@@ -242,8 +252,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   void _invia(String testo, {required bool conInvio}) {
     if (_chiusa) return;
-    terminal.paste(testo);
-    if (conInvio) terminal.textInput('\r');
+    // Va solo ai destinatari di «Invia a», non anche a quelli della diretta.
+    terminal.soloQui((t) {
+      t.paste(testo);
+      if (conInvio) t.textInput('\r');
+    });
   }
 
   void _selezionaTutto() {
@@ -286,11 +299,17 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   void initState() {
     super.initState();
     widget.chiusa?.addListener(_applicaBlocco);
+    terminal.onDigitato = (d) {
+      if (!_chiusa) widget.comandi?.digitato?.call(d);
+    };
     widget.comandi
       ?..copia = _copia
       ..incolla = _incolla
       ..selezionaTutto = _selezionaTutto
       ..invia = _invia
+      ..ripeti = (digitato) {
+        if (!_chiusa) terminal.soloQui(digitato);
+      }
       ..zoom = _zoom
       ..registra = _registra
       ..rieseguiPassi = _rieseguiPassi

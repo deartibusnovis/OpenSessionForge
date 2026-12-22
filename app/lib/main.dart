@@ -24,6 +24,7 @@ import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/diretta.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
 import 'package:osf_app/invia.dart';
@@ -189,6 +190,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   int _bloccoDopo = 0;
   final _orologio = creaOrologio();
   final _inattivita = Inattivita();
+  final _diretta = Diretta();
+  final _composizione = Composizione();
+  bool _mostraComponi = false;
+  double _altezzaComponi = 240;
   Timer? _controlloBlocco;
 
   /// Già detto che senza vault il blocco per inattività non si attiva.
@@ -253,7 +258,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final chiusa = ValueNotifier(false);
     // Menu e pallino di registrazione seguono lo stato della scheda.
     void aggiornaMenu() {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
+      _controllaDiretta();
     }
 
     connessa.addListener(() {
@@ -267,6 +274,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
     registratore?.registrazione.addListener(aggiornaMenu);
     comandi?.passi.addListener(aggiornaMenu);
+    comandi
+      ?..digitato = ((d) => _ripeti(id, d))
+      ..notaIncolla = () => _diretta.riceve(id) ? 'In diretta: va a ${_schedeInDiretta.length} sessioni.' : null;
     final Widget corpo = switch (d.protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
@@ -370,6 +380,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   void _vaiAArea(_Area a) {
     if (a == _area) return;
+    _fermaDiretta('area cambiata');
     if (_intero == SchermoIntero.sessione) _schermoIntero(null);
     setState(() {
       _area = a;
@@ -395,6 +406,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (da == _area) _riempiVista(i);
       _affiancaGruppi();
     });
+    _controllaDiretta();
     _tastieraAllaScheda();
     _salvaVista();
     _salvaUi();
@@ -552,7 +564,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'Invia al gruppo...',
         id: 'invia',
-        azione: () => _inviaA(s: schede.first, ambito: Ambito.gruppo),
+        azione: () => _apriComponi(s: schede.first, ambito: Ambito.gruppo),
       ),
       VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
     ]);
@@ -577,50 +589,111 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return null;
   }
 
-  /// Invia un testo a piu' schede dell'area attiva, dopo aver mostrato chi riceve e chiesto conferma.
-  Future<void> _inviaA({_Scheda? s, Ambito ambito = Ambito.una}) async {
-    final schede = [..._schede];
-    final rif = s ?? _schedaAttiva ?? schede.first;
-    final invio = await chiediInvio(
-      context,
-      schede: () => [
-        for (final x in _schede)
-          (chiave: x.chiave, titolo: x.titolo, colore: _coloreDi(x), gruppo: _gruppoDi(x), motivo: _nonRiceve(x)),
-      ],
-      stato: Listenable.merge([
-        for (final x in schede) ...[x.connessa, x.chiusa, ?x.comandi?.passi],
-      ]),
-      riferimento: rif.chiave,
-      ambito: ambito,
-      area: _aree.length > 1 ? _area.nome : null,
-    );
-    if (!mounted) return;
-    if (invio != null) {
-      // Solo chi era nella conferma; chi nel frattempo non puo' piu' ricevere resta fuori e si dice.
-      final fuori = <String>[];
-      var ricevuto = 0;
-      for (final x in schede.where((x) => invio.chiavi.contains(x.chiave))) {
-        final motivo = _schede.contains(x) ? _nonRiceve(x) : 'chiusa';
-        final invia = x.comandi?.invia;
-        if (motivo != null || invia == null) {
-          fuori.add('${x.titolo} (${motivo ?? 'non collegata'})');
-          continue;
-        }
-        invia(invio.testo, conInvio: invio.conInvio);
-        ricevuto++;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            [
-              ricevuto == 1 ? 'Inviato a 1 sessione.' : 'Inviato a $ricevuto sessioni.',
-              if (fuori.isNotEmpty) 'Non hanno ricevuto: ${fuori.join(', ')}.',
-            ].join(' '),
-          ),
-        ),
-      );
-    }
+  /// Ctrl+Maiusc+I: ferma la diretta se c'è, altrimenti apre il riquadro, ci porta la tastiera o lo chiude.
+  void _commutaComponi() {
+    if (_diretta.attiva) return _fermaDiretta();
+    _mostraComponi && _intero != SchermoIntero.sessione && _composizione.fuoco.hasFocus
+        ? _chiudiComponi()
+        : _apriComponi();
+  }
+
+  /// Apre il riquadro per comporre, per la scheda `s` o per il suo gruppo.
+  void _apriComponi({_Scheda? s, Ambito? ambito}) {
+    if (_intero == SchermoIntero.sessione) _schermoIntero(null);
+    if (s != null && ambito == Ambito.una && s != _schedaAttiva) _vaiAScheda(_schede.indexOf(s));
+    setState(() {
+      _mostraComponi = true;
+      if (ambito != null) _composizione.ambito = ambito;
+      if (ambito == Ambito.gruppo && s != null) _composizione.gruppo = _gruppoDi(s);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _mostraComponi) _composizione.fuoco.requestFocus();
+    });
+  }
+
+  void _chiudiComponi() {
+    setState(() => _mostraComponi = false);
+    // Riaperto, il primo invio a più sessioni si conferma di nuovo.
+    _composizione
+      ..confermate = {}
+      ..esito = null;
     _tastieraAllaScheda();
+  }
+
+  /// Manda il testo a chi era in vista; chi nel frattempo non può più ricevere resta fuori e si dice.
+  String _inviaTesto(Invio invio) {
+    final fuori = <String>[];
+    var ricevuto = 0;
+    for (final x in _schede.where((x) => invio.chiavi.contains(x.chiave))) {
+      final motivo = _nonRiceve(x);
+      final invia = x.comandi?.invia;
+      if (motivo != null || invia == null) {
+        fuori.add('${x.titolo} (${motivo ?? 'non collegata'})');
+        continue;
+      }
+      invia(invio.testo, conInvio: invio.conInvio);
+      ricevuto++;
+    }
+    final chiuse = invio.chiavi.length - ricevuto - fuori.length;
+    return [
+      ricevuto == 1 ? 'Inviato a 1 sessione.' : 'Inviato a $ricevuto sessioni.',
+      if (fuori.isNotEmpty) 'Non hanno ricevuto: ${fuori.join(', ')}.',
+      if (chiuse > 0) 'Chiuse nel frattempo: $chiuse.',
+    ].join(' ');
+  }
+
+  List<_Scheda> get _schedeInDiretta => [
+    for (final s in _schede)
+      if (_diretta.riceve(s.chiave)) s,
+  ];
+
+  /// La scheda attiva è fuori elenco: ciò che si scrive resta lì.
+  bool get _direttaInPausa => !_diretta.riceve(_schedaAttiva?.chiave ?? '');
+
+  void _avviaDiretta(List<String> chiavi) {
+    final chi = [
+      for (final s in _schede)
+        if (chiavi.contains(s.chiave) && _nonRiceve(s) == null) s,
+    ];
+    if (chi.length < 2) return _mostraErrore('Per la diretta servono almeno due sessioni collegate.');
+    _diretta.avvia([for (final s in chi) s.chiave]);
+    _direttaInPausa ? _vaiAScheda(_schede.indexOf(chi.first)) : _tastieraAllaScheda();
+  }
+
+  void _fermaDiretta([String? perche]) {
+    if (!_diretta.attiva) return;
+    _diretta.ferma();
+    if (perche != null) _mostraErrore('Digitazione in diretta fermata: $perche.');
+    if (!widget.blocco.bloccata) _tastieraSeNonCompone();
+  }
+
+  /// Chi non può più ricevere esce e non rientra da solo; con una sola sessione la diretta finisce.
+  void _controllaDiretta() {
+    if (!_diretta.attiva) return;
+    final uscite = <String>[];
+    for (final s in _tutte.where((s) => _diretta.riceve(s.chiave)).toList()) {
+      final motivo = _schede.contains(s) ? _nonRiceve(s) : 'in un\'altra area';
+      if (motivo == null) continue;
+      _diretta.togli(s.chiave);
+      uscite.add('${s.titolo} ($motivo)');
+    }
+    if (_schedeInDiretta.length < 2) {
+      _fermaDiretta(uscite.isEmpty ? 'resta una sola sessione' : 'esce ${uscite.join(', ')}');
+    } else if (uscite.isNotEmpty) {
+      _mostraErrore('Fuori dalla diretta: ${uscite.join(', ')}.');
+    }
+  }
+
+  /// Ripete sulle altre ciò che si è scritto nella scheda `da`.
+  void _ripeti(String da, Digitato digitato) {
+    if (!_diretta.riceve(da) || !_diretta.tocca()) return;
+    _controllaDiretta();
+    if (!_diretta.riceve(da)) return;
+    final ora = _orologio.adesso();
+    for (final s in _schedeInDiretta.where((s) => s.chiave != da)) {
+      _inattivita.tocca(s.chiave, ora);
+      s.comandi?.ripeti?.call(digitato);
+    }
   }
 
   /// Menu del tasto destro su una cartella.
@@ -799,6 +872,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     for (final s in _tutte) {
       s.chiusa.value = s.bloccata || widget.blocco.bloccata;
     }
+    widget.blocco.bloccata ? _fermaDiretta('app bloccata') : _controllaDiretta();
   }
 
   void _cambiatoBloccoApp() {
@@ -878,7 +952,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     VoceMenu(
       'Invia a...',
       id: 'invia',
-      azione: () => _inviaA(s: s),
+      azione: () => _apriComponi(s: s, ambito: Ambito.una),
     ),
     VoceMenu('Affianca a destra', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.destra)),
     VoceMenu('Affianca sotto', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.sotto)),
@@ -963,17 +1037,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _riempiVista(i);
     });
     _dimentica(chiusa);
+    _controllaDiretta();
     WidgetsBinding.instance.addPostFrameCallback((_) => chiusa.fuoco.dispose());
     if (_tutte.isEmpty) {
       if (_chiudiConUltima) esciApp();
     } else {
-      inPrimoPiano && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+      inPrimoPiano && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraSeNonCompone();
     }
   }
 
   void _dimentica(_Scheda s) {
     dimenticaBlocco(chiave: s.chiave);
     _inattivita.togli(s.chiave);
+    _diretta.togli(s.chiave);
   }
 
   /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma.
@@ -1017,6 +1093,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       }
       _riempiVista(0);
     });
+    _controllaDiretta();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final s in chiuse) {
         s.fuoco.dispose();
@@ -1213,6 +1290,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   });
 
+  /// Dopo un evento che non viene dall'utente: chi sta componendo non deve trovarsi a scrivere in un
+  /// terminale.
+  void _tastieraSeNonCompone() {
+    if (!_composizione.fuoco.hasFocus) _tastieraAllaScheda();
+  }
+
   /// La scheda duplicata ha anche nome, colore e gruppo dati alla sola scheda di partenza.
   void _copiaAspetto(_Scheda da, String? copia) {
     final s = _schede.where((s) => s.chiave == copia).firstOrNull;
@@ -1336,7 +1419,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         scDividiSotto: () => _dividi(Lato.sotto),
         scGriglia: () => _griglia(),
       },
-      if (_schede.isNotEmpty) scInvia: _inviaA,
+      if (_schede.isNotEmpty || _mostraComponi) scInvia: _commutaComponi,
       if (scheda != null) ...{
         scDuplica: _duplicaScheda,
         scChiudi: () => _chiudiScheda(_attiva),
@@ -1431,6 +1514,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             },
           ),
           VoceMenu(
+            'Componi e invia',
+            id: 'componi',
+            spunta: _mostraComponi,
+            azione: _mostraComponi ? _chiudiComponi : (_schede.isEmpty ? null : _apriComponi),
+          ),
+          VoceMenu(
             'Recenti',
             spunta: _mostraRecenti,
             azione: () {
@@ -1522,7 +1611,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           _voceRegistra(scheda),
           _voceRiesegui(scheda),
           _voceBlocca(scheda),
-          VoceMenu('Invia a...', id: 'invia', scorciatoia: scInvia, azione: _schede.isEmpty ? null : _inviaA),
+          VoceMenu(
+            _diretta.attiva ? 'Ferma la digitazione in diretta' : 'Invia a...',
+            id: 'invia',
+            scorciatoia: scInvia,
+            azione: _diretta.attiva ? _fermaDiretta : (_schede.isEmpty ? null : _apriComponi),
+          ),
           VoceMenu(
             'Successiva',
             scorciatoia: scSuccessiva,
@@ -1622,6 +1716,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                                   color: Osf.errore,
                                 ),
                               ),
+                            ),
+                          if (_diretta.riceve(sc.chiave))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _segnoDiretta(Key('in-diretta:${sc.titolo}')),
                             ),
                           if (sc.bloccata)
                             Padding(
@@ -1778,6 +1877,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   @override
   void initState() {
     super.initState();
+    _diretta
+      ..onScaduta = () {
+        if (mounted) _mostraErrore('Digitazione in diretta fermata: 5 minuti senza tasti.');
+      }
+      ..addListener(() {
+        if (mounted) setState(() {});
+      });
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     widget.blocco
@@ -1831,6 +1937,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
     _nessunaScheda.dispose();
+    _diretta.dispose();
+    _composizione.dispose();
     _versioni?.dispose();
     _scorriAlbero.dispose();
     super.dispose();
@@ -1860,6 +1968,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
       _altezzaRiepilogo = (dati['altezzaRiepilogo'] as num? ?? 176).toDouble().clamp(60, 500);
+      _altezzaComponi = (dati['altezzaComponi'] as num? ?? 240).toDouble().clamp(190, 600);
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
     } catch (_) {
@@ -1919,6 +2028,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'bloccoDopo': _bloccoDopo,
           'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
+          'altezzaComponi': _altezzaComponi.round(),
           'riepilogo': _mostraRiepilogo,
           'altezzaRiepilogo': _altezzaRiepilogo.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
@@ -2689,6 +2799,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ),
           if (_schede.isNotEmpty) _barraSchede(),
         ],
+        // Anche a schermo intero: chi riceve si vede sempre.
+        if (_diretta.attiva)
+          BarraDiretta(
+            nomi: [for (final s in _schedeInDiretta) s.titolo],
+            inPausa: _direttaInPausa,
+            onFerma: _fermaDiretta,
+          ),
         Expanded(
           child: VistaRiquadri(
             key: _chiaveVista,
@@ -2699,9 +2816,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 sc.chiave: (
                   titolo: sc.titolo,
                   nome: sc.nome,
-                  colore: tinte[_coloreDi(sc)],
+                  colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
                   corpo: FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
                   azioni: [
+                    if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
                     if (sc.haContenuto && !sc.bloccata)
                       pulsanteRiquadro(
                         Key('blocca:${sc.titolo}'),
@@ -2725,9 +2843,49 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onArea: (a) => _areaVista = a,
           ),
         ),
+        if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
+          _Maniglia(
+            key: const Key('maniglia-componi'),
+            orizzontale: true,
+            onTrascina: (dy) => setState(() => _altezzaComponi = (_altezzaComponi - dy).clamp(190, 600)),
+            onFine: _salvaUi,
+          ),
+          ConstrainedBox(
+            // Ai terminali resta sempre spazio, anche rimpicciolendo la finestra.
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+            child: SizedBox(
+              height: _altezzaComponi,
+              child: RiquadroComponi(
+                composizione: _composizione,
+                schede: [
+                  for (final x in _schede)
+                    (
+                      chiave: x.chiave,
+                      titolo: x.titolo,
+                      colore: _coloreDi(x),
+                      gruppo: _gruppoDi(x),
+                      motivo: _nonRiceve(x),
+                    ),
+                ],
+                attiva: _schedaAttiva?.chiave,
+                area: _aree.length > 1 ? _area.nome : null,
+                inDiretta: _diretta.attiva,
+                onInvia: _inviaTesto,
+                onDiretta: _avviaDiretta,
+                onFermaDiretta: _fermaDiretta,
+                onChiudi: _chiudiComponi,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
+
+  Widget _segnoDiretta(Key chiave) => Tooltip(
+    message: _direttaInPausa ? 'Diretta in pausa' : 'Riceve ciò che digiti in diretta',
+    child: Icon(Icons.keyboard, key: chiave, size: 15, color: _direttaInPausa ? Osf.tenue : Osf.errore),
+  );
 
   /// Barra di stato: rapporto dell'ultimo import, apribile.
   Widget _barraStato() {
