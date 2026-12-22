@@ -159,6 +159,7 @@ Limite: di R11 manca la scelta fra divisori della griglia indipendenti per riga 
 - Una scheda nascosta o una finestra ridotta a icona conserva la risoluzione.
 - Durante un video la richiesta aspetta la fine della registrazione. Un video avviato mentre il cambio è ancora in
   corso può interrompersi per la risoluzione cambiata: basta riavviarlo.
+- Dopo l'accesso, mentre prepara il desktop, Windows ignora i cambi: l'app li ripete per circa due minuti e mezzo.
 - Un server senza Display Control, o con il ridimensionamento spento, tiene la risoluzione iniziale e l'immagine si
   scala.
 
