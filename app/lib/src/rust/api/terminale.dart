@@ -19,6 +19,9 @@ import 'vault.dart';
 Future<String> sondaImprontaSsh({required String host, required int porta}) =>
     RustLib.instance.api.crateApiTerminaleSondaImprontaSsh(host: host, porta: porta);
 
+/// Le chiavi negli agenti SSH di questo PC. Errore se non ne risponde nessuno.
+Future<List<ChiaveAgenteSsh>> chiaviAgente() => RustLib.instance.api.crateApiTerminaleChiaviAgente();
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>>
 abstract class Terminale implements RustOpaqueInterface {
   /// Apre i file (SFTP) sulla stessa connessione, senza un nuovo accesso. Errori come [`Self::duplica`].
@@ -58,6 +61,30 @@ abstract class Terminale implements RustOpaqueInterface {
 
   /// Flusso dell'output remoto; va chiamato una sola volta.
   Stream<EventoTerminale> uscita();
+}
+
+/// Una chiave custodita da un agente SSH.
+class ChiaveAgenteSsh {
+  /// `SHA256:...`, quella che ricorda il profilo.
+  final String impronta;
+  final String commento;
+
+  /// Per esempio `ssh-ed25519`.
+  final String tipo;
+
+  const ChiaveAgenteSsh({required this.impronta, required this.commento, required this.tipo});
+
+  @override
+  int get hashCode => impronta.hashCode ^ commento.hashCode ^ tipo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChiaveAgenteSsh &&
+          runtimeType == other.runtimeType &&
+          impronta == other.impronta &&
+          commento == other.commento &&
+          tipo == other.tipo;
 }
 
 /// Domanda della richiesta interattiva, verso Dart.
@@ -137,6 +164,9 @@ class ParametriSsh {
   final String? chiave;
   final String? passphrase;
 
+  /// Impronta `SHA256:...` della chiave da usare tra quelle dell'agente SSH.
+  final String? agente;
+
   /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
   /// copre i server solo interattivi e la MFA dopo chiave o password.
   final bool interattiva;
@@ -155,6 +185,7 @@ class ParametriSsh {
     this.password,
     this.chiave,
     this.passphrase,
+    this.agente,
     required this.interattiva,
     this.vault,
     this.passi,
@@ -169,6 +200,7 @@ class ParametriSsh {
       password.hashCode ^
       chiave.hashCode ^
       passphrase.hashCode ^
+      agente.hashCode ^
       interattiva.hashCode ^
       vault.hashCode ^
       passi.hashCode;
@@ -185,6 +217,7 @@ class ParametriSsh {
           password == other.password &&
           chiave == other.chiave &&
           passphrase == other.passphrase &&
+          agente == other.agente &&
           interattiva == other.interattiva &&
           vault == other.vault &&
           passi == other.passi;

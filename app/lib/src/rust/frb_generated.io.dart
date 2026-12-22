@@ -201,6 +201,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Cartella dco_decode_cartella(dynamic raw);
 
   @protected
+  ChiaveAgenteSsh dco_decode_chiave_agente_ssh(dynamic raw);
+
+  @protected
   ChiaveNota dco_decode_chiave_nota(dynamic raw);
 
   @protected
@@ -268,6 +271,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ChiaveAgenteSsh> dco_decode_list_chiave_agente_ssh(dynamic raw);
 
   @protected
   List<ChiaveNota> dco_decode_list_chiave_nota(dynamic raw);
@@ -661,6 +667,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Cartella sse_decode_cartella(SseDeserializer deserializer);
 
   @protected
+  ChiaveAgenteSsh sse_decode_chiave_agente_ssh(SseDeserializer deserializer);
+
+  @protected
   ChiaveNota sse_decode_chiave_nota(SseDeserializer deserializer);
 
   @protected
@@ -728,6 +737,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ChiaveAgenteSsh> sse_decode_list_chiave_agente_ssh(SseDeserializer deserializer);
 
   @protected
   List<ChiaveNota> sse_decode_list_chiave_nota(SseDeserializer deserializer);
@@ -1156,6 +1168,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_cartella(Cartella self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chiave_agente_ssh(ChiaveAgenteSsh self, SseSerializer serializer);
+
+  @protected
   void sse_encode_chiave_nota(ChiaveNota self, SseSerializer serializer);
 
   @protected
@@ -1223,6 +1238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chiave_agente_ssh(List<ChiaveAgenteSsh> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_chiave_nota(List<ChiaveNota> self, SseSerializer serializer);

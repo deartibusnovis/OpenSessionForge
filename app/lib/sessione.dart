@@ -1,8 +1,11 @@
 // Finestre comuni all'apertura di una sessione dall'albero: impronta al primo uso,
 // credenziali e domande della richiesta interattiva (MFA).
 
+import 'dart:io';
+
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/agente.dart';
 import 'package:osf_app/chiave.dart';
 import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/finestra.dart';
@@ -32,6 +35,8 @@ class Credenziali {
   final String utente;
   final String metodo;
   final String password;
+
+  /// Percorso del file, o con il metodo «agente» l'impronta della chiave.
   final String chiave;
   final String passphrase;
 
@@ -45,8 +50,8 @@ class Credenziali {
   final bool dalVault;
 }
 
-/// Accesso a una sessione dell'albero. Se serve un segreto si cerca prima nel vault. Se il profilo basta (chiave senza passphrase o richiesta
-/// interattiva) si connette senza finestra; se manca solo il segreto chiede quello; altrimenti, e
+/// Accesso a una sessione dell'albero. Se serve un segreto si cerca prima nel vault. Se il profilo basta (chiave senza passphrase, agente o
+/// richiesta interattiva) si connette senza finestra; se manca solo il segreto chiede quello; altrimenti, e
 /// dopo un accesso rifiutato, mostra la finestra completa. Con `altre` la mostra subito.
 /// `prova` tenta la connessione e restituisce `null` se riesce, altrimenti l'errore.
 /// Restituisce falso se l'utente annulla.
@@ -60,12 +65,13 @@ Future<bool> accedi(
   final ssh = d.suSsh;
   final completo = !altre && d.profilo.isNotEmpty && d.profiloManca.isEmpty;
   final aChiave = ssh && d.metodo == 'chiave';
+  final conAgente = ssh && d.metodo == 'agente';
   final chiaveValida = aChiave && avvisoChiave(percorso: d.chiave) == null;
   final cifrata = chiaveValida && chiaveCifrata(percorso: d.chiave);
   Credenziali? c;
-  if (completo && ssh && (d.metodo == 'interattiva' || (chiaveValida && !cifrata))) {
+  if (completo && ssh && (d.metodo == 'interattiva' || conAgente || (chiaveValida && !cifrata))) {
     c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave);
-  } else if (!altre && _bastaIlSegreto(d) && (!aChiave || cifrata)) {
+  } else if (!altre && !conAgente && _bastaIlSegreto(d) && (!aChiave || cifrata)) {
     try {
       switch (await segretoDalVault(context, d, archivio: archivio, passphrase: aChiave)) {
         case UsoVault.usa:
@@ -129,7 +135,7 @@ String _avvisoProfilo(DatiConnessione d) {
 bool accessoRifiutato(Object e) {
   final t = '${e is AnyhowException ? e.message : e}';
   return RegExp(
-    r'FattoreRifiutato|FattoreMancante|^\s*Chiave\(|LOGON|logon|CredSSP|Credssp|credssp|AccessDenied|access denied',
+    r'FattoreRifiutato|FattoreMancante|^\s*(?:Chiave|Agente)\(|LOGON|logon|CredSSP|Credssp|credssp|AccessDenied|access denied',
   ).hasMatch(t);
 }
 
@@ -229,7 +235,7 @@ Future<String?> improntaConfermata(
   return ricevuta;
 }
 
-/// Chiede le credenziali; `metodo` e' "password", "chiave" o "interattiva".
+/// Chiede le credenziali; `metodo` e' "password", "chiave", "interattiva" o "agente".
 /// Con `soloSegreto` mostra solo password o passphrase (il resto lo dice il profilo).
 /// `precedenti` e `motivo`: valori e spiegazione del tentativo appena rifiutato.
 Future<Credenziali?> chiediCredenziali(
@@ -252,10 +258,16 @@ Future<Credenziali?> chiediCredenziali(
   var ricorda = (precedenti?.ricorda ?? false) || ((precedenti?.dalVault ?? false) && dashlane == null);
   final utente = TextEditingController(text: precedenti?.utente ?? d.utente);
   final password = TextEditingController();
-  final chiave = TextEditingController(text: precedenti?.chiave ?? d.chiave);
-  final passphrase = TextEditingController();
   var metodo = precedenti?.metodo ?? d.metodo;
+  final chiaveNota = precedenti?.chiave ?? d.chiave;
+  final chiave = TextEditingController(text: metodo == 'agente' ? '' : chiaveNota);
+  var agente = metodo == 'agente' ? chiaveNota : '';
+  final passphrase = TextEditingController();
   bool conChiave() => metodo == 'chiave' && d.suSsh;
+  bool conAgente() => metodo == 'agente' && d.suSsh;
+
+  /// C'è una password o una passphrase da scrivere.
+  bool conSegreto() => !d.suSsh || metodo == 'password' || metodo == 'chiave';
   // Il segreto si ritrova solo se la prossima volta utente, metodo e chiave saranno questi.
   // Un utente scritto nella sessione vince anche su quello appena salvato nel profilo.
   bool altroUtente() => d.utenteProprio && utente.text.trim() != d.utente;
@@ -280,6 +292,10 @@ Future<Credenziali?> chiediCredenziali(
   }
 
   void conferma(BuildContext ctx, StateSetter aggiorna) {
+    if (conAgente() && agente.isEmpty) {
+      aggiorna(() => avviso = 'Scegli una chiave dell\'agente.');
+      return;
+    }
     // Come nel profilo: il primo Connetti mostra l'avviso sulla chiave, il secondo prova comunque.
     if (conChiave() && avviso == null) {
       final a = chiave.text.trim().isEmpty
@@ -296,10 +312,11 @@ Future<Credenziali?> chiediCredenziali(
         utente: utente.text.trim(),
         metodo: metodo,
         password: password.text,
-        chiave: chiave.text.trim(),
+        // Anche in RDP, che non la usa: salvando il profilo la sua chiave deve restare.
+        chiave: metodo == 'agente' ? agente : chiave.text.trim(),
         passphrase: passphrase.text,
         salvaNelProfilo: salvaNelProfilo,
-        ricorda: ricorda && ricordabile(),
+        ricorda: ricorda && conSegreto() && ricordabile(),
       ),
     );
   }
@@ -386,10 +403,21 @@ Future<Credenziali?> chiediCredenziali(
                   items: const [
                     DropdownMenuItem(value: 'password', child: Text('Password')),
                     DropdownMenuItem(value: 'chiave', child: Text('Chiave privata')),
+                    DropdownMenuItem(value: 'agente', child: Text('Agente SSH')),
                     DropdownMenuItem(value: 'interattiva', child: Text('Richiesta interattiva (MFA)')),
                   ],
                   onChanged: (v) => aggiorna(() {
                     metodo = v ?? metodo;
+                    avviso = null;
+                  }),
+                ),
+              if (conAgente())
+                CampoAgente(
+                  prefisso: 'cred',
+                  impronta: agente,
+                  avviso: avviso,
+                  onScelta: (v) => aggiorna(() {
+                    agente = v;
                     avviso = null;
                   }),
                 ),
@@ -431,11 +459,11 @@ Future<Credenziali?> chiediCredenziali(
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text('Salva nel profilo se la connessione riesce'),
                   subtitle: Text(
-                    '${d.suSsh ? 'Utente, metodo e percorso della chiave' : 'Solo l\'utente'}. '
+                    '${d.suSsh ? 'Utente, metodo e quale chiave usare' : 'Solo l\'utente'}. '
                     'Vale per ${d.profiloSessioni == 1 ? '1 sessione' : '${d.profiloSessioni} sessioni'}.',
                   ),
                 ),
-              if (metodo != 'interattiva' || !d.suSsh)
+              if (conSegreto())
                 ListenableBuilder(
                   listenable: Listenable.merge([utente, chiave]),
                   builder: (_, _) => CheckboxListTile(
@@ -489,7 +517,7 @@ Future<Credenziali?> chiediCredenziali(
           FilledButton(
             key: const Key('cred:connetti'),
             onPressed: () => conferma(ctx, aggiorna),
-            child: Text(avviso == null ? 'Connetti' : 'Connetti comunque'),
+            child: Text(avviso == null || conAgente() ? 'Connetti' : 'Connetti comunque'),
           ),
         ],
       ),
@@ -561,6 +589,11 @@ String testoErrore(Object e, {String? host}) {
   }
   if (t.contains('CredSSP') || t.contains('access denied')) {
     return 'Accesso RDP non riuscito: controlla utente, dominio e password ($t).';
+  }
+  if (t == 'nessun agente SSH attivo') {
+    return Platform.isWindows
+        ? 'Nessun agente SSH attivo: avvia Pageant o il servizio di Windows «OpenSSH Authentication Agent».'
+        : 'Nessun agente SSH attivo: serve ssh-agent, con SSH_AUTH_SOCK visibile all\'app.';
   }
   if (t.contains('FattoreMancante')) return 'Il server chiede un altro metodo di accesso: $t';
   final chi = host == null || host.isEmpty ? 'l\'host' : '«$host»';

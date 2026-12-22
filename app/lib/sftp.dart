@@ -213,6 +213,7 @@ class _PaginaSftpState extends State<PaginaSftp> {
               password: c.metodo == 'password' ? c.password : '',
               chiave: chiave ? c.chiave : '',
               passphrase: chiave ? c.passphrase : '',
+              agente: c.metodo == 'agente' ? c.chiave : null,
               interattiva: true,
               vault: vault,
             ),
