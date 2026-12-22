@@ -98,6 +98,16 @@ pub struct Esterno {
     pub titolo: String,
 }
 
+impl Esterno {
+    /// Il titolo da mostrare. I collegamenti creati prima della 0.1.33 possono averlo vuoto.
+    pub fn nome(&self) -> &str {
+        match self.titolo.trim() {
+            "" => "senza titolo",
+            t => t,
+        }
+    }
+}
+
 /// Da dove arriva una password approvata.
 #[derive(Debug, Clone)]
 pub enum Origine {
@@ -334,6 +344,24 @@ impl Vault {
     pub fn passphrase(&self, ambito: &Ambito) -> Result<Segreto, ErroreVault> {
         let (id, _) = self.trova(ambito, Tipo::Passphrase)?;
         self.decifra(id)
+    }
+
+    /// Password da portare in un altro gestore, nell'ordine di `ambiti`. E' l'unica uscita senza una
+    /// destinazione approvata, quindi vuole sempre la password principale: un vault gia' aperto non
+    /// basta. Le password in un vault esterno danno [`ErroreVault::NelVaultEsterno`].
+    pub fn esporta(percorso: &Path, principale: &Segreto, ambiti: &[Ambito]) -> Result<Vec<Segreto>, ErroreVault> {
+        let mut v = Self::carica(percorso)?;
+        v.sblocca(principale)?;
+        ambiti
+            .iter()
+            .map(|a| {
+                let (id, scheda) = v.trova(a, Tipo::Password)?;
+                if scheda.esterno.is_some() {
+                    return Err(ErroreVault::NelVaultEsterno);
+                }
+                v.decifra(id)
+            })
+            .collect()
     }
 
     /// Salva o aggiorna una password. Le destinazioni si aggiungono a quelle gia' approvate.

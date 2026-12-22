@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use osf_aggiornamento::Versione;
 use osf_vault::Segreto;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -30,7 +31,7 @@ const NOMI: &[&str] = &["dcli.exe", "dcli-win-x64-signed.exe"];
 const NOMI: &[&str] = &["dcli"];
 
 /// Un comando alla volta: `dcli` tiene i dati in un file solo.
-static UNO: Mutex<()> = Mutex::new(());
+pub(crate) static UNO: Mutex<()> = Mutex::new(());
 
 pub struct Dashlane {
     programma: PathBuf,
@@ -64,6 +65,13 @@ impl Dashlane {
 
     pub fn programma(&self) -> &Path {
         &self.programma
+    }
+
+    /// La versione, per esempio `6.2652.0`. Non serve l'accesso.
+    pub fn versione(&self) -> Result<Versione, ErroreEsterno> {
+        let esito = self.dcli(&["--version"], self.limite)?;
+        let testo = std::str::from_utf8(&esito.uscita).unwrap_or_default();
+        testo.trim().parse().map_err(|_| ErroreEsterno::RispostaNonValida)
     }
 
     fn dcli(&self, argomenti: &[&str], limite: Duration) -> Result<Esito, ErroreEsterno> {
@@ -107,6 +115,20 @@ fn testo(t: Option<Testo>) -> String {
     }
 }
 
+/// In Dashlane il titolo e' facoltativo: al suo posto il sito, o l'utente. Del sito solo l'host,
+/// perche' il titolo resta nel collegamento e un URL puo' contenere altro.
+fn titolo(titolo: &str, url: &str, utente: &str) -> String {
+    let sito = url.split_once("://").map_or(url, |(_, resto)| resto);
+    let sito = sito.split(['/', '?', '#']).next().unwrap_or_default();
+    let sito = sito.rsplit('@').next().unwrap_or_default();
+    [titolo, sito, utente]
+        .into_iter()
+        .map(str::trim)
+        .find(|t| !t.is_empty())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// `11111111-1111-1111-1111-111111111111`, senza graffe.
 fn uuid(s: &str) -> bool {
     s.len() == 36
@@ -146,11 +168,13 @@ impl VaultEsterno for Dashlane {
             .into_iter()
             .map(|c| {
                 let (login, email) = (testo(c.login), testo(c.email));
+                let utente = if login.is_empty() { email } else { login };
+                let url = testo(c.url);
                 Voce {
                     id: c.id.trim_matches(['{', '}']).to_owned(),
-                    titolo: testo(c.title),
-                    utente: if login.is_empty() { email } else { login },
-                    url: testo(c.url),
+                    titolo: titolo(&testo(c.title), &url, &utente),
+                    utente,
+                    url,
                 }
             })
             .filter(|v| uuid(&v.id))

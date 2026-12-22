@@ -78,7 +78,7 @@ void main() {
     expect(riepilogo('Host'), endsWith('.example.invalid'));
     expect(riepilogo('Porta'), '2222');
     expect(riepilogo('Utente'), 'lab-user');
-    expect(riepilogo('Accesso'), 'P · Password');
+    expect(riepilogo('Accesso'), 'P · Password chiesta a ogni connessione');
     String? copiato;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
       if (c.method == 'Clipboard.setData') copiato = (c.arguments as Map)['text'] as String;

@@ -1,7 +1,10 @@
 // Password lette da Dashlane (R04): stato di dcli, scelta della voce, collegamento a un profilo o a
 // una sessione. Il collegamento sta nel vault, e le password non arrivano mai qui: le legge Rust.
 
+import 'dart:async';
+
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
@@ -83,6 +86,316 @@ Future<VoceDashlane?> _scegliVoce(BuildContext context, String? archivio, String
   );
 }
 
+/// Scarica e installa `dcli`, con avanzamento e «Annulla». Vero se riesce; falso se l'utente annulla.
+class InstallaDcli extends StatefulWidget {
+  const InstallaDcli({
+    super.key,
+    required this.archivio,
+    required this.testo,
+    required this.fatto,
+    required this.errore,
+    this.inCorso,
+  });
+  final String? archivio;
+  final String testo;
+  final VoidCallback fatto;
+  final ValueChanged<Object> errore;
+  final ValueChanged<bool>? inCorso;
+
+  @override
+  State<InstallaDcli> createState() => _InstallaDcliState();
+}
+
+class _InstallaDcliState extends State<InstallaDcli> {
+  /// `null` se fermo.
+  double? _avanzamento;
+  bool _annullato = false;
+  StreamSubscription<double>? _ascolto;
+
+  @override
+  void dispose() {
+    // Chiudere la finestra a meta' equivale ad annullare: si installa solo cio' che si vede.
+    if (_avanzamento != null) annullaDcli();
+    _ascolto?.cancel();
+    super.dispose();
+  }
+
+  void _avvia() {
+    setState(() {
+      _avanzamento = 0;
+      _annullato = false;
+    });
+    widget.inCorso?.call(true);
+    Object? problema;
+    _ascolto = installaDcli(archivio: widget.archivio).listen(
+      (f) => setState(() => _avanzamento = f),
+      onError: (Object e) => problema = e,
+      onDone: () {
+        if (!mounted) return;
+        setState(() => _avanzamento = null);
+        widget.inCorso?.call(false);
+        if (problema case final e?) {
+          if (!_annullato) widget.errore(e);
+        } else {
+          widget.fatto();
+        }
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _avanzamento;
+    if (a == null) {
+      return FilledButton(key: const Key('dashlane:installa'), onPressed: _avvia, child: Text(widget.testo));
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(width: 120, child: LinearProgressIndicator(value: a == 0 || a == 1 ? null : a)),
+        const SizedBox(width: 10),
+        Text(a == 1 ? 'Controllo la firma...' : 'Scarico, ${(a * 100).round()}%', style: _notaDcli),
+        if (a < 1)
+          TextButton(
+            key: const Key('dashlane:annulla-installa'),
+            onPressed: _annullato
+                ? null
+                : () {
+                    setState(() => _annullato = true);
+                    annullaDcli();
+                  },
+            child: const Text('Annulla'),
+          ),
+      ],
+    );
+  }
+}
+
+const _notaDcli = TextStyle(color: Osf.tenue, fontSize: 12);
+
+/// Fa scegliere `dcli` a mano. Vero se la scelta e' cambiata.
+Future<bool> _scegliAMano(String? archivio) async {
+  final f = await openFile(confirmButtonText: 'Scegli');
+  if (f == null) return false;
+  await scegliDcli(archivio: archivio, percorso: f.path);
+  return true;
+}
+
+/// Le build di sviluppo e le prove non contattano GitHub da sole. Sostituibile nelle prove.
+bool controllaDcliDaSolo = kReleaseMode;
+
+/// La versione nuova di un `dcli` installato dall'app; `null` se non c'e' o se non si puo' sapere.
+Future<String?> dcliNuovo(String? archivio) async {
+  try {
+    return dcliDiOsf(archivio: archivio) ? await dcliDaAggiornare(archivio: archivio) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Strumenti › Vault › Dashlane: programma in uso, versione, installazione e accesso.
+Future<void> gestisciDashlane(BuildContext context, String? archivio) => showDialog<void>(
+  context: context,
+  builder: (_) => _GestioneDashlane(archivio: archivio),
+);
+
+class _GestioneDashlane extends StatefulWidget {
+  const _GestioneDashlane({required this.archivio});
+  final String? archivio;
+
+  @override
+  State<_GestioneDashlane> createState() => _GestioneDashlaneState();
+}
+
+class _GestioneDashlaneState extends State<_GestioneDashlane> {
+  ProgrammaDashlane? _programma;
+  StatoDashlane? _stato;
+
+  /// Versione piu' recente; `null` se non c'e' o se non si e' potuto sapere.
+  String? _nuova;
+  String? _errore;
+
+  /// Quello indicato a mano prima dell'installazione: il file non serve piu'.
+  String? _diPrima;
+  bool _inCorso = true;
+  bool _installa = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _leggi();
+  }
+
+  Future<void> _leggi() async {
+    setState(() {
+      _inCorso = true;
+      _errore = null;
+    });
+    try {
+      _programma = await programmaDashlane(archivio: widget.archivio);
+      _stato = await statoDashlane(archivio: widget.archivio);
+    } catch (e) {
+      _errore = testoErrore(e);
+    }
+    if (!mounted) return;
+    setState(() => _inCorso = false);
+    if (_programma == null || !dcliInstallabile()) return;
+    try {
+      final nuova = await dcliDaAggiornare(archivio: widget.archivio);
+      if (mounted) setState(() => _nuova = nuova);
+    } catch (_) {
+      // Senza rete il resto della finestra serve lo stesso.
+    }
+  }
+
+  void _fallito(Object e) {
+    if (mounted) setState(() => _errore = testoErrore(e));
+  }
+
+  Future<void> _azione(Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      _fallito(e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _programma;
+    final mio = p?.diOsf ?? false;
+    final testoInstalla = switch (p) {
+      null => 'Installa dcli',
+      _ when mio => _nuova == null ? null : 'Aggiorna alla $_nuova',
+      _ => 'Installa dcli in OSF',
+    };
+    return FinestraRidimensionabile(
+      chiave: 'dashlane-gestione',
+      larghezza: 560,
+      altezza: 380,
+      larghezzaMin: 420,
+      altezzaMin: 300,
+      titolo: const Text('Dashlane'),
+      contenuto: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 4),
+            if (_inCorso)
+              const Text('Leggo lo stato di dcli...', style: _notaDcli)
+            else ...[
+              Text(
+                p == null
+                    ? 'dcli, il programma da riga di comando di Dashlane, non è installato.'
+                    : 'dcli ${p.versione.isEmpty ? 'di versione sconosciuta' : p.versione}, '
+                          '${mio ? 'installato da OSF' : 'indicato a mano o trovato nel sistema'}',
+                key: const Key('dashlane:programma'),
+              ),
+              if (p != null)
+                SelectableText(
+                  p.percorso,
+                  key: const Key('dashlane:percorso'),
+                  style: const TextStyle(fontFamily: Osf.mono, fontSize: 12, color: Osf.attenuato),
+                ),
+              const SizedBox(height: 8),
+              if (p != null)
+                Text(
+                  switch (_stato) {
+                    StatoDashlane.pronto => 'Dashlane è aperto.',
+                    StatoDashlane.bloccato => 'Dashlane è bloccato: apri dcli per sbloccarlo.',
+                    StatoDashlane.senzaAccesso => 'Manca il primo accesso: apri dcli per farlo.',
+                    _ => 'Stato di Dashlane non disponibile.',
+                  },
+                  key: const Key('dashlane:stato'),
+                  style: const TextStyle(fontSize: 13),
+                ),
+              if (_nuova case final n? when p != null && !mio)
+                Text('È disponibile la $n.', style: const TextStyle(fontSize: 13)),
+              if (_diPrima case final f?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SelectableText(
+                    'Accesso e collegamenti sono rimasti. Il file di prima non serve più, puoi eliminarlo: $f',
+                    key: const Key('dashlane:di-prima'),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              if (_errore case final e?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SelectableText(
+                    e,
+                    key: const Key('dashlane:errore'),
+                    style: const TextStyle(color: Osf.errore, fontSize: 13),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (testoInstalla != null && dcliInstallabile())
+                    InstallaDcli(
+                      archivio: widget.archivio,
+                      testo: testoInstalla,
+                      errore: _fallito,
+                      inCorso: (v) => setState(() {
+                        _installa = v;
+                        if (v) _errore = null;
+                      }),
+                      fatto: () {
+                        if (p != null && !mio) _diPrima = p.percorso;
+                        _nuova = null;
+                        _leggi();
+                      },
+                    ),
+                  if (p != null && _stato != StatoDashlane.pronto && !_installa)
+                    OutlinedButton(
+                      key: const Key('dashlane:apri-dcli'),
+                      onPressed: () => _azione(() => apriDcli(archivio: widget.archivio)),
+                      child: const Text('Apri dcli'),
+                    ),
+                  if (!_installa)
+                    OutlinedButton(
+                      key: const Key('dashlane:scegli-dcli'),
+                      onPressed: () => _azione(() async {
+                        if (await _scegliAMano(widget.archivio) && mounted) await _leggi();
+                      }),
+                      child: const Text('Scegli dcli...'),
+                    ),
+                  if (!_installa)
+                    OutlinedButton(
+                      key: const Key('dashlane:riprova'),
+                      onPressed: _leggi,
+                      child: const Text('Ricontrolla'),
+                    ),
+                ],
+              ),
+              if (testoInstalla != null && dcliInstallabile())
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text(_cosaFaInstalla, style: _notaDcli),
+                ),
+            ],
+          ],
+        ),
+      ),
+      azioni: [
+        TextButton(
+          key: const Key('dashlane:chiudi'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Chiudi'),
+        ),
+      ],
+    );
+  }
+}
+
+const _cosaFaInstalla =
+    'Scarica circa 100 MB da $_dove. Prima di usare il file OSF ne controlla l\'impronta e la firma di '
+    'Dashlane USA, Inc.; se non tornano lo scarta.';
+
 /// Cosa non va in Dashlane e come rimediare, senza mai chiedere qui la sua password principale.
 class _Rimedio extends StatelessWidget {
   const _Rimedio({required this.stato, required this.archivio, required this.riprova, required this.errore});
@@ -94,10 +407,7 @@ class _Rimedio extends StatelessWidget {
 
   Future<void> _scegli() async {
     try {
-      final f = await openFile(confirmButtonText: 'Scegli');
-      if (f == null) return;
-      await scegliDcli(archivio: archivio, percorso: f.path);
-      riprova();
+      if (await _scegliAMano(archivio)) riprova();
     } catch (e) {
       errore(e);
     }
@@ -121,8 +431,9 @@ class _Rimedio extends StatelessWidget {
         SelectableText(
           switch (stato) {
             StatoDashlane.mancante =>
-              'Serve dcli, il programma da riga di comando di Dashlane. Scarica dcli-win-x64-signed.exe, '
-                  'quello firmato, da $_dove e indicalo qui.',
+              dcliInstallabile()
+                  ? 'Serve dcli, il programma da riga di comando di Dashlane. $_cosaFaInstalla'
+                  : 'Serve dcli, il programma da riga di comando di Dashlane. Scaricalo da $_dove e indicalo qui.',
             StatoDashlane.senzaAccesso =>
               'dcli non ha ancora fatto l\'accesso. Aprilo: chiede email, codice di verifica e password '
                   'principale di Dashlane. Quando ha finito, premi Riprova.',
@@ -138,6 +449,8 @@ class _Rimedio extends StatelessWidget {
           spacing: 8,
           runSpacing: 4,
           children: [
+            if (manca && dcliInstallabile())
+              InstallaDcli(archivio: archivio, testo: 'Installa dcli', fatto: riprova, errore: errore),
             if (manca)
               OutlinedButton(
                 key: const Key('dashlane:scegli-dcli'),

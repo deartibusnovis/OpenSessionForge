@@ -101,7 +101,7 @@ fn rinomina_sessione_e_cartella() {
     a.applica(&m).unwrap();
     assert_eq!(a.percorso(&nodo).unwrap(), "Azienda/Server/Produzione/Host-A");
     // Reimportando, la sessione rinominata si riconosce: niente doppioni.
-    assert_eq!(unisci(&a, &lab()).unwrap(), a);
+    assert_eq!(unisci(&a, &lab(), &[]).unwrap(), a);
     a.applica(&inverse).unwrap();
     assert_eq!(a.percorso(&nodo).unwrap(), "Azienda/Linux/Produzione/Host-A");
 }

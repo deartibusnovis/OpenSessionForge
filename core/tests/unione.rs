@@ -58,7 +58,7 @@ fn aggiunge_solo_cio_che_manca_e_tiene_le_modifiche() {
         )
     );
 
-    let u = unisci(&attuale, &nuovo).unwrap();
+    let u = unisci(&attuale, &nuovo, &[]).unwrap();
     let v = |id: &str, p| u.risolvi(id, p).unwrap().valore;
     // Cio' che c'era resta identico, anche se in Xshell e' cambiato o sparito.
     for id in ["lab", "a", "vecchia"] {
@@ -76,7 +76,7 @@ fn aggiunge_solo_cio_che_manca_e_tiene_le_modifiche() {
     assert_eq!(v("c", Proprieta::Profilo), Some(testo("Xshell")));
     assert_eq!(v("b", Proprieta::SuffissoDns), Some(testo("lab.example.invalid")));
     // Ripetere non cambia nulla.
-    let ancora = unisci(&u, &nuovo).unwrap();
+    let ancora = unisci(&u, &nuovo, &[]).unwrap();
     assert!(ancora.nodi().eq(u.nodi()));
 }
 
@@ -88,8 +88,9 @@ fn cartella_sbagliata_non_toglie_nulla() {
     altro
         .aggiungi(Nodo::sessione("y", "y", Some("x".into()), Protocollo::Rdp))
         .unwrap();
-    assert_eq!(confronta(&attuale, &altro).unwrap().assenti.len(), 2);
-    let u = unisci(&attuale, &altro).unwrap();
+    let c = confronta(&attuale, &altro).unwrap();
+    assert_eq!((c.assenti.len(), c.estranea), (2, true));
+    let u = unisci(&attuale, &altro, &[]).unwrap();
     assert_eq!(u.len(), attuale.len() + 2);
     assert!(attuale.nodi().all(|n| u.nodo(&n.id).unwrap() == n));
 }
@@ -117,6 +118,6 @@ fn un_reimport_non_riaccende_gli_appunti_spenti_sulla_cartella() {
             impostazione: Impostazione::Disattiva,
         }])
         .unwrap();
-    let u = unisci(&attuale, &nuovo(&["a", "b"])).unwrap();
+    let u = unisci(&attuale, &nuovo(&["a", "b"]), &[]).unwrap();
     assert_eq!(u.risolvi("b", Proprieta::Appunti).unwrap().valore, None);
 }

@@ -113,6 +113,9 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
   String? _errore;
   bool _sostituisci = false;
 
+  /// Identificatori delle sessioni eliminate da riportare.
+  final Set<String> _riprendi = {};
+
   @override
   void initState() {
     super.initState();
@@ -144,6 +147,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
     setState(() {
       _letto = null;
       _confronto = null;
+      _riprendi.clear();
       _errore = null;
       _letta = cartella;
       try {
@@ -173,9 +177,9 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
         nuovo = letto;
       } else if (_sostituisci) {
         copia = _copiaDiSicurezza();
-        nuovo = letto;
+        nuovo = attuale.sostituisci(letto: letto);
       } else {
-        nuovo = attuale.unisci(letto: letto);
+        nuovo = attuale.unisci(letto: letto, riprendi: _riprendi.toList());
       }
       nuovo.salvaLocale(percorso: widget.percorsoArchivio);
       // Profili di Xshell (senza segreti): se la cartella non c'e', si va avanti.
@@ -201,7 +205,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
         key: const Key('conteggi-import'),
       ),
       if (confronto != null) ...[
-        if (confronto.presenti == 0 && confronto.assenti.isNotEmpty)
+        if (confronto.estranea)
           const Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text(
@@ -229,6 +233,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
                   'Sostituisci tutto l\'archivio',
                   'Si perdono le modifiche fatte nell\'app (proprietà e passi)'
                       '${confronto.assenti.isEmpty ? '' : ' e ${confronto.assenti.length} sessioni assenti da questa cartella'}. '
+                      '${confronto.eliminate.isEmpty ? '' : 'Tornano anche le ${confronto.eliminate.length} eliminate. '}'
                       'Prima si salva una copia.',
                 ),
               ])
@@ -244,6 +249,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
             ],
           ),
         ),
+        if (!_sostituisci && confronto.eliminate.isNotEmpty) ..._eliminate(confronto.eliminate),
       ],
       const SizedBox(height: 4),
       const Text(
@@ -257,10 +263,53 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
     ];
   }
 
+  /// Le sessioni eliminate nell'app che la cartella contiene ancora: tornano solo quelle spuntate.
+  List<Widget> _eliminate(List<SessioneEliminata> eliminate) {
+    Widget casella(String chiave, String titolo, String? nota, bool? valore, void Function(bool) cambia) =>
+        CheckboxListTile(
+          key: Key(chiave),
+          value: valore,
+          tristate: valore == null,
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          title: Text(titolo),
+          subtitle: nota == null ? null : Text(nota),
+          onChanged: (v) => setState(() => cambia(v ?? false)),
+        );
+    final tutte = {for (final e in eliminate) e.id};
+    return [
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Eliminate nell\'app: non tornano da sole. Spunta quelle da riportare.'),
+      ),
+      if (eliminate.length > 1)
+        casella(
+          'riprendi-tutte',
+          'Tutte le ${eliminate.length}',
+          null,
+          _riprendi.isEmpty ? false : (_riprendi.length == tutte.length ? true : null),
+          (v) => v ? _riprendi.addAll(tutte) : _riprendi.clear(),
+        ),
+      for (final e in eliminate)
+        casella(
+          'riprendi:${e.percorso}',
+          e.percorso,
+          e.nelCestino ? 'Torna dal Cestino, com\'era nell\'app' : 'Torna come in Xshell',
+          _riprendi.contains(e.id),
+          (v) => v ? _riprendi.add(e.id) : _riprendi.remove(e.id),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final letto = _letto;
-    final nullaDaFare = letto == null || letto.sessioni() == 0 || (!_sostituisci && _confronto?.nuove.isEmpty == true);
+    final nullaDaFare =
+        letto == null ||
+        letto.sessioni() == 0 ||
+        (!_sostituisci && _riprendi.isEmpty && _confronto?.nuove.isEmpty == true);
     return FinestraRidimensionabile(
       chiave: 'importa-sessioni',
       larghezza: 680,

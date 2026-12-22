@@ -87,6 +87,25 @@ fn la_ricerca_scarta_i_segreti() {
 }
 
 #[test]
+fn senza_titolo_si_riconosce_dal_sito_o_dall_utente() {
+    let voce = |n: u8, resto: Value| {
+        let mut v = json!({"id": format!("{{11111111-1111-1111-1111-{n:012}}}"), "password": "SEGRETO"});
+        v.as_object_mut().unwrap().extend(resto.as_object().unwrap().clone());
+        v
+    };
+    let f = Finta::new(json!({"voci": [
+        voce(1, json!({"title": "", "login": "lab-user", "url": "https://u:SEGRETO@a.example.invalid:8443/x?t=SEGRETO"})),
+        voce(2, json!({"title": "  ", "login": "lab-user", "url": "b.example.invalid"})),
+        voce(3, json!({"login": "lab-user"})),
+    ]}));
+    let trovate = f.dashlane().cerca("lab-user").unwrap();
+    assert_eq!(
+        trovate.iter().map(|v| v.titolo.as_str()).collect::<Vec<_>>(),
+        ["a.example.invalid:8443", "b.example.invalid", "lab-user"]
+    );
+}
+
+#[test]
 fn dice_perche_non_si_legge() {
     let f = Finta::new(json!({"bloccato": true, "voci": voci(MARCATO)}));
     assert_eq!(f.dashlane().stato(), Ok(Stato::Bloccato));

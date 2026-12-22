@@ -40,6 +40,7 @@ jobs:
       - run: flutter test integration_test/profili_test.dart -d windows
       - run: flutter test integration_test/riepilogo_test.dart -d windows
       - run: flutter test integration_test/cartella_test.dart -d windows
+      - run: flutter test integration_test/struttura_test.dart -d windows
       - run: flutter test integration_test/finestra_test.dart -d windows
       - run: flutter test integration_test/accesso_test.dart -d windows
       - run: flutter test integration_test/menu_test.dart -d windows
@@ -50,6 +51,8 @@ jobs:
       - run: flutter test integration_test/aree_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
       - run: flutter test integration_test/dashlane_test.dart -d windows
+      - run: flutter test integration_test/installa_dcli_test.dart -d windows
+      - run: flutter test integration_test/esporta_test.dart -d windows
       - run: flutter test integration_test/blocco_test.dart -d windows
       - run: flutter test integration_test/blocco_gruppo_test.dart -d windows
       - run: flutter test integration_test/vault_timer_test.dart -d windows

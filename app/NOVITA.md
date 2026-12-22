@@ -9,6 +9,28 @@
 - L'aggiornamento con un clic funziona anche con l'app installata.
 - Installer e programma non hanno ancora una firma digitale: Windows può mostrare un avviso all'apertura.
 
+## 0.1.33 · 2026-12-22
+
+- «Installa dcli»: il programma di Dashlane non va più scaricato a mano. Lo trovi in Strumenti › Vault › Dashlane, o quando colleghi una password e manca. OSF lo scarica dalle release di Dashlane solo se lo chiedi, e lo usa solo se impronta, firma e versione tornano.
+- Se avevi già indicato un dcli tuo, «Installa dcli in OSF» passa a quello nuovo: accesso a Dashlane e collegamenti restano. Il file di prima non viene toccato, puoi eliminarlo tu.
+- Quando esce un dcli nuovo OSF avvisa, e lo aggiorni dalla stessa finestra. L'avviso vale solo per quello installato da OSF e segue l'opzione degli avvisi di versione.
+- Una voce di Dashlane senza titolo si riconosce dal sito o dall'utente, invece di comparire come «». In un collegamento già fatto si legge «senza titolo»: riscegli la voce per vederne il nome.
+
+## 0.1.32 · 2026-12-22
+
+- «Esporta per Dashlane...» in Strumenti › Vault scrive un file CSV con le password che scegli, da importare dal sito di Dashlane. Serve sempre la password principale di OSF. Restano fuori passphrase, risposte dei passi dopo il login e ciò che è già in Dashlane.
+- Il file è in chiaro: dopo l'importazione eliminalo con il pulsante. Finché esiste, «Segreti salvati» lo ricorda. Il vault non cambia.
+- Riepilogo e Proprietà dicono da dove arriva la password: Dashlane, vault di OSF o chiesta a ogni connessione. A vault chiuso dicono che va aperto per saperlo.
+
+## 0.1.31 · 2026-12-22
+
+- Dall'elenco si creano, duplicano, rinominano, spostano ed eliminano le sessioni, con il tasto destro. Anche le cartelle si creano, rinominano ed eliminano. Si può cominciare senza importare nulla, da File › Nuova cartella.
+- «Elimina» chiede conferma e manda nel Cestino (in File), da dove si ripristina con i suoi valori. Una scheda aperta resta collegata.
+- Svuotando il Cestino spariscono anche le password del vault che erano solo di quelle sessioni: per questo chiede il vault aperto. Quelle dei profili restano.
+- Reimportando da Xshell le sessioni eliminate non tornano da sole: l'anteprima le elenca e scegli tu quali riportare. I file di Xshell non cambiano.
+- «Sposta in» mostra prima quali valori ereditati cambiano. Una copia non ha le password salvate per l'originale.
+- Dopo la prima eliminazione l'archivio passa a un formato che le versioni precedenti non aprono.
+
 ## 0.1.30 · 2026-12-22
 
 - Windows Hello riapre il vault con volto, impronta o PIN. Spunta «Poi riapri con Windows Hello» quando scrivi la password principale: Hello chiede subito una conferma, poi basta lui finché non chiudi l'app. A ogni avvio la password principale serve ancora una volta.

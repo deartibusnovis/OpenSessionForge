@@ -19,7 +19,7 @@ rivela quindi che c'è un collegamento, non quale voce sia. Le app fino alla 0.1
 
 ## Regole
 
-- Una password esce solo verso protocollo, host e porta approvati. La passphrase di una chiave resta sul dispositivo e non ha host.
+- Una password esce solo verso protocollo, host e porta approvati. Unica eccezione `Vault::esporta`, che vuole la password principale. La passphrase di una chiave resta sul dispositivo e non ha host.
 - Il cambio della password principale rinnova anche la chiave e ricifra le voci.
 - Voci alterate, tolte, scambiate o riportate a una versione precedente vengono rifiutate.
 - Se un'altra istanza ha modificato il file, la scrittura si ferma con `ModificatoAltrove`.
