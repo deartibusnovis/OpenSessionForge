@@ -182,7 +182,8 @@ Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e 
 selettore non compare e tutto resta com'era.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
-  un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.
+  un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
+  le schede passano alla prima area che resta.
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
 - «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
@@ -230,10 +231,11 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 - Si sblocca con la password temporanea scelta al momento (almeno 4 caratteri) o con quella principale, che vale sempre.
   Della temporanea resta in memoria solo un'impronta Argon2id: non si salva e sparisce chiudendo l'app. Se si dimentica
   e non c'è un vault, resta solo chiudere la scheda, con conferma.
-- «Blocca gruppo» (0.1.26), nel tasto destro sull'etichetta di un gruppo, copre tutte le sue schede con una sola password
-  temporanea. «Sblocca gruppo» riapre quelle che hanno la password scritta, o tutte con la principale; dalla singola
-  scheda se ne sblocca una sola. Chi era già bloccato tiene la sua password, e i tentativi errati si contano insieme.
-  Una scheda che entra nel gruppo dopo non è bloccata.
+- «Blocca area» (0.1.26), nel tasto destro sulla linguetta di un'area di lavoro, copre tutte le sue schede con una sola
+  password temporanea, anche se l'area non è quella che si vede. «Blocca gruppo» fa lo stesso dall'etichetta di un
+  gruppo. «Sblocca area» e «Sblocca gruppo» riaprono le schede che hanno la password scritta, o tutte con la
+  principale; dalla singola scheda se ne sblocca una sola. Chi era già bloccato tiene la sua password, e i tentativi
+  errati si contano insieme. Una scheda che entra dopo non è bloccata.
 - Blocco automatico dopo 1, 5 o 15 minuti senza tastiera né mouse: per l'app in Opzioni, per sessione con la proprietà
   «blocco per inattività», ereditabile dalla cartella. Serve un vault, perché si sblocca con la password principale.
   Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.

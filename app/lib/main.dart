@@ -472,6 +472,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
       items: [
         PopupMenuItem(
+          key: const Key('area-menu:blocca'),
+          height: 36,
+          enabled: area.schede.any((s) => !s.bloccata),
+          value: () => _bloccaSchede('l\'area «${area.nome}»', () => area.schede),
+          child: const Text('Blocca area...'),
+        ),
+        if (area.schede.any((s) => s.bloccata))
+          PopupMenuItem(
+            key: const Key('area-menu:sblocca'),
+            height: 36,
+            value: () => _sbloccaInsieme('l\'area «${area.nome}»', area.schede),
+            child: const Text('Sblocca area...'),
+          ),
+        PopupMenuItem(
           key: const Key('area-menu:rinomina'),
           height: 36,
           value: () => _rinominaArea(area),
@@ -574,7 +588,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             : () => _bloccaSchede('il gruppo «$g»', () => _schedeDelGruppo(g)),
       ),
       if (schede.any((s) => s.bloccata))
-        VoceMenu('Sblocca gruppo...', id: 'sblocca-gruppo', azione: () => _sbloccaGruppo(g)),
+        VoceMenu('Sblocca gruppo...', id: 'sblocca-gruppo', azione: () => _sbloccaInsieme('il gruppo «$g»', schede)),
       VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
     ]);
   }
@@ -855,13 +869,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _tastieraAllaScheda();
   }
 
-  /// Sblocca insieme le schede del gruppo che hanno la password scritta.
-  Future<void> _sbloccaGruppo(String g) async {
-    final bloccate = _schedeDelGruppo(g).where((s) => s.bloccata).toList();
-    final aperte = await chiediSbloccoGruppo(
+  /// Sblocca insieme le schede, di un gruppo o di un'area, che hanno la password scritta.
+  Future<void> _sbloccaInsieme(String cosa, List<_Scheda> schede) async {
+    final bloccate = schede.where((s) => s.bloccata).toList();
+    final aperte = await chiediSbloccoInsieme(
       context,
       chiavi: [for (final s in bloccate) s.chiave],
-      gruppo: g,
+      cosa: cosa,
       archivio: widget.percorsoArchivio,
     );
     if (!mounted) return;
@@ -2806,7 +2820,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             SelettoreAree(
               aree: [
                 for (final a in _aree)
-                  (nome: a.nome, schede: a.schede.length, attiva: a == _area, caduta: a.schede.any((s) => s.caduta)),
+                  (
+                    nome: a.nome,
+                    schede: a.schede.length,
+                    attiva: a == _area,
+                    caduta: a.schede.any((s) => s.caduta),
+                    bloccata: a.schede.isNotEmpty && a.schede.every((s) => s.bloccata),
+                  ),
               ],
               onScegli: (i) => _vaiAArea(_aree[i]),
               onMenu: (i, dove) => _menuArea(_aree[i], dove),

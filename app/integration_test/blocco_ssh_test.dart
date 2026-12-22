@@ -268,12 +268,45 @@ void main() {
     }
     await t.pump(const Duration(seconds: 1));
     await gruppo('sblocca-gruppo');
-    await t.enterText(k('sblocco:gruppo'), 'temp-2');
+    await t.enterText(k('sblocco:insieme'), 'temp-2');
     await t.tap(k('vault:conferma'));
     await attendi(() => !bloccata() && k('bloccata:due').evaluate().isEmpty, 'gruppo sbloccato');
     for (final x in [term, due]) {
       x.textInput('echo arriva-\$((6*7))\r');
       await attendi(() => x.buffer.getText().contains('arriva-42'), 'sessione sbloccata');
+      expect(x.buffer.getText(), isNot(contains('scartato')));
+    }
+
+    // Un'area intera, bloccata mentre se ne guarda un'altra: le sue sessioni restano vive ma non ricevono.
+    Future<void> tocca(String chiave, {int pulsante = kPrimaryButton}) async {
+      await t.tap(k(chiave), buttons: pulsante);
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    await menu(['Visualizza', 'aree', 'nuova-area']);
+    await t.enterText(k('campo-nome'), 'Casa');
+    await t.pump();
+    await tocca('conferma-nome');
+    await tocca('area:Principale', pulsante: kSecondaryMouseButton);
+    await tocca('area-menu:blocca');
+    await t.enterText(k('blocco:password'), 'temp-3');
+    await t.enterText(k('blocco:ripeti'), 'temp-3');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('area-bloccata:Principale').evaluate().isNotEmpty, 'area bloccata');
+    await t.pumpAndSettle();
+    for (final x in [term, due]) {
+      x.textInput('echo scartato-\$((6*7))\r');
+    }
+    await t.pump(const Duration(seconds: 1));
+    await tocca('area:Principale', pulsante: kSecondaryMouseButton);
+    await tocca('area-menu:sblocca');
+    await t.enterText(k('sblocco:insieme'), 'temp-3');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('area-bloccata:Principale').evaluate().isEmpty, 'area sbloccata');
+    for (final x in [term, due]) {
+      x.textInput('echo riapre-\$((6*7))\r');
+      await attendi(() => x.buffer.getText().contains('riapre-42'), 'sessione dell\'area sbloccata');
       expect(x.buffer.getText(), isNot(contains('scartato')));
     }
   }, skip: PredefinitiSsh.impronta.isEmpty);

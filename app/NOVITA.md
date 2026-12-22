@@ -1,6 +1,6 @@
 ## 0.1.26 · 2026-12-22
 
-- «Blocca gruppo» nel tasto destro sull'etichetta di un gruppo: una sola password temporanea copre tutte le sue schede. «Sblocca gruppo» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda.
+- «Blocca area» nel tasto destro sulla linguetta di un'area (Principale, Casa...): una sola password temporanea copre tutte le sue schede. «Sblocca area» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda. Lo stesso per un gruppo, dal tasto destro sulla sua etichetta.
 - Una scheda già bloccata tiene la sua password. Quella principale apre sempre tutto.
 
 ## 0.1.25 · 2026-12-22

@@ -397,20 +397,20 @@ Future<({List<String> chiavi, bool conTemporanea})?> chiediBlocco(
 
 /// Chiede una password per sbloccare insieme le schede di un gruppo. Restituisce quelle aperte: con una
 /// temporanea solo quelle che hanno proprio quella, con la principale tutte.
-Future<List<String>> chiediSbloccoGruppo(
+Future<List<String>> chiediSbloccoInsieme(
   BuildContext context, {
   required List<String> chiavi,
-  required String gruppo,
+  required String cosa,
   required String? archivio,
 }) async {
   var aperte = const <String>[];
   await mostraFinestra(
     context,
     FinestraPrincipale(
-      chiave: 'sblocca-gruppo',
-      titolo: 'Sblocca il gruppo «$gruppo»',
+      chiave: 'sblocca-insieme',
+      titolo: 'Sblocca $cosa',
       altezza: 270,
-      campi: [('sblocco:gruppo', _esisteVault(archivio) ? 'Password temporanea o principale' : 'Password temporanea')],
+      campi: [('sblocco:insieme', _esisteVault(archivio) ? 'Password temporanea o principale' : 'Password temporanea')],
       note: const ['Una scheda bloccata con una password sua resta bloccata, a meno di usare quella principale.'],
       conferma: 'Sblocca',
       controlla: (v) {

@@ -75,9 +75,9 @@ void main() {
     /// Scrive la password nella finestra «Sblocca gruppo», già aperta.
     Future<void> prova(String password) async {
       // Dopo un errore la tastiera e' sul pulsante.
-      await t.tap(k('sblocco:gruppo'));
+      await t.tap(k('sblocco:insieme'));
       await t.pump();
-      await t.enterText(k('sblocco:gruppo'), password);
+      await t.enterText(k('sblocco:insieme'), password);
       await t.tap(k('vault:conferma'));
       await t.pump();
       await attendi(() => find.text('Attendi...').evaluate().isEmpty, 'verifica');
@@ -145,6 +145,41 @@ void main() {
     await bloccaGruppo('temp-3');
     await destro('gruppo:Produzione', 'sblocca-gruppo');
     await prova('principale-di-prova');
+    expect(bloccate(), isEmpty);
+
+    // Un'area intera, anche mentre se ne guarda un'altra. Un'area vuota non ha nulla da bloccare.
+    for (final v in ['Visualizza', 'aree', 'nuova-area']) {
+      await tocca('menu:$v');
+    }
+    await t.enterText(k('campo-nome'), 'Casa');
+    await t.pump();
+    await tocca('conferma-nome');
+    Future<void> area(String nome, String voce) async {
+      await t.tap(k('area:$nome'), buttons: kSecondaryMouseButton);
+      await calma();
+      await tocca('area-menu:$voce');
+    }
+
+    await t.tap(k('area:Casa'), buttons: kSecondaryMouseButton);
+    await calma();
+    expect(t.widget<PopupMenuItem<VoidCallback>>(k('area-menu:blocca')).enabled, isFalse);
+    expect(k('area-menu:sblocca'), findsNothing);
+    await t.tapAt(const Offset(5, 870));
+    await calma();
+    await area('Principale', 'blocca');
+    await t.enterText(k('blocco:password'), 'temp-4');
+    await t.enterText(k('blocco:ripeti'), 'temp-4');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => !finestra(), 'blocco dell\'area');
+    expect(k('area-bloccata:Principale'), findsOneWidget);
+    await tocca('area:Principale');
+    expect(bloccate(), ['host-a', 'host-b', 'srv-ssh']);
+    await sbloccaUna('host-a', 'temp-4');
+    expect(k('area-bloccata:Principale'), findsNothing);
+    await tocca('area:Casa');
+    await area('Principale', 'sblocca');
+    await prova('temp-4');
+    await tocca('area:Principale');
     expect(bloccate(), isEmpty);
   });
 }
