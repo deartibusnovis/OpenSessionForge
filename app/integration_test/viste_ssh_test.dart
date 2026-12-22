@@ -177,6 +177,8 @@ void main() {
     expect(find.text('Inviato a 2 sessioni.'), findsOneWidget);
 
     // Digitazione in diretta: i tasti veri arrivano a tutte e due, ognuna con la sua risposta.
+    await t.tap(find.byKey(const Key('invia:testo')));
+    await calma(t);
     await t.tap(find.byKey(const Key('invia:diretta')));
     await calma(t);
     await t.tap(find.byKey(const Key('conferma-diretta')));
@@ -185,8 +187,11 @@ void main() {
     for (final nome in ['uno', 'due']) {
       expect(find.byKey(Key('in-diretta:$nome')), findsOneWidget);
     }
+    // Il riquadro, che aveva la tastiera, si chiude: si scrive subito, senza toccare altro.
+    expect(find.byKey(const Key('componi')), findsNothing);
+    expect(scrive(0) != scrive(1), isTrue, reason: 'la tastiera è in un terminale');
     final attivo = scrive(0) ? 0 : 1;
-    terminali[attivo].textInput(r'echo "diretta:$((40+3))"');
+    t.testTextInput.enterText(r'echo "diretta:$((40+3))"');
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await finche(t, () => contiene(0, 'diretta:43') && contiene(1, 'diretta:43'), 'tasti a due sessioni');
 
@@ -201,15 +206,16 @@ void main() {
     await calma(t);
     expect(contiene(1 - attivo, 'sola:'), isFalse);
 
+    // Fermata la diretta il riquadro torna com'era, ma la tastiera resta al terminale.
+    expect(find.text(r'echo "ricevuto:$((40+2))"'), findsOneWidget);
+    expect(scrive(attivo), isTrue);
+
     // Di nuovo in diretta: se una delle due esce, si ferma.
     await t.tap(find.byKey(const Key('invia:diretta')));
     await calma(t);
     await t.tap(find.byKey(const Key('conferma-diretta')));
     await calma(t);
     expect(find.byKey(const Key('diretta')), findsOneWidget);
-    await t.tap(find.byKey(const Key('componi:chiudi')));
-    await calma(t);
-
     // Fine della shell: la scheda si chiude e il vicino prende lo spazio.
     (terminali[1] as TerminaleSessione).soloQui((t) => t.textInput('exit\r'));
     await finche(t, () => find.byKey(const Key('scheda:due')).evaluate().isEmpty, 'chiusura della scheda');

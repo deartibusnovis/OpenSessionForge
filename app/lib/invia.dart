@@ -154,9 +154,11 @@ class _RiquadroComponiState extends State<RiquadroComponi> {
     final chi = _ricevono;
     if (_chiede || chi.length < 2) return;
     _chiede = true;
-    final si = await _confermaDiretta(context, chi);
+    final si = await _confermaDiretta(context, chi, conTesto: _pulito.isNotEmpty);
     _chiede = false;
-    if (si && mounted) widget.onDiretta([for (final d in chi) d.chiave]);
+    if (!mounted) return;
+    if (si) return widget.onDiretta([for (final d in chi) d.chiave]);
+    setState(() => _c.esito = 'Diretta non avviata.');
   }
 
   @override
@@ -414,19 +416,24 @@ class _Elenco extends StatelessWidget {
 }
 
 /// Conferma prima di digitare in diretta, con i rischi. Anche qui la tastiera parte da «Annulla».
-Future<bool> _confermaDiretta(BuildContext context, List<Destinatario> chi) async {
+Future<bool> _confermaDiretta(BuildContext context, List<Destinatario> chi, {required bool conTesto}) async {
   final si = await showDialog<bool>(
     context: context,
     builder: (ctx) => FinestraRidimensionabile(
       chiave: 'conferma-diretta',
-      larghezza: 520,
-      altezza: 420,
-      altezzaMin: 340,
+      larghezza: 560,
+      altezza: 480,
+      altezzaMin: 400,
       titolo: Text('Digitare in diretta su ${chi.length} sessioni?'),
       contenuto: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Ogni tasto e ogni incolla va subito a tutte, finché non fermi la diretta.'),
+          const SizedBox(height: 6),
+          Text(
+            'Il riquadro si riduce e scrivi in uno dei terminali.'
+            '${conTesto ? ' Il testo già composto non parte e lo ritrovi quando la fermi.' : ''}',
+          ),
           const SizedBox(height: 6),
           const Text(
             'Anche le password: chi non è alla richiesta della password la mostra in chiaro.',

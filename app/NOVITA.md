@@ -2,6 +2,8 @@
 
 - «Blocca area» nel tasto destro sulla linguetta di un'area (Principale, Casa...): una sola password temporanea copre tutte le sue schede. «Sblocca area» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda. Lo stesso per un gruppo, dal tasto destro sulla sua etichetta.
 - Una scheda già bloccata tiene la sua password. Quella principale apre sempre tutto.
+- Eliminando un'area, l'ultima che resta si vede ancora, anche vuota. Se non ti serve, il suo tasto destro nasconde il selettore.
+- Digitazione in diretta: all'avvio il riquadro in basso si riduce e scrivi subito nel terminale. Quando la fermi il riquadro torna, con il testo che avevi composto.
 
 ## 0.1.25 · 2026-12-22
 
