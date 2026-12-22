@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/menu.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -21,10 +22,28 @@ class PredefinitiSsh {
   static const password = String.fromEnvironment('OSF_SSH_PASSWORD');
 }
 
+/// Comandi del terminale richiamabili dai menu; li collega la pagina quando nasce.
+class ComandiTerminale {
+  VoidCallback? copia;
+  VoidCallback? incolla;
+  VoidCallback? selezionaTutto;
+
+  /// Punti da aggiungere al carattere; 0 = dimensione normale.
+  void Function(int punti)? zoom;
+}
+
 class PaginaTerminale extends StatefulWidget {
   /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
   /// (impronta al primo uso, credenziali chieste alla connessione).
-  const PaginaTerminale({super.key, this.dati, this.archivio, this.rileggi, this.altre = false, this.onTerminata});
+  const PaginaTerminale({
+    super.key,
+    this.dati,
+    this.archivio,
+    this.rileggi,
+    this.altre = false,
+    this.onTerminata,
+    this.comandi,
+  });
 
   final DatiConnessione? dati;
   final String? archivio;
@@ -38,6 +57,8 @@ class PaginaTerminale extends StatefulWidget {
 
   /// La shell remota è terminata da sé (exit, Ctrl+D): la scheda si può chiudere.
   final VoidCallback? onTerminata;
+
+  final ComandiTerminale? comandi;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -69,12 +90,50 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   /// comando forzato): la scheda resta aperta, così il messaggio si legge.
   static const _durataMinima = Duration(seconds: 2);
 
+  final _selezione = TerminalController();
+
+  /// Come quelle di xterm, ma Ctrl+A resta al server (inizio riga, prefisso di screen e tmux).
+  static final Map<ShortcutActivator, Intent> _scorciatoie = {
+    scCopia: CopySelectionTextIntent.copy,
+    scIncolla: const PasteTextIntent(SelectionChangedCause.keyboard),
+    const SingleActivator(LogicalKeyboardKey.keyV, control: true): const PasteTextIntent(
+      SelectionChangedCause.keyboard,
+    ),
+    scTutto: const SelectAllTextIntent(SelectionChangedCause.keyboard),
+  };
+
+  void _copia() {
+    final s = _selezione.selection;
+    if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
+  }
+
+  Future<void> _incolla() async {
+    final testo = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+    if (testo == null || !mounted) return;
+    terminal.paste(testo);
+    _selezione.clearSelection();
+  }
+
+  void _selezionaTutto() {
+    final b = terminal.buffer;
+    _selezione.setSelection(
+      b.createAnchor(0, b.height - terminal.viewHeight),
+      b.createAnchor(terminal.viewWidth, b.height - 1),
+      mode: SelectionMode.line,
+    );
+  }
+
+  void _zoom(int punti) => setState(() {
+    _carattere = punti == 0
+        ? stileTerminale.fontSize
+        : (_carattere + punti).clamp(_carattereMin, _carattereMax).toDouble();
+  });
+
   void _rotella(PointerSignalEvent e) {
     if (e is! PointerScrollEvent || e.scrollDelta.dy == 0 || !HardwareKeyboard.instance.isControlPressed) return;
     // Il primo che si registra vince: senza Ctrl la rotella resta allo scorrimento del terminale.
     GestureBinding.instance.pointerSignalResolver.register(e, (_) {
-      final nuovo = (_carattere + (e.scrollDelta.dy < 0 ? 1 : -1)).clamp(_carattereMin, _carattereMax);
-      setState(() => _carattere = nuovo);
+      _zoom(e.scrollDelta.dy < 0 ? 1 : -1);
     });
   }
 
@@ -84,13 +143,18 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     if (e is! KeyDownEvent || !zero || !k.isControlPressed || k.isAltPressed || k.isShiftPressed) {
       return KeyEventResult.ignored;
     }
-    setState(() => _carattere = stileTerminale.fontSize);
+    _zoom(0);
     return KeyEventResult.handled;
   }
 
   @override
   void initState() {
     super.initState();
+    widget.comandi
+      ?..copia = _copia
+      ..incolla = _incolla
+      ..selezionaTutto = _selezionaTutto
+      ..zoom = _zoom;
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
@@ -206,6 +270,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     _flusso?.cancel();
     _remoto?.chiudi();
     _focus.dispose();
+    _selezione.dispose();
     super.dispose();
   }
 
@@ -293,6 +358,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                     theme: temaTerminale,
                     padding: const EdgeInsets.all(6),
                     onKeyEvent: _tasto,
+                    controller: _selezione,
+                    shortcuts: _scorciatoie,
                   ),
                   // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
                   Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),

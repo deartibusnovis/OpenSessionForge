@@ -41,6 +41,15 @@ class MemoriaFinestre {
 
   Size? dimensione(String chiave) => _dim[chiave];
 
+  /// Torna alle dimensioni di partenza per tutte le finestre.
+  void ripristina() {
+    _dim = {};
+    try {
+      final f = _file == null ? null : File(_file!);
+      if (f != null && f.existsSync()) f.deleteSync();
+    } catch (_) {}
+  }
+
   void salva(String chiave, Size dim) {
     _dim[chiave] = dim;
     final f = _file;

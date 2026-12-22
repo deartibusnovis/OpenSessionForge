@@ -47,6 +47,14 @@ non compare mai una stringa cifrata (vale anche per i profili già importati da 
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
 
+## Menu, scorciatoie e opzioni (0.1.4)
+
+File, Modifica, Visualizza, Strumenti, Scheda, Finestra e Aiuto contengono solo funzioni che esistono. Le
+scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
+Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
+i tasti vanno tutti al desktop remoto. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
+scheda», spenta di serie, salvata in `ui.json`.
+
 ## Propagazione (0.1.4)
 
 Modificando una proprietà di una cartella, l'anteprima chiede fin dove applicarla: solo la cartella, anche le

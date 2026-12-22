@@ -246,6 +246,33 @@ void main() {
     await t.pumpAndSettle();
     expect(term.viewWidth, colonne);
 
+    // Ctrl+A arriva al server (inizio riga); seleziona tutto e copia passano dal menu.
+    Future<void> ctrl(LogicalKeyboardKey k) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(k);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump(const Duration(milliseconds: 200));
+    }
+
+    term.textInput('riga-\$((6*7))');
+    await t.pump(const Duration(milliseconds: 300));
+    await ctrl(LogicalKeyboardKey.keyA);
+    term.textInput('echo inizio-\r');
+    for (var i = 0; i < 50 && !term.buffer.getText().contains('inizio-riga-42'); i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(term.buffer.getText(), contains('inizio-riga-42'));
+    for (final v in ['Modifica', 'Seleziona tutto', 'Modifica', 'Copia']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, contains('inizio-riga-42'));
+    expect(
+      t.state<TerminalViewState>(find.byType(TerminalView)).hasInputConnection,
+      isTrue,
+      reason: 'dopo il menu la tastiera torna al terminale',
+    );
+
     // La shell termina da se' (con un codice diverso da zero): la scheda si chiude.
     await t.pump(const Duration(seconds: 2));
     term.textInput('false\r');

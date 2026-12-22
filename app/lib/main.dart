@@ -5,13 +5,16 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppExitType;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/menu.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
@@ -27,6 +30,9 @@ Future<void> main() async {
   await RustLib.init();
   runApp(const OsfApp());
 }
+
+/// Chiude l'app. Sostituibile nelle prove.
+Future<void> Function() esciApp = () => ServicesBinding.instance.exitApplication(AppExitType.required);
 
 class OsfApp extends StatelessWidget {
   const OsfApp({super.key, this.percorsoIniziale, this.percorsoArchivio});
@@ -83,6 +89,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Pannelli laterali (mostrati e larghezze), ricordati in `ui.json`.
   bool _mostraAlbero = true;
+
+  /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
+  bool _chiudiConUltima = false;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
   double _larghezzaProprieta = 340;
@@ -113,12 +122,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     final id = 'scheda-${_contatore++}';
+    final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
     final Widget corpo = switch (d.protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
         archivio: widget.percorsoArchivio,
         rileggi: rileggi,
         altre: altre,
+        comandi: comandi,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
           if (mounted && i >= 0) _chiudiScheda(i);
@@ -133,7 +144,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso));
+      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi));
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -141,6 +152,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _selezionata = v;
       _attiva = _schede.length - 1;
     });
+    _tastieraAllaScheda();
     _salvaUi();
   }
 
@@ -159,11 +171,227 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   void _chiudiScheda(int i) {
+    final chiusa = _schede[i];
     setState(() {
       _schede.removeAt(i);
       if (_attiva > i || _attiva >= _schede.length) _attiva--;
       if (_attiva < 0) _attiva = 0;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => chiusa.fuoco.dispose());
+    if (_schede.isEmpty) {
+      if (_chiudiConUltima) esciApp();
+    } else {
+      _attiva == i || i == _schede.length ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+    }
+  }
+
+  void _chiudiAltre() {
+    final resta = _schede[_attiva];
+    final chiuse = [
+      for (final s in _schede)
+        if (s != resta) s,
+    ];
+    setState(() {
+      _schede.removeWhere((s) => s != resta);
+      _attiva = 0;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final s in chiuse) {
+        s.fuoco.dispose();
+      }
+    });
+    _tastieraAllaScheda();
+  }
+
+  /// Porta in primo piano una scheda: il pannello proprietà mostra la sua sessione.
+  void _vaiAScheda(int i) {
+    if (_schede.isEmpty) return;
+    setState(() {
+      _attiva = i % _schede.length;
+      for (final v in _voci) {
+        if (v.percorso == _schede[_attiva].percorso) _selezionata = v;
+      }
+    });
+    _tastieraAllaScheda();
+  }
+
+  /// Dopo il layout, la tastiera va alla scheda in primo piano: senza, continuerebbe a scrivere
+  /// in quella di prima.
+  void _tastieraAllaScheda() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && _schede.isNotEmpty && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      _schede[_attiva].fuoco.requestFocus();
+    }
+  });
+
+  void _duplicaScheda() {
+    final percorso = _schede[_attiva].percorso;
+    for (final v in _voci) {
+      if (v.percorso == percorso) return _apri(v);
+    }
+  }
+
+  void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
+
+  Future<void> _opzioni() async {
+    final scelta = await chiediOpzioni(context, chiudiConUltima: _chiudiConUltima);
+    if (scelta == null || !mounted) return;
+    setState(() => _chiudiConUltima = scelta);
+    _salvaUi();
+  }
+
+  /// Scorciatoie dell'app, prima che il tasto arrivi al terminale. In una scheda RDP attiva vanno
+  /// tutte al desktop remoto; con una finestra di dialogo aperta non fanno nulla.
+  KeyEventResult _scorciatoia(KeyEvent e) {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return KeyEventResult.ignored;
+    final scheda = _schede.isEmpty ? null : _schede[_attiva];
+    if (scheda != null && scheda.protocollo == 'RDP' && scheda.fuoco.hasFocus) return KeyEventResult.ignored;
+    final a = _archivio;
+    final azioni = <SingleActivator, VoidCallback>{
+      scAlbero: () => _pannelli(albero: !_mostraAlbero),
+      if (a != null) scProfili: () => _profili(a),
+      if (scheda != null) ...{
+        scSuccessiva: () => _vaiAScheda(_attiva + 1),
+        scPrecedente: () => _vaiAScheda(_attiva - 1),
+        scDuplica: _duplicaScheda,
+        scChiudi: () => _chiudiScheda(_attiva),
+      },
+    };
+    for (final MapEntry(key: tasti, value: azione) in azioni.entries) {
+      if (tasti.accepts(e, HardwareKeyboard.instance)) {
+        azione();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  List<VoceMenu> _menu() {
+    final a = _archivio;
+    final scheda = _schede.isEmpty ? null : _schede[_attiva];
+    final t = scheda?.comandi;
+    // Le azioni sulla scheda restituiscono la tastiera al terminale.
+    VoidCallback? sulTerminale(VoidCallback? f) => f == null
+        ? null
+        : () {
+            f();
+            _tastieraAllaScheda();
+          };
+    final cosa = a?.annullabile();
+    final recenti = [for (final p in _recenti) ..._voci.where((v) => v.percorso == p)];
+    return [
+      VoceMenu(
+        'File',
+        figli: [
+          VoceMenu('Scegli cartella Sessions di Xshell...', azione: _scegliCartella),
+          VoceMenu(a == null ? 'Importa da Xshell...' : 'Reimporta da Xshell...', azione: _importa),
+          VoceMenu(
+            'Riapri recente',
+            figli: [
+              if (recenti.isEmpty) const VoceMenu('Nessuna sessione recente'),
+              for (final v in recenti) VoceMenu(v.percorso, id: 'recente:${v.percorso}', azione: () => _apri(v)),
+            ],
+          ),
+          VoceMenu('Esci', azione: () => esciApp()),
+        ],
+      ),
+      VoceMenu(
+        'Modifica',
+        figli: [
+          VoceMenu('Copia', scorciatoia: scCopia, azione: sulTerminale(t == null ? null : () => t.copia?.call())),
+          VoceMenu('Incolla', scorciatoia: scIncolla, azione: sulTerminale(t == null ? null : () => t.incolla?.call())),
+          VoceMenu(
+            'Seleziona tutto',
+            scorciatoia: scTutto,
+            azione: sulTerminale(t == null ? null : () => t.selezionaTutto?.call()),
+          ),
+          VoceMenu(
+            cosa == null ? 'Annulla modifica alle proprietà' : 'Annulla: $cosa',
+            id: 'annulla',
+            azione: a == null || cosa == null ? null : () => _annullaModifica(a),
+          ),
+        ],
+      ),
+      VoceMenu(
+        'Visualizza',
+        figli: [
+          VoceMenu(
+            'Albero',
+            spunta: _mostraAlbero,
+            scorciatoia: scAlbero,
+            azione: () => _pannelli(albero: !_mostraAlbero),
+          ),
+          VoceMenu(
+            'Proprietà',
+            spunta: _mostraProprieta,
+            azione: () => _pannelli(proprieta: !_mostraProprieta),
+          ),
+          VoceMenu(
+            'Recenti',
+            spunta: _mostraRecenti,
+            azione: () {
+              setState(() => _mostraRecenti = !_mostraRecenti);
+              _salvaUi();
+            },
+          ),
+          VoceMenu('Ingrandisci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(1))),
+          VoceMenu('Riduci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(-1))),
+          VoceMenu(
+            'Dimensione normale',
+            scorciatoia: scZoomNormale,
+            azione: sulTerminale(t == null ? null : () => t.zoom?.call(0)),
+          ),
+        ],
+      ),
+      VoceMenu(
+        'Strumenti',
+        figli: [
+          VoceMenu(
+            'Profili di autenticazione...',
+            scorciatoia: scProfili,
+            azione: a == null ? null : () => _profili(a),
+          ),
+          VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
+          VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
+          VoceMenu('Opzioni...', azione: _opzioni),
+        ],
+      ),
+      VoceMenu(
+        'Scheda',
+        figli: [
+          VoceMenu(
+            'Successiva',
+            scorciatoia: scSuccessiva,
+            azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
+          ),
+          VoceMenu(
+            'Precedente',
+            scorciatoia: scPrecedente,
+            azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva - 1),
+          ),
+          VoceMenu('Duplica', scorciatoia: scDuplica, azione: scheda == null ? null : _duplicaScheda),
+          VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
+          VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : _chiudiAltre),
+        ],
+      ),
+      VoceMenu(
+        'Finestra',
+        figli: [
+          for (final (i, s) in _schede.indexed)
+            VoceMenu(s.titolo, id: 'vai:${s.titolo}', spunta: i == _attiva, azione: () => _vaiAScheda(i)),
+          VoceMenu(
+            'Ripristina dimensioni delle finestre di dialogo',
+            azione: () => MemoriaFinestre.istanza.ripristina(),
+          ),
+        ],
+      ),
+      VoceMenu(
+        'Aiuto',
+        figli: [
+          VoceMenu('Scorciatoie...', azione: () => mostraScorciatoie(context)),
+          VoceMenu('Informazioni...', azione: () => mostraInformazioni(context)),
+        ],
+      ),
+    ];
   }
 
   /// Barra delle schede delle sessioni aperte (stile del mockup).
@@ -175,13 +403,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         key: Key('scheda:${sc.titolo}'),
         color: attiva ? Osf.centro : Colors.transparent,
         child: InkWell(
-          onTap: () => setState(() {
-            _attiva = i;
-            // Il pannello proprieta' mostra la sessione della scheda in primo piano.
-            for (final v in _voci) {
-              if (v.percorso == sc.percorso) _selezionata = v;
-            }
-          }),
+          onTap: () => _vaiAScheda(i),
           child: Container(
             height: 34,
             padding: const EdgeInsets.only(left: 4, right: 12),
@@ -236,6 +458,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void initState() {
     super.initState();
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
+    FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     try {
       final a = Archivio.caricaLocale(percorso: widget.percorsoArchivio);
       if (a != null) _mostra(a);
@@ -243,6 +466,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _errore = 'Archivio locale non leggibile: $e';
     }
     if (_archivio == null) _caricaUi();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_scorciatoia);
+    super.dispose();
   }
 
   File get _fileUi {
@@ -256,6 +485,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
+      _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
@@ -277,6 +507,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'albero': _mostraAlbero,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
+          'chiudiConUltima': _chiudiConUltima,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
@@ -612,6 +843,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       backgroundColor: Osf.sfondo,
       body: Column(
         children: [
+          BarraMenu(menu: _menu()),
           _barraStrumenti(),
           if (_errore != null)
             Container(
@@ -1003,7 +1235,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         Expanded(
           child: IndexedStack(
             index: _attiva,
-            children: [for (final sc in _schede) KeyedSubtree(key: sc.globale, child: sc.corpo)],
+            children: [
+              for (final sc in _schede)
+                KeyedSubtree(
+                  key: sc.globale,
+                  child: FocusScope(node: sc.fuoco, child: sc.corpo),
+                ),
+            ],
           ),
         ),
       ],
@@ -1473,7 +1711,13 @@ class _ManigliaState extends State<_Maniglia> {
 }
 
 class _Scheda {
-  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso);
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi);
+
+  /// Ogni scheda ha il suo ambito: cambiando scheda la tastiera passa a quella in primo piano.
+  final FocusScopeNode fuoco = FocusScopeNode(debugLabel: 'scheda');
+
+  /// Comandi del terminale, solo per le schede SSH.
+  final ComandiTerminale? comandi;
   final String chiave;
 
   /// Chiave globale: la scheda conserva stato e connessione anche se il layout attorno cambia.
