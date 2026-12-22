@@ -122,7 +122,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         _impronta.text = impronta;
         _utente.text = parti.last;
         _password.text = c.password;
-        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio) : null);
+        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: false) : null);
         _password.clear();
         return errore;
       },

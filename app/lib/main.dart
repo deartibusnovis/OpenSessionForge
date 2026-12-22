@@ -31,6 +31,7 @@ import 'package:osf_app/schermo_intero.dart';
 import 'package:osf_app/vista.dart';
 import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/sessione.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:osf_app/vault.dart';
@@ -156,6 +157,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
 
+  final _scorriAlbero = ScrollController();
+
   /// Riepilogo sotto l'albero.
   bool _mostraRiepilogo = true;
   double _altezzaRiepilogo = 176;
@@ -183,7 +186,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     DatiConnessione rileggi() {
       try {
-        return _archivio!.connessione(percorso: v.percorso, archivio: widget.percorsoArchivio);
+        // Per identificativo: nel frattempo la sessione puo' aver cambiato nome.
+        final ora = _voci.firstWhere((x) => x.id == v.id);
+        final dati = _archivio!.connessione(percorso: ora.percorso, archivio: widget.percorsoArchivio);
+        // Una scheda parla un solo protocollo: se e' cambiato, quello nuovo vale per una scheda nuova.
+        return dati.protocollo == d.protocollo ? dati : d;
       } catch (_) {
         return d; // la sessione non c'e' piu' nell'albero: valgono i dati dell'apertura
       }
@@ -1111,6 +1118,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
     _versioni?.dispose();
+    _scorriAlbero.dispose();
     super.dispose();
   }
 
@@ -1309,9 +1317,58 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraErrore('$e');
       return;
     }
+    setState(() => _rileggiVoci(a));
+  }
+
+  /// Salva un dato cambiato nel riepilogo. Restituisce il motivo se non va bene.
+  String? _modificaDato(VoceAlbero voce, String campo, String? valore) {
+    final a = _archivio;
+    if (a == null) return null;
+    try {
+      final f = widget.percorsoArchivio;
+      if (!a.modificaDato(percorso: voce.percorso, campo: campo, valore: valore, archivio: f)) return null;
+      a.salvaLocale(percorso: f);
+    } catch (e) {
+      return testoErrore(e);
+    }
+    setState(() => _rileggiVoci(a));
+    return null;
+  }
+
+  /// Rilegge l'albero. Un nome cambiato cambia anche i percorsi: selezione, cartelle aperte, recenti
+  /// e schede seguono l'identificativo.
+  void _rileggiVoci(Archivio a) {
+    final prima = {for (final v in _voci) v.percorso: v.id};
+    final selezionata = _selezionata?.id;
+    _voci = a.voci();
+    _selezionata = _voci.where((v) => v.id == selezionata).firstOrNull;
+    final ora = {for (final v in _voci) v.id: v.percorso};
+    String nuovo(String p) => ora[prima[p]] ?? p;
+    if (prima.keys.every((p) => nuovo(p) == p)) return;
+    _aperte = {for (final p in _aperte) nuovo(p)};
+    _recenti = [for (final p in _recenti) nuovo(p)];
+    for (final s in _schede) {
+      s.percorso = nuovo(s.percorso);
+    }
+    _salvaUi();
+  }
+
+  /// Seleziona una voce nell'albero e la rende visibile.
+  void _vaiAVoce(String percorso) {
+    final voce = _voci.where((v) => v.percorso == percorso).firstOrNull;
+    if (voce == null) return;
     setState(() {
-      _voci = a.voci();
-      _selezionata = _voci.firstWhere((v) => v.percorso == voce.percorso);
+      _mostraAlbero = true;
+      _aperte.addAll(_antenati(percorso));
+      _selezionata = voce;
+    });
+    _salvaUi();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scorriAlbero.hasClients) return;
+      final p = _scorriAlbero.position;
+      final riga = _visibili.indexWhere((v) => v.percorso == percorso) * _RigaAlbero.altezza;
+      if (riga >= p.pixels && riga + _RigaAlbero.altezza <= p.pixels + p.viewportDimension) return;
+      p.jumpTo((riga - p.viewportDimension / 2).clamp(0, p.maxScrollExtent));
     });
   }
 
@@ -1325,10 +1382,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final a = _archivio;
     if (a == null || !mounted) return;
     setState(() {
-      _voci = a.voci();
+      _rileggiVoci(a);
       _leggiProfili(a);
-      final sel = _selezionata?.percorso;
-      _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
     });
   }
 
@@ -1349,11 +1404,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraErrore('$e');
       return;
     }
-    final sel = _selezionata?.percorso;
-    setState(() {
-      _voci = a.voci();
-      _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
-    });
+    setState(() => _rileggiVoci(a));
   }
 
   void _mostraErrore(String testo) {
@@ -1563,7 +1614,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   Future<void> _profili(Archivio a) async {
-    if (await gestisciProfili(context, a, widget.percorsoArchivio, cartellaXshell: _cartellaXshell)) _rileggi();
+    final cambiato = await gestisciProfili(
+      context,
+      a,
+      widget.percorsoArchivio,
+      cartellaXshell: _cartellaXshell,
+      onVai: _vaiAVoce,
+    );
+    if (cambiato) _rileggi();
   }
 
   void _pannelli({bool? albero, bool? proprieta}) {
@@ -1644,7 +1702,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _righeDi = (v, _voci, _noti);
       _righe = a == null || v == null ? const [] : righeRiepilogo(a, _voci, v, widget.percorsoArchivio);
     }
-    return Riepilogo(key: const Key('riepilogo'), righe: _righe, onModifica: (p) => v == null ? null : _modifica(v, p));
+    return KeyedSubtree(
+      key: const Key('riepilogo'),
+      // Cambiando elemento si abbandona la modifica aperta.
+      child: Riepilogo(
+        key: ValueKey(v?.id),
+        righe: _righe,
+        onProprieta: (p) => v == null ? null : _modifica(v, p),
+        onDato: (campo, valore) => v == null ? null : _modificaDato(v, campo, valore),
+      ),
+    );
   }
 
   /// Ultime sessioni aperte, in cima all'albero: clic seleziona, doppio clic o ▶ riapre.
@@ -1901,6 +1968,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final voci = _visibili;
     final guide = _guide(voci);
     return ListView.builder(
+      controller: _scorriAlbero,
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: voci.length,
       itemExtent: _RigaAlbero.altezza,
@@ -2333,8 +2401,8 @@ class _Scheda {
   final String protocollo;
   final Widget corpo;
 
-  /// Percorso della sessione nell'albero.
-  final String percorso;
+  /// Percorso della sessione nell'albero; segue i cambi di nome.
+  String percorso;
 }
 
 class _Scelta {

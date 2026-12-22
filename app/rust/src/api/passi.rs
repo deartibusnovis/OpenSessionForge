@@ -10,9 +10,12 @@ use flutter_rust_bridge::frb;
 use osf_core::albero::{Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Tipo, Valore};
 use osf_core::import_passi::{self, Gruppo, PassiLetti};
 use osf_core::passi::{self, Fonte, Invio, ListaPassi, Passo, TIMEOUT_PREDEFINITO};
+use osf_core::profili::Profilo;
 use osf_vault::{Ambito, Segreto};
 
-use super::albero::{leggi_portata, percorso_archivio, Archivio, ConteggiPropagazione};
+use super::albero::{
+    carica_profili, leggi_portata, percorso_archivio, Archivio, ConteggiPropagazione,
+};
 use super::vault::{
     carica_albero, con_vault, destinazioni, host_da_approvare, stato_vault, EsitoVault, HostVault,
     RiferimentoVault,
@@ -163,14 +166,15 @@ fn lista_di(albero: &Albero, sessione: &str) -> Result<Option<ListaPassi>> {
     Ok(albero.risolvi_passi(sessione)?.valore)
 }
 
-/// Dove sta la password del profilo della sessione (o della sessione, se non ha un profilo).
+/// Dove sta la password del profilo della sessione (o della sessione, se non ha un profilo o se
+/// accede con un utente suo).
 fn riferimento(
     archivio: Option<String>,
     albero: &Albero,
     sessione: &str,
 ) -> Result<RiferimentoVault> {
     let profilo = match albero.risolvi(sessione, Proprieta::Profilo)?.valore {
-        Some(Valore::Testo(t)) => t,
+        Some(Valore::Testo(t)) if !password_propria(&archivio, albero, sessione, &t)? => t,
         _ => String::new(),
     };
     Ok(RiferimentoVault {
@@ -178,6 +182,19 @@ fn riferimento(
         profilo,
         sessione: sessione.to_owned(),
     })
+}
+
+fn password_propria(
+    archivio: &Option<String>,
+    albero: &Albero,
+    sessione: &str,
+    profilo: &str,
+) -> Result<bool> {
+    let voci = carica_profili(archivio.clone())?.voci;
+    let vuoto = Profilo::default();
+    Ok(albero
+        .nodo(sessione)?
+        .password_propria(voci.get(profilo).unwrap_or(&vuoto)))
 }
 
 fn cerca(
@@ -440,7 +457,7 @@ impl Archivio {
         })
     }
 
-    fn nodo_di(&self, percorso: &str) -> Result<&Nodo> {
+    pub(super) fn nodo_di(&self, percorso: &str) -> Result<&Nodo> {
         self.albero
             .trova(percorso)
             .with_context(|| format!("nodo {percorso} inesistente"))
@@ -472,7 +489,7 @@ impl Archivio {
         Ok(m)
     }
 
-    fn applica_modifiche(&mut self, descrizione: String, m: &[Modifica]) -> Result<()> {
+    pub(super) fn applica_modifiche(&mut self, descrizione: String, m: &[Modifica]) -> Result<()> {
         let inverse = self.albero.inverse(m)?;
         self.albero.applica(m)?;
         self.annullabile = Some((descrizione, inverse));

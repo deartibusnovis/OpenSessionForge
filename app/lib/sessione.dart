@@ -131,7 +131,14 @@ Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Creden
     final passphrase = d.protocollo == 'SSH' && c.metodo == 'chiave';
     final segreto = passphrase ? c.passphrase : c.password;
     if (c.ricorda && segreto.isNotEmpty) {
-      return await salvaSegreto(context, d, archivio: archivio, passphrase: passphrase, segreto: segreto);
+      return await salvaSegreto(
+        context,
+        d,
+        archivio: archivio,
+        passphrase: passphrase,
+        segreto: segreto,
+        nelProfilo: c.salvaNelProfilo,
+      );
     }
     return c.salvaNelProfilo ? 'Profilo «${d.profilo}» aggiornato' : null;
   } catch (e) {
@@ -229,8 +236,10 @@ Future<Credenziali?> chiediCredenziali(
   var metodo = precedenti?.metodo ?? d.metodo;
   bool conChiave() => metodo == 'chiave' && d.protocollo == 'SSH';
   // Il segreto si ritrova solo se la prossima volta utente, metodo e chiave saranno questi.
+  // Un utente scritto nella sessione vince anche su quello appena salvato nel profilo.
+  bool altroUtente() => d.utenteProprio && utente.text.trim() != d.utente;
   bool ricordabile() =>
-      salvaNelProfilo ||
+      (salvaNelProfilo && !altroUtente()) ||
       (_bastaIlSegreto(d) &&
           utente.text.trim() == d.utente &&
           (d.protocollo != 'SSH' || metodo == d.metodo) &&
@@ -385,6 +394,8 @@ Future<Credenziali?> chiediCredenziali(
                     subtitle: Text(
                       ricordabile()
                           ? 'Cifrata con la password principale. Altrimenti non viene salvata.'
+                          : altroUtente()
+                          ? 'La sessione ha un utente suo: per ricordare questo, cambialo prima nel riepilogo.'
                           : d.profilo.isEmpty
                           ? 'Serve un profilo con utente e metodo da assegnare alla sessione.'
                           : 'Questi dati non sono nel profilo: scegli prima «Salva nel profilo».',
