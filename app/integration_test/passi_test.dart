@@ -181,6 +181,7 @@ void main() {
     expect(a.passi(percorso: 'Azienda/Linux').locale, isTrue);
     expect(a.passi(percorso: 'Azienda/Linux/lin-a').origine, 'Azienda/Linux');
     expect(a.passi(percorso: 'Azienda/Linux/lin-senza').passi, isEmpty, reason: 'in Xshell non aveva passi');
+    expect(a.passi(percorso: 'Azienda/Linux/lin-vuota').passi, isEmpty, reason: 'in Xshell non inviava segreti');
     expect(a.passi(percorso: 'Azienda/Linux/lin-salto').passi.last.conferma, isTrue);
     nessunSegretoSuDisco();
     expect(k('annulla-modifica'), findsOneWidget);

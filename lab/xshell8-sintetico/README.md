@@ -17,6 +17,7 @@ Rigenerare con `python tools/genera_lab_xshell.py`. Con `--troppo-grande` si cre
 | Sessions/Azienda/Rete/host-a.xsh | Omonimo in altra cartella: niente fusioni |
 | LoginPrompts/Azienda/Linux/lin-a, lin-b, lin-c | R10, Login Prompts uguali: `sudo -i` e risposta nascosta |
 | LoginPrompts/Azienda/Linux/lin-senza | R10, Login Prompts spenti |
+| LoginPrompts/Azienda/Linux/lin-vuota | R10, come lin-a ma con la risposta nascosta vuota: non va importata |
 | LoginPrompts/Azienda/Linux/lin-visibile | R10, risposta visibile a una richiesta di password |
 | LoginPrompts/Azienda/Linux/lin-salto | R10, segreto dopo un `ssh` verso un altro host |
 | LoginPrompts/Azienda/Linux/lin-cieca | R10, risposta nascosta senza testo atteso |

@@ -90,6 +90,9 @@ def genera_login_prompts() -> None:
     for h in ("lin-a", "lin-b", "lin-c"):
         scrivi(linux / f"{h}.xsh", serializza(con_login_prompts(f"{h}.example.invalid", *sudo)))
     scrivi(linux / "lin-senza.xsh", serializza(con_login_prompts("lin-senza.example.invalid")))
+    # Stesse attese di lin-a, ma la password in Xshell non e' mai stata scritta.
+    scrivi(linux / "lin-vuota.xsh", serializza(con_login_prompts(
+        "lin-vuota.example.invalid", sudo[0], ("password for lab-user:", "", True))))
     # Risposta visibile a una richiesta di password: va trattata come segreto.
     scrivi(linux / "lin-visibile.xsh", serializza(con_login_prompts(
         "lin-visibile.example.invalid", ("Password:", "SEGRETO-SINTETICO-VISIBILE", False))))
