@@ -70,6 +70,10 @@ flutter:
 
   assets:
     - assets/icona/osf-64.png
+    # Mostrati in «Licenze dei componenti» (lib/licenze.dart).
+    - assets/fonts/OFL-Inter.txt
+    - assets/fonts/OFL-JetBrainsMono.txt
+    - assets/licenze/rust.txt
 
   # Font del mockup (licenza SIL OFL 1.1, testi in assets/fonts/OFL-*.txt).
   fonts:

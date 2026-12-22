@@ -19,11 +19,17 @@ Copy-Item build\windows\x64\runner\Release\* $cartella -Recurse
 Rename-Item (Join-Path $cartella 'osf_app.exe') 'OpenSessionForge.exe'
 
 # Runtime Visual C++ (ridistribuibili Microsoft): l'app parte anche senza il pacchetto VC++ installato.
+# Solo dalla cartella dei file ridistribuibili di Visual Studio, come chiede la licenza Microsoft.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$crt = & $vswhere -latest -products * -find 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\msvcp140.dll' |
+    Sort-Object { [version]($_ -replace '^.*\\MSVC\\([0-9.]+)\\.*$', '$1') } | Select-Object -Last 1
+if (-not $crt) { throw 'File ridistribuibili di Visual C++ non trovati: aggiungi il componente dal Visual Studio Installer.' }
 foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
-    $sorgente = Join-Path $env:SystemRoot "System32\$dll"
-    if (Test-Path $sorgente) { Copy-Item $sorgente $cartella }
+    Copy-Item (Join-Path (Split-Path $crt) $dll) $cartella
 }
 Copy-Item ..\LICENSE $cartella
+Copy-Item assets\licenze\rust.txt (Join-Path $cartella 'LICENZE-RUST.txt')
+Copy-Item assets\fonts\OFL-*.txt $cartella
 Copy-Item tool\LEGGIMI-rilascio.txt (Join-Path $cartella 'LEGGIMI.txt')
 
 $zip = Join-Path $dist "$nome.zip"

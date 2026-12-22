@@ -18,6 +18,7 @@ import 'package:osf_app/anteprima.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
+import 'package:osf_app/licenze.dart';
 import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
@@ -37,6 +38,7 @@ const percorsoLab = '../lab/xshell8-sintetico/Sessions';
 const archivioDaAmbiente = String.fromEnvironment('OSF_ARCHIVIO');
 
 Future<void> main() async {
+  registraLicenze();
   await RustLib.init();
   runApp(const OsfApp());
 }

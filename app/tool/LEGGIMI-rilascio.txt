@@ -24,4 +24,5 @@ Per disinstallare basta cancellare la cartella dell'app e, se vuoi, %APPDATA%\Op
 
 Non ancora nella 0.1: Dashlane, RD Gateway, SFTP, Quick Commands, finestre divise.
 
-Licenza Apache 2.0 (LICENSE). Font Inter e JetBrains Mono: SIL Open Font License 1.1.
+Licenza Apache 2.0 (LICENSE). Font Inter e JetBrains Mono: SIL Open Font License 1.1 (OFL-*.txt).
+Librerie Rust: LICENZE-RUST.txt. Tutti i componenti: Aiuto > Informazioni > Licenze dei componenti.
