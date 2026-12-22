@@ -8,8 +8,9 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'passi.dart';
+import 'struttura.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `documenti`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `origine`, `percorso_archivio`, `profilo_di`, `sessioni_xshell`, `testo`, `utente_sotto`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `con_albero`, `da_albero`, `descrivi_valori`, `descrivi`, `destinazione`, `documenti`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `origine`, `percorso_archivio`, `profilo_di`, `sessioni_xshell`, `sorgente_dati`, `testo`, `utente_sotto`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -98,6 +99,9 @@ abstract class Archivio implements RustOpaqueInterface {
     required String portata,
   });
 
+  /// Cosa cambierebbe per una sessione spostata in `cartella`, senza spostarla.
+  List<String> anteprimaSpostamento({required String id, required String cartella});
+
   /// Applica l'impostazione in un'unica transazione.
   List<String> applica({required String percorso, required String proprieta, String? valore, required String portata});
 
@@ -112,6 +116,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Carica l'archivio locale; `None` se non esiste ancora.
   static Archivio? caricaLocale({String? percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);
+
+  /// Le eliminazioni che si possono annullare, dalla piu' recente.
+  List<VoceCestino> cestino();
 
   /// Cosa cambierebbe nell'archivio importando `letto`.
   ConfrontoImport confronta({required Archivio letto});
@@ -128,8 +135,27 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
   ConteggiPropagazione conteggiPropagazione({required String percorso, required String proprieta});
 
+  /// Crea una cartella, in cima all'albero se `genitore` manca. Restituisce l'identificatore.
+  String creaCartella({String? genitore, required String nome});
+
+  /// Crea una sessione. `utente` vuoto = quello del profilo. Restituisce l'identificatore.
+  String creaSessione({
+    required String cartella,
+    required String nome,
+    required String protocollo,
+    required String host,
+    required String porta,
+    required String utente,
+  });
+
   /// Descrizione della sessione: quella scritta nell'app, altrimenti quella di Xshell.
   String descrizione({required String percorso});
+
+  /// Copia una sessione nella stessa cartella, senza le password salvate per l'originale.
+  String duplicaSessione({required String id});
+
+  /// Mette nel cestino una sessione, o una cartella con tutto il contenuto.
+  void elimina({required String id});
 
   /// Elimina un profilo non usato da nessuna sessione.
   void eliminaProfilo({String? archivio, required String nome});
@@ -156,6 +182,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Lista effettiva di passi di una cartella o sessione.
   PassiNodo passi({required String percorso});
 
+  /// Porta da proporre per una sessione nuova in quella cartella.
+  String portaProposta({required String cartella, required String protocollo});
+
   /// Profili definiti piu' quelli usati nell'albero e non ancora definiti (aggiunti vuoti e
   /// salvati), ordinati per nome, con il numero di sessioni che li usano.
   List<ProfiloAuth> profili({String? archivio});
@@ -165,6 +194,10 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Rinomina un'area di lavoro nelle cartelle e sessioni che vi si aprono. Non salva.
   /// Restituisce quante ne ha cambiate.
   int rinominaArea({required String vecchio, required String nuovo});
+
+  /// Riporta nell'albero un'eliminazione. Restituisce il percorso, che puo' essere diverso da prima se
+  /// il nome era stato ripreso.
+  String ripristina({required String id});
 
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
   String salvaLocale({String? percorso});
@@ -185,12 +218,25 @@ abstract class Archivio implements RustOpaqueInterface {
 
   String sorgente();
 
+  /// `letto` al posto di questo archivio, di cui resta nel cestino solo cio' che `letto` non ha.
+  /// Non salva.
+  Archivio sostituisci({required Archivio letto});
+
+  void spostaSessione({required String id, required String cartella});
+
+  /// Cancella per sempre cio' che e' nel cestino, con le password che gli appartengono nel vault, e
+  /// salva. Con un vault chiuso non fa nulla: le password resterebbero.
+  void svuotaCestino({String? archivio});
+
   /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
-  /// prende rapporto e cartella. Non salva.
-  Archivio unisci({required Archivio letto});
+  /// prende rapporto e cartella. Delle sessioni eliminate tornano quelle in `riprendi`. Non salva.
+  Archivio unisci({required Archivio letto, required List<String> riprendi});
 
   /// Nodi in ordine di percorso, con le proprieta' risolte.
   List<VoceAlbero> voci();
+
+  /// Archivio senza nulla, per chi comincia senza importare.
+  static Archivio vuoto() => RustLib.instance.api.crateApiAlberoArchivioVuoto();
 }
 
 /// Una chiave privata da proporre: solo il percorso e da dove viene.
@@ -215,10 +261,22 @@ class ConfrontoImport {
   final int presenti;
   final List<String> assenti;
 
-  const ConfrontoImport({required this.nuove, required this.presenti, required this.assenti});
+  /// Ancora nella cartella letta, ma eliminate nell'app.
+  final List<SessioneEliminata> eliminate;
+
+  /// Nulla in comune: forse e' la cartella sbagliata.
+  final bool estranea;
+
+  const ConfrontoImport({
+    required this.nuove,
+    required this.presenti,
+    required this.assenti,
+    required this.eliminate,
+    required this.estranea,
+  });
 
   @override
-  int get hashCode => nuove.hashCode ^ presenti.hashCode ^ assenti.hashCode;
+  int get hashCode => nuove.hashCode ^ presenti.hashCode ^ assenti.hashCode ^ eliminate.hashCode ^ estranea.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -227,7 +285,9 @@ class ConfrontoImport {
           runtimeType == other.runtimeType &&
           nuove == other.nuove &&
           presenti == other.presenti &&
-          assenti == other.assenti;
+          assenti == other.assenti &&
+          eliminate == other.eliminate &&
+          estranea == other.estranea;
 }
 
 /// Conteggi del rapporto di importazione (R01).
@@ -443,6 +503,28 @@ class ProfiloAuth {
           chiave == other.chiave &&
           sessioni == other.sessioni &&
           manca == other.manca;
+}
+
+class SessioneEliminata {
+  final String id;
+  final String percorso;
+
+  /// Ancora nel cestino: tornerebbe com'era nell'app, altrimenti come in Xshell.
+  final bool nelCestino;
+
+  const SessioneEliminata({required this.id, required this.percorso, required this.nelCestino});
+
+  @override
+  int get hashCode => id.hashCode ^ percorso.hashCode ^ nelCestino.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SessioneEliminata &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          percorso == other.percorso &&
+          nelCestino == other.nelCestino;
 }
 
 /// Una proprieta' risolta, pronta da mostrare.

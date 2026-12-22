@@ -290,6 +290,11 @@ void main() {
     await tocca(t, 'vault-elimina:P');
     expect(vociVault(archivio: archivio), isEmpty);
     await tocca(t, 'vault:chiudi-voci');
+
+    // Un collegamento fatto prima che il nome avesse un ripiego.
+    final rif = RiferimentoVault(archivio: archivio, profilo: 'P', sessione: '');
+    collegaDashlane(rif: rif, voce: idA, titolo: '', approvati: const []);
+    expect(testoOrigine(rif), 'Password da Dashlane, voce «senza titolo»');
   });
 }
 

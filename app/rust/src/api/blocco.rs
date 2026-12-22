@@ -271,6 +271,9 @@ mod tests {
     // Una prova sola: lo stato e' del processo.
     #[test]
     fn temporanea_principale_e_attese() {
+        let _una = super::super::vault::PROVE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("osf-blocco-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

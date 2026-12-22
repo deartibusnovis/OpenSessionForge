@@ -1,5 +1,6 @@
 //! Finge `dcli` nelle prove, con la stessa uscita della 6.2652. Legge `finto.json` accanto a se':
 //! `accesso`, `bloccato`, `ritardo_ms`, `voci` e, a scelta, `dopo_sync` (le voci dopo `sync`).
+//! Senza `finto.json` risponde solo a `--version`, che prende da `versione`.
 //! Annota gli argomenti in `chiamate.txt`. Solo dati sintetici.
 
 use std::io::Write;
@@ -27,6 +28,11 @@ fn main() {
     writeln!(chiamate, "{}", argomenti.join(" ")).unwrap();
 
     let file = cartella.join("finto.json");
+    if argomenti == ["--version"] {
+        let stato: Value = serde_json::from_slice(&fs::read(&file).unwrap_or_default()).unwrap_or_default();
+        println!("{}", stato["versione"].as_str().unwrap_or("6.2652.0"));
+        return;
+    }
     let mut stato: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
     thread::sleep(Duration::from_millis(stato["ritardo_ms"].as_u64().unwrap_or(0)));
     let accesso = stato["accesso"].as_bool().unwrap_or(true);

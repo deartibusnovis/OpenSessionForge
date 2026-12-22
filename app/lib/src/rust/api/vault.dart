@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito_esistente`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `passphrase`, `password`, `testo`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
+// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito_esistente`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `nel_cestino`, `passphrase`, `password`, `testo`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`
 
 StatoVault statoVault({String? archivio}) => RustLib.instance.api.crateApiVaultStatoVault(archivio: archivio);
 
@@ -36,6 +36,11 @@ Future<void> cambiaPrincipaleVault({String? archivio, required String vecchia, r
 /// privata, che non lascia il dispositivo e quindi non ha host da approvare.
 EsitoVault cercaNelVault({required RiferimentoVault rif, required bool passphrase, required HostVault destinazione}) =>
     RustLib.instance.api.crateApiVaultCercaNelVault(rif: rif, passphrase: passphrase, destinazione: destinazione);
+
+/// Da dove arriva la password, solo da mostrare. Non conta come uso: altrimenti basterebbe
+/// scorrere l'albero per tenere aperto il vault.
+OriginePassword originePassword({required RiferimentoVault rif}) =>
+    RustLib.instance.api.crateApiVaultOriginePassword(rif: rif);
 
 /// Salva un segreto appena usato con successo e approva gli host indicati (oltre a quelli gia' approvati).
 Future<void> salvaNelVault({
@@ -97,6 +102,23 @@ class HostVault {
           porta == other.porta;
 }
 
+class OriginePassword {
+  final StatoOrigine stato;
+
+  /// Titolo della voce di Dashlane.
+  final String voce;
+
+  const OriginePassword({required this.stato, required this.voce});
+
+  @override
+  int get hashCode => stato.hashCode ^ voce.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OriginePassword && runtimeType == other.runtimeType && stato == other.stato && voce == other.voce;
+}
+
 /// Dove sta il segreto di una connessione: nel profilo se c'e', altrimenti nella sessione.
 class RiferimentoVault {
   final String? archivio;
@@ -120,6 +142,18 @@ class RiferimentoVault {
           archivio == other.archivio &&
           profilo == other.profilo &&
           sessione == other.sessione;
+}
+
+/// Da dove arriva la password di una connessione.
+enum StatoOrigine {
+  nelVault,
+  dashlane,
+
+  /// Non e' salvata.
+  chiesta,
+
+  /// Il vault c'e' ma e' chiuso: non si puo' sapere.
+  vaultChiuso,
 }
 
 class StatoVault {

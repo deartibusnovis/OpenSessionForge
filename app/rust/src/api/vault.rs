@@ -10,6 +10,7 @@ use anyhow::{anyhow, bail, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{Albero, Nodo, Proprieta, Tipo, Valore};
 use osf_core::archivio;
+use osf_core::cestino::Eliminato;
 use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
@@ -19,6 +20,10 @@ use super::esterni;
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
+
+/// Il vault aperto e' uno solo: le prove che lo usano vanno una alla volta.
+#[cfg(test)]
+pub(super) static PROVE: Mutex<()> = Mutex::new(());
 
 /// Quante volte il vault aperto e' servito.
 static USI: AtomicU32 = AtomicU32::new(0);
@@ -35,6 +40,23 @@ pub struct RiferimentoVault {
     pub profilo: String,
     /// Identificativo della sessione.
     pub sessione: String,
+}
+
+/// Da dove arriva la password di una connessione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatoOrigine {
+    NelVault,
+    Dashlane,
+    /// Non e' salvata.
+    Chiesta,
+    /// Il vault c'e' ma e' chiuso: non si puo' sapere.
+    VaultChiuso,
+}
+
+pub struct OriginePassword {
+    pub stato: StatoOrigine,
+    /// Titolo della voce di Dashlane.
+    pub voce: String,
 }
 
 pub enum EsitoVault {
@@ -269,6 +291,39 @@ pub fn cerca_nel_vault(
     })
 }
 
+/// Da dove arriva la password, solo da mostrare. Non conta come uso: altrimenti basterebbe
+/// scorrere l'albero per tenere aperto il vault.
+#[frb(sync)]
+pub fn origine_password(rif: RiferimentoVault) -> Result<OriginePassword> {
+    let di = |stato| OriginePassword {
+        stato,
+        voce: String::new(),
+    };
+    let file = file_vault(rif.archivio.clone())?;
+    if !file.exists() {
+        return Ok(di(StatoOrigine::Chiesta));
+    }
+    let ambito = rif.ambito()?;
+    let g = aperto();
+    let Some(v) = g.as_ref().filter(|v| v.percorso() == file) else {
+        return Ok(di(StatoOrigine::VaultChiuso));
+    };
+    let scheda = v
+        .schede()
+        .map_err(testo)?
+        .find(|s| Some(&s.ambito) == ambito.as_ref() && s.tipo == osf_vault::Tipo::Password);
+    Ok(match scheda {
+        None => di(StatoOrigine::Chiesta),
+        Some(s) => match &s.esterno {
+            None => di(StatoOrigine::NelVault),
+            Some(e) => OriginePassword {
+                stato: StatoOrigine::Dashlane,
+                voce: e.nome().to_owned(),
+            },
+        },
+    })
+}
+
 /// Salva un segreto appena usato con successo e approva gli host indicati (oltre a quelli gia' approvati).
 pub fn salva_nel_vault(
     rif: RiferimentoVault,
@@ -353,6 +408,11 @@ pub(super) fn carica_albero(archivio: &Path) -> Result<Albero> {
         .albero)
 }
 
+/// Nome di cio' che e' stato eliminato ma si puo' ripristinare.
+pub(super) fn nel_cestino(e: &Eliminato) -> String {
+    format!("{} (nel cestino)", e.percorso)
+}
+
 /// Voci salvate, con il nome di chi le possiede. Richiede il vault aperto.
 #[frb(sync)]
 pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
@@ -366,7 +426,10 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                         let trovato = profili.voci.iter().find(|(_, p)| p.id == *id);
                         ("profilo", id, trovato.map(|(n, _)| n.clone()))
                     }
-                    Ambito::Sessione(id) => ("sessione", id, albero.percorso(id).ok()),
+                    Ambito::Sessione(id) => {
+                        let eliminata = || albero.nel_cestino(id).map(nel_cestino);
+                        ("sessione", id, albero.percorso(id).ok().or_else(eliminata))
+                    }
                     Ambito::Passo(id) => ("passo", id, super::passi::nome_passo(&albero, id)),
                 };
                 VoceVault {
@@ -374,7 +437,7 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                     ambito: ambito.to_owned(),
                     id: id.clone(),
                     passphrase: s.tipo == osf_vault::Tipo::Passphrase,
-                    esterno: s.esterno.as_ref().map(|e| e.titolo.clone()),
+                    esterno: s.esterno.as_ref().map(|e| e.nome().to_owned()),
                     approvati: s.approvati.iter().map(HostVault::da).collect(),
                 }
             })

@@ -461,3 +461,37 @@ fn riapertura_rapida() {
     con_password(&c);
     assert!(matches!(r.apri(b"firma-sintetica"), Err(ErroreVault::RapidoScaduto)));
 }
+
+#[test]
+fn esportazione_solo_con_la_principale() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    let altro = profilo("id-altro");
+    v.salva_password(altro.clone(), &s("SEGRETO-SINTETICO-altro"), [])
+        .unwrap();
+    let prima = fs::read(c.file()).unwrap();
+
+    // Il vault e' aperto, ma senza la password principale non esce nulla.
+    let ambiti = [altro.clone()];
+    let r = Vault::esporta(&c.file(), &s("password sbagliata"), &ambiti);
+    assert!(matches!(r, Err(ErroreVault::NonSbloccato)));
+
+    let e = Vault::esporta(&c.file(), &s(PRINCIPALE), &ambiti).unwrap();
+    assert_eq!(e.len(), 1);
+    assert_eq!(e[0].esponi(), "SEGRETO-SINTETICO-altro");
+    assert_eq!(fs::read(c.file()).unwrap(), prima);
+
+    // Passphrase, voci assenti e password gia' altrove non si esportano.
+    let chiave = profilo("solo-chiave");
+    v.salva_passphrase(chiave.clone(), &s(MARCATO)).unwrap();
+    let r = Vault::esporta(&c.file(), &s(PRINCIPALE), &[altro.clone(), chiave]);
+    assert!(matches!(r, Err(ErroreVault::Assente)));
+    let esterno = Esterno {
+        fornitore: Fornitore::Dashlane,
+        voce: "id-esterno".into(),
+        titolo: "Linux lab".into(),
+    };
+    v.collega(altro.clone(), esterno, []).unwrap();
+    let r = Vault::esporta(&c.file(), &s(PRINCIPALE), &[altro]);
+    assert!(matches!(r, Err(ErroreVault::NelVaultEsterno)));
+}
