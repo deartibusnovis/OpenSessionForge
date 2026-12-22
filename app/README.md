@@ -197,6 +197,7 @@ schede resta unica, e quelle visibili hanno il bordo blu.
 - Il divisore si trascina; il doppio clic riporta a metà i due vicini, Ctrl+Maiusc+Alt+frecce lo sposta da tastiera.
 - Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
   scheda che non si vede la mette lì.
+- La X nella barra del titolo chiude la sessione come quella sulla scheda, conferme comprese (0.1.35).
 - Chiusa una sessione, il vicino ne prende lo spazio. Il «−» toglie il riquadro e lascia aperta la scheda. Cambiare
   disposizione non tocca le connessioni; il server SSH riceve la misura nuova quando ci si ferma.
 - Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
