@@ -208,6 +208,10 @@ void main() {
     await file(t, 'cestino');
     await tocca(t, 'cestino:svuota');
     await tocca(t, 'svuota-cestino:si');
+    // Prima della finestra si chiede a Windows se c'e' Hello: la prima volta puo' metterci un po'.
+    for (var i = 0; i < 50 && k('vault:principale').evaluate().isEmpty; i++) {
+      await attendi(t);
+    }
     await t.tap(find.text('Annulla').last);
     await t.pumpAndSettle();
     expect(testo(t, 'struttura:errore'), contains('non svuotato'));
