@@ -2,9 +2,15 @@ name: rdp
 
 on:
   push:
+    branches: [main]
     paths: ["rdp/**", ".github/workflows/rdp.yml"]
   pull_request:
     paths: ["rdp/**", ".github/workflows/rdp.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
