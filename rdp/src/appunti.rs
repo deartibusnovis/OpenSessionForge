@@ -68,6 +68,9 @@ pub(crate) struct Canale {
     pronto: bool,
     /// Testo da annunciare appena il canale e' pronto.
     in_attesa: bool,
+    /// Richiesta arrivata prima che il canale sia pronto: fino ad allora non si puo' rispondere.
+    /// Capita con xrdp ricollegandosi a un desktop gia' aperto.
+    anticipata: Option<FormatDataRequest>,
     azioni: Vec<Azione>,
 }
 
@@ -81,6 +84,7 @@ impl Canale {
             lasciata: None,
             pronto: false,
             in_attesa: false,
+            anticipata: None,
             azioni: Vec::new(),
         }
     }
@@ -164,6 +168,9 @@ impl CliprdrBackend for Canale {
         if std::mem::take(&mut self.in_attesa) {
             self.azioni.push(Azione::Annuncia(true));
         }
+        if let Some(r) = self.anticipata.take() {
+            self.on_format_data_request(r);
+        }
     }
 
     fn on_request_format_list(&mut self) {
@@ -181,6 +188,10 @@ impl CliprdrBackend for Canale {
     }
 
     fn on_format_data_request(&mut self, r: FormatDataRequest) {
+        if !self.pronto {
+            self.anticipata = Some(r);
+            return;
+        }
         let testo = r.format == ClipboardFormatId::CF_UNICODETEXT;
         self.azioni.push(if testo && self.consentito() {
             Azione::ChiediAlPc
@@ -214,6 +225,8 @@ mod test {
     fn il_server_riceve_il_testo_solo_dalla_sessione_attiva() {
         let mut c = Canale::new(Appunti::DueVersi);
         c.on_format_data_request(richiesta(ClipboardFormatId::CF_UNICODETEXT));
+        assert_eq!(c.azioni(), [], "canale non ancora pronto");
+        c.on_ready();
         assert_eq!(c.azioni(), [Azione::Rifiuta], "mai stata attiva");
         c.attiva(true);
         c.on_format_data_request(richiesta(ClipboardFormatId::CF_UNICODETEXT));
