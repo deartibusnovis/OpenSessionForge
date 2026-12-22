@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/diretta.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/terminale.dart';
@@ -166,8 +167,7 @@ void main() {
     await t.enterText(find.byKey(const Key('invia:testo')), r'echo "ricevuto:$((40+2))"');
     await t.tap(find.byKey(const Key('invia:tutte')));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('riceve:uno')), findsOneWidget);
-    expect(find.byKey(const Key('riceve:due')), findsOneWidget);
+    expect(find.text('Ricevono 2: uno, due'), findsOneWidget);
     await t.tap(find.byKey(const Key('invia:continua')));
     await calma(t);
     expect(contiene(0, 'ricevuto:') || contiene(1, 'ricevuto:'), isFalse, reason: 'manca la conferma');
@@ -176,11 +176,45 @@ void main() {
     await calma(t);
     expect(find.text('Inviato a 2 sessioni.'), findsOneWidget);
 
+    // Digitazione in diretta: i tasti veri arrivano a tutte e due, ognuna con la sua risposta.
+    await t.tap(find.byKey(const Key('invia:diretta')));
+    await calma(t);
+    await t.tap(find.byKey(const Key('conferma-diretta')));
+    await calma(t);
+    expect(find.text('Scrivi in diretta su 2 sessioni: uno, due'), findsOneWidget);
+    for (final nome in ['uno', 'due']) {
+      expect(find.byKey(Key('in-diretta:$nome')), findsOneWidget);
+    }
+    final attivo = scrive(0) ? 0 : 1;
+    terminali[attivo].textInput(r'echo "diretta:$((40+3))"');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await finche(t, () => contiene(0, 'diretta:43') && contiene(1, 'diretta:43'), 'tasti a due sessioni');
+
+    // A schermo intero la barra resta; Ctrl+Maiusc+I ferma, e si torna a scrivere in una sola.
+    await tasti(t, LogicalKeyboardKey.enter);
+    expect(find.byKey(const Key('diretta')), findsOneWidget);
+    await tasti(t, LogicalKeyboardKey.enter);
+    await tasti(t, LogicalKeyboardKey.keyI);
+    expect(find.byKey(const Key('diretta')), findsNothing);
+    terminali[attivo].textInput('echo "sola:\$((40+4))"\r');
+    await finche(t, () => contiene(attivo, 'sola:44'), 'tasti a una sessione');
+    await calma(t);
+    expect(contiene(1 - attivo, 'sola:'), isFalse);
+
+    // Di nuovo in diretta: se una delle due esce, si ferma.
+    await t.tap(find.byKey(const Key('invia:diretta')));
+    await calma(t);
+    await t.tap(find.byKey(const Key('conferma-diretta')));
+    await calma(t);
+    expect(find.byKey(const Key('diretta')), findsOneWidget);
+    await t.tap(find.byKey(const Key('componi:chiudi')));
+    await calma(t);
+
     // Fine della shell: la scheda si chiude e il vicino prende lo spazio.
-    await t.pump(const Duration(seconds: 3));
-    terminali[1].textInput('exit\r');
+    (terminali[1] as TerminaleSessione).soloQui((t) => t.textInput('exit\r'));
     await finche(t, () => find.byKey(const Key('scheda:due')).evaluate().isEmpty, 'chiusura della scheda');
     await calma(t);
+    expect(find.byKey(const Key('diretta')), findsNothing);
     expect(terminali[0].viewWidth, larga);
     expect(await chiedi(0, r'echo $$'), shell);
 

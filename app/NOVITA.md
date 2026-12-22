@@ -1,3 +1,9 @@
+## 0.1.22 · 2026-12-22
+
+- Riquadro «Componi e invia» sotto i terminali (Ctrl+Maiusc+I o menu Visualizza): incolli o scrivi più righe, le modifichi e le mandi con Ctrl+Invio alla scheda attiva, a un gruppo, a un colore, per nome o a tutte. Se selezioni una parte, parte solo quella. Prende il posto della finestra «Invia a».
+- La conferma arriva al primo invio verso più sessioni e ogni volta che cambia chi riceve; verso la sola scheda attiva non serve più.
+- Digitazione in diretta: ogni tasto e ogni incolla va a tutte le sessioni scelte. Chi riceve è sempre in vista e segnato in rosso; si ferma con Ctrl+Maiusc+I, cambiando area, bloccando l'app o dopo 5 minuti senza tasti.
+
 ## 0.1.21 · 2026-12-22
 
 - «Colore» nel tasto destro, su cartelle, sessioni e schede: la freccia a destra apre subito i colori lì accanto, senza un'altra finestra.
