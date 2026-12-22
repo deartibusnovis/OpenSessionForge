@@ -49,6 +49,12 @@ void main() {
   }
 
   testWidgets('blocco dell\'app, a mano e per inattività', (t) async {
+    // Misura fissa: lo schermo dei runner Windows e' stretto (vedi gruppi_test).
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
     var avanti = Duration.zero;
     creaOrologio = () => Orologio(sistema: () => DateTime.now().add(avanti));
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
