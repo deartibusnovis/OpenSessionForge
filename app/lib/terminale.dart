@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
@@ -63,6 +64,7 @@ class PaginaTerminale extends StatefulWidget {
     this.connessa,
     this.onTerminata,
     this.comandi,
+    this.copiaSelezione,
   });
 
   final DatiConnessione? dati;
@@ -85,6 +87,9 @@ class PaginaTerminale extends StatefulWidget {
   final VoidCallback? onTerminata;
 
   final ComandiTerminale? comandi;
+
+  /// Dice se il testo selezionato va subito negli appunti (sì se manca).
+  final bool Function()? copiaSelezione;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -516,24 +521,30 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
             // una selezione o il focus era passato all'albero o a un altro campo.
             child: Listener(
               onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  TerminalView(
-                    terminal,
-                    key: _vista,
-                    focusNode: _focus,
-                    autofocus: true,
-                    textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
-                    theme: temaTerminale,
-                    padding: const EdgeInsets.all(6),
-                    onKeyEvent: _tasto,
-                    controller: _selezione,
-                    shortcuts: _scorciatoie,
-                  ),
-                  // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
-                  Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
-                ],
+              child: CopiaSelezione(
+                terminal: terminal,
+                selezione: _selezione,
+                vista: _vista,
+                attiva: widget.copiaSelezione ?? () => true,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    TerminalView(
+                      terminal,
+                      key: _vista,
+                      focusNode: _focus,
+                      autofocus: true,
+                      textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
+                      theme: temaTerminale,
+                      padding: const EdgeInsets.all(6),
+                      onKeyEvent: _tasto,
+                      controller: _selezione,
+                      shortcuts: _scorciatoie,
+                    ),
+                    // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
+                    Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
+                  ],
+                ),
               ),
             ),
           ),

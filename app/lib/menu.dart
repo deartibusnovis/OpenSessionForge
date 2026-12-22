@@ -20,7 +20,7 @@ enum DoppioClic {
   final String testo;
 }
 
-typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic});
+typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic, bool copiaSelezione});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -96,13 +96,18 @@ class BarraMenu extends StatelessWidget {
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
 Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
   var scelta = attuali;
+  Opzioni con({bool? chiudiConUltima, DoppioClic? doppioClic, bool? copiaSelezione}) => (
+    chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
+    doppioClic: doppioClic ?? scelta.doppioClic,
+    copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
+  );
   return showDialog<Opzioni>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 330,
+        altezza: 400,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -113,11 +118,20 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
               CheckboxListTile(
                 key: const Key('opzione:chiudi-con-ultima'),
                 value: scelta.chiudiConUltima,
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: v ?? false, doppioClic: scelta.doppioClic)),
+                onChanged: (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
                 subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+              ),
+              CheckboxListTile(
+                key: const Key('opzione:copia-selezione'),
+                value: scelta.copiaSelezione,
+                onChanged: (v) => aggiorna(() => scelta = con(copiaSelezione: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Copia subito il testo selezionato nel terminale'),
+                subtitle: const Text('Al rilascio del mouse, anche con doppio clic (parola) e triplo clic (riga).'),
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<DoppioClic>(
@@ -125,7 +139,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 initialValue: scelta.doppioClic,
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: scelta.chiudiConUltima, doppioClic: v!)),
+                onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
               ),
             ],
           ),

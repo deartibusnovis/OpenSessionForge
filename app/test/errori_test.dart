@@ -13,7 +13,10 @@ void main() {
     expect(t, contains('Controlla il nome'));
   });
   test('porta chiusa e timeout', () {
-    expect(testoErrore(AnyhowException('Connessione("refused (os error 10061)")'), host: 'h'), contains('porta è chiusa'));
+    expect(
+      testoErrore(AnyhowException('Connessione("refused (os error 10061)")'), host: 'h'),
+      contains('porta è chiusa'),
+    );
     expect(testoErrore(AnyhowException('Connessione("timeout")'), host: 'h'), contains('Nessuna risposta'));
   });
   test('altri errori: solo senza involucri', () {
