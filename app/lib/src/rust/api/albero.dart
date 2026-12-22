@@ -304,6 +304,9 @@ class DatiConnessione {
   /// Profilo a cui appartiene la password; vuoto se e' della sessione.
   final String profiloPassword;
 
+  /// Appunti condivisi con il desktop remoto, come per `ParametriRdp`. Vuoto = nessuno.
+  final String appunti;
+
   const DatiConnessione({
     required this.nome,
     required this.protocollo,
@@ -318,6 +321,7 @@ class DatiConnessione {
     required this.sessione,
     required this.utenteProprio,
     required this.profiloPassword,
+    required this.appunti,
   });
 
   @override
@@ -334,7 +338,8 @@ class DatiConnessione {
       profiloSessioni.hashCode ^
       sessione.hashCode ^
       utenteProprio.hashCode ^
-      profiloPassword.hashCode;
+      profiloPassword.hashCode ^
+      appunti.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -353,7 +358,8 @@ class DatiConnessione {
           profiloSessioni == other.profiloSessioni &&
           sessione == other.sessione &&
           utenteProprio == other.utenteProprio &&
-          profiloPassword == other.profiloPassword;
+          profiloPassword == other.profiloPassword &&
+          appunti == other.appunti;
 }
 
 /// Un dato della sessione modificabile dal riepilogo.

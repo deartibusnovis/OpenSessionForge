@@ -54,14 +54,14 @@ fn impronta_sbagliata_rifiutata() {
 
 #[test]
 fn sessione_con_input() {
-    use osf_rdp::{EventoRdp, Ingresso, avvia};
+    use osf_rdp::{Appunti, EventoRdp, Ingresso, avvia};
     use std::sync::mpsc;
     let Some((dest, cred)) = ambiente() else { return };
     let (tx, rx) = mpsc::channel();
-    let sessione = avvia(&dest, &cred, 1024, 768, move |e| match e {
+    let sessione = avvia(&dest, &cred, 1024, 768, Appunti::Spenti, move |e| match e {
         EventoRdp::Fotogramma(s) => tx.send(s.rgba).is_ok(),
-        EventoRdp::Puntatore(_) => true,
         EventoRdp::Fine(_) => false,
+        _ => true,
     })
     .expect("avvio");
     let attesa = Duration::from_secs(15);
@@ -96,6 +96,70 @@ fn sessione_con_input() {
         salva_ppm(&format!("{percorso}.input.ppm"), 1024, 768, &dopo);
     }
     sessione.chiudi().expect("chiusura pulita");
+}
+
+/// Attende il primo evento per cui `scegli` restituisce qualcosa.
+fn attendi<T>(
+    rx: &std::sync::mpsc::Receiver<osf_rdp::EventoRdp>,
+    cosa: &str,
+    mut scegli: impl FnMut(osf_rdp::EventoRdp) -> Option<T>,
+) -> T {
+    let fine = std::time::Instant::now() + Duration::from_secs(20);
+    while std::time::Instant::now() < fine {
+        if let Ok(e) = rx.recv_timeout(Duration::from_millis(200))
+            && let Some(t) = scegli(e)
+        {
+            return t;
+        }
+    }
+    panic!("non arrivato: {cosa}");
+}
+
+#[test]
+fn appunti_nei_due_versi() {
+    use osf_rdp::{Appunti, EventoRdp, Ingresso, avvia};
+    let Some((dest, cred)) = ambiente() else { return };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let s = avvia(&dest, &cred, 1024, 768, Appunti::DueVersi, move |e| tx.send(e).is_ok()).expect("avvio");
+    let digita = |t: &str| {
+        s.invia(Ingresso::Testo(t.into()));
+        s.invia(Ingresso::Tasto {
+            codice: 0x1c,
+            esteso: false,
+        });
+    };
+    let desktop = || attendi(&rx, "desktop", |e| matches!(e, EventoRdp::Fotogramma(_)).then_some(()));
+    desktop();
+    std::thread::sleep(Duration::from_secs(3));
+    s.attiva(true);
+    s.invia(Ingresso::Mouse { x: 200, y: 150 });
+
+    // Dal PC al server e ritorno: il desktop remoto incolla il testo, lo cambia e lo ricopia.
+    s.offri_appunti();
+    std::thread::sleep(Duration::from_secs(1));
+    digita("xclip -o -selection clipboard | sed s/pc/server/ | tee /tmp/osf-appunti | xclip -selection clipboard");
+    let ricevuto = attendi(&rx, "copia sul server", |e| match e {
+        EventoRdp::AppuntiRichiesti => {
+            s.rispondi_appunti(Some("dal pc: perché\r\nriga 2".into()));
+            None
+        }
+        EventoRdp::AppuntiRicevuti(t) => Some(t.0),
+        EventoRdp::Fine(e) => panic!("sessione finita: {e:?}"),
+        _ => None,
+    });
+    assert_eq!(ricevuto.replace("\r\n", "\n"), "dal server: perché\nriga 2");
+
+    // Sessione non piu' attiva: cio' che si copia sul server resta li'.
+    s.attiva(false);
+    std::thread::sleep(Duration::from_millis(2500));
+    digita("echo sullo-sfondo | xclip -selection clipboard");
+    std::thread::sleep(Duration::from_secs(3));
+    let ricevuti = rx
+        .try_iter()
+        .filter(|e| matches!(e, EventoRdp::AppuntiRicevuti(_)))
+        .count();
+    assert_eq!(ricevuti, 0);
+    s.chiudi().expect("chiusura pulita");
 }
 
 fn salva_ppm(percorso: &str, larghezza: u16, altezza: u16, rgba: &[u8]) {

@@ -138,6 +138,21 @@ void main() {
     await t.pumpAndSettle();
     await seleziona(t, '$w/srv-rdp');
     expect(testoProp(t, '$w/srv-rdp', 'suffisso DNS'), 'suffisso DNS: lab.example.invalid | da $w');
+
+    // Appunti: due versi di partenza per RDP, spenti dalla cartella; non riguardano SSH.
+    expect(testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: due versi | predefinito');
+    await seleziona(t, w);
+    await t.tap(find.byKey(const Key('modifica:appunti')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('appunti:spenti')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('applica')));
+    await t.pumpAndSettle();
+    await seleziona(t, '$w/srv-rdp');
+    expect(testoProp(t, '$w/srv-rdp', 'appunti'), 'appunti: — | da $w');
+    expect(File(archivio).readAsStringSync(), contains('"versione": 4'));
+    await seleziona(t, '$w/srv-ssh');
+    expect(find.byKey(const Key('modifica:appunti')), findsNothing);
   });
 
   testWidgets('archivio locale: riapertura con la modifica conservata', (t) async {

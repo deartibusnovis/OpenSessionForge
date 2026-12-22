@@ -3,7 +3,7 @@
 FROM ubuntu:24.04
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      xrdp xorgxrdp xterm x11-xserver-utils openssl \
+      xrdp xorgxrdp xclip xterm x11-xserver-utils openssl \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -m -s /bin/sh lab-user
 COPY xsession /home/lab-user/.xsession

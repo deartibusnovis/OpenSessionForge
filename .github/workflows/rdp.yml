@@ -25,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: rustup component add clippy rustfmt
-      - run: sudo apt-get update -q && sudo apt-get install -y -q xrdp xorgxrdp xterm x11-xserver-utils
+      - run: sudo apt-get update -q && sudo apt-get install -y -q xrdp xorgxrdp xterm x11-xserver-utils xclip
       - run: sudo useradd -m -s /bin/sh lab-user
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings

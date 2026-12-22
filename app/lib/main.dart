@@ -11,6 +11,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/appunti_rdp.dart';
 import 'package:osf_app/src/rust/api/aggiornamento.dart' show appAvviata;
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
@@ -1279,6 +1280,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     // null = eredita; '' = disattiva; altro = valore
     final scelta = proprieta == 'profilo'
         ? await _scegliProfilo(a, voce)
+        : proprieta == 'appunti'
+        ? switch (await scegliAppunti(context, voce.percorso, attuale)) {
+            final s? => _Scelta(s.valore),
+            null => null,
+          }
         : await showDialog<_Scelta>(
             context: context,
             builder: (ctx) => FinestraRidimensionabile(
