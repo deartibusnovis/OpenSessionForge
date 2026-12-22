@@ -2294,8 +2294,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ],
           ),
         ),
-        for (final p in v.proprieta) _rigaProprieta(v, p),
+        for (final p in v.proprieta)
+          if (!proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
         if (_archivio case final a?) SezionePassi(archivio: a, voce: v, onModifica: () => _modificaPassi(a, v)),
+        // In fondo: prima cio' che riguarda la connessione.
+        for (final p in v.proprieta)
+          if (proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
       ],
     );
   }
