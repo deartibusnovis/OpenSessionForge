@@ -4,6 +4,7 @@
 - La scala di Windows (125%, 150%...) arriva al server: testi e icone restano leggibili sugli schermi ad alta densità.
 - Durante una registrazione video la risoluzione resta ferma e si adegua alla fine. Se il server non permette il cambio, l'immagine si scala come prima.
 - Corretto: ricollegandosi a un desktop xrdp già aperto, una richiesta degli appunti arrivata troppo presto chiudeva la sessione.
+- Corretto: su Windows una sessione RDP poteva cadere con «Overlapped I/O operation is in progress», e durante l'accesso restare indietro rispetto al server.
 
 ## 0.1.22 · 2026-12-22
 
