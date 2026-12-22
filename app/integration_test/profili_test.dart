@@ -9,6 +9,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
 /// USERNAME cifrato sintetico di lab/.../Cifrato.xcrf: non deve finire nei profili.
@@ -136,6 +137,25 @@ void main() {
     await t.pumpAndSettle();
     expect(testo('valore:$host:profilo'), 'Con password');
     expect(testo('accesso:$host'), 'lab-user · Password');
+
+    // A vault aperto si vede quali password sono salvate; a vault bloccato si dice che non si sa.
+    await creaVault(archivio: archivio, principale: 'principale sintetica di prova');
+    await salvaNelVault(
+      rif: RiferimentoVault(archivio: archivio, profilo: 'Con password', sessione: ''),
+      passphrase: false,
+      segreto: 'segreto sintetico',
+      approvati: const [],
+    );
+    for (final aperto in [true, false]) {
+      if (!aperto) bloccaVault();
+      await t.tap(find.byKey(const Key('modifica:profilo')));
+      await t.pumpAndSettle();
+      final riga = nota('scelta-profilo:Con password');
+      expect(riga, aperto ? 'lab-user · Password · password nel vault' : 'lab-user · Password');
+      expect(find.textContaining('Vault bloccato'), aperto ? findsNothing : findsOneWidget);
+      await t.tap(find.text('Annulla'));
+      await t.pumpAndSettle();
+    }
 
     // «Nessun profilo» disattiva anche quello ereditato; «Eredita» lo riporta.
     for (final (scelta, valore) in [('scelta-profilo-nessuno', '—'), ('scelta-profilo-eredita', 'Lab P')]) {
