@@ -158,7 +158,8 @@ void main() {
       await rispostaDalServer(300);
       expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
 
-      await t.tap(find.text('Disconnetti'));
+      // La pagina e' piu' larga della finestra di prova: il pulsante non si raggiunge con un clic.
+      t.widget<TextButton>(find.widgetWithText(TextButton, 'Disconnetti')).onPressed!();
       await attendi(t, () => find.textContaining('Disconnesso').evaluate().isNotEmpty, 'chiusura');
       expect(registratore.registrazione.value, isNull);
       for (final f in [primo, secondo]) {

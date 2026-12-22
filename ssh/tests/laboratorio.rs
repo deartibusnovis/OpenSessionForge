@@ -13,9 +13,15 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
-use osf_ssh::{Destinazione, Domanda, ErroreSsh, Fattore, Profilo, Risponditore, Segreto, connetti};
+use osf_ssh::{
+    Destinazione, Domanda, ErroreSsh, EventoShell, Fattore, LetturaShell, Profilo, Risponditore, ScritturaShell,
+    Segreto, connetti,
+};
 
 const UTENTE: &str = "lab-user";
+
+/// Ogni prova cambia la password di `lab-user`: una alla volta.
+static TURNO: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn attivo() -> bool {
     std::env::var("OSF_SSH_LAB").as_deref() == Ok("1")
@@ -224,6 +230,71 @@ fn profilo(fattori: Vec<Fattore>) -> Profilo {
     }
 }
 
+/// Scrive un comando nella shell e legge finche' compare `atteso`.
+async fn chiedi(shell: &mut (LetturaShell, ScritturaShell), comando: &str, atteso: &str) -> String {
+    shell.1.scrivi(comando.as_bytes()).await.unwrap();
+    let mut testo = String::new();
+    while !testo.contains(atteso) {
+        match tokio::time::timeout(Duration::from_secs(10), shell.0.leggi())
+            .await
+            .unwrap()
+        {
+            Some(EventoShell::Dati(d)) => testo.push_str(&String::from_utf8_lossy(&d)),
+            altro => panic!("evento inatteso {altro:?}, finora {testo:?}"),
+        }
+    }
+    testo
+}
+
+#[tokio::test]
+async fn piu_shell_sulla_stessa_connessione() {
+    if !attivo() {
+        eprintln!("saltato: impostare OSF_SSH_LAB=1");
+        return;
+    }
+    let _turno = TURNO.lock().await;
+    let lab = Lab::prepara();
+    let (_s, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &[
+            "PasswordAuthentication=yes",
+            "AuthenticationMethods=password",
+            "MaxSessions=2",
+        ],
+    );
+    let p = profilo(vec![Fattore::Password(Segreto::new(lab.password.clone()))]);
+    let s = connetti(&lab.destinazione(porta), &p, &mut nessuna_risposta())
+        .await
+        .unwrap();
+    let attesa = Duration::from_secs(10);
+    let mut prima = s.apri_shell("xterm-256color", 80, 24).await.unwrap();
+    let mut seconda = s.apri_altra_shell("xterm-256color", 100, 30, attesa).await.unwrap();
+    // Stessa connessione, shell e misure distinte.
+    let chi = "echo \"<porta $(echo $SSH_CONNECTION | cut -d' ' -f2)> $(stty size) fine-$((6*7))\"\n";
+    let a = chiedi(&mut prima, chi, "fine-42").await;
+    let b = chiedi(&mut seconda, chi, "fine-42").await;
+    let da = |t: &str| {
+        let porta = t.rsplit("<porta ").next().unwrap();
+        porta.split('>').next().unwrap().to_owned()
+    };
+    assert!(da(&a).parse::<u16>().is_ok(), "{a:?}");
+    assert_eq!(da(&a), da(&b), "{a:?} {b:?}");
+    assert!(a.contains("24 80") && b.contains("30 100"), "{a:?} {b:?}");
+
+    // Oltre il limite del server: rifiuto subito, e le altre continuano.
+    assert!(s.apri_altra_shell("xterm-256color", 80, 24, attesa).await.is_err());
+    // Chiusa una, il posto si libera e la prima non se ne accorge. Scrivere in quella chiusa non fa danni.
+    seconda.1.chiudi().await.unwrap();
+    let _ = seconda.1.scrivi(b"x").await;
+    let _ = seconda.1.ridimensiona(90, 20).await;
+    let _ = seconda.1.chiudi().await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    chiedi(&mut prima, "echo viva-$((6*7))\n", "viva-42").await;
+    let mut terza = s.apri_altra_shell("xterm-256color", 80, 24, attesa).await.unwrap();
+    chiedi(&mut terza, "echo viva-$((6*7))\n", "viva-42").await;
+    s.chiudi().await;
+}
+
 async fn whoami(
     lab: &Lab,
     porta: u16,
@@ -243,6 +314,7 @@ async fn r03_metodi_e_interruzioni() {
         eprintln!("saltato: impostare OSF_SSH_LAB=1 (serve root, sshd, pam_oath, utente lab-user)");
         return;
     }
+    let _turno = TURNO.lock().await;
     let lab = Lab::prepara();
     let chiave = || Fattore::Chiave {
         privata: lab.dir.join("utente"),

@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'passi.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `bloccato`, `compi`, `ferma_se`
+// These functions are ignored because they are not marked as `pub`: `bloccato`, `compi`, `ferma_se`, `lascia`, `nuovo`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `Passi`, `RispostaDart`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `rispondi`, `rispondi`
 
@@ -35,6 +35,10 @@ abstract class Terminale implements RustOpaqueInterface {
     required FutureOr<List<String>?> Function(String, List<DomandaSsh>) rispondi,
   }) =>
       RustLib.instance.api.crateApiTerminaleTerminaleConnetti(p: p, colonne: colonne, righe: righe, rispondi: rispondi);
+
+  /// Apre un'altra shell sulla stessa connessione, senza un nuovo accesso. Errore se la scheda e'
+  /// bloccata, se la connessione e' caduta o se il server non accetta piu' shell.
+  Future<Terminale> duplica({required int colonne, required int righe, PassiConnessione? passi});
 
   /// Riesegue dal primo passo la lista attuale della sessione. Errore se una e' in corso.
   Future<void> eseguiPassi({required PassiConnessione passi});

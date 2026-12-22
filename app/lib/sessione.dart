@@ -109,6 +109,16 @@ Future<bool> accedi(
 bool _bastaIlSegreto(DatiConnessione d) =>
     d.utente.isNotEmpty && d.profiloManca.isEmpty && (d.profilo.isNotEmpty || d.metodo != 'chiave');
 
+/// Cosa manca al profilo. Un campo Utente gia' compilato farebbe sembrare sbagliato «manca l'utente»:
+/// si dice da dove arriva quel nome.
+String _avvisoProfilo(DatiConnessione d) {
+  const utente = "l'utente";
+  if (d.utente.isEmpty || !d.profiloManca.startsWith(utente)) return 'Nel profilo manca ${d.profiloManca}.';
+  final altro = d.profiloManca.substring(utente.length).replaceFirst(' e ', '');
+  return 'Il profilo «${d.profilo}» non ha un utente: uso «${d.utente}», dal file di Xshell.'
+      '${altro.isEmpty ? '' : ' Manca anche $altro.'}';
+}
+
 /// Vero se l'errore dipende dalle credenziali (o dalla chiave) e non dalla rete.
 bool accessoRifiutato(Object e) {
   final t = '${e is AnyhowException ? e.message : e}';
@@ -323,7 +333,7 @@ Future<Credenziali?> chiediCredenziali(
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Nel profilo manca ${d.profiloManca}.',
+                    _avvisoProfilo(d),
                     key: const Key('cred:da-compilare'),
                     style: const TextStyle(color: Osf.sovrascritto, fontSize: 12),
                   ),
