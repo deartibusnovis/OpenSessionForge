@@ -66,8 +66,11 @@ Future<UsoVault> segretoDalVault(
             ? 'Host, porta o protocollo di questa sessione sono cambiati da quando hai salvato la password.'
             : 'La password del profilo «${rif.profilo}» non è ancora stata approvata per questo host.',
       );
-      if (uso == UsoVault.usa) approvaNelVault(rif: rif, host: [hostDi(d)]);
-      return uso;
+      if (uso != UsoVault.usa || !context.mounted) return uso;
+      // Con la finestra aperta il vault può essersi chiuso.
+      final aperto = await chiediSblocco(context, archivio, conDigita: true);
+      if (aperto == UsoVault.usa) approvaNelVault(rif: rif, host: [hostDi(d)]);
+      return aperto;
   }
 }
 
@@ -118,6 +121,7 @@ Future<String> salvaSegreto(
       if (tutti) approvati.addAll(altri);
     }
   }
+  if (!context.mounted || !await apriVault(context, archivio)) return no;
   await salvaNelVault(rif: rif, passphrase: passphrase, segreto: segreto, approvati: approvati);
   vaultCambiato.value++;
   return passphrase ? 'Passphrase salvata nel vault' : 'Password salvata nel vault';

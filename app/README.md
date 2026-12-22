@@ -93,6 +93,9 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
   «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
   connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
+- «Chiudi il vault dopo l'ultimo uso» (0.1.27), in Opzioni: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
+  chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
+  non scorre, perché leggono le risposte al loro turno. Di serie è spento.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
 - Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Mancano ancora Windows Hello (R15)

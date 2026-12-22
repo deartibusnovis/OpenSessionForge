@@ -37,6 +37,7 @@ use sha2::{Digest, Sha256};
 
 pub use appunti::{Appunti, Testo};
 use appunti::{Azione, Canale};
+use zeroize::Zeroize;
 
 #[derive(Debug, Clone)]
 pub struct DestinazioneRdp {
@@ -54,6 +55,13 @@ pub struct CredenzialiRdp {
     pub utente: String,
     pub password: String,
     pub dominio: Option<String>,
+}
+
+impl Drop for CredenzialiRdp {
+    /// IronRDP tiene una copia sua durante l'accesso, che non si puo' azzerare da qui.
+    fn drop(&mut self) {
+        self.password.zeroize();
+    }
 }
 
 impl fmt::Debug for CredenzialiRdp {
@@ -782,7 +790,7 @@ fn connetti(
 
     let aggiornato = ironrdp_blocking::mark_as_upgraded(da_aggiornare, &mut connettore);
     let mut framed = ironrdp_blocking::Framed::new(tls);
-    let risultato = ironrdp_blocking::connect_finalize(
+    let mut risultato = ironrdp_blocking::connect_finalize(
         aggiornato,
         connettore,
         &mut framed,
@@ -793,6 +801,18 @@ fn connetti(
     )
     .and_then(connector::ConnectionOutcome::into_connected)
     .map_err(|e| ErroreRdp::Protocollo(catena(&e)))?;
+    // Le sequenze di riattivazione tengono la configurazione per tutta la sessione, ma la password
+    // serve solo all'accesso.
+    let senza_password = CredenzialiRdp {
+        utente: cred.utente.clone(),
+        password: String::new(),
+        dominio: cred.dominio.clone(),
+    };
+    risultato.activation_factory = ConnectionActivationFactory::new(
+        configurazione(dest, &senza_password, dimensioni),
+        risultato.activation_factory.io_channel_id(),
+        risultato.activation_factory.user_channel_id(),
+    );
     Ok((risultato, framed))
 }
 

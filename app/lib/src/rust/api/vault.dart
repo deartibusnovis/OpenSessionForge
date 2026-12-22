@@ -24,6 +24,9 @@ Future<void> creaVault({String? archivio, required String principale}) =>
 Future<void> sbloccaVault({String? archivio, required String principale}) =>
     RustLib.instance.api.crateApiVaultSbloccaVault(archivio: archivio, principale: principale);
 
+/// Cambia ogni volta che il vault si apre o serve: chi lo chiude dopo un tempo conta da li'.
+int usiVault() => RustLib.instance.api.crateApiVaultUsiVault();
+
 void bloccaVault() => RustLib.instance.api.crateApiVaultBloccaVault();
 
 Future<void> cambiaPrincipaleVault({String? archivio, required String vecchia, required String nuova}) =>

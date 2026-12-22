@@ -3,6 +3,7 @@
 //! passa un [`RiferimentoVault`] e il valore si legge qui, al momento dell'uso.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{anyhow, bail, Result};
@@ -17,6 +18,9 @@ use super::blocco::con_principale;
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
+
+/// Quante volte il vault aperto e' servito.
+static USI: AtomicU32 = AtomicU32::new(0);
 
 pub struct StatoVault {
     pub esiste: bool,
@@ -71,6 +75,7 @@ pub(super) fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf>
 
 /// Tiene aperto il vault appena sbloccato.
 pub(super) fn apri_vault(v: Vault) {
+    USI.fetch_add(1, Ordering::Relaxed);
     *aperto() = Some(v);
 }
 
@@ -85,6 +90,7 @@ pub(super) fn con_vault<T>(
         .as_mut()
         .filter(|v| v.percorso() == file)
         .ok_or_else(|| testo(ErroreVault::Chiuso))?;
+    USI.fetch_add(1, Ordering::Relaxed);
     f(v).map_err(testo)
 }
 
@@ -185,7 +191,7 @@ pub fn minimo_principale() -> u32 {
 /// Crea il vault e lo lascia aperto.
 pub fn crea_vault(archivio: Option<String>, principale: String) -> Result<()> {
     let v = Vault::crea(&file_vault(archivio)?, &Segreto::new(principale)).map_err(testo)?;
-    *aperto() = Some(v);
+    apri_vault(v);
     Ok(())
 }
 
@@ -201,6 +207,12 @@ pub fn sblocca_vault(archivio: Option<String>, principale: String) -> Result<()>
     })?;
     apri_vault(v);
     Ok(())
+}
+
+/// Cambia ogni volta che il vault si apre o serve: chi lo chiude dopo un tempo conta da li'.
+#[frb(sync)]
+pub fn usi_vault() -> u32 {
+    USI.load(Ordering::Relaxed)
 }
 
 #[frb(sync)]
@@ -221,6 +233,7 @@ pub fn cambia_principale_vault(
             .as_mut()
             .filter(|v| v.percorso() == file)
             .ok_or(ErroreVault::Chiuso)?;
+        USI.fetch_add(1, Ordering::Relaxed);
         v.cambia_principale(&vecchia, &nuova)
     })
 }

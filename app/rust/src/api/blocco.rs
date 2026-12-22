@@ -286,14 +286,23 @@ mod tests {
         assert!(!prova("a", "TEMP-MARCATA").riuscito());
         attendi("a");
         assert!(prova("a", "TEMP-MARCATA").riuscito());
-        assert!(sblocca(archivio.clone(), vec!["a".into()], "TEMP-MARCATA".into(), false).is_err());
+        assert!(sblocca(
+            archivio.clone(),
+            vec!["a".into()],
+            "TEMP-MARCATA".into(),
+            false
+        )
+        .is_err());
 
         // Con il vault la principale apre tutto, e il vault si riapre solo a richiesta.
         super::super::vault::crea_vault(archivio.clone(), "principale-di-prova".into()).unwrap();
         super::super::vault::blocca_vault();
         blocca_con_temporanea(vec!["a".into()], "TEMP-MARCATA".into()).unwrap();
         blocca_con_principale(archivio.clone(), vec!["b".into()]).unwrap();
-        assert!(!prova("b", "TEMP-MARCATA").riuscito(), "e' di un'altra scheda");
+        assert!(
+            !prova("b", "TEMP-MARCATA").riuscito(),
+            "e' di un'altra scheda"
+        );
         assert!(prova("a", "principale-di-prova").riuscito());
         let aperto = || {
             super::super::vault::stato_vault(archivio.clone())

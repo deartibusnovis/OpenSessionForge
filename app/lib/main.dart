@@ -191,6 +191,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: minuti di inattività prima di bloccare l'app, 0 = mai.
   int _bloccoDopo = 0;
+
+  /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
+  int _vaultDopo = 0;
+  int _usiVault = 0;
   final _orologio = creaOrologio();
   final _inattivita = Inattivita();
   final _diretta = Diretta();
@@ -1002,6 +1006,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Blocca app e schede senza attività da troppo tempo.
   void _bloccaScadute(Duration ora) {
     if (widget.blocco.bloccata) return;
+    _chiudiVaultScaduto(ora);
     final f = widget.percorsoArchivio;
     if (_bloccoDopo > 0 && _inattivita.scaduta(BloccoApp.chiave, Duration(minutes: _bloccoDopo), ora)) {
       if (_bloccoAutomaticoPossibile()) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
@@ -1016,6 +1021,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         _copri(s, conTemporanea: false);
       });
     }
+  }
+
+  /// Chiude il vault dopo il tempo scelto dall'ultimo uso, anche se l'utente sta lavorando.
+  void _chiudiVaultScaduto(Duration ora) {
+    const chiave = 'vault';
+    final usi = usiVault();
+    // I passi dopo il login leggono le risposte dal vault solo al loro turno.
+    if (usi != _usiVault || _tutte.any((s) => s.comandi?.passi.value ?? false)) {
+      _usiVault = usi;
+      _inattivita.tocca(chiave, ora);
+    }
+    if (_vaultDopo == 0 || !_inattivita.scaduta(chiave, Duration(minutes: _vaultDopo), ora)) return;
+    if (_vault.aperto) chiudiVault();
   }
 
   /// Nessuno è lì a scegliere una password temporanea: il blocco automatico richiede il vault.
@@ -1454,6 +1472,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       copiaSelezione: _copiaSelezione,
       incollaDestro: _incollaDestro,
       bloccoDopo: _bloccoDopo,
+      vaultDopo: _vaultDopo,
     ), vault: _vault.esiste);
     if (scelta == null || !mounted) return;
     setState(() {
@@ -1463,6 +1482,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = scelta.copiaSelezione;
       _incollaDestro = scelta.incollaDestro;
       _bloccoDopo = scelta.bloccoDopo;
+      _vaultDopo = scelta.vaultDopo;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -2057,6 +2077,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
+      _vaultDopo = minutiBlocco.contains(dati['vaultDopo']) ? dati['vaultDopo'] as int : 0;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
       _versioneSaltata = dati['versioneSaltata'] as String?;
@@ -2125,6 +2146,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'bloccoDopo': _bloccoDopo,
+          'vaultDopo': _vaultDopo,
           'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'altezzaComponi': _altezzaComponi.round(),

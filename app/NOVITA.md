@@ -1,3 +1,8 @@
+## 0.1.27 · 2026-12-22
+
+- «Chiudi il vault dopo l'ultimo uso» in Opzioni: dopo 1, 5 o 15 minuti senza che serva una password salvata il vault si chiude da solo, anche mentre lavori. App e sessioni restano aperte.
+- Corretto: la password di una connessione RDP restava in memoria finché il desktop era aperto. Ora serve solo all'accesso.
+
 ## 0.1.26 · 2026-12-22
 
 - «Blocca area» nel tasto destro sulla linguetta di un'area (Principale, Casa...): una sola password temporanea copre tutte le sue schede. «Sblocca area» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda. Lo stesso per un gruppo, dal tasto destro sulla sua etichetta.

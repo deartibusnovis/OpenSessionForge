@@ -26,7 +26,11 @@ Il file rivela quante voci esistono, non nomi, host o lunghezza delle password.
 
 - Senza password principale i segreti non si recuperano.
 - Il ripristino dell'intero file a una copia vecchia ma autentica non viene riconosciuto. La copia vecchia si apre con la password di allora.
-- Un programma che gira con lo stesso utente può leggere la memoria mentre il vault è aperto.
+- Un programma che gira con lo stesso utente può leggere la memoria mentre il vault è aperto. Ci sono la chiave e l'indice
+  (identificativi e host approvati); i segreti si decifrano uno alla volta. Alla chiusura la chiave si azzera, l'indice
+  si libera senza azzerarlo.
+- Un segreto decifrato si azzera nel nostro codice Rust, non in tutte le copie che ne fanno le librerie SSH e RDP per l'accesso.
+  Ciò che si digita, password principale compresa, passa dal campo di testo di Flutter, che non si può azzerare.
 - `Tentativi` calcola l'attesa crescente dopo le password errate (R15), ma la fa rispettare l'app e il conteggio sta solo in
   memoria: riavviando si riparte da zero.
 - `Temporanea` tiene l'impronta Argon2id di una password temporanea, solo in memoria. Non apre il vault.
