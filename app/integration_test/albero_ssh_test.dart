@@ -35,6 +35,17 @@ class _SalvaFinto extends FileSelectorPlatform {
   }
 }
 
+/// Copia un testo con un altro programma, come farebbe l'utente da fuori dell'app.
+Future<void> copiaDaFuori(String testo) async {
+  final p = Platform.isWindows
+      ? await Process.start('clip', const [])
+      : await Process.start('xclip', const ['-selection', 'clipboard']);
+  p.stdin.write(testo);
+  await p.stdin.close();
+  // xclip resta in vita per servire gli appunti: finisce solo il processo iniziale.
+  expect(await p.exitCode, 0);
+}
+
 /// File .xsh sintetico (UTF-16 LE con BOM), nessun segreto.
 Uint8List xsh(String host, String porta, {String protocollo = 'SSH', String profilo = ''}) {
   final testo = [
@@ -328,6 +339,29 @@ void main() {
     term.textInput('\r');
     await schermo('multi-4');
     expect(term.buffer.getText(), contains('multi-2'));
+
+    // Tastiera e menu, con il testo copiato da un altro programma: una riga subito, più righe solo dopo la conferma.
+    await copiaDaFuori('echo tasti-\$((40+3))');
+    await ctrl(LogicalKeyboardKey.keyV);
+    await t.pumpAndSettle();
+    term.textInput('\r');
+    await schermo('tasti-43');
+    await copiaDaFuori('echo ancora-\$((1+1))\r\necho ancora-\$((2+2))\r\n');
+    await ctrl(LogicalKeyboardKey.keyV);
+    await t.pumpAndSettle();
+    expect(find.text('Incollare 2 righe?'), findsOneWidget);
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+    expect(term.buffer.getText(), isNot(contains('ancora-')));
+    for (final v in ['Modifica', 'Incolla']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    await t.tap(find.byKey(const Key('incolla:conferma')));
+    await t.pumpAndSettle();
+    term.textInput('\r');
+    await schermo('ancora-4');
+    expect(term.buffer.getText(), contains('ancora-2'));
 
     // Registrazione dal menu del tasto destro: output pulito, niente password con eco spento.
     final registro = File('${tmp.path}${sep}registro.log');
