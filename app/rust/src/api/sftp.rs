@@ -231,7 +231,7 @@ impl Sftp {
             + Sync
             + 'static,
     ) -> Result<Sftp> {
-        let (sessione, _) = autentica(p, rispondi).await?;
+        let (sessione, _) = autentica(p, None, rispondi).await?;
         Self::su(Arc::new(sessione)).await
     }
 

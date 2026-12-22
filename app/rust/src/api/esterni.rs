@@ -72,7 +72,7 @@ fn in_prova<T>(f: impl FnOnce(&Prova) -> T) -> Option<T> {
 }
 
 /// Fuori dalla cartella dei dati, che `osf-aggiorna` copia per intero a ogni aggiornamento.
-fn strumenti() -> Option<PathBuf> {
+pub(super) fn strumenti() -> Option<PathBuf> {
     in_prova(|p| PathBuf::from(&p.cartella)).or_else(|| {
         let dati = std::env::var_os("LOCALAPPDATA").filter(|_| cfg!(windows))?;
         Some(Path::new(&dati).join("OpenSessionForge").join("strumenti"))

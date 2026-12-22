@@ -10,12 +10,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/coda.dart';
 import 'package:osf_app/diretta.dart';
 import 'package:osf_app/incolla.dart';
+import 'package:osf_app/mcp.dart';
+import 'package:osf_app/mcp_testo.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
@@ -59,6 +62,12 @@ class ComandiTerminale extends ComandiRegistrazione {
   /// La connessione su cui una copia della scheda puo' aprire un'altra shell, con l'utente usato per
   /// entrare. `null` se non e' collegata, se e' bloccata o se la sessione ora punta altrove.
   ({Terminale terminale, String utente})? Function(DatiConnessione d)? condivisibile;
+
+  /// Schermo o scrollback per un agente AI (R17), senza segreti. I consensi li controlla chi chiama.
+  TestoMcp Function(LetturaMcp cosa, String nome)? leggi;
+
+  /// Come va la connessione, per l'elenco che vede l'agente.
+  String Function()? stato;
 
   /// Vero mentre i passi sono in esecuzione.
   final passi = ValueNotifier(false);
@@ -168,6 +177,10 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   Registrazione? _registrazione;
 
+  /// Ciò che un agente AI non deve leggere: vale per tutta la vita della scheda, anche se si riconnette.
+  late final _segreti = SegretiNascosti.nuovo();
+  late final _digitazione = Digitazione(terminal, NascostiRust(_segreti));
+
   bool get _chiusa => widget.chiusa?.value ?? false;
 
   void _applicaBlocco() {
@@ -207,7 +220,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   void _ricevi(String dati) {
     _rispondeDaSolo = true;
     try {
-      terminal.write(dati);
+      _digitazione.scrivi(dati);
     } finally {
       _rispondeDaSolo = false;
     }
@@ -315,6 +328,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..registra = _registra
       ..rieseguiPassi = _rieseguiPassi
       ..condivisibile = _condivisibile
+      ..stato = (() => _stato)
+      ..leggi = ((cosa, nome) => leggiPerAgente(terminal, _segreti, cosa, nome: nome, stato: _stato))
       ..riconnetti = _avviaDaAlbero
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) {
@@ -489,7 +504,12 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     });
     try {
       final t = copiaDi != null
-          ? await copiaDi.duplica(colonne: terminal.viewWidth, righe: terminal.viewHeight, passi: passi)
+          ? await copiaDi.duplica(
+              colonne: terminal.viewWidth,
+              righe: terminal.viewHeight,
+              passi: passi,
+              segreti: _segreti,
+            )
           : await Terminale.connetti(
               p: ParametriSsh(
                 host: _host.text.trim(),
@@ -507,6 +527,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
               ),
               colonne: terminal.viewWidth,
               righe: terminal.viewHeight,
+              segreti: _segreti,
               rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
             );
       // Scheda chiusa mentre si collegava.
@@ -535,6 +556,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           _fermaRegistrazione();
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
+          _digitazione.azzera();
           terminal.onResize = null;
           _misura?.cancel();
           setState(() {
@@ -549,7 +571,10 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         (d) => t.scrivi(dati: utf8.encode(d.testo), utente: d.utente),
       );
       terminal.onOutput = (testo) {
-        if (!_rispondeDaSolo && !_chiusa) haScritto = true;
+        if (!_rispondeDaSolo && !_chiusa) {
+          haScritto = true;
+          _digitazione.digitato(testo);
+        }
         // A scheda bloccata Rust scarta l'input dell'utente: qui non entra in coda, dove uscirebbe dopo lo sblocco.
         if (_rispondeDaSolo || !_chiusa) coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
       };

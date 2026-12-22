@@ -23,9 +23,11 @@ sleep 1
 if [ $# -eq 0 ]; then
   set -- integration_test/terminale_test.dart integration_test/albero_ssh_test.dart integration_test/passi_ssh_test.dart \
     integration_test/viste_ssh_test.dart integration_test/blocco_ssh_test.dart integration_test/duplica_ssh_test.dart \
-    integration_test/sftp_ssh_test.dart
+    integration_test/sftp_ssh_test.dart integration_test/mcp_ssh_test.dart
 fi
+# Il ponte per gli agenti AI, usato da mcp_ssh_test.
+cargo build --quiet --manifest-path ../mcp/Cargo.toml --bin osf-mcp
 ${XVFB:-xvfb-run -a} flutter test "$@" -d linux \
   --dart-define=OSF_SSH_PORTA="$PORTA" --dart-define=OSF_SSH_IMPRONTA="$IMPRONTA" \
   --dart-define=OSF_SSH_PASSWORD="$PASSWORD" --dart-define=OSF_SSH_CHIAVE="$DIR/utente" \
-  --dart-define=OSF_SSH_PID="$PID"
+  --dart-define=OSF_SSH_PID="$PID" --dart-define=OSF_MCP_PONTE="$PWD/../mcp/target/debug/osf-mcp"

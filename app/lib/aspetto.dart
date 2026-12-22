@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/mcp.dart';
 import 'package:osf_app/tema.dart';
 
 /// Le tinte dei colori ammessi dal core (`dati::COLORI`), leggibili sul tema scuro.
@@ -20,7 +21,7 @@ const tinte = {
 };
 
 /// Proprietà dell'albero che riguardano le schede e non la connessione.
-const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco};
+const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco, proprietaAi};
 
 /// Lunghezza massima del nome di un gruppo, di un'area o di una scheda, come nel core.
 const nomeMax = 40;

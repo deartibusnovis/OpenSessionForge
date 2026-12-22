@@ -76,6 +76,8 @@ Type: filesandordirs; Name: "{app}\app-precedente"
 Type: filesandordirs; Name: "{app}\app-aggiornamento"
 ; Programmi esterni scaricati dall'app, come dcli.
 Type: filesandordirs; Name: "{localappdata}\OpenSessionForge\strumenti"
+; Token degli agenti AI abbinati.
+Type: filesandordirs; Name: "{localappdata}\OpenSessionForge\mcp"
 Type: dirifempty; Name: "{localappdata}\OpenSessionForge"
 
 [Code]

@@ -1,3 +1,12 @@
+## 0.1.36 · 2026-12-23
+
+- Agenti AI: un programma come Claude Code o Claude Desktop può leggere le finestre SSH che scegli tu, al posto di una connessione sua. Solo lettura: non scrive e non apre sessioni. Si accende da Strumenti › Agenti AI, dove trovi il comando da copiare; al primo collegamento l'app chiede se accettare il programma.
+- Il consenso si dà per finestra (tasto destro sulla scheda), per cartella o sessione (Proprietà › accesso AI) o per tutte le sessioni SSH, con la password principale. «Mai» su una cartella vince su tutto.
+- Una finestra collegata mostra «AI collegata»: un clic e la lettura finisce. «Scollega tutto» spegne l'accesso.
+- L'agente non riceve le password con cui entri, le risposte dei passi dopo il login e ciò che digiti dove il server non lo mostra. Le finestre bloccate non si leggono. Il resto dello schermo arriva com'è: prima di collegare una finestra guarda cosa c'è nello scrollback.
+- Se usi «accesso AI» su una cartella o una sessione, l'archivio passa a un formato che le versioni precedenti non aprono.
+- Corretto: dopo `clear`, cambiare la larghezza del terminale poteva far ricomparire righe vecchie al posto di quelle nuove.
+
 ## 0.1.34 · 2026-12-22
 
 - Installer per Windows: installa l'app per il tuo utente, senza diritti di amministratore, con la voce nel menu Start e, se vuoi, l'icona sul Desktop. Lo zip resta come versione portatile.

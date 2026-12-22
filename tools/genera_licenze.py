@@ -18,7 +18,7 @@ from pathlib import Path
 RADICE = Path(__file__).resolve().parent.parent
 USCITA = RADICE / "app/assets/licenze/rust.txt"
 # Crate che finiscono nello zip, ognuno con le proprie dipendenze.
-CRATE = ["app/rust", "aggiornamento"]
+CRATE = ["app/rust", "aggiornamento", "mcp"]
 BERSAGLIO = "x86_64-pc-windows-msvc"
 # Inizio di ogni blocco: lo legge anche app/lib/licenze.dart.
 SEGNO = "%%% "

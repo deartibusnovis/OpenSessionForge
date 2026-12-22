@@ -8,12 +8,14 @@ use std::time::Duration;
 
 use anyhow::{anyhow, Result};
 use flutter_rust_bridge::{frb, DartFnFuture};
+use osf_mcp::nascosti::Nascosti;
 use osf_ssh::{
     Destinazione, Domanda, EventoShell, Fattore, LetturaShell, Profilo, Risponditore,
     ScritturaShell, Segreto, Sessione,
 };
 use tokio::sync::{Mutex, Notify};
 
+use crate::api::mcp::SegretiNascosti;
 use crate::api::passi::{sequenza, PassiConnessione};
 use crate::api::sftp::Sftp;
 use crate::api::vault::RiferimentoVault;
@@ -110,7 +112,10 @@ struct NessunaRisposta;
 
 /// Inoltra le domande a Dart e attende le risposte (il thread di connessione puo' attendere).
 #[frb(ignore)]
-struct RispostaDart<F>(F);
+struct RispostaDart<F> {
+    chiedi: F,
+    nascosti: Option<Nascosti>,
+}
 
 impl<F> Risponditore for RispostaDart<F>
 where
@@ -124,7 +129,12 @@ where
                 eco: d.eco,
             })
             .collect();
-        let risposte = futures::executor::block_on((self.0)(istruzioni.to_owned(), d))?;
+        let risposte = futures::executor::block_on((self.chiedi)(istruzioni.to_owned(), d))?;
+        if let Some(n) = &self.nascosti {
+            for (r, _) in risposte.iter().zip(domande).filter(|(_, d)| !d.eco) {
+                n.aggiungi(r);
+            }
+        }
         Some(risposte.into_iter().map(Segreto::new).collect())
     }
 }
@@ -135,9 +145,11 @@ impl Risponditore for NessunaRisposta {
     }
 }
 
-/// Connette e autentica, senza aprire nulla. Restituisce anche host e porta.
+/// Connette e autentica, senza aprire nulla. Restituisce anche host e porta. I segreti usati finiscono
+/// in `nascosti`, per non mostrarli a un agente AI.
 pub(crate) async fn autentica(
     p: ParametriSsh,
+    nascosti: Option<Nascosti>,
     rispondi: impl Fn(String, Vec<DomandaSsh>) -> DartFnFuture<Option<Vec<String>>>
         + Send
         + Sync
@@ -154,6 +166,11 @@ pub(crate) async fn autentica(
             let letta =
                 tokio::task::spawn_blocking(move || v.password("SSH", &host, porta)).await??;
             password = Some(Segreto::new(letta.esponi()));
+        }
+    }
+    if let Some(n) = &nascosti {
+        for s in [&password, &passphrase].into_iter().flatten() {
+            s.con(|s| n.aggiungi(s));
         }
     }
     let mut fattori = Vec::new();
@@ -180,9 +197,16 @@ pub(crate) async fn autentica(
         utente: p.utente,
         fattori,
     };
-    let sessione = osf_ssh::connetti(&dest, &profilo, &mut RispostaDart(rispondi))
-        .await
-        .map_err(|e| anyhow!("{e}"))?;
+    let sessione = osf_ssh::connetti(
+        &dest,
+        &profilo,
+        &mut RispostaDart {
+            chiedi: rispondi,
+            nascosti,
+        },
+    )
+    .await
+    .map_err(|e| anyhow!("{e}"))?;
     Ok((sessione, destinazione))
 }
 
@@ -197,6 +221,8 @@ pub struct Terminale {
     bloccato: Arc<AtomicBool>,
     /// Host e porta a cui si e' connessi, per gli host approvati nel vault.
     destinazione: (String, u16),
+    /// I segreti di questa scheda, da togliere da cio' che legge un agente AI.
+    nascosti: Nascosti,
     /// Sveglia la lettura quando si chiude dall'app: con altre schede la connessione resta aperta.
     fine: Arc<Notify>,
 }
@@ -241,6 +267,7 @@ impl Terminale {
         mut p: ParametriSsh,
         colonne: u32,
         righe: u32,
+        segreti: &SegretiNascosti,
         rispondi: impl Fn(String, Vec<DomandaSsh>) -> DartFnFuture<Option<Vec<String>>>
             + Send
             + Sync
@@ -251,12 +278,19 @@ impl Terminale {
             Some(c) => sequenza(c, &p.host, p.porta)?,
             None => None,
         };
-        let (sessione, destinazione) = autentica(p, rispondi).await?;
+        let (sessione, destinazione) = autentica(p, Some(segreti.0.clone()), rispondi).await?;
         let (lettura, scrittura) = sessione
             .apri_shell("xterm-256color", colonne, righe)
             .await
             .map_err(|e| anyhow!("{e}"))?;
-        Self::nuovo(Arc::new(sessione), lettura, scrittura, passi, destinazione)
+        Self::nuovo(
+            Arc::new(sessione),
+            lettura,
+            scrittura,
+            passi,
+            destinazione,
+            segreti.0.clone(),
+        )
     }
 
     /// Apre un'altra shell sulla stessa connessione, senza un nuovo accesso. Errore se la scheda e'
@@ -266,6 +300,7 @@ impl Terminale {
         colonne: u32,
         righe: u32,
         passi: Option<PassiConnessione>,
+        segreti: &SegretiNascosti,
     ) -> Result<Terminale> {
         let passi = match passi {
             Some(c) => sequenza(c, &self.destinazione.0, self.destinazione.1)?,
@@ -274,6 +309,7 @@ impl Terminale {
         if self.bloccato() {
             return Err(anyhow!("la sessione e' bloccata"));
         }
+        segreti.0.eredita(&self.nascosti);
         let sessione = self
             .sessione
             .lock()
@@ -296,6 +332,7 @@ impl Terminale {
                 scrittura,
                 passi,
                 self.destinazione.clone(),
+                segreti.0.clone(),
             ),
             Err(e) => {
                 lascia(sessione).await;
@@ -319,8 +356,9 @@ impl Terminale {
         scrittura: ScritturaShell,
         passi: Option<Sequenza>,
         destinazione: (String, u16),
+        nascosti: Nascosti,
     ) -> Result<Terminale> {
-        let mut esecuzione = Esecuzione::nuova();
+        let mut esecuzione = Esecuzione::nuova(nascosti.clone());
         if let Some(s) = passi {
             esecuzione.avvia(s)?;
         }
@@ -334,6 +372,7 @@ impl Terminale {
             }),
             bloccato: Arc::new(AtomicBool::new(false)),
             destinazione,
+            nascosti,
             fine: Arc::new(Notify::new()),
         })
     }

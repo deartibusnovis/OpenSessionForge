@@ -1,0 +1,258 @@
+// Agenti AI (R17) con un server SSH vero: schermo e scrollback arrivano, le password no.
+// Si attiva con i --dart-define OSF_SSH_* e OSF_MCP_PONTE (vedi tool/prova_terminale.sh).
+
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/mcp.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/terminale.dart';
+import 'package:xterm/xterm.dart';
+
+import 'client_mcp.dart';
+
+/// Sessione sintetica (UTF-16 LE con BOM), nessun segreto.
+Uint8List xsh() {
+  final testo = [
+    '[SessionInfo]',
+    'Version=8.0',
+    '[CONNECTION]',
+    'Host=${PredefinitiSsh.host}',
+    'Port=${PredefinitiSsh.porta}',
+    'Protocol=SSH',
+    '[CONNECTION:AUTHENTICATION]',
+    'UserName=lab-user',
+    'Method=0',
+    'Password=',
+  ].join('\r\n');
+  final b = BytesBuilder()..add([0xff, 0xfe]);
+  for (final u in testo.codeUnits) {
+    b.add([u & 0xff, u >> 8]);
+  }
+  return b.toBytes();
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-mcp-ssh-');
+  final sep = Platform.pathSeparator;
+  final cartella = '${tmp.path}${sep}mcp';
+  final sessioni = Directory('${tmp.path}${sep}Sessions${sep}Lab')..createSync(recursive: true);
+  File('${sessioni.path}${sep}uno.xsh').writeAsBytesSync(xsh());
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  Finder k(String chiave) => find.byKey(Key(chiave));
+
+  testWidgets('un agente legge una sessione vera', (t) async {
+    t.view
+      ..physicalSize = const Size(1440, 1000)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    Future<void> calma() async {
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> tocca(String chiave) async {
+      await t.ensureVisible(k(chiave));
+      await t.pumpAndSettle();
+      await t.tap(k(chiave));
+      await calma();
+    }
+
+    Future<void> attendi(bool Function() vero, String cosa) async {
+      for (var i = 0; i < 200; i++) {
+        if (vero()) return;
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      fail('timeout: $cosa');
+    }
+
+    Future<void> menuScheda(String scheda, String voce) async {
+      await t.tap(k('scheda:$scheda'), buttons: kSecondaryMouseButton);
+      await calma();
+      await tocca('scheda-menu:$voce');
+    }
+
+    cartellaMcp = cartella;
+    final archivio = '${tmp.path}${sep}dati${sep}archivio.json';
+    await t.pumpWidget(OsfApp(percorsoIniziale: '${tmp.path}${sep}Sessions', percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    await tocca('importa');
+    await tocca('conferma-import');
+    await tocca('nodo:Lab');
+    await tocca('nodo:Lab/uno');
+    await t.tap(k('apri:Lab/uno'));
+    await attendi(() => k('conferma-impronta').evaluate().isNotEmpty, 'impronta');
+    await t.tap(k('conferma-impronta'));
+    await attendi(() => k('cred:password').evaluate().isNotEmpty, 'credenziali');
+    await t.enterText(k('cred:password'), PredefinitiSsh.password);
+    await t.testTextInput.receiveAction(TextInputAction.done);
+
+    Terminal terminale([int i = 0]) =>
+        (t.stateList<State<PaginaTerminale>>(find.byType(PaginaTerminale, skipOffstage: false)).elementAt(i) as dynamic)
+                .terminal
+            as Terminal;
+    final term = terminale();
+    await attendi(() => term.buffer.getText().contains('\$'), 'shell');
+
+    /// Come da tastiera: un carattere alla volta, poi Invio.
+    Future<void> digita(Terminal su, String testo, {int millisecondi = 30}) async {
+      for (final c in testo.split('')) {
+        su.textInput(c);
+        await t.pump(Duration(milliseconds: millisecondi));
+      }
+      su.keyInput(TerminalKey.enter);
+      await t.pump(const Duration(milliseconds: 100));
+    }
+
+    Future<void> attendiTesto(Terminal su, Pattern cosa) =>
+        attendi(() => su.buffer.getText().contains(cosa), 'testo $cosa');
+
+    // Prima di collegarla: anche questo poi si legge.
+    await digita(term, r'for i in $(seq 1 300); do echo prima-$i; done');
+    await attendiTesto(term, 'prima-300\n');
+
+    await menuScheda('uno', 'ai');
+    await tocca('ai:attivo');
+    await attendi(() => k('ai:scollega-tutto').evaluate().isNotEmpty, 'server acceso');
+    await t.tap(find.widgetWithText(FilledButton, 'Chiudi'));
+    await calma();
+    expect(k('ai:uno'), findsOneWidget);
+
+    final client = await ClientMcpProva.avvia(cartella);
+    addTearDown(client.chiudi);
+    await client.chiama(
+      t,
+      'list_sessions',
+      intanto: () async {
+        await attendi(() => k('ai:accetta').evaluate().isNotEmpty, 'richiesta di abbinamento');
+        await t.pump(const Duration(seconds: 1));
+        await tocca('ai:accetta');
+      },
+    );
+    var id = (await client.elenco(t)).finestre['uno']!;
+
+    Future<String> leggi(String strumento, [Map<String, Object?> con = const {}]) async {
+      final r = await client.chiama(t, strumento, con: {'window_id': id, ...con});
+      expect(r.errore, isFalse, reason: r.testo);
+      return r.testo;
+    }
+
+    String corpo(String risposta) => risposta.substring(risposta.indexOf('\n---') + 1);
+    String? campo(String risposta, String nome) => RegExp('^$nome: (.*)\$', multiLine: true).firstMatch(risposta)?[1];
+
+    // Tutto lo scrollback a pezzi, senza buchi né doppioni.
+    final numeri = <int>[];
+    String? cursore = 'start';
+    for (var giri = 0; giri < 20; giri++) {
+      final r = await leggi('read_scrollback', {'cursor': cursore, 'max_lines': 50});
+      numeri.addAll(RegExp(r'^prima-(\d+)$', multiLine: true).allMatches(r).map((m) => int.parse(m[1]!)));
+      cursore = campo(r, 'cursor');
+      if (campo(r, 'more_lines') == null) break;
+    }
+    expect(numeri, [for (var i = 1; i <= 300; i++) i]);
+
+    // Solo il seguito, e un comando che si vede si legge com'è.
+    await digita(term, 'echo novita-\$((6*7))');
+    await attendiTesto(term, 'novita-42');
+    var r = await leggi('read_scrollback', {'cursor': cursore});
+    expect(r, contains('echo novita-\$((6*7))'));
+    expect(r, contains('novita-42'));
+    expect(r, isNot(contains('prima-300')));
+
+    // La password usata per entrare, stampata da un comando.
+    await digita(term, "read -s segreto; echo \"[\$segreto]\"; echo fine-\$((1+1))");
+    await t.pump(const Duration(milliseconds: 300));
+    term.paste(PredefinitiSsh.password);
+    term.keyInput(TerminalKey.enter);
+    await attendiTesto(term, 'fine-2');
+    expect(term.buffer.getText(), contains('[${PredefinitiSsh.password}]'), reason: 'sullo schermo c\'è');
+    r = await leggi('read_screen');
+    expect(r, isNot(contains(PredefinitiSsh.password)));
+    expect(r, contains('[[nascosto]]'));
+
+    // Digitate senza eco, piano e in fretta: la risposta non le contiene nemmeno se poi si stampano,
+    // spezzate dal bordo dello schermo comprese.
+    for (final (i, ms) in [120, 1].indexed) {
+      final valore = 'VALORE-MARCATO-$i';
+      await digita(
+        term,
+        "read -s -p 'Pass''word: ' x; echo; echo giro-\$((0+$i)):\$x; "
+        "printf '%*s%s\\n' \$((COLUMNS-5)) '' \"\$x\"; echo fine-giro-\$((0+$i))",
+      );
+      await attendiTesto(term, 'Password: ');
+      await t.pump(const Duration(milliseconds: 200));
+      await digita(term, valore, millisecondi: ms);
+      await attendiTesto(term, RegExp('^fine-giro-$i', multiLine: true));
+      expect(term.buffer.getText(), contains(valore));
+      r = await leggi('read_screen');
+      expect(r.replaceAll('\n', ''), isNot(contains(valore)));
+      expect(r, contains('giro-$i:[nascosto]'));
+      // Il comando, digitato dove si vede, non è finito tra i segreti.
+      expect(r, contains("read -s -p 'Pass''word: ' x"));
+      term.textInput('\x0c');
+      await t.pump(const Duration(milliseconds: 300));
+    }
+    // Una copia della scheda usa la stessa connessione: conosce gli stessi segreti ma va collegata.
+    await menuScheda('uno', 'Duplica');
+    await attendi(() => k('scheda:uno (2)').evaluate().isNotEmpty, 'scheda nuova');
+    await attendi(() => terminale(1).buffer.getText().contains('\$'), 'seconda shell');
+    expect(k('ai:uno (2)'), findsNothing);
+    await menuScheda('uno (2)', 'ai');
+    final prima = id;
+    id = (await client.elenco(t)).finestre['uno (2)']!;
+    await digita(terminale(1), "read x; echo \"[\$x]\"; echo fine-\$((1+2))");
+    await t.pump(const Duration(milliseconds: 300));
+    terminale(1).paste('${PredefinitiSsh.password}\r');
+    await attendiTesto(terminale(1), 'fine-3');
+    r = await leggi('read_screen');
+    expect(r, isNot(contains(PredefinitiSsh.password)));
+    id = prima;
+
+    // Programma a tutto schermo.
+    await t.tap(k('scheda:uno'));
+    await calma();
+    await digita(term, "printf '\\033[?1049h\\033[Htutto-schermo'; read -n1; printf '\\033[?1049l'");
+    await attendi(() => term.isUsingAltBuffer, 'schermo alternativo');
+    r = await leggi('read_screen');
+    expect(campo(r, 'full_screen_program'), 'true');
+    expect(corpo(r), contains('tutto-schermo'));
+    expect(await leggi('read_scrollback'), isNot(contains('tutto-schermo\n')));
+    term.textInput('q');
+    await attendi(() => !term.isUsingAltBuffer, 'schermo normale');
+
+    // Scheda bloccata: non si legge finché non si sblocca.
+    await menuScheda('uno', 'blocca-sessione');
+    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'password del blocco');
+    await t.enterText(k('blocco:password'), 'temp-1');
+    await t.enterText(k('blocco:ripeti'), 'temp-1');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('bloccata:uno').evaluate().isNotEmpty, 'scheda bloccata');
+    var bloccata = await client.chiama(t, 'read_screen', con: {'window_id': id});
+    expect(bloccata.errore, isTrue);
+    expect(bloccata.testo, contains('bloccata'));
+
+    // Tutta l'app.
+    await calma();
+    await tocca('menu:Strumenti');
+    await tocca('menu:Blocca app');
+    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'password del blocco dell\'app');
+    await t.enterText(k('blocco:password'), 'temp-2');
+    await t.enterText(k('blocco:ripeti'), 'temp-2');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('sblocco:app').evaluate().isNotEmpty, 'app bloccata');
+    bloccata = await client.chiama(t, 'list_sessions');
+    expect(bloccata.errore, isTrue);
+    expect(bloccata.testo, contains('OpenSessionForge è bloccata'));
+  }, skip: pontePerProve.isEmpty || PredefinitiSsh.impronta.isEmpty);
+}

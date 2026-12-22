@@ -4,6 +4,7 @@ pub mod blocco;
 pub mod esporta;
 pub mod esterni;
 pub mod hello;
+pub mod mcp;
 pub mod passi;
 pub mod rdp;
 pub mod sftp;

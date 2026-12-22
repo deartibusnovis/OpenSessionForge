@@ -19,9 +19,10 @@ use crate::cestino::Eliminato;
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
 /// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede, la 6 l'area di lavoro
-/// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08), la 9 il cestino. Ogni numero e' di una sola aggiunta:
+/// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08), la 9 il cestino, la 10 l'accesso degli
+/// agenti AI (R17). Ogni numero e' di una sola aggiunta:
 /// un'app che non la conosce rifiuta il file.
-pub const VERSIONE: u32 = 9;
+pub const VERSIONE: u32 = 10;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -132,7 +133,10 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
-    let versione = if !cestino.is_empty() || !tolti.is_empty() {
+    let nel_cestino = |p: Proprieta| cestino.iter().any(|e| !e.nodo.impostazione(p).eredita());
+    let versione = if usa(Proprieta::AccessoAi) || nel_cestino(Proprieta::AccessoAi) {
+        10
+    } else if !cestino.is_empty() || !tolti.is_empty() {
         9
     } else if nodi.iter().any(|n| n.tipo == Tipo::Sessione(Protocollo::Sftp)) {
         8

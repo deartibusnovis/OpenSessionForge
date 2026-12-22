@@ -54,13 +54,17 @@ Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole
 
 ## Accesso per agenti AI (R17)
 
-Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
+Il crate `mcp/` (`osf-mcp`) espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
 
-- Trasporto: l'app ascolta su una named pipe Windows (socket Unix altrove) accessibile al solo utente. Un piccolo eseguibile `osf-mcp` fa da ponte stdio, così i client MCP (Claude Code, Claude Desktop) lo avviano come un normale server locale. Nessuna porta TCP aperta.
-- Abbinamento: al primo collegamento l'app mostra il nome del client e chiede conferma; il token emesso si revoca dalle impostazioni.
-- Strumenti: `list_sessions`, `open_session`, `read_screen`, `read_scrollback` (con cursore), `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Le risposte usano gli id stabili di sessione e finestra.
-- Filtro dei segreti: il terminale marca le regioni digitate con eco disattivato e i passi Expect/Send nascosti; il modulo le sostituisce con un segnaposto prima di rispondere.
-- Consenso e audit: livello risolto come le altre proprietà R02 (globale, cartella, sessione), con la finestra aperta che può solo restringerlo; ogni `send_input` passa da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi viene scritto nel log di audit.
+**Tappa 1, sola lettura (0.1.36):**
+
+- Trasporto: l'app ascolta su una named pipe Windows (socket Unix altrove) accessibile al solo utente, con un nome casuale a ogni avvio. L'eseguibile `osf-mcp` fa da ponte stdio, così i client MCP (Claude Code, Claude Desktop) lo avviano come un normale server locale. Nessuna porta TCP aperta. Il ponte parla sia la revisione MCP 2026-07-28, senza stato, sia le precedenti con `initialize`.
+- Abbinamento: al primo collegamento l'app mostra il nome dichiarato dal client e chiede conferma. Il token lo genera il ponte e resta tra i dati dell'utente; l'app ne conserva solo l'impronta SHA-256 e lo revoca dalla finestra Agenti AI.
+- Strumenti: `list_sessions`, `read_screen`, `read_scrollback` con cursore. Gli id delle finestre cambiano a ogni avvio dell'app.
+- Consenso: proprietà ereditabile «accesso AI» (R02), consenso globale con la password principale, scelta della singola finestra. L'interfaccia lo ricalcola a ogni richiesta; il server controlla abbinamento e blocco (R15) prima e dopo ogni lettura.
+- Filtro dei segreti, prima che il testo lasci l'app: password e passphrase dell'accesso, risposte senza eco e segreti dei passi arrivano da Rust; ciò che si digita senza eco si riconosce confrontando i tasti con lo schermo. Di ogni segreto si tengono solo lunghezza e impronta con chiave casuale. Limiti in [mcp/README.md](mcp/README.md#limiti).
+
+**Tappa 2, da approvare:** `open_session`, `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Ogni invio passerà da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi verrà scritto nel log di audit.
 
 ## Passaggio delle sessioni a mobile (R18)
 

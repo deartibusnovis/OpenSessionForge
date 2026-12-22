@@ -31,6 +31,11 @@ impl Segreto {
     fn esponi(&self) -> &str {
         &self.0
     }
+
+    /// Presta il valore a `f`, per esempio per riconoscerlo nell'output.
+    pub fn con<T>(&self, f: impl FnOnce(&str) -> T) -> T {
+        f(&self.0)
+    }
 }
 
 impl fmt::Debug for Segreto {
