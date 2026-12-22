@@ -115,6 +115,20 @@ fn testo(t: Option<Testo>) -> String {
     }
 }
 
+/// In Dashlane il titolo e' facoltativo: al suo posto il sito, o l'utente. Del sito solo l'host,
+/// perche' il titolo resta nel collegamento e un URL puo' contenere altro.
+fn titolo(titolo: &str, url: &str, utente: &str) -> String {
+    let sito = url.split_once("://").map_or(url, |(_, resto)| resto);
+    let sito = sito.split(['/', '?', '#']).next().unwrap_or_default();
+    let sito = sito.rsplit('@').next().unwrap_or_default();
+    [titolo, sito, utente]
+        .into_iter()
+        .map(str::trim)
+        .find(|t| !t.is_empty())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// `11111111-1111-1111-1111-111111111111`, senza graffe.
 fn uuid(s: &str) -> bool {
     s.len() == 36
@@ -154,11 +168,13 @@ impl VaultEsterno for Dashlane {
             .into_iter()
             .map(|c| {
                 let (login, email) = (testo(c.login), testo(c.email));
+                let utente = if login.is_empty() { email } else { login };
+                let url = testo(c.url);
                 Voce {
                     id: c.id.trim_matches(['{', '}']).to_owned(),
-                    titolo: testo(c.title),
-                    utente: if login.is_empty() { email } else { login },
-                    url: testo(c.url),
+                    titolo: titolo(&testo(c.title), &url, &utente),
+                    utente,
+                    url,
                 }
             })
             .filter(|v| uuid(&v.id))

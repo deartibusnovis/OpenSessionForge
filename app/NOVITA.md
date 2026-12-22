@@ -3,6 +3,7 @@
 - «Installa dcli»: il programma di Dashlane non va più scaricato a mano. Lo trovi in Strumenti › Vault › Dashlane, o quando colleghi una password e manca. OSF lo scarica dalle release di Dashlane solo se lo chiedi, e lo usa solo se impronta, firma e versione tornano.
 - Se avevi già indicato un dcli tuo, «Installa dcli in OSF» passa a quello nuovo: accesso a Dashlane e collegamenti restano. Il file di prima non viene toccato, puoi eliminarlo tu.
 - Quando esce un dcli nuovo OSF avvisa, e lo aggiorni dalla stessa finestra. L'avviso vale solo per quello installato da OSF e segue l'opzione degli avvisi di versione.
+- Una voce di Dashlane senza titolo si riconosce dal sito o dall'utente, invece di comparire come «». In un collegamento già fatto si legge «senza titolo»: riscegli la voce per vederne il nome.
 
 ## 0.1.32 · 2026-12-22
 

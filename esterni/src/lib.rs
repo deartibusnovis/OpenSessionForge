@@ -26,6 +26,7 @@ pub enum Stato {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Voce {
     pub id: String,
+    /// Quello della voce, altrimenti il sito o l'utente. Vuoto se mancano tutti.
     pub titolo: String,
     pub utente: String,
     pub url: String,

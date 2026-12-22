@@ -318,7 +318,7 @@ pub fn origine_password(rif: RiferimentoVault) -> Result<OriginePassword> {
             None => di(StatoOrigine::NelVault),
             Some(e) => OriginePassword {
                 stato: StatoOrigine::Dashlane,
-                voce: e.titolo.clone(),
+                voce: e.nome().to_owned(),
             },
         },
     })
@@ -437,7 +437,7 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                     ambito: ambito.to_owned(),
                     id: id.clone(),
                     passphrase: s.tipo == osf_vault::Tipo::Passphrase,
-                    esterno: s.esterno.as_ref().map(|e| e.titolo.clone()),
+                    esterno: s.esterno.as_ref().map(|e| e.nome().to_owned()),
                     approvati: s.approvati.iter().map(HostVault::da).collect(),
                 }
             })

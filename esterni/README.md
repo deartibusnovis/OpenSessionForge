@@ -18,7 +18,7 @@ Gli account Dashlane senza password principale [non sono supportati da dcli](htt
 - `dcli` si usa in sola lettura. La password principale di Dashlane non passa mai da OSF.
 - `dcli read dl://<id>/password` stampa solo la password. Mai gli appunti, che per `dcli password` sono l'uscita predefinita.
 - La ricerca usa l'uscita JSON, che contiene anche password, note e codici OTP delle voci trovate: si tengono solo
-  identificativo, titolo, utente e URL, e il resto si azzera.
+  identificativo, titolo, utente e URL, e il resto si azzera. Senza titolo si usa l'host del sito, o l'utente.
 - Gli argomenti contengono l'identificativo della voce o il testo cercato, mai un segreto.
 - `dcli` parte senza input e senza finestra, uno alla volta, con un limite di 30 secondi (60 per la sincronizzazione).
 - I messaggi d'errore non riportano mai l'output di `dcli`.

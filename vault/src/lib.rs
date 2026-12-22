@@ -98,6 +98,16 @@ pub struct Esterno {
     pub titolo: String,
 }
 
+impl Esterno {
+    /// Il titolo da mostrare. I collegamenti creati prima della 0.1.33 possono averlo vuoto.
+    pub fn nome(&self) -> &str {
+        match self.titolo.trim() {
+            "" => "senza titolo",
+            t => t,
+        }
+    }
+}
+
 /// Da dove arriva una password approvata.
 #[derive(Debug, Clone)]
 pub enum Origine {
