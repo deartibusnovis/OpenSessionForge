@@ -82,6 +82,57 @@ void main() {
     await menu(t, ['Finestra', 'vai:host-a']);
     expect(attiva(), 0);
 
+    // Doppio clic su una scheda: chiede se duplicarla o chiuderla. Due clic lenti non bastano.
+    // Conta quando si e' premuto, non quando l'app risponde: qui l'app resta ferma tra i due clic.
+    var orario = const Duration(seconds: 1);
+    Future<void> clic(String scheda, {int volte = 2}) async {
+      orario += const Duration(seconds: 1);
+      for (var n = 0; n < volte; n++) {
+        final g = await t.createGesture();
+        final dove = t.getCenter(find.descendant(of: find.byKey(Key('scheda:$scheda')), matching: find.text(scheda)));
+        await g.down(dove, timeStamp: orario);
+        await g.up(timeStamp: orario + const Duration(milliseconds: 40));
+        orario += const Duration(milliseconds: 150);
+        await t.pump(const Duration(milliseconds: 50));
+        if (n == 0) sleep(const Duration(milliseconds: 400));
+      }
+      await t.pump(const Duration(seconds: 1));
+    }
+
+    Future<void> doppioClic(String testo) async {
+      await menu(t, ['Strumenti', 'Opzioni...']);
+      await t.tap(find.byKey(const Key('opzione:doppio-clic')));
+      await t.pumpAndSettle();
+      await t.tap(find.text(testo).last);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('opzioni:salva')));
+      await t.pumpAndSettle();
+    }
+
+    final duplica = find.byKey(const Key('scheda-menu:Duplica'));
+    await clic('host-a (2)', volte: 1);
+    expect(attiva(), 1);
+    await clic('host-a (2)', volte: 1);
+    expect(duplica, findsNothing);
+    await clic('host-a (2)');
+    await t.tap(duplica);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('scheda:host-a (3)')), findsOneWidget);
+    await clic('host-a (3)');
+    await t.tap(find.byKey(const Key('scheda-menu:Chiudi')));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('scheda:host-a (3)')), findsNothing);
+    // Scelta fissa in Opzioni: nessun popup.
+    await doppioClic('Duplica la scheda');
+    await clic('host-a');
+    expect(duplica, findsNothing);
+    expect(find.byKey(const Key('scheda:host-a (3)')), findsOneWidget);
+    await doppioClic('Chiudi la scheda');
+    await clic('host-a (3)');
+    expect(find.byKey(const Key('scheda:host-a (3)')), findsNothing);
+    expect(File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync(), contains('"doppioClic":"chiudi"'));
+    await menu(t, ['Finestra', 'vai:host-a']);
+
     // Opzione spenta: chiudere l'ultima scheda lascia aperta l'app.
     await menu(t, ['Schede', 'Chiudi le altre']);
     expect(find.byKey(const Key('scheda:host-a (2)')), findsNothing);

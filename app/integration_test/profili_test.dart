@@ -9,6 +9,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
 /// USERNAME cifrato sintetico di lab/.../Cifrato.xcrf: non deve finire nei profili.
@@ -96,6 +97,79 @@ void main() {
     expect(json.toLowerCase(), isNot(contains("segreto")));
     expect(json, isNot(contains(utenteCifrato)));
     expect(json.toLowerCase(), isNot(contains('passphrase')));
+
+    // Scelta del profilo: utente e tipo di accesso di ognuno, cosa si eredita, ricerca.
+    String? testo(String chiave) => t.widget<Text>(find.byKey(Key(chiave))).data;
+    String nota(String chiave) => (t.widget<ListTile>(find.byKey(Key(chiave))).subtitle! as Text).data!;
+    const host = 'Azienda/Linux/Produzione/host-b';
+    for (final p in ['Azienda', 'Azienda/Linux', 'Azienda/Linux/Produzione', host]) {
+      if (find.byKey(const Key('nodo:$host')).evaluate().isNotEmpty && p != host) continue;
+      await t.ensureVisible(find.byKey(Key('nodo:$p')));
+      await t.tap(find.byKey(Key('nodo:$p')));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+    expect(testo('valore:$host:profilo'), 'Lab P');
+    expect(testo('accesso:$host'), 'lab-admin · Chiave privata');
+    await t.tap(find.byKey(const Key('modifica:profilo')));
+    await t.pumpAndSettle();
+    expect(nota('scelta-profilo-eredita'), 'Lab P (lab-admin · Chiave privata), da Azienda');
+    expect(nota('scelta-profilo:Lab P'), 'lab-admin · Chiave privata');
+    expect(nota('scelta-profilo:Cifrato'), contains("manca l'utente"));
+    await scrivi(t, 'cerca-profilo', 'chiave');
+    expect(find.byKey(const Key('scelta-profilo:Lab P')), findsOneWidget);
+    expect(find.byKey(const Key('scelta-profilo-eredita')), findsNothing);
+    await scrivi(t, 'cerca-profilo', 'inesistente');
+    expect(find.text('Nessun profilo trovato.'), findsOneWidget);
+    await scrivi(t, 'cerca-profilo', '');
+
+    // Un profilo creato da qui diventa la scelta, e nelle proprietà si legge come si accede.
+    await t.tap(find.byKey(const Key('scelta-profilo-nuovo')));
+    await t.pumpAndSettle();
+    await scrivi(t, 'profilo:nome', 'Con password');
+    await scrivi(t, 'profilo:utente', 'lab-user');
+    await t.tap(find.byKey(const Key('profilo:salva')));
+    await t.pumpAndSettle();
+    expect(t.widget<ListTile>(find.byKey(const Key('scelta-profilo:Con password'))).selected, isTrue);
+    await t.tap(find.byKey(const Key('vai-anteprima')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('applica')));
+    await t.pumpAndSettle();
+    expect(testo('valore:$host:profilo'), 'Con password');
+    expect(testo('accesso:$host'), 'lab-user · Password');
+
+    // A vault aperto si vede quali password sono salvate; a vault bloccato si dice che non si sa.
+    await creaVault(archivio: archivio, principale: 'principale sintetica di prova');
+    await salvaNelVault(
+      rif: RiferimentoVault(archivio: archivio, profilo: 'Con password', sessione: ''),
+      passphrase: false,
+      segreto: 'segreto sintetico',
+      approvati: const [],
+    );
+    for (final aperto in [true, false]) {
+      if (!aperto) bloccaVault();
+      await t.tap(find.byKey(const Key('modifica:profilo')));
+      await t.pumpAndSettle();
+      final riga = nota('scelta-profilo:Con password');
+      expect(riga, aperto ? 'lab-user · Password · password nel vault' : 'lab-user · Password');
+      expect(find.textContaining('Vault bloccato'), aperto ? findsNothing : findsOneWidget);
+      await t.tap(find.text('Annulla'));
+      await t.pumpAndSettle();
+    }
+
+    // «Nessun profilo» disattiva anche quello ereditato; «Eredita» lo riporta.
+    for (final (scelta, valore) in [('scelta-profilo-nessuno', '—'), ('scelta-profilo-eredita', 'Lab P')]) {
+      await t.tap(find.byKey(const Key('modifica:profilo')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(Key(scelta)));
+      await t.tap(find.byKey(Key(scelta)));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('vai-anteprima')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('applica')));
+      await t.pumpAndSettle();
+      expect(testo('valore:$host:profilo'), valore);
+    }
 
     // La rinomina e' salvata nell'archivio e i dati di connessione arrivano dal profilo.
     final a = Archivio.caricaLocale(percorso: archivio)!;

@@ -8,7 +8,19 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.6';
+const versioneApp = '0.1.7';
+
+/// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
+enum DoppioClic {
+  chiedi('Chiedi ogni volta'),
+  duplica('Duplica la scheda'),
+  chiudi('Chiudi la scheda');
+
+  const DoppioClic(this.testo);
+  final String testo;
+}
+
+typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -82,27 +94,40 @@ class BarraMenu extends StatelessWidget {
 }
 
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
-Future<bool?> chiediOpzioni(BuildContext context, {required bool chiudiConUltima}) {
-  var scelta = chiudiConUltima;
-  return showDialog<bool>(
+Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
+  var scelta = attuali;
+  return showDialog<Opzioni>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 240,
+        altezza: 330,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
         contenuto: SingleChildScrollView(
-          child: CheckboxListTile(
-            key: const Key('opzione:chiudi-con-ultima'),
-            value: scelta,
-            onChanged: (v) => aggiorna(() => scelta = v ?? false),
-            controlAffinity: ListTileControlAffinity.leading,
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
-            subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CheckboxListTile(
+                key: const Key('opzione:chiudi-con-ultima'),
+                value: scelta.chiudiConUltima,
+                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: v ?? false, doppioClic: scelta.doppioClic)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
+                subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<DoppioClic>(
+                key: const Key('opzione:doppio-clic'),
+                initialValue: scelta.doppioClic,
+                decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
+                items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
+                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: scelta.chiudiConUltima, doppioClic: v!)),
+              ),
+            ],
           ),
         ),
         azioni: [
@@ -134,6 +159,7 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Ctrl+rotella', 'Dimensione del carattere della scheda'),
           ('Ctrl+0', 'Dimensione normale del carattere'),
           ('Ctrl+Tab, Ctrl+Maiusc+Tab', 'Scheda successiva, precedente'),
+          ('Doppio clic sulla scheda', 'Duplica o chiudi (si sceglie in Opzioni)'),
           ('Ctrl+Maiusc+D', 'Duplica la scheda'),
           ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
           ('Ctrl+Maiusc+B', 'Mostra o nascondi l\'albero'),

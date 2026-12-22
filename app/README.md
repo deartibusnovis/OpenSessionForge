@@ -72,6 +72,15 @@ i tasti vanno tutti al desktop remoto. «Chiudi tutte» e
 «Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
 
+Dalla 0.1.7 il doppio clic su una scheda chiede se duplicarla o chiuderla; in Opzioni si può fissare una delle
+due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) riapre la stessa sessione con una
+connessione nuova.
+
+La proprietà «profilo» si sceglie da un elenco con ricerca: ogni riga dice utente, tipo di accesso (password,
+chiave privata, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale
+profilo arriverebbe e da quale cartella, «Nessun profilo» disattiva anche quello ereditato; da lì si crea o si
+modifica un profilo. Utente e tipo di accesso compaiono anche nelle proprietà, sotto il nome.
+
 ## Registrazione dell'output (0.1.5)
 
 Schede › Registra output, o il tasto destro su una scheda SSH collegata: si sceglie il file (proposti nome,

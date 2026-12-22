@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -17,6 +18,7 @@ import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/profili.dart';
+import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
@@ -74,6 +76,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   late final TextEditingController _percorso = TextEditingController(text: widget.percorsoIniziale);
   Archivio? _archivio;
   List<VoceAlbero> _voci = const [];
+
+  /// Profili per nome, per mostrarne utente e tipo di accesso nelle proprietà.
+  Map<String, ProfiloAuth> _noti = const {};
   List<String> _rapporto = const [];
   String? _errore;
   VoceAlbero? _selezionata;
@@ -95,6 +100,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
   bool _chiudiConUltima = false;
+
+  /// Opzione: effetto del doppio clic su una scheda.
+  DoppioClic _doppioClic = DoppioClic.chiedi;
+
+  /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
+  /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
+  (_Scheda, Duration)? _ultimoClic;
+
+  /// Istante del sistema in cui si e' premuto il mouse: se l'app e' lenta a ridisegnare, due clic
+  /// ravvicinati restano ravvicinati.
+  Duration _premuto = Duration.zero;
   late final AppLifecycleListener _cicloVita;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
@@ -222,13 +238,39 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Menu del tasto destro su una scheda.
-  Future<void> _menuScheda(_Scheda s, Offset dove) async {
-    final voci = [
-      _voceRegistra(s),
-      VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
-      VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
-      VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
-    ];
+  Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
+    _voceRegistra(s),
+    VoceMenu('Duplica', azione: () => _duplicaScheda(s)),
+    VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
+    VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
+    VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
+  ]);
+
+  /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
+  void _clicScheda(_Scheda s, Offset dove) {
+    final (ora, prima) = (_premuto, _ultimoClic);
+    _vaiAScheda(_schede.indexOf(s));
+    if (prima == null || prima.$1 != s || ora - prima.$2 > kDoubleTapTimeout) {
+      _ultimoClic = (s, ora);
+      return;
+    }
+    _ultimoClic = null;
+    void chiudi() => _chiudiScheda(_schede.indexOf(s));
+    switch (_doppioClic) {
+      case DoppioClic.duplica:
+        _duplicaScheda(s);
+      case DoppioClic.chiudi:
+        chiudi();
+      case DoppioClic.chiedi:
+        _mostraVoci(s, dove, [
+          VoceMenu('Duplica', azione: () => _duplicaScheda(s)),
+          VoceMenu('Chiudi', azione: chiudi),
+        ]);
+    }
+  }
+
+  /// Menu a comparsa su una scheda; la scelta vale solo se la scheda e' ancora aperta.
+  Future<void> _mostraVoci(_Scheda s, Offset dove, List<VoceMenu> voci) async {
     final scelta = await showMenu<VoceMenu>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
@@ -342,19 +384,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   });
 
-  void _duplicaScheda() {
-    final percorso = _schede[_attiva].percorso;
+  void _duplicaScheda([_Scheda? s]) {
+    final percorso = (s ?? _schede[_attiva]).percorso;
     for (final v in _voci) {
       if (v.percorso == percorso) return _apri(v);
     }
+    _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
   }
 
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
   Future<void> _opzioni() async {
-    final scelta = await chiediOpzioni(context, chiudiConUltima: _chiudiConUltima);
+    final scelta = await chiediOpzioni(context, (chiudiConUltima: _chiudiConUltima, doppioClic: _doppioClic));
     if (scelta == null || !mounted) return;
-    setState(() => _chiudiConUltima = scelta);
+    setState(() {
+      _chiudiConUltima = scelta.chiudiConUltima;
+      _doppioClic = scelta.doppioClic;
+    });
     _salvaUi();
   }
 
@@ -527,50 +573,58 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       return Material(
         key: Key('scheda:${sc.titolo}'),
         color: attiva ? Osf.centro : Colors.transparent,
-        child: InkWell(
-          onTap: () => _vaiAScheda(i),
-          onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.only(left: 4, right: 12),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
-                right: const BorderSide(color: Osf.bordo),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  key: Key('chiudi:${sc.titolo}'),
-                  tooltip: 'Chiudi',
-                  iconSize: 14,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.close),
-                  onPressed: () => _chiudiScheda(i),
+        child: Listener(
+          onPointerDown: (e) => _premuto = e.timeStamp,
+          child: InkWell(
+            onTapUp: (e) => _clicScheda(sc, e.globalPosition),
+            onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.only(left: 4, right: 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
+                  right: const BorderSide(color: Osf.bordo),
                 ),
-                const SizedBox(width: 4),
-                if (sc.comandi?.registrazione.value case final file?)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Tooltip(
-                      message: 'Registrazione in corso: $file',
-                      child: Icon(Icons.circle, key: Key('in-registrazione:${sc.titolo}'), size: 10, color: Osf.errore),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: Key('chiudi:${sc.titolo}'),
+                    tooltip: 'Chiudi',
+                    iconSize: 14,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => _chiudiScheda(i),
+                  ),
+                  const SizedBox(width: 4),
+                  if (sc.comandi?.registrazione.value case final file?)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Tooltip(
+                        message: 'Registrazione in corso: $file',
+                        child: Icon(
+                          Icons.circle,
+                          key: Key('in-registrazione:${sc.titolo}'),
+                          size: 10,
+                          color: Osf.errore,
+                        ),
+                      ),
+                    ),
+                  Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      sc.titolo,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
                     ),
                   ),
-                Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    sc.titolo,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -594,6 +648,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
     vaultCambiato.addListener(_aggiornaVault);
+    profiliCambiati.addListener(_rileggi);
     ascoltaBloccoDiSistema();
     // La x della finestra: prima di uscire si chiudono i file delle registrazioni.
     _cicloVita = AppLifecycleListener(
@@ -615,6 +670,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_scorciatoia);
     vaultCambiato.removeListener(_aggiornaVault);
+    profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
     super.dispose();
   }
@@ -631,6 +687,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraAlbero = dati['albero'] as bool? ?? true;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
+      _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
@@ -653,6 +710,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
           'chiudiConUltima': _chiudiConUltima,
+          'doppioClic': _doppioClic.name,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
@@ -693,6 +751,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _mostra(Archivio a) {
     _archivio = a;
     _voci = a.voci();
+    _leggiProfili(a);
     _caricaUi();
     _rapporto = a.rapporto();
     _errore = null;
@@ -793,64 +852,46 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (a == null) return;
     final attuale = voce.proprieta.firstWhere((p) => p.nome == proprieta);
     final campo = TextEditingController(text: attuale.locale ? attuale.valore ?? '' : '');
-    var suggeriti = <String>[];
-    if (proprieta == 'profilo') {
-      try {
-        suggeriti = [for (final p in a.profili(archivio: widget.percorsoArchivio)) p.nome];
-      } catch (_) {}
-    }
     // null = eredita; '' = disattiva; altro = valore
-    final scelta = await showDialog<_Scelta>(
-      context: context,
-      builder: (ctx) => FinestraRidimensionabile(
-        chiave: 'modifica-valore',
-        larghezza: 460,
-        altezza: 320,
-        larghezzaMin: 360,
-        altezzaMin: 220,
-        titolo: Text('$proprieta su ${voce.percorso}'),
-        contenuto: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 4),
-              TextField(
-                key: const Key('campo-valore'),
-                controller: campo,
-                decoration: const InputDecoration(
-                  labelText: 'Nuovo valore',
-                  helperText: 'Vuoto = disattiva esplicitamente',
+    final scelta = proprieta == 'profilo'
+        ? await _scegliProfilo(a, voce)
+        : await showDialog<_Scelta>(
+            context: context,
+            builder: (ctx) => FinestraRidimensionabile(
+              chiave: 'modifica-valore',
+              larghezza: 460,
+              altezza: 320,
+              larghezzaMin: 360,
+              altezzaMin: 220,
+              titolo: Text('$proprieta su ${voce.percorso}'),
+              contenuto: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 4),
+                    TextField(
+                      key: const Key('campo-valore'),
+                      controller: campo,
+                      decoration: const InputDecoration(
+                        labelText: 'Nuovo valore',
+                        helperText: 'Vuoto = disattiva esplicitamente',
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              if (suggeriti.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: 420,
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final n in suggeriti)
-                        ActionChip(key: Key('suggerito:$n'), label: Text(n), onPressed: () => campo.text = n),
-                    ],
-                  ),
+              azioni: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+                TextButton(onPressed: () => Navigator.pop(ctx, const _Scelta(null)), child: const Text('Eredita')),
+                FilledButton(
+                  key: const Key('vai-anteprima'),
+                  onPressed: () => Navigator.pop(ctx, _Scelta(campo.text)),
+                  child: const Text('Anteprima'),
                 ),
               ],
-            ],
-          ),
-        ),
-        azioni: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          TextButton(onPressed: () => Navigator.pop(ctx, const _Scelta(null)), child: const Text('Eredita')),
-          FilledButton(
-            key: const Key('vai-anteprima'),
-            onPressed: () => Navigator.pop(ctx, _Scelta(campo.text)),
-            child: const Text('Anteprima'),
-          ),
-        ],
-      ),
-    );
+            ),
+          );
     if (scelta == null || !mounted) return;
 
     final portata = await _chiediPortata(a, voce, proprieta, scelta.valore);
@@ -866,6 +907,31 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _voci = a.voci();
       _selezionata = _voci.firstWhere((v) => v.percorso == voce.percorso);
     });
+  }
+
+  Future<_Scelta?> _scegliProfilo(Archivio a, VoceAlbero voce) async {
+    final s = await scegliProfilo(context, archivio: a, percorsoArchivio: widget.percorsoArchivio, voce: voce);
+    return s == null ? null : _Scelta(s.valore);
+  }
+
+  /// Rilegge albero e profili dopo una modifica ai profili: una rinomina cambia anche l'albero.
+  void _rileggi() {
+    final a = _archivio;
+    if (a == null || !mounted) return;
+    setState(() {
+      _voci = a.voci();
+      _leggiProfili(a);
+      final sel = _selezionata?.percorso;
+      _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
+    });
+  }
+
+  void _leggiProfili(Archivio a) {
+    try {
+      _noti = {for (final p in a.profili(archivio: widget.percorsoArchivio)) p.nome: p};
+    } catch (_) {
+      _noti = const {};
+    }
   }
 
   /// Anteprima delle variazioni. Su una cartella chiede anche fin dove propagare: chi non ha un
@@ -1209,14 +1275,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   Future<void> _profili(Archivio a) async {
-    if (await gestisciProfili(context, a, widget.percorsoArchivio) && mounted) {
-      // Una rinomina cambia i valori nell'albero.
-      setState(() {
-        _voci = a.voci();
-        final sel = _selezionata?.percorso;
-        _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
-      });
-    }
+    if (await gestisciProfili(context, a, widget.percorsoArchivio)) _rileggi();
   }
 
   void _pannelli({bool? albero, bool? proprieta}) {
@@ -1622,25 +1681,34 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text(p.nome, style: const TextStyle(fontSize: 11.5, color: Osf.tenue)),
-                    if (p.locale && !v.cartella) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(color: Osf.sovrascritto, shape: BoxShape.circle),
-                      ),
-                    ],
-                  ],
-                ),
+                Text(p.nome, style: const TextStyle(fontSize: 11.5, color: Osf.tenue)),
                 const SizedBox(height: 2),
                 Text(
                   p.valore ?? '—',
                   key: Key('valore:${v.percorso}:${p.nome}'),
                   style: TextStyle(fontFamily: Osf.mono, fontSize: 12.5, color: nonApplicabile ? Osf.tenue : Osf.testo),
                 ),
+                if (p.nome == 'profilo')
+                  if (_noti[p.valore] case final profilo?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Row(
+                        children: [
+                          Icon(iconaMetodo(profilo.metodo), size: 13, color: Osf.attenuato),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              descriviProfilo(profilo),
+                              key: Key('accesso:${v.percorso}'),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: profilo.manca.isEmpty ? Osf.attenuato : Osf.sovrascritto,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 const SizedBox(height: 4),
                 Etichetta(etichetta, key: Key('origine:${v.percorso}:${p.nome}'), colore: colore, sfondo: sfondo),
               ],
