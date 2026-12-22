@@ -32,6 +32,22 @@ bool FlutterWindow::OnCreate() {
       std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
           flutter_controller_->engine()->messenger(), "osf/sistema",
           &flutter::StandardMethodCodec::GetInstance());
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "osf/finestra",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        const auto* full_screen = std::get_if<bool>(call.arguments());
+        if (call.method_name() != "schermoIntero" || !full_screen) {
+          result->NotImplemented();
+          return;
+        }
+        SetFullScreen(*full_screen);
+        result->Success();
+      });
   WTSRegisterSessionNotification(GetHandle(), NOTIFY_FOR_THIS_SESSION);
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
@@ -50,11 +66,42 @@ bool FlutterWindow::OnCreate() {
 void FlutterWindow::OnDestroy() {
   WTSUnRegisterSessionNotification(GetHandle());
   system_channel_ = nullptr;
+  window_channel_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
 
   Win32Window::OnDestroy();
+}
+
+void FlutterWindow::SetFullScreen(bool full_screen) {
+  HWND window = GetHandle();
+  if (!window || full_screen == full_screen_) {
+    return;
+  }
+  if (full_screen) {
+    MONITORINFO monitor = {sizeof(MONITORINFO)};
+    placement_before_.length = sizeof(WINDOWPLACEMENT);
+    if (!GetWindowPlacement(window, &placement_before_) ||
+        !GetMonitorInfo(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST),
+                        &monitor)) {
+      return;
+    }
+    style_before_ = GetWindowLongPtr(window, GWL_STYLE);
+    SetWindowLongPtr(
+        window, GWL_STYLE,
+        style_before_ & ~static_cast<LONG_PTR>(WS_OVERLAPPEDWINDOW));
+    const RECT& area = monitor.rcMonitor;
+    SetWindowPos(window, HWND_TOP, area.left, area.top, area.right - area.left,
+                 area.bottom - area.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+  } else {
+    SetWindowLongPtr(window, GWL_STYLE, style_before_);
+    SetWindowPlacement(window, &placement_before_);
+    SetWindowPos(window, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                     SWP_FRAMECHANGED);
+  }
+  full_screen_ = full_screen;
 }
 
 LRESULT

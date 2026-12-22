@@ -5,6 +5,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
@@ -37,6 +38,25 @@ final scChiudi = _ctrlMaiusc(LogicalKeyboardKey.keyW);
 final scCopia = _ctrlMaiusc(LogicalKeyboardKey.keyC);
 final scIncolla = _ctrlMaiusc(LogicalKeyboardKey.keyV);
 final scTutto = _ctrlMaiusc(LogicalKeyboardKey.keyA);
+final scDividiDestra = _ctrlMaiusc(LogicalKeyboardKey.keyE);
+final scDividiSotto = _ctrlMaiusc(LogicalKeyboardKey.keyO);
+final scGriglia = _ctrlMaiusc(LogicalKeyboardKey.keyG);
+final scInteroApp = _ctrlMaiusc(LogicalKeyboardKey.f11);
+final scInteroSessione = _ctrlMaiusc(LogicalKeyboardKey.enter);
+
+const _frecce = {
+  Lato.sinistra: LogicalKeyboardKey.arrowLeft,
+  Lato.destra: LogicalKeyboardKey.arrowRight,
+  Lato.sopra: LogicalKeyboardKey.arrowUp,
+  Lato.sotto: LogicalKeyboardKey.arrowDown,
+};
+
+/// Passa al riquadro accanto; con Alt sposta il divisore.
+final scRiquadro = {for (final MapEntry(:key, :value) in _frecce.entries) key: _ctrlMaiusc(value)};
+final scMisura = {
+  for (final MapEntry(:key, :value) in _frecce.entries)
+    key: SingleActivator(value, control: true, shift: true, alt: true),
+};
 const scSuccessiva = SingleActivator(LogicalKeyboardKey.tab, control: true);
 const scPrecedente = SingleActivator(LogicalKeyboardKey.tab, control: true, shift: true);
 const scZoomNormale = SingleActivator(LogicalKeyboardKey.digit0, control: true);
@@ -209,6 +229,13 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Doppio clic sulla scheda', 'Duplica o chiudi (si sceglie in Opzioni)'),
           ('Ctrl+Maiusc+D', 'Duplica la scheda'),
           ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
+          ('Ctrl+Maiusc+E', 'Dividi a destra'),
+          ('Ctrl+Maiusc+O', 'Dividi sotto'),
+          ('Ctrl+Maiusc+G', 'Griglia di tutte le schede'),
+          ('Ctrl+Maiusc+frecce', 'Passa al riquadro accanto'),
+          ('Ctrl+Maiusc+Alt+frecce', 'Sposta il divisore del riquadro'),
+          ('Ctrl+Maiusc+F11', 'Schermo intero di tutta l\'app, e uscita'),
+          ('Ctrl+Maiusc+Invio', 'Schermo intero della sessione, e uscita'),
           ('Ctrl+Maiusc+B', 'Mostra o nascondi l\'albero'),
           ('Ctrl+Maiusc+P', 'Profili di autenticazione'),
         ])
@@ -227,7 +254,8 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ),
         const SizedBox(height: 8),
         const Text(
-          'Le altre combinazioni arrivano al server. In una scheda RDP attiva ci arrivano tutte: lì si usano i menu.',
+          'Le altre combinazioni arrivano al server. In una scheda RDP attiva ci arrivano tutte, '
+          'tranne le due dello schermo intero: lì si usano i menu.',
           style: TextStyle(color: Osf.tenue, fontSize: 12),
         ),
       ],

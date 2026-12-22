@@ -26,6 +26,9 @@ import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/riepilogo.dart';
+import 'package:osf_app/riquadri.dart';
+import 'package:osf_app/schermo_intero.dart';
+import 'package:osf_app/vista.dart';
 import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/tema.dart';
@@ -94,9 +97,30 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Cartelle aperte nell'albero, ricordate in `ui.json` accanto all'archivio.
   Set<String> _aperte = {};
 
-  /// Schede delle sessioni aperte e indice di quella in primo piano.
+  /// Schede delle sessioni aperte, nell'ordine della barra.
   final List<_Scheda> _schede = [];
-  int _attiva = 0;
+
+  /// Quali schede si vedono e dove; l'area e' l'ultima misurata.
+  Disposizione _vista = Disposizione();
+  Size _areaVista = const Size(800, 600);
+  final GlobalKey _chiaveVista = GlobalKey();
+
+  /// Disposizione da riaprire a richiesta: percorsi delle sessioni e proporzioni, in `ui.json`.
+  Map<String, dynamic>? _ultimaVista;
+
+  /// Le schede non si trascinano.
+  bool _schedeBloccate = false;
+  SchermoIntero? _intero;
+
+  /// Pannelli mostrati prima dello schermo intero dell'app, che li nasconde.
+  ({bool albero, bool proprieta})? _pannelliPrima;
+
+  /// Tasti gia' usati per una scorciatoia: ripetizioni e rilascio non arrivano alla sessione.
+  final Set<PhysicalKeyboardKey> _tastiUsati = {};
+
+  /// Scheda nel riquadro attivo; `null` se non ce ne sono o il riquadro e' vuoto.
+  _Scheda? get _schedaAttiva => _schede.where((s) => s.chiave == _vista.attivo.scheda).firstOrNull;
+  int get _attiva => _schede.indexWhere((s) => s.chiave == _vista.attivo.scheda);
 
   /// Ultime sessioni aperte (percorsi, la piu' recente prima), ricordate in `ui.json`.
   List<String> _recenti = [];
@@ -142,19 +166,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
   /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
-  void _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false}) {
+  /// Restituisce la chiave della scheda, `null` se non si e' aperta.
+  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false}) {
     final a = _archivio;
-    if (a == null || v.cartella) return;
+    if (a == null || v.cartella) return null;
     final DatiConnessione d;
     try {
       d = a.connessione(percorso: v.percorso, archivio: widget.percorsoArchivio);
     } catch (e) {
       _mostraErrore('$e');
-      return;
+      return null;
     }
     if (d.host.isEmpty) {
       _mostraErrore('${v.percorso}: host mancante');
-      return;
+      return null;
     }
     DatiConnessione rileggi() {
       try {
@@ -212,10 +237,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ..insert(0, v.percorso);
       if (_recenti.length > _maxRecenti) _recenti = _recenti.sublist(0, _maxRecenti);
       _selezionata = v;
-      _attiva = _schede.length - 1;
+      _vista.mostra(id);
     });
     _tastieraAllaScheda();
+    _salvaVista();
     _salvaUi();
+    return id;
   }
 
   /// Menu del tasto destro su una sessione.
@@ -298,6 +325,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
     _voceRegistra(s),
     if (s.protocollo == 'SSH') _voceRiesegui(s),
+    VoceMenu('Affianca a destra', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.destra)),
+    VoceMenu('Affianca sotto', azione: s == _schedaAttiva ? null : () => _affianca(s, Lato.sotto)),
     VoceMenu('Duplica', azione: () => _duplicaScheda(s)),
     VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
@@ -359,16 +388,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   void _chiudiScheda(int i) {
     final chiusa = _schede[i];
+    final inPrimoPiano = chiusa == _schedaAttiva;
+    if (inPrimoPiano && _intero == SchermoIntero.sessione) _schermoIntero(null);
     setState(() {
       _schede.removeAt(i);
-      if (_attiva > i || _attiva >= _schede.length) _attiva--;
-      if (_attiva < 0) _attiva = 0;
+      _vista.chiusa(chiusa.chiave);
+      _riempiVista(i);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => chiusa.fuoco.dispose());
     if (_schede.isEmpty) {
       if (_chiudiConUltima) esciApp();
     } else {
-      _attiva == i || i == _schede.length ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+      inPrimoPiano && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
     }
   }
 
@@ -403,11 +434,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     // Durante la conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
     final chiuse = daChiudere.where(_schede.contains).toList();
-    final inPrimoPiano = _schede.isEmpty ? null : _schede[_attiva];
+    final inPrimoPiano = _schedaAttiva;
+    if (chiuse.contains(inPrimoPiano) && _intero == SchermoIntero.sessione) _schermoIntero(null);
     setState(() {
       _schede.removeWhere(chiuse.contains);
-      final i = inPrimoPiano == null ? -1 : _schede.indexOf(inPrimoPiano);
-      _attiva = i < 0 ? 0 : i;
+      for (final s in chiuse) {
+        _vista.chiusa(s.chiave);
+      }
+      _riempiVista(0);
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final s in chiuse) {
@@ -416,7 +450,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
     if (_schede.isNotEmpty) {
       // Se quella in primo piano è fra le chiuse, le proprietà passano alla nuova.
-      chiuse.contains(inPrimoPiano) ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+      chiuse.contains(inPrimoPiano) && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
     } else if (chiuse.isNotEmpty && _chiudiConUltima) {
       esciApp();
     }
@@ -426,26 +460,164 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _vaiAScheda(int i) {
     if (_schede.isEmpty) return;
     setState(() {
-      _attiva = i % _schede.length;
-      for (final v in _voci) {
-        if (v.percorso == _schede[_attiva].percorso) _selezionata = v;
-      }
+      final s = _schede[i % _schede.length];
+      _vista.mostra(s.chiave);
+      _selezionaSessioneDi(s);
     });
     _tastieraAllaScheda();
   }
 
+  void _selezionaSessioneDi(_Scheda s) {
+    for (final v in _voci) {
+      if (v.percorso == s.percorso) _selezionata = v;
+    }
+  }
+
+  /// Senza divisioni non resta un riquadro vuoto finche' ci sono schede: si mostra quella che ha
+  /// preso il posto `i` nella barra.
+  void _riempiVista(int i) {
+    if (!_vista.divisa && _vista.attivo.scheda == null && _schede.isNotEmpty) {
+      _vista.mostra(_schede[i.clamp(0, _schede.length - 1)].chiave);
+    }
+  }
+
+  /// Cambia la disposizione dei riquadri, poi proprieta' e tastiera seguono quello attivo.
+  void _cambiaVista(void Function() cambia) {
+    setState(() {
+      cambia();
+      _riempiVista(0);
+      if (_schedaAttiva case final s?) _selezionaSessioneDi(s);
+    });
+    _tastieraAllaScheda();
+    _salvaVista();
+  }
+
+  /// Ricorda la disposizione da riaprire. Con meno di due sessioni visibili resta l'ultima buona,
+  /// cosi' chiudere le schede a fine lavoro non la perde.
+  void _salvaVista() {
+    if (_vista.visibili.length < 2) return;
+    final percorsi = {for (final s in _schede) s.chiave: s.percorso};
+    _ultimaVista = _vista.toJson((k) => percorsi[k]);
+    _salvaUi();
+  }
+
+  /// Divide il riquadro attivo; quello nuovo parte vuoto e propone le schede gia' aperte.
+  void _dividi(Lato lato) {
+    if (_schede.isEmpty || _intero == SchermoIntero.sessione) return;
+    if (!_vista.divisibile(_vista.attivo, lato, _areaVista)) {
+      _mostraErrore('Riquadro troppo piccolo per dividerlo ancora.');
+      return;
+    }
+    _cambiaVista(() => _vista.dividi(_vista.attivo, lato));
+  }
+
+  /// Mette una scheda accanto al riquadro attivo.
+  void _affianca(_Scheda s, Lato lato) {
+    final attivo = _vista.attivo;
+    if (attivo.scheda != null && !_vista.divisibile(attivo, lato, _areaVista)) {
+      _mostraErrore('Riquadro troppo piccolo per dividerlo ancora.');
+      return;
+    }
+    _cambiaVista(() => _vista.sposta(s.chiave, attivo, lato));
+  }
+
+  void _griglia() {
+    if (_schede.isEmpty || _intero == SchermoIntero.sessione) return;
+    _cambiaVista(() => _vista.griglia([for (final s in _schede) s.chiave], _areaVista));
+    final fuori = _schede.length - _vista.riquadri.length;
+    if (fuori > 0) {
+      _mostraErrore(
+        fuori == 1
+            ? 'Una scheda non entra nella griglia: resta nella barra.'
+            : '$fuori schede non entrano nella griglia: restano nella barra.',
+      );
+    }
+  }
+
+  void _riquadroAccanto(Lato verso) {
+    if (_vista.accanto(verso, _areaVista) case final r?) _cambiaVista(() => _vista.attivo = r);
+  }
+
+  void _ridimensiona(Lato verso) {
+    if (_vista.ridimensiona(verso, _areaVista)) {
+      setState(() {});
+      _salvaVista();
+    }
+  }
+
+  /// Riapre l'ultima disposizione: usa le schede gia' aperte e collega solo quelle che mancano.
+  void _riapriVista() {
+    final salvata = _ultimaVista;
+    if (salvata == null) return;
+    final mancanti = <String>[];
+    try {
+      final libere = [..._schede];
+      final chiavi = <String, List<String>>{};
+      for (final p in Disposizione.sessioni(salvata)) {
+        final aperta = libere.where((s) => s.percorso == p).firstOrNull;
+        libere.remove(aperta);
+        final voce = _voci.where((v) => v.percorso == p && !v.cartella).firstOrNull;
+        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce));
+        if (chiave == null) {
+          mancanti.add(p);
+        } else {
+          (chiavi[p] ??= []).add(chiave);
+        }
+      }
+      final nuova = Disposizione.daJson(salvata, (p) {
+        final k = chiavi[p];
+        return k == null || k.isEmpty ? null : k.removeAt(0);
+      });
+      if (nuova != null) _cambiaVista(() => _vista = nuova);
+    } catch (_) {
+      _mostraErrore('La disposizione salvata non si legge.');
+      return;
+    }
+    if (mancanti.isNotEmpty) _mostraErrore('Non riaperte: ${mancanti.join(', ')}');
+  }
+
+  /// Entra nello schermo intero, cambia modo o esce (`null`).
+  void _schermoIntero(SchermoIntero? modo) {
+    if (modo == _intero || (modo == SchermoIntero.sessione && _schedaAttiva == null)) return;
+    final prima = _intero;
+    setState(() {
+      if (_pannelliPrima case final p?) {
+        _mostraAlbero = p.albero;
+        _mostraProprieta = p.proprieta;
+      }
+      _pannelliPrima = null;
+      if (modo == SchermoIntero.app) {
+        _pannelliPrima = (albero: _mostraAlbero, proprieta: _mostraProprieta);
+        _mostraAlbero = _mostraProprieta = false;
+      }
+      _intero = modo;
+    });
+    if ((prima == null) != (modo == null)) finestraASchermoIntero(modo != null);
+    _tastieraAllaScheda();
+  }
+
+  void _commutaIntero(SchermoIntero modo) => _schermoIntero(_intero == modo ? null : modo);
+
   /// Dopo il layout, la tastiera va alla scheda in primo piano: senza, continuerebbe a scrivere
   /// in quella di prima.
   void _tastieraAllaScheda() => WidgetsBinding.instance.addPostFrameCallback((_) {
-    if (mounted && _schede.isNotEmpty && (ModalRoute.of(context)?.isCurrent ?? true)) {
-      _schede[_attiva].fuoco.requestFocus();
+    if (!mounted || _schede.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (_schedaAttiva case final s?) {
+      s.fuoco.requestFocus();
+    } else {
+      // Riquadro vuoto: i tasti non devono finire nella sessione di prima.
+      FocusManager.instance.primaryFocus?.unfocus();
     }
   });
 
   void _duplicaScheda([_Scheda? s]) {
-    final percorso = (s ?? _schede[_attiva]).percorso;
+    final percorso = (s ?? _schedaAttiva)?.percorso;
+    if (percorso == null) return;
     for (final v in _voci) {
-      if (v.percorso == percorso) return _apri(v);
+      if (v.percorso == percorso) {
+        _apri(v);
+        return;
+      }
     }
     _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
   }
@@ -473,34 +645,63 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Scorciatoie dell'app, prima che il tasto arrivi al terminale. In una scheda RDP attiva vanno
-  /// tutte al desktop remoto; con una finestra di dialogo aperta non fanno nulla.
+  /// tutte al desktop remoto, tranne le due dello schermo intero; con una finestra di dialogo
+  /// aperta non fanno nulla.
   KeyEventResult _scorciatoia(KeyEvent e) {
+    if (_tastiUsati.contains(e.physicalKey) && e is! KeyDownEvent) {
+      if (e is KeyUpEvent) _tastiUsati.remove(e.physicalKey);
+      return KeyEventResult.handled;
+    }
     if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return KeyEventResult.ignored;
-    final scheda = _schede.isEmpty ? null : _schede[_attiva];
-    if (scheda != null && scheda.protocollo == 'RDP' && scheda.fuoco.hasFocus) return KeyEventResult.ignored;
-    final a = _archivio;
-    final azioni = <SingleActivator, VoidCallback>{
-      scAlbero: () => _pannelli(albero: !_mostraAlbero),
-      if (a != null) scProfili: () => _profili(a),
-      if (scheda != null) ...{
-        scSuccessiva: () => _vaiAScheda(_attiva + 1),
-        scPrecedente: () => _vaiAScheda(_attiva - 1),
-        scDuplica: _duplicaScheda,
-        scChiudi: () => _chiudiScheda(_attiva),
-      },
-    };
-    for (final MapEntry(key: tasti, value: azione) in azioni.entries) {
-      if (tasti.accepts(e, HardwareKeyboard.instance)) {
+    // Tenendo premuto si ripetono solo spostamenti e misure, non divisioni o chiusure.
+    KeyEventResult prova(Map<SingleActivator, VoidCallback> azioni, {bool ripete = false}) {
+      for (final MapEntry(key: tasti, value: azione) in azioni.entries) {
+        if (!tasti.accepts(e, HardwareKeyboard.instance)) continue;
+        if (!ripete) _tastiUsati.add(e.physicalKey);
         azione();
         return KeyEventResult.handled;
       }
+      return KeyEventResult.ignored;
     }
-    return KeyEventResult.ignored;
+
+    final intero = prova({
+      scInteroApp: () => _commutaIntero(SchermoIntero.app),
+      scInteroSessione: () => _commutaIntero(SchermoIntero.sessione),
+    });
+    if (intero == KeyEventResult.handled) return intero;
+    final scheda = _schedaAttiva;
+    if (scheda != null && scheda.protocollo == 'RDP' && scheda.fuoco.hasFocus) return KeyEventResult.ignored;
+    // In un campo di testo Ctrl+Maiusc+frecce seleziona le parole.
+    final scrive = primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+    if (_vista.divisa && _intero != SchermoIntero.sessione && !scrive) {
+      final spostato = prova({
+        for (final MapEntry(key: lato, value: tasti) in scRiquadro.entries) tasti: () => _riquadroAccanto(lato),
+        for (final MapEntry(key: lato, value: tasti) in scMisura.entries) tasti: () => _ridimensiona(lato),
+      }, ripete: true);
+      if (spostato == KeyEventResult.handled) return spostato;
+    }
+    final a = _archivio;
+    if (_schede.isNotEmpty) {
+      final passato = prova({scSuccessiva: () => _vaiAScheda(_attiva + 1), scPrecedente: _precedente}, ripete: true);
+      if (passato == KeyEventResult.handled) return passato;
+    }
+    return prova({
+      scAlbero: () => _pannelli(albero: !_mostraAlbero),
+      if (a != null) scProfili: () => _profili(a),
+      if (_schede.isNotEmpty) ...{
+        scDividiDestra: () => _dividi(Lato.destra),
+        scDividiSotto: () => _dividi(Lato.sotto),
+        scGriglia: _griglia,
+      },
+      if (scheda != null) ...{scDuplica: _duplicaScheda, scChiudi: () => _chiudiScheda(_attiva)},
+    });
   }
+
+  void _precedente() => _vaiAScheda(_attiva < 0 ? _schede.length - 1 : _attiva - 1);
 
   List<VoceMenu> _menu() {
     final a = _archivio;
-    final scheda = _schede.isEmpty ? null : _schede[_attiva];
+    final scheda = _schedaAttiva;
     final t = scheda?.comandi;
     // Le azioni sulla scheda restituiscono la tastiera al terminale.
     VoidCallback? sulTerminale(VoidCallback? f) => f == null
@@ -588,6 +789,44 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               _salvaUi();
             },
           ),
+          VoceMenu(
+            'Dividi a destra',
+            scorciatoia: scDividiDestra,
+            azione: _schede.isEmpty ? null : () => _dividi(Lato.destra),
+          ),
+          VoceMenu(
+            'Dividi sotto',
+            scorciatoia: scDividiSotto,
+            azione: _schede.isEmpty ? null : () => _dividi(Lato.sotto),
+          ),
+          VoceMenu('Griglia', scorciatoia: scGriglia, azione: _schede.length < 2 ? null : _griglia),
+          VoceMenu('Riquadro singolo', azione: _vista.divisa ? () => _cambiaVista(_vista.singolo) : null),
+          VoceMenu(
+            'Riapri ultima disposizione',
+            azione: _ultimaVista == null || _archivio == null ? null : _riapriVista,
+          ),
+          VoceMenu(
+            'Blocca schede',
+            spunta: _schedeBloccate,
+            azione: () {
+              setState(() => _schedeBloccate = !_schedeBloccate);
+              _salvaUi();
+            },
+          ),
+          VoceMenu(
+            'Schermo intero, tutta l\'app',
+            id: 'intero-app',
+            spunta: _intero == SchermoIntero.app,
+            scorciatoia: scInteroApp,
+            azione: () => _commutaIntero(SchermoIntero.app),
+          ),
+          VoceMenu(
+            'Schermo intero, sessione attiva',
+            id: 'intero-sessione',
+            spunta: _intero == SchermoIntero.sessione,
+            scorciatoia: scInteroSessione,
+            azione: scheda == null ? null : () => _commutaIntero(SchermoIntero.sessione),
+          ),
           VoceMenu('Ingrandisci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(1))),
           VoceMenu('Riduci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(-1))),
           VoceMenu(
@@ -621,18 +860,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             scorciatoia: scSuccessiva,
             azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
           ),
-          VoceMenu(
-            'Precedente',
-            scorciatoia: scPrecedente,
-            azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva - 1),
-          ),
+          VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
           VoceMenu('Duplica', scorciatoia: scDuplica, azione: scheda == null ? null : _duplicaScheda),
           VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
           VoceMenu(
             'Chiudi le altre',
-            azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
+            azione: scheda == null || _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
           ),
-          VoceMenu('Chiudi tutte', azione: scheda == null ? null : () => _chiudiSchede([..._schede])),
+          VoceMenu('Chiudi tutte', azione: _schede.isEmpty ? null : () => _chiudiSchede([..._schede])),
         ],
       ),
       VoceMenu(
@@ -660,12 +895,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Barra delle schede delle sessioni aperte (stile del mockup).
   Widget _barraSchede() {
+    final visibili = _vista.visibili;
     Widget scheda(int i) {
       final sc = _schede[i];
       final attiva = i == _attiva;
+      final visibile = visibili.contains(sc.chiave);
+      final colore = attiva ? Osf.focus : (visibile ? Osf.focus.withValues(alpha: 0.45) : Colors.transparent);
       return Material(
         key: Key('scheda:${sc.titolo}'),
-        color: attiva ? Osf.centro : Colors.transparent,
+        color: visibile ? Osf.centro : Colors.transparent,
         child: Listener(
           onPointerDown: (e) => _premuto = e.timeStamp,
           child: InkWell(
@@ -676,7 +914,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               padding: const EdgeInsets.only(left: 4, right: 12),
               decoration: BoxDecoration(
                 border: Border(
-                  top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
+                  top: BorderSide(color: colore, width: 2),
                   right: const BorderSide(color: Osf.bordo),
                 ),
               ),
@@ -694,26 +932,36 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                     onPressed: () => _chiudiScheda(i),
                   ),
                   const SizedBox(width: 4),
-                  if (sc.comandi?.registrazione.value case final file?)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: Tooltip(
-                        message: 'Registrazione in corso: $file',
-                        child: Icon(
-                          Icons.circle,
-                          key: Key('in-registrazione:${sc.titolo}'),
-                          size: 10,
-                          color: Osf.errore,
-                        ),
-                      ),
-                    ),
-                  Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
-                  const SizedBox(width: 8),
                   Flexible(
-                    child: Text(
-                      sc.titolo,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
+                    child: _trascinabile(
+                      sc,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (sc.comandi?.registrazione.value case final file?)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Tooltip(
+                                message: 'Registrazione in corso: $file',
+                                child: Icon(
+                                  Icons.circle,
+                                  key: Key('in-registrazione:${sc.titolo}'),
+                                  size: 10,
+                                  color: Osf.errore,
+                                ),
+                              ),
+                            ),
+                          Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              sc.titolo,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -725,13 +973,93 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     // Le schede che non ci stanno vanno a capo: restano tutte visibili e il terminale sotto si adatta.
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: Osf.pannello,
-        border: Border(bottom: BorderSide(color: Osf.bordo)),
+    return BarraSchede(
+      schede: [for (final (i, s) in _schede.indexed) (chiave: s.chiave, vista: scheda(i))],
+      onSposta: _riordina,
+    );
+  }
+
+  /// Nome della scheda, da trascinare nella barra o su un riquadro. La x resta fuori: un clic
+  /// mosso di un pixel deve chiudere, non spostare.
+  Widget _trascinabile(_Scheda s, Widget contenuto) {
+    if (_schedeBloccate) return contenuto;
+    return Draggable<SchedaTrascinata>(
+      key: Key('trascina:${s.titolo}'),
+      data: SchedaTrascinata(s.chiave),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: Transform.translate(
+        offset: const Offset(12, 8),
+        child: Material(
+          color: Osf.rialzato,
+          shape: RoundedRectangleBorder(
+            side: const BorderSide(color: Osf.accento),
+            borderRadius: BorderRadius.circular(Osf.raggio),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Text(s.titolo, style: const TextStyle(fontSize: 13)),
+          ),
+        ),
       ),
-      child: Wrap(children: [for (var i = 0; i < _schede.length; i++) scheda(i)]),
+      child: contenuto,
+    );
+  }
+
+  /// Scheda lasciata nella barra davanti a quella che ora sta in `posto`. Lasciata dov'era vale
+  /// come un clic: il mouse si e' solo mosso mentre si premeva.
+  void _riordina(String chiave, int posto) {
+    final da = _schede.indexWhere((s) => s.chiave == chiave);
+    if (da < 0) return;
+    if (posto == da || posto == da + 1) return _vaiAScheda(da);
+    setState(() => _schede.insert(posto > da ? posto - 1 : posto, _schede.removeAt(da)));
+    _tastieraAllaScheda();
+  }
+
+  /// Riquadro senza scheda: si sceglie tra quelle aperte che non si vedono, o dall'albero.
+  Widget _riquadroVuoto(Riquadro r) {
+    final visibili = _vista.visibili;
+    final nascoste = _schede.where((s) => !visibili.contains(s.chiave));
+    return ColoredBox(
+      color: Osf.centro,
+      child: Stack(
+        children: [
+          Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    nascoste.isEmpty
+                        ? 'Doppio clic su una sessione nell\'albero per aprirla qui'
+                        : 'Scegli una scheda aperta, o fai doppio clic su una sessione nell\'albero',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Osf.tenue),
+                  ),
+                  const SizedBox(height: 10),
+                  for (final s in nascoste)
+                    TextButton.icon(
+                      key: Key('qui:${s.titolo}'),
+                      onPressed: () => _cambiaVista(() => _vista.sposta(s.chiave, r, Lato.centro)),
+                      icon: Icon(iconaProtocollo(s.protocollo), size: 15, color: coloreProtocollo(s.protocollo)),
+                      label: Text(s.titolo),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.topRight,
+            child: IconButton(
+              key: const Key('togli-vuoto'),
+              tooltip: 'Togli il riquadro',
+              iconSize: 15,
+              icon: const Icon(Icons.remove),
+              onPressed: () => _cambiaVista(() => _vista.togli(r)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -796,6 +1124,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
+      _ultimaVista = dati['ultimaDisposizione'] as Map<String, dynamic>?;
+      _schedeBloccate = dati['schedeBloccate'] as bool? ?? false;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
@@ -823,7 +1153,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _fileUi.writeAsStringSync(
         jsonEncode({
           'aperte': _aperte.toList()..sort(),
-          'albero': _mostraAlbero,
+          'albero': _pannelliPrima?.albero ?? _mostraAlbero,
+          'ultimaDisposizione': ?_ultimaVista,
+          'schedeBloccate': _schedeBloccate,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
           'chiudiConUltima': _chiudiConUltima,
@@ -832,7 +1164,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'versioneSaltata': ?_versioneSaltata,
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
-          'proprieta': _mostraProprieta,
+          'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'riepilogo': _mostraRiepilogo,
           'altezzaRiepilogo': _altezzaRiepilogo.round(),
@@ -1032,53 +1364,70 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Osf.sfondo,
-      body: Column(
+      body: Stack(
         children: [
-          BarraMenu(menu: _menu()),
-          _barraStrumenti(),
-          if (_errore != null)
-            Container(
-              width: double.infinity,
-              color: const Color(0xFF2A1215),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Text(_errore!, style: const TextStyle(color: Osf.errore, fontSize: 13)),
+          Positioned.fill(child: _corpo()),
+          if (_intero case final modo?)
+            BarraUscita(
+              key: ValueKey(modo),
+              titolo: modo == SchermoIntero.app ? 'OpenSessionForge' : _schedaAttiva?.titolo ?? '',
+              tasti: modo == SchermoIntero.app ? 'Ctrl+Maiusc+F11' : 'Ctrl+Maiusc+Invio',
+              onEsci: () => _schermoIntero(null),
             ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, vincoli) {
-                // Finestra stretta: i pannelli laterali cedono spazio, il centro resta usabile.
-                final chiesto = (_mostraAlbero ? _larghezzaAlbero : 0) + (_mostraProprieta ? _larghezzaProprieta : 0);
-                final libero = (vincoli.maxWidth - 260).clamp(0.0, double.infinity);
-                final scala = chiesto > libero ? libero / chiesto : 1.0;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_mostraAlbero) ...[
-                      SizedBox(width: _larghezzaAlbero * scala, child: _pannelloAlbero()),
-                      _Maniglia(
-                        key: const Key('maniglia-albero'),
-                        onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
-                        onFine: _salvaUi,
-                      ),
-                    ],
-                    Expanded(child: _centro()),
-                    if (_mostraProprieta) ...[
-                      _Maniglia(
-                        key: const Key('maniglia-proprieta'),
-                        onTrascina: (dx) =>
-                            setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
-                        onFine: _salvaUi,
-                      ),
-                      SizedBox(width: _larghezzaProprieta * scala, child: _pannelloProprieta()),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
-          _barraStato(),
         ],
       ),
+    );
+  }
+
+  Widget _corpo() {
+    // A schermo intero restano menu, schede e riquadri; con la sola sessione, soltanto quella.
+    final sola = _intero == SchermoIntero.sessione;
+    return Column(
+      children: [
+        if (!sola) BarraMenu(menu: _menu()),
+        if (_intero == null) _barraStrumenti(),
+        if (_errore != null && !sola)
+          Container(
+            width: double.infinity,
+            color: const Color(0xFF2A1215),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(_errore!, style: const TextStyle(color: Osf.errore, fontSize: 13)),
+          ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, vincoli) {
+              // Finestra stretta: i pannelli laterali cedono spazio, il centro resta usabile.
+              final chiesto = (_mostraAlbero ? _larghezzaAlbero : 0) + (_mostraProprieta ? _larghezzaProprieta : 0);
+              final libero = (vincoli.maxWidth - 260).clamp(0.0, double.infinity);
+              final scala = chiesto > libero ? libero / chiesto : 1.0;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_mostraAlbero && !sola) ...[
+                    SizedBox(width: _larghezzaAlbero * scala, child: _pannelloAlbero()),
+                    _Maniglia(
+                      key: const Key('maniglia-albero'),
+                      onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
+                      onFine: _salvaUi,
+                    ),
+                  ],
+                  Expanded(child: _centro()),
+                  if (_mostraProprieta && !sola) ...[
+                    _Maniglia(
+                      key: const Key('maniglia-proprieta'),
+                      onTrascina: (dx) =>
+                          setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
+                      onFine: _salvaUi,
+                    ),
+                    SizedBox(width: _larghezzaProprieta * scala, child: _pannelloProprieta()),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
+        if (_intero == null) _barraStato(),
+      ],
     );
   }
 
@@ -1457,17 +1806,26 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     return Column(
       children: [
-        _barraSchede(),
+        if (_intero != SchermoIntero.sessione) _barraSchede(),
         Expanded(
-          child: IndexedStack(
-            index: _attiva,
-            children: [
+          child: VistaRiquadri(
+            key: _chiaveVista,
+            disposizione: _vista,
+            sessioni: {
               for (final sc in _schede)
-                KeyedSubtree(
-                  key: sc.globale,
-                  child: FocusScope(node: sc.fuoco, child: sc.corpo),
-                ),
-            ],
+                sc.chiave: (titolo: sc.titolo, corpo: FocusScope(node: sc.fuoco, child: sc.corpo)),
+            },
+            aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
+            vuoto: _riquadroVuoto,
+            onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
+            onTogli: (r) => _cambiaVista(() => _vista.togli(r)),
+            onSchermoIntero: (r) {
+              _cambiaVista(() => _vista.attivo = r);
+              _schermoIntero(SchermoIntero.sessione);
+            },
+            onRilascio: (scheda, su, lato) => _cambiaVista(() => _vista.sposta(scheda, su, lato)),
+            onProporzioni: _salvaVista,
+            onArea: (a) => _areaVista = a,
           ),
         ),
       ],
@@ -1971,8 +2329,6 @@ class _Scheda {
   final ComandiTerminale? comandi;
   final String chiave;
 
-  /// Chiave globale: la scheda conserva stato e connessione anche se il layout attorno cambia.
-  final GlobalKey globale = GlobalKey();
   final String titolo;
   final String protocollo;
   final Widget corpo;

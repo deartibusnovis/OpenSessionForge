@@ -33,6 +33,18 @@ class FlutterWindow : public Win32Window {
   // Tells Dart when the Windows session is locked, so it can lock the vault.
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       system_channel_;
+
+  // Lets Dart switch the window to full screen and back.
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      window_channel_;
+
+  // Removes the frame and covers the whole monitor, or restores the window
+  // exactly as it was.
+  void SetFullScreen(bool full_screen);
+
+  bool full_screen_ = false;
+  LONG_PTR style_before_ = 0;
+  WINDOWPLACEMENT placement_before_ = {sizeof(WINDOWPLACEMENT)};
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
