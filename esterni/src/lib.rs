@@ -6,6 +6,8 @@
 
 pub mod csv;
 pub mod dashlane;
+pub mod firma;
+pub mod installa;
 mod processo;
 
 use std::fmt;

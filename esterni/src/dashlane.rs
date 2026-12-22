@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use osf_aggiornamento::Versione;
 use osf_vault::Segreto;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
@@ -30,7 +31,7 @@ const NOMI: &[&str] = &["dcli.exe", "dcli-win-x64-signed.exe"];
 const NOMI: &[&str] = &["dcli"];
 
 /// Un comando alla volta: `dcli` tiene i dati in un file solo.
-static UNO: Mutex<()> = Mutex::new(());
+pub(crate) static UNO: Mutex<()> = Mutex::new(());
 
 pub struct Dashlane {
     programma: PathBuf,
@@ -64,6 +65,13 @@ impl Dashlane {
 
     pub fn programma(&self) -> &Path {
         &self.programma
+    }
+
+    /// La versione, per esempio `6.2652.0`. Non serve l'accesso.
+    pub fn versione(&self) -> Result<Versione, ErroreEsterno> {
+        let esito = self.dcli(&["--version"], self.limite)?;
+        let testo = std::str::from_utf8(&esito.uscita).unwrap_or_default();
+        testo.trim().parse().map_err(|_| ErroreEsterno::RispostaNonValida)
     }
 
     fn dcli(&self, argomenti: &[&str], limite: Duration) -> Result<Esito, ErroreEsterno> {

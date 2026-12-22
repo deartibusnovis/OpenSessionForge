@@ -7,10 +7,21 @@ description = "OpenSessionForge: lettura delle password da vault esterni (R04)"
 publish = false
 
 [dependencies]
+osf-aggiornamento = { path = "../aggiornamento" }
 osf-vault = { path = "../vault" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
 zeroize = "1"
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+] }
 
 # Finge la CLI di Dashlane nelle prove. L'app usa solo la libreria: non finisce nello zip.
 [[bin]]

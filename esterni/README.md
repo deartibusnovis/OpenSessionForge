@@ -5,8 +5,9 @@ Legge una password da un altro gestore al momento della connessione. Il primo è
 
 ## Prima di usarlo con Dashlane
 
-1. Dalle [release di dcli](https://github.com/Dashlane/dashlane-cli/releases) scaricare `dcli-win-x64-signed.exe`, quello
-   firmato. Si può mettere in una cartella di `PATH`, anche come `dcli.exe`, oppure indicarlo nell'app.
+1. Nell'app: Strumenti › Vault › Dashlane › Installa dcli (0.1.33). A mano: dalle
+   [release di dcli](https://github.com/Dashlane/dashlane-cli/releases) scaricare `dcli-win-x64-signed.exe`, quello firmato, e
+   indicarlo nell'app o metterlo in una cartella di `PATH`, anche come `dcli.exe`.
 2. Eseguire `dcli sync`: chiede email, codice di verifica e password principale di Dashlane, e registra il dispositivo.
    Lo apre anche l'app, in una finestra a parte.
 
@@ -23,6 +24,18 @@ Gli account Dashlane senza password principale [non sono supportati da dcli](htt
 - I messaggi d'errore non riportano mai l'output di `dcli`.
 - Un'uscita con caratteri di controllo si rifiuta: un avviso non deve finire a un server come password.
 
+## Installazione
+
+`installa` scarica l'ultimo `dcli-win-x64-signed.exe` dalle release di Dashlane. Nell'ordine, e fermandosi al primo no:
+
+1. dimensione e SHA-256 pubblicati da GitHub;
+2. firma Authenticode valida per Windows, con «Dashlane USA, Inc.» come organizzazione del firmatario (`firma`);
+3. versione dichiarata dal programma uguale a quella annunciata. Solo qui si esegue per la prima volta.
+
+Poi sostituisce quello di prima, che resta se qualcosa non torna. L'impronta arriva dallo stesso posto del file: la garanzia
+è la firma. Se le liste di revoca non sono raggiungibili si accetta la firma valida; un certificato che risulta revocato si
+rifiuta sempre.
+
 ## Esportazione
 
 `csv` compone il file che Dashlane importa, con le colonne del suo
@@ -38,4 +51,4 @@ Il file è in chiaro: password principale, avviso ed eliminazione sono compito d
 - Solo password: niente passphrase, chiavi SSH o codici OTP.
 - Le prove usano una finta `dcli`. Con un account vero su Windows è provata a mano la lettura per SSH, non per RDP.
 
-Prove: `cargo test`, solo con dati sintetici.
+Prove: `cargo test`, solo con dati sintetici. Su Windows `cargo test --test installa -- --ignored` scarica e controlla il file vero.

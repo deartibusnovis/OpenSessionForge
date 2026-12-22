@@ -3,9 +3,9 @@ name: esterni
 on:
   push:
     branches: [main]
-    paths: ["esterni/**", "vault/**", ".github/workflows/esterni.yml"]
+    paths: ["esterni/**", "vault/**", "aggiornamento/**", ".github/workflows/esterni.yml"]
   pull_request:
-    paths: ["esterni/**", "vault/**", ".github/workflows/esterni.yml"]
+    paths: ["esterni/**", "vault/**", "aggiornamento/**", ".github/workflows/esterni.yml"]
 
 # Solo l'ultimo push di una PR: i minuti di Windows sono contati.
 concurrency:
@@ -30,6 +30,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
+      # Il programma vero di Dashlane: impronta, firma, firmatario e versione. Scarica 97 MB.
+      - if: runner.os == 'Windows'
+        run: cargo test --test installa -- --ignored
 
   audit:
     # Advisory RustSec (CVE) sulle dipendenze dei vault esterni.

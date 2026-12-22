@@ -23,6 +23,7 @@ import 'package:osf_app/aree.dart';
 import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
+import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/diretta.dart';
 import 'package:osf_app/esporta.dart';
@@ -184,6 +185,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Avviso di nuova versione; `null` nelle build che non si aggiornano.
   ControlloVersione? _versioni;
+  Timer? _controlloDcli;
   bool _avvisaVersioni = true;
   String? _versioneSaltata;
 
@@ -2095,6 +2097,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         esci: () async => _esci(),
       )..automatico(_avvisaVersioni);
     }
+    if (controllaDcliDaSolo) {
+      _controlloDcli = Timer.periodic(const Duration(hours: 24), (_) => _controllaDcli());
+      _controllaDcli();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final annullato = await appAvviata();
       if (annullato != null && mounted) _mostraErrore('Aggiornamento annullato: $annullato.');
@@ -2116,6 +2122,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _diretta.dispose();
     _composizione.dispose();
     _versioni?.dispose();
+    _controlloDcli?.cancel();
     _scorriAlbero.dispose();
     super.dispose();
   }
@@ -2664,6 +2671,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (mounted) setState(() {});
   }
 
+  /// All'avvio e una volta al giorno, solo se dcli l'ha installato l'app. Non scarica nulla da solo.
+  Future<void> _controllaDcli() async {
+    if (!_avvisaVersioni) return;
+    final f = widget.percorsoArchivio;
+    final nuova = await dcliNuovo(f);
+    if (nuova == null || !mounted || !_avvisaVersioni) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Disponibile dcli $nuova, il programma di Dashlane'),
+        duration: const Duration(seconds: 12),
+        action: SnackBarAction(label: 'Apri', onPressed: () => mounted ? gestisciDashlane(context, f) : null),
+      ),
+    );
+  }
+
   VoceMenu _menuVault() {
     final v = _vault;
     final f = widget.percorsoArchivio;
@@ -2682,6 +2704,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           id: 'vault-cambia',
           azione: v.aperto ? () => chiediCambio(context, f) : null,
         ),
+        VoceMenu('Dashlane...', id: 'vault-dashlane', azione: () => gestisciDashlane(context, f)),
         VoceMenu(
           'Esporta per Dashlane...',
           id: 'vault-esporta',

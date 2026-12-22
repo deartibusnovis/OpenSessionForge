@@ -1,3 +1,9 @@
+## 0.1.33 · 2026-12-22
+
+- «Installa dcli»: il programma di Dashlane non va più scaricato a mano. Lo trovi in Strumenti › Vault › Dashlane, o quando colleghi una password e manca. OSF lo scarica dalle release di Dashlane solo se lo chiedi, e lo usa solo se impronta, firma e versione tornano.
+- Se avevi già indicato un dcli tuo, «Installa dcli in OSF» passa a quello nuovo: accesso a Dashlane e collegamenti restano. Il file di prima non viene toccato, puoi eliminarlo tu.
+- Quando esce un dcli nuovo OSF avvisa, e lo aggiorni dalla stessa finestra. L'avviso vale solo per quello installato da OSF e segue l'opzione degli avvisi di versione.
+
 ## 0.1.32 · 2026-12-22
 
 - «Esporta per Dashlane...» in Strumenti › Vault scrive un file CSV con le password che scegli, da importare dal sito di Dashlane. Serve sempre la password principale di OSF. Restano fuori passphrase, risposte dei passi dopo il login e ciò che è già in Dashlane.

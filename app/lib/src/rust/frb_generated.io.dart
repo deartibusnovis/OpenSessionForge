@@ -176,6 +176,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassiConnessione dco_decode_box_autoadd_passi_connessione(dynamic raw);
 
   @protected
+  ProgrammaDashlane dco_decode_box_autoadd_programma_dashlane(dynamic raw);
+
+  @protected
   PuntatoreRdp dco_decode_box_autoadd_puntatore_rdp(dynamic raw);
 
   @protected
@@ -356,6 +359,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassiConnessione? dco_decode_opt_box_autoadd_passi_connessione(dynamic raw);
 
   @protected
+  ProgrammaDashlane? dco_decode_opt_box_autoadd_programma_dashlane(dynamic raw);
+
+  @protected
   PuntatoreRdp? dco_decode_opt_box_autoadd_puntatore_rdp(dynamic raw);
 
   @protected
@@ -399,6 +405,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProfiloAuth dco_decode_profilo_auth(dynamic raw);
+
+  @protected
+  ProgrammaDashlane dco_decode_programma_dashlane(dynamic raw);
 
   @protected
   PuntatoreRdp dco_decode_puntatore_rdp(dynamic raw);
@@ -615,6 +624,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassiConnessione sse_decode_box_autoadd_passi_connessione(SseDeserializer deserializer);
 
   @protected
+  ProgrammaDashlane sse_decode_box_autoadd_programma_dashlane(SseDeserializer deserializer);
+
+  @protected
   PuntatoreRdp sse_decode_box_autoadd_puntatore_rdp(SseDeserializer deserializer);
 
   @protected
@@ -795,6 +807,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassiConnessione? sse_decode_opt_box_autoadd_passi_connessione(SseDeserializer deserializer);
 
   @protected
+  ProgrammaDashlane? sse_decode_opt_box_autoadd_programma_dashlane(SseDeserializer deserializer);
+
+  @protected
   PuntatoreRdp? sse_decode_opt_box_autoadd_puntatore_rdp(SseDeserializer deserializer);
 
   @protected
@@ -838,6 +853,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ProfiloAuth sse_decode_profilo_auth(SseDeserializer deserializer);
+
+  @protected
+  ProgrammaDashlane sse_decode_programma_dashlane(SseDeserializer deserializer);
 
   @protected
   PuntatoreRdp sse_decode_puntatore_rdp(SseDeserializer deserializer);
@@ -1089,6 +1107,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_passi_connessione(PassiConnessione self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_programma_dashlane(ProgrammaDashlane self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);
 
   @protected
@@ -1269,6 +1290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_passi_connessione(PassiConnessione? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_programma_dashlane(ProgrammaDashlane? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_puntatore_rdp(PuntatoreRdp? self, SseSerializer serializer);
 
   @protected
@@ -1312,6 +1336,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_profilo_auth(ProfiloAuth self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_programma_dashlane(ProgrammaDashlane self, SseSerializer serializer);
 
   @protected
   void sse_encode_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);

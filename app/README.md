@@ -162,6 +162,18 @@ password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, re
 - `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
 - Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
 
+### Installa dcli (0.1.33)
+
+Strumenti › Vault › Dashlane mostra il `dcli` in uso, la versione e lo stato. Su Windows a 64 bit lo installa o lo aggiorna.
+
+- Il download parte solo con un clic. Finisce in `%LOCALAPPDATA%\OpenSessionForge\strumenti\dcli.exe`, fuori dai dati che
+  l'aggiornamento dell'app copia. I controlli sono in [esterni/README.md](../esterni/README.md#installazione).
+- Installandolo si toglie `dashlane.txt`, quindi vale il nuovo. L'accesso e i collegamenti non dipendono dal percorso.
+- Ordine di ricerca: scelto a mano, installato dall'app, `PATH`.
+- All'avvio e una volta al giorno l'app chiede a GitHub l'ultima versione, solo se `dcli` l'ha installato lei e se gli
+  avvisi di versione sono accesi.
+- Se l'antivirus trattiene il file l'app lo dice e non insiste: resta «Scegli dcli...».
+
 ### Esporta per Dashlane (0.1.32)
 
 `dcli` non scrive in Dashlane: Strumenti › Vault › Esporta per Dashlane crea un CSV da importare dal
