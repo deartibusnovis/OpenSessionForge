@@ -1,0 +1,27 @@
+name: prova-installer-temporanea
+on:
+  push:
+    branches: [claude/prova-installer]
+permissions: {contents: read, actions: read}
+jobs:
+  prova:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: {run: {working-directory: app}}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - shell: pwsh
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh api repos/$env:GITHUB_REPOSITORY/actions/artifacts/17597780976/zip > $env:TEMP/a.zip
+          Expand-Archive $env:TEMP/a.zip $env:TEMP/a
+          New-Item -ItemType Directory dist | Out-Null
+          Expand-Archive (Get-ChildItem $env:TEMP/a/*.zip).FullName dist
+      - run: powershell -ExecutionPolicy Bypass -File tool\installer.ps1
+      # La 0.1.30 non crea ancora il mutex: qui lo tiene la prova.
+      - run: |
+          $m = New-Object Threading.Mutex($false, 'finto')
+          (Get-Content tool\prova_installer.ps1 -Raw).Replace('$trovato = $false', '$trovato = $false; $tenuto = New-Object Threading.Mutex($false, "OpenSessionForge-in-uso")').Replace('    Stop-Process $aperta', '    $tenuto.Dispose(); Stop-Process $aperta') | Set-Content tool\p.ps1
+          powershell -ExecutionPolicy Bypass -File tool\p.ps1
+      - if: failure()
+        run: Get-Content $env:TEMP\osf-setup.txt -Tail 60
