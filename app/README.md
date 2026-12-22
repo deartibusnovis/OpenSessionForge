@@ -173,8 +173,9 @@ Nel terminale SSH il testo evidenziato va negli appunti appena si rilascia il mo
 triplo clic la riga. Le righe andate a capo solo per la larghezza della finestra si copiano come una riga sola. Un
 clic semplice o una zona vuota non toccano gli appunti.
 
-Il tasto destro incolla. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo vale
-come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
+Il tasto destro, Ctrl+V, Ctrl+Maiusc+V e Modifica › Incolla mandano al server il testo degli appunti di sistema,
+anche copiato da altri programmi. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo
+vale come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
 Copia e incolla si spengono in Strumenti › Opzioni. Ogni incolla toglie i caratteri di controllo dal testo.
 
 ## Propagazione (0.1.4)
