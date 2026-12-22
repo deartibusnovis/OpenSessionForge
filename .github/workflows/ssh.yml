@@ -2,9 +2,15 @@ name: ssh
 
 on:
   push:
+    branches: [main]
     paths: ["ssh/**", ".github/workflows/ssh.yml"]
   pull_request:
     paths: ["ssh/**", ".github/workflows/ssh.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/incolla.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
@@ -56,6 +58,8 @@ class PaginaTerminale extends StatefulWidget {
     this.connessa,
     this.onTerminata,
     this.comandi,
+    this.copiaSelezione,
+    this.incollaDestro,
   });
 
   final DatiConnessione? dati;
@@ -78,6 +82,12 @@ class PaginaTerminale extends StatefulWidget {
   final VoidCallback? onTerminata;
 
   final ComandiTerminale? comandi;
+
+  /// Dice se il testo selezionato va subito negli appunti (sì se manca).
+  final bool Function()? copiaSelezione;
+
+  /// Dice se il tasto destro incolla (sì se manca).
+  final bool Function()? incollaDestro;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -184,9 +194,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
   }
 
-  Future<void> _incolla() async {
-    final testo = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (testo == null || !mounted) return;
+  /// Con `chiedi` (tasto destro) mostra il testo prima di mandare degli Invio al server.
+  Future<void> _incolla({bool chiedi = false}) async {
+    final testo = testoDaIncollare((await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '');
+    if (testo.isEmpty || !mounted) return;
+    if (chiedi && testo.contains('\r')) {
+      final si = await confermaIncolla(context, testo);
+      if (!mounted) return;
+      _vista.currentState?.requestKeyboard();
+      if (!si) return;
+    }
     terminal.paste(testo);
     _selezione.clearSelection();
   }
@@ -512,24 +529,34 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
             // una selezione o il focus era passato all'albero o a un altro campo.
             child: Listener(
               onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  TerminalView(
-                    terminal,
-                    key: _vista,
-                    focusNode: _focus,
-                    autofocus: true,
-                    textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
-                    theme: temaTerminale,
-                    padding: const EdgeInsets.all(6),
-                    onKeyEvent: _tasto,
-                    controller: _selezione,
-                    shortcuts: _scorciatoie,
-                  ),
-                  // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
-                  Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
-                ],
+              child: CopiaSelezione(
+                terminal: terminal,
+                selezione: _selezione,
+                vista: _vista,
+                attiva: widget.copiaSelezione ?? () => true,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    TerminalView(
+                      terminal,
+                      key: _vista,
+                      focusNode: _focus,
+                      autofocus: true,
+                      textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
+                      theme: temaTerminale,
+                      padding: const EdgeInsets.all(6),
+                      onKeyEvent: _tasto,
+                      controller: _selezione,
+                      shortcuts: _scorciatoie,
+                      // Con vim, htop e simili che usano il mouse, il tasto destro va a loro.
+                      onSecondaryTapUp: (_, _) {
+                        if (widget.incollaDestro?.call() ?? true) _incolla(chiedi: true);
+                      },
+                    ),
+                    // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
+                    Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
+                  ],
+                ),
               ),
             ),
           ),

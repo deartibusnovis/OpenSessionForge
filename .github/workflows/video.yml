@@ -2,9 +2,15 @@ name: video
 
 on:
   push:
+    branches: [main]
     paths: ["video/**", ".github/workflows/video.yml"]
   pull_request:
     paths: ["video/**", ".github/workflows/video.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

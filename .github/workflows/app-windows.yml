@@ -9,6 +9,11 @@ on:
   pull_request:
     paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "video/**", ".github/workflows/app-windows.yml"]
 
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

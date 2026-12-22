@@ -154,10 +154,15 @@ void main() {
     // Accesa: l'app si chiude con l'ultima, e la scelta e' salvata.
     await menu(t, ['Strumenti', 'Opzioni...']);
     await t.tap(find.byKey(const Key('opzione:chiudi-con-ultima')));
+    await t.tap(find.byKey(const Key('opzione:copia-selezione')));
+    await t.tap(find.byKey(const Key('opzione:incolla-destro')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('opzioni:salva')));
     await t.pumpAndSettle();
-    expect(File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync(), contains('"chiudiConUltima":true'));
+    final salvate = File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync();
+    expect(salvate, contains('"chiudiConUltima":true'));
+    expect(salvate, contains('"copiaSelezione":false'));
+    expect(salvate, contains('"incollaDestro":false'));
     await menu(t, ['File', 'Riapri recente', 'recente:Azienda/Rete/host-a']);
     await t.pump(const Duration(seconds: 1));
     // Con una finestra di dialogo aperta le scorciatoie non toccano le schede.
