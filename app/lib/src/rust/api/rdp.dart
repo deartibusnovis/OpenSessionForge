@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `avvia_video`, `consegna`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
+// These functions are ignored because they are not marked as `pub`: `consegna`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Uscita`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 

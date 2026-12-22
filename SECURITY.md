@@ -1,6 +1,12 @@
 # OpenSessionForge · Piano di sicurezza
 
-Stato preliminare. Nessuna versione è stata sottoposta ad audit. Prima del rilascio definire versioni supportate, responsabili e canale privato di segnalazione. Evitare segreti e dati reali nelle issue pubbliche.
+Stato preliminare. Nessuna versione è stata sottoposta ad audit. Le correzioni riguardano solo l'ultima versione pubblicata.
+
+## Segnalare una vulnerabilità
+
+Non aprire una issue pubblica. Usare **Security › Report a vulnerability** nella pagina GitHub di questo repository: la segnalazione resta privata tra chi scrive e il manutentore. Indicare versione, passi per riprodurre e impatto, con soli dati sintetici: niente host, utenti, password, chiavi o log reali.
+
+## Rischi e controlli
 
 | Rischio | Controllo progettato | Verifica richiesta |
 |---|---|---|
@@ -19,6 +25,7 @@ Stato preliminare. Nessuna versione è stata sottoposta ad audit. Prima del rila
 | Agente AI con accesso alle sessioni (R17) | Server MCP solo locale: named pipe su Windows o socket Unix con permessi dell'utente, nessuna porta di rete. Ogni client va abbinato una volta nell'app e riceve un token revocabile. Consenso per finestra o cartella con tre livelli e badge visibile. L'app autentica da sé e non espone segreti né input con eco disattivato. Comandi a rischio sempre confermati, limite di frequenza, audit di ogni invio. L'output dei server va trattato dall'agente come dato non fidato (prompt injection) | Un client non abbinato, o con token revocato, non ottiene nulla. Valori sintetici marcati (password, passphrase, OTP, Expect/Send) non compaiono in nessuna risposta. Una finestra non collegata, bloccata o fuori dalla modalità collega non è raggiungibile. Ogni comando inviato è nel log di audit. La revoca interrompe subito anche un'attesa in corso |
 | QR di passaggio sessioni fotografato o riusato (R18) | QR con solo codice monouso, chiave effimera e indirizzo, scadenza 60 secondi e uso singolo. Canale cifrato e autenticato con scambio di chiavi effimero e codice di verifica confermato su entrambi i dispositivi. Nessuna credenziale trasferita. Avviso sui contenuti sensibili dello scrollback, che si può escludere | Un QR scaduto o già usato viene rifiutato. Senza conferma del codice su entrambi i lati non passa nulla. Traffico intercettato e server di sync non rivelano scrollback né nomi host. Valori sintetici marcati non compaiono nel QR né nel trasferimento |
 | Esposizione accidentale | Escludere segreti da log, parametri CLI, diagnostica e archivio sincronizzato | Cercare valori sintetici marcati negli artefatti di prova |
+| Aggiornamento falso o difettoso | Elenco delle versioni con firma Ed25519 e SHA-256 degli zip, chiavi pubbliche nell'app, solo HTTPS. Chiave privata in un environment GitHub con approvazione a ogni uso. Copia dei dati e ritorno automatico alla versione precedente. Vedi [aggiornamento/README.md](aggiornamento/README.md) | Elenco o zip alterati, firme di altre chiavi e percorsi fuori cartella vengono rifiutati. Una versione che non parte lascia avviabile la precedente. Residuo: chi controlla la rete può nascondere una versione nuova, e le copie dei dati conservano segreti cifrati già tolti dal vault |
 | Dipendenza compromessa | Versioni bloccate, inventario software, verifica avvisi e firma dei pacchetti | Controllare ogni build distribuita e rifiutare aggiornamenti con firma errata |
 
 ## Condizioni prima dell'uso reale

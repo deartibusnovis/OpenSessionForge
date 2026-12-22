@@ -117,6 +117,19 @@ chiave privata, interattiva), cosa manca e, a vault aperto, se il segreto è gi�
 profilo arriverebbe e da quale cartella, «Nessun profilo» disattiva anche quello ereditato; da lì si crea o si
 modifica un profilo. Utente e tipo di accesso compaiono anche nelle proprietà, sotto il nome.
 
+## Aggiornamenti (0.1.10)
+
+All'avvio e ogni ora l'app cerca una versione nuova nel repo pubblico delle release; in Aiuto › Controlla nuova
+versione lo fa subito. Se c'è, il numero accanto al nome lampeggia per qualche secondo e resta colorato, e sotto si apre
+un riquadro con le novità, che non toglie il focus al terminale:
+
+- «Aggiorna» scarica, verifica la firma, copia i dati, sostituisce l'app e riavvia. Con sessioni collegate chiede
+  prima di chiuderle. Se la versione nuova non parte torna quella di prima.
+- «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sul numero lo riapre.
+- «Salta versione» tace fino alla versione successiva (`versioneSaltata` in `ui.json`).
+
+Si spegne in Opzioni. Le build di sviluppo non controllano nulla. Dettagli e pubblicazione: [aggiornamento/](../aggiornamento/README.md).
+
 ## Registrazione dell'output (0.1.5)
 
 Schede › Registra output, o il tasto destro su una scheda SSH collegata: si sceglie il file (proposti nome,
@@ -195,8 +208,10 @@ flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rus
 pwsh tool/rilascio.ps1                          # zip di rilascio Windows in dist/ (+ .sha256), app chiusa
 ```
 
-Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ copiati da System32,
-`LICENSE` e `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`). La versione viene da `pubspec.yaml`.
+Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ presi dalla cartella
+dei ridistribuibili di Visual Studio, `LICENSE`, `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`) e le licenze
+dei componenti: `OFL-*.txt` per i font, `LICENZE-RUST.txt` per le librerie Rust. Quest'ultimo elenco si rigenera
+con `python tools/genera_licenze.py`, dalla radice, quando cambia `app/rust/Cargo.lock`: la CI lo controlla. La versione viene da `pubspec.yaml`.
 
 Requisiti: Flutter stable 3.50, Rust stable, su Windows Visual Studio Build Tools con C++ e Modalità sviluppatore
 attiva (Impostazioni › Sistema › Per sviluppatori), necessaria per i symlink dei plugin.

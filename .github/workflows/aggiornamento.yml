@@ -1,0 +1,42 @@
+name: aggiornamento
+
+on:
+  push:
+    branches: [main]
+    paths: ["aggiornamento/**", "app/NOVITA.md", "app/pubspec.yaml", ".github/workflows/aggiornamento.yml"]
+  pull_request:
+    paths: ["aggiornamento/**", "app/NOVITA.md", "app/pubspec.yaml", ".github/workflows/aggiornamento.yml"]
+
+permissions:
+  contents: read
+
+# Un nuovo push rende inutile la prova di quello prima: i minuti di Actions sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: aggiornamento
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all-features
+
+  audit:
+    # Advisory RustSec (CVE) sulle dipendenze del modulo.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit --file aggiornamento/Cargo.lock

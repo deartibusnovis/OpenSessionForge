@@ -5,17 +5,18 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "video/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "video/**", ".github/workflows/app-windows.yml"]
-
-# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati. Sul main si finisce sempre: si
+# pubblica solo un commit con le prove riuscite.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -26,11 +27,13 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.3
           channel: stable
+      - run: python tools/genera_licenze.py --controlla
+        working-directory: .
       # Un file alla volta: ogni prova avvia la propria istanza dell'app.
       - run: flutter test test
       - run: flutter test integration_test/r02_test.dart -d windows
@@ -41,6 +44,7 @@ jobs:
       - run: flutter test integration_test/menu_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
       - run: flutter test integration_test/passi_test.dart -d windows
+      - run: flutter test integration_test/aggiornamento_test.dart -d windows
       - run: cargo test
         working-directory: app/rust
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
@@ -52,14 +56,16 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.3
           channel: stable
       - run: flutter --version
       - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
-      - uses: actions/upload-artifact@v4
+      # L'app vera si sostituisce con se stessa, conferma l'avvio e resta aperta.
+      - run: powershell -ExecutionPolicy Bypass -File tool\prova_aggiornamento.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: OpenSessionForge-windows-x64
           path: |
