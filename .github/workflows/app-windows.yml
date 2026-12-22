@@ -1,0 +1,35 @@
+name: app-windows
+
+# Pacchetto di rilascio Windows dell'app (stesso script usato in locale), come artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", ".github/workflows/app-windows.yml"]
+  pull_request:
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", ".github/workflows/app-windows.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  zip:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+      - run: flutter --version
+      - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenSessionForge-windows-x64
+          path: |
+            app/dist/*.zip
+            app/dist/*.zip.sha256
+          retention-days: 14
