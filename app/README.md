@@ -94,6 +94,7 @@ Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sost
 - Tasto destro sulla scheda: «Riesegui i passi dopo il login». Tasto destro sulla sessione: «Connetti senza eseguire i passi».
 - File › Importa › Login Prompts legge l'ultima cartella Sessions importata, dopo l'import delle sessioni.
   Propone di mettere le liste uguali sulla cartella; le risposte nascoste restano da compilare.
+  Una sessione con una risposta segreta vuota in Xshell resta senza passi, con una nota nell'anteprima.
 - Togliere un passo non toglie la sua risposta dal vault, così «Annulla» la ritrova: si elimina da Strumenti › Vault.
 - Con almeno una lista l'archivio passa alla versione 2, che la 0.1.7 non legge. La copia precedente è `archivio.v1.json`.
 - Reimportare le sessioni con «unisci» conserva i passi; con «sostituisci» si perdono, ma resta la copia.
