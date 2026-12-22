@@ -43,7 +43,7 @@ void main() {
 
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
-    await menu(t, ['File', 'Importa da Xshell...']);
+    await menu(t, ['File', 'Importa', 'importa-sessioni']);
     await t.tap(find.byKey(const Key('conferma-import')));
     await t.pumpAndSettle();
 

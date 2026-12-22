@@ -17,6 +17,7 @@ import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/anteprima.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/importa.dart';
 import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
@@ -58,7 +59,7 @@ class OsfApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: temaOsf(),
       home: PaginaAlbero(
-        percorsoIniziale: percorsoIniziale ?? cartellaXshellPredefinita() ?? percorsoLab,
+        percorsoIniziale: percorsoIniziale,
         percorsoArchivio: percorsoArchivio ?? (archivioDaAmbiente.isEmpty ? null : archivioDaAmbiente),
       ),
     );
@@ -66,9 +67,9 @@ class OsfApp extends StatelessWidget {
 }
 
 class PaginaAlbero extends StatefulWidget {
-  const PaginaAlbero({super.key, required this.percorsoIniziale, this.percorsoArchivio});
+  const PaginaAlbero({super.key, this.percorsoIniziale, this.percorsoArchivio});
 
-  final String percorsoIniziale;
+  final String? percorsoIniziale;
   final String? percorsoArchivio;
 
   @override
@@ -76,7 +77,6 @@ class PaginaAlbero extends StatefulWidget {
 }
 
 class _PaginaAlberoState extends State<PaginaAlbero> {
-  late final TextEditingController _percorso = TextEditingController(text: widget.percorsoIniziale);
   Archivio? _archivio;
   List<VoceAlbero> _voci = const [];
 
@@ -483,8 +483,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'File',
         figli: [
-          VoceMenu('Scegli cartella Sessions di Xshell...', azione: _scegliCartella),
-          VoceMenu(a == null ? 'Importa da Xshell...' : 'Reimporta da Xshell...', azione: _importa),
+          VoceMenu(
+            'Importa',
+            figli: [
+              VoceMenu('Sessioni da Xshell...', id: 'importa-sessioni', azione: _importaSessioni),
+              VoceMenu(
+                'Profili da Xshell...',
+                id: 'importa-profili',
+                azione: a == null ? null : () => _importaProfili(a),
+              ),
+              VoceMenu(
+                'Login Prompts da Xshell...',
+                id: 'login-prompts',
+                azione: a == null ? null : () => _importaPrompts(a),
+              ),
+            ],
+          ),
           VoceMenu(
             'Riapri recente',
             figli: [
@@ -552,11 +566,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: a == null ? null : () => _profili(a),
           ),
           _menuVault(),
-          VoceMenu(
-            'Importa i Login Prompts di Xshell...',
-            id: 'login-prompts',
-            azione: a == null ? null : () => _importaPrompts(a),
-          ),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
           VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
           VoceMenu('Opzioni...', azione: _opzioni),
@@ -800,101 +809,33 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _selezionata = null;
   }
 
-  /// Importa in memoria, mostra l'anteprima e salva l'archivio solo dopo conferma.
-  /// Percorso assoluto senza `..`, che il selettore di Windows non accetta.
-  static String _assoluto(Directory d) => d.absolute.uri.normalizePath().toFilePath();
+  String get _cartellaXshell => cartellaProposta(_archivio, widget.percorsoIniziale);
 
-  /// Selettore di cartelle del sistema, aperto sulla cartella nel campo se esiste. Riempie solo
-  /// il campo: l'import resta un passo separato. Annullando non cambia nulla.
-  Future<void> _scegliCartella() async {
-    final attuale = Directory(_percorso.text.trim());
-    try {
-      final scelta = await getDirectoryPath(
-        initialDirectory: attuale.path.isNotEmpty && attuale.existsSync() ? _assoluto(attuale) : null,
-        confirmButtonText: 'Scegli',
-      );
-      if (scelta != null && mounted) _percorso.text = scelta;
-    } catch (e) {
-      if (mounted) _mostraErrore('Selettore di cartelle non disponibile: $e');
-    }
+  Future<void> _importaSessioni() async {
+    final nuovo = await importaSessioni(
+      context,
+      attuale: _archivio,
+      cartella: _cartellaXshell,
+      percorsoArchivio: widget.percorsoArchivio,
+    );
+    if (nuovo != null && mounted) setState(() => _mostra(nuovo));
   }
 
-  Future<void> _importa() async {
-    final Archivio nuovo;
-    try {
-      nuovo = Archivio.importa(percorso: _percorso.text.trim());
-    } catch (e) {
-      setState(() => _errore = '$e');
-      return;
-    }
-    final c = nuovo.conteggi();
-    final rapporto = nuovo.rapporto();
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => FinestraRidimensionabile(
-        chiave: 'anteprima-import',
-        larghezza: 640,
-        altezza: 440,
-        larghezzaMin: 420,
-        altezzaMin: 280,
-        titolo: const Text('Anteprima import'),
-        contenuto: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
-              key: const Key('conteggi-import'),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _archivio == null
-                  ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
-                  : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
-            ),
-            const Text(
-              'Password e passphrase di Xshell non vengono importate. I Login Prompts si importano dopo, '
-              'da Strumenti › Importa i Login Prompts.',
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final r in rapporto.where((r) => !r.startsWith('importata:')))
-                    Text(r, style: Theme.of(ctx).textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ],
-        ),
-        azioni: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('conferma-import'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Salva archivio'),
-          ),
-        ],
-      ),
+  Future<void> _importaProfili(Archivio a) async {
+    final fatto = await importaProfili(
+      context,
+      archivio: a,
+      cartella: _cartellaXshell,
+      percorsoArchivio: widget.percorsoArchivio,
     );
-    if (conferma != true || !mounted) return;
-    try {
-      nuovo.salvaLocale(percorso: widget.percorsoArchivio);
-    } catch (e) {
-      setState(() => _errore = 'Salvataggio non riuscito: $e');
-      return;
-    }
-    // Profili di autenticazione di Xshell (senza segreti): se la cartella non c'e', si va avanti.
-    try {
-      nuovo.importaProfiliXshell(archivio: widget.percorsoArchivio);
-    } catch (_) {}
-    setState(() => _mostra(nuovo));
+    if (!fatto || !mounted) return;
+    setState(() => _rapporto = a.rapporto());
+    _rileggi();
+    await _profili(a);
   }
 
   Future<void> _importaPrompts(Archivio a) async {
-    final cartella = _percorso.text.trim();
-    if (await importaLoginPrompts(context, a, cartella: cartella, percorsoArchivio: widget.percorsoArchivio)) {
+    if (await importaLoginPrompts(context, a, cartella: _cartellaXshell, percorsoArchivio: widget.percorsoArchivio)) {
       _rileggi();
     }
   }
@@ -1097,27 +1038,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ),
       child: LayoutBuilder(
         builder: (context, vincoli) {
-          // Finestra stretta: prima spariscono nome e testo dell'archivio, poi il campo del percorso.
-          final largo = vincoli.maxWidth >= 1000;
-          final conPercorso = vincoli.maxWidth >= 640;
-          final campo = TextField(
-            key: const Key('cartella-sessions'),
-            controller: _percorso,
-            style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
-            decoration: InputDecoration(
-              hintText: 'Cartella Sessions di Xshell (sola lettura)',
-              prefixIcon: IconButton(
-                key: const Key('scegli-cartella'),
-                icon: const Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
-                tooltip: 'Scegli la cartella',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
-                onPressed: _scegliCartella,
-              ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 32),
-            ),
-            onSubmitted: (_) => _importa(),
-          );
+          final largo = vincoli.maxWidth >= 640;
           return Row(
             children: [
               Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
@@ -1138,31 +1059,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 () => _pannelli(proprieta: !_mostraProprieta),
                 const Key('mostra-proprieta'),
               ),
-              const SizedBox(width: 10),
-              if (largo)
-                Flexible(
-                  child: Text(
-                    a == null ? 'Archivio locale vuoto' : '${a.sessioni()} sessioni da ${a.sorgente()}',
-                    key: const Key('titolo-archivio'),
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Osf.tenue, fontSize: 12),
-                  ),
-                ),
-              const SizedBox(width: 12),
-              if (largo)
-                SizedBox(width: 300, child: campo)
-              else if (conPercorso)
-                Expanded(child: campo)
-              else
-                const Spacer(),
-              const SizedBox(width: 6),
-              FilledButton.icon(
-                key: const Key('importa'),
-                onPressed: _importa,
-                icon: const Icon(Icons.download, size: 16),
-                label: Text(a == null ? 'Importa' : 'Reimporta'),
-              ),
-              const SizedBox(width: 6),
+              const Spacer(),
               IconButton(
                 key: const Key('apri-profili'),
                 icon: const Icon(Icons.badge_outlined, size: 18),
@@ -1242,7 +1139,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   Future<void> _profili(Archivio a) async {
-    if (await gestisciProfili(context, a, widget.percorsoArchivio)) _rileggi();
+    if (await gestisciProfili(context, a, widget.percorsoArchivio, cartellaXshell: _cartellaXshell)) _rileggi();
   }
 
   void _pannelli({bool? albero, bool? proprieta}) {
@@ -1442,10 +1339,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               const SizedBox(height: 12),
               Text(
                 _archivio == null
-                    ? 'Importa la cartella Sessions di Xshell per iniziare'
+                    ? 'Importa le sessioni di Xshell per iniziare'
                     : 'Doppio clic su una sessione per aprirla in una scheda',
                 style: const TextStyle(color: Osf.tenue),
               ),
+              if (_archivio == null) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const Key('importa'),
+                  onPressed: _importaSessioni,
+                  icon: const Icon(Icons.download, size: 16),
+                  label: const Text('Importa da Xshell'),
+                ),
+              ],
             ],
           ),
         ),
@@ -1531,7 +1437,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'Nessun archivio: scegli la cartella Sessions di Xshell e premi Importa.',
+          'Nessun archivio: importa le sessioni di Xshell da File › Importa.',
           style: TextStyle(color: Osf.tenue),
         ),
       );

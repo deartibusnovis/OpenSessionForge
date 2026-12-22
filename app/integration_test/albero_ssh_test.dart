@@ -134,9 +134,15 @@ void main() {
     // e riapre la connessione di input (bug visto su Windows).
     final vista = find.byType(TerminalView);
     await t.tap(find.byKey(const Key('nodo:Lab')));
+    for (final v in ['File', 'Importa', 'importa-sessioni']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
     await t.tap(find.byKey(const Key('cartella-sessions')));
     await t.pumpAndSettle();
     expect(t.state<TerminalViewState>(vista).hasInputConnection, isFalse, reason: 'focus al campo cartella');
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
     await t.tap(vista);
     await t.pump(const Duration(milliseconds: 200));
     expect(t.state<TerminalViewState>(vista).hasInputConnection, isTrue, reason: 'focus tornato al terminale');

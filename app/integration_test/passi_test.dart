@@ -169,7 +169,7 @@ void main() {
     Archivio.importa(percorso: labPrompts).salvaLocale(percorso: archivio);
     await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: labPrompts, percorsoArchivio: archivio));
     await t.pumpAndSettle();
-    for (final v in ['Strumenti', 'login-prompts']) {
+    for (final v in ['File', 'Importa', 'login-prompts']) {
       await t.tap(k('menu:$v'));
       await t.pumpAndSettle();
     }

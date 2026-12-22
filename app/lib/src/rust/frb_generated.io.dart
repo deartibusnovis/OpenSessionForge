@@ -143,6 +143,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ChiaveNota dco_decode_chiave_nota(dynamic raw);
 
   @protected
+  ConfrontoImport dco_decode_confronto_import(dynamic raw);
+
+  @protected
   ConteggiImport dco_decode_conteggi_import(dynamic raw);
 
   @protected
@@ -439,6 +442,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChiaveNota sse_decode_chiave_nota(SseDeserializer deserializer);
+
+  @protected
+  ConfrontoImport sse_decode_confronto_import(SseDeserializer deserializer);
 
   @protected
   ConteggiImport sse_decode_conteggi_import(SseDeserializer deserializer);
@@ -757,6 +763,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_chiave_nota(ChiaveNota self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_confronto_import(ConfrontoImport self, SseSerializer serializer);
 
   @protected
   void sse_encode_conteggi_import(ConteggiImport self, SseSerializer serializer);

@@ -120,8 +120,7 @@ void main() {
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
     expect(find.textContaining('Nessun archivio'), findsNothing);
-    expect(find.byKey(const Key('importa')), findsOneWidget);
-    expect(find.text('Reimporta'), findsOneWidget);
+    expect(find.byKey(const Key('importa')), findsNothing, reason: 'con un archivio si importa dal menu File');
     const a = 'Azienda/Linux/Produzione/host-a';
     // Le cartelle aperte nella prova precedente restano aperte.
     expect(find.byKey(const Key('nodo:$a')), findsOneWidget);
