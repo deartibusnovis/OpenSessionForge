@@ -1,0 +1,11 @@
+[package]
+name = "osf-accesso"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+description = "OpenSessionForge: esecuzione dei passi dopo il login (R10)"
+publish = false
+
+[dependencies]
+osf-core = { path = "../core" }
+zeroize = "1"

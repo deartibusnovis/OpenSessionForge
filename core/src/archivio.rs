@@ -15,8 +15,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::albero::{Albero, Errore, Nodo};
 
-/// Versione del formato del file.
-pub const VERSIONE: u32 = 1;
+/// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10).
+pub const VERSIONE: u32 = 2;
+
+/// Solo la versione, per sapere cosa si sta per sovrascrivere.
+#[derive(Deserialize)]
+struct SoloVersione {
+    versione: u32,
+}
 
 #[derive(Serialize, Deserialize)]
 struct FileArchivio {
@@ -104,8 +110,11 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         }
         livello = prossimo;
     }
+    // Senza passi il file resta in versione 1, leggibile anche dalle app precedenti. Con i passi no:
+    // un'app vecchia li ignorerebbe e li perderebbe al primo salvataggio.
+    let versione = if nodi.iter().all(|n| n.passi.eredita()) { 1 } else { 2 };
     let file = FileArchivio {
-        versione: VERSIONE,
+        versione,
         sorgente: sorgente.to_owned(),
         nodi,
     };
@@ -113,9 +122,31 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     if let Some(cartella) = percorso.parent() {
         fs::create_dir_all(cartella)?;
     }
+    if versione > 1 {
+        conserva_versione_1(percorso)?;
+    }
     let temporaneo = percorso.with_extension("json.tmp");
     fs::write(&temporaneo, json)?;
     fs::rename(&temporaneo, percorso)?;
+    Ok(())
+}
+
+/// Copia della versione 1, scritta una volta sola prima del passaggio alla 2.
+pub fn percorso_copia_v1(percorso: &Path) -> PathBuf {
+    percorso.with_extension("v1.json")
+}
+
+fn conserva_versione_1(percorso: &Path) -> io::Result<()> {
+    let dati = match fs::read(percorso) {
+        Ok(d) => d,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let copia = percorso_copia_v1(percorso);
+    let e_v1 = serde_json::from_slice::<SoloVersione>(&dati).is_ok_and(|f| f.versione == 1);
+    if e_v1 && !copia.exists() {
+        fs::write(copia, dati)?;
+    }
     Ok(())
 }
 
@@ -130,6 +161,7 @@ pub fn carica(percorso: &Path) -> Result<Archivio, ErroreArchivio> {
     for n in file.nodi {
         albero.aggiungi(senza_segreti(&n)).map_err(ErroreArchivio::Albero)?;
     }
+    albero.verifica_passi().map_err(ErroreArchivio::Albero)?;
     Ok(Archivio {
         albero,
         sorgente: file.sorgente,

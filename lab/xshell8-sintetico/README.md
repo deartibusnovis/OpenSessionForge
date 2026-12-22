@@ -1,6 +1,6 @@
 # Laboratorio sintetico Xshell 8
 
-Solo dati finti: host `*.example.invalid`, utente `lab-user`, chiavi di segreti sempre vuote.
+Solo dati finti: host `*.example.invalid`, utente `lab-user`, chiavi di segreti vuote o con valori marcati `SEGRETO-SINTETICO-*`.
 
 Formato verificato su Xshell 8 (solo nomi di sezioni e chiavi): INI, UTF-16 LE con BOM `FF FE`, CRLF.
 I valori sono inventati e il loro formato esatto non è verificato.
@@ -15,6 +15,13 @@ Rigenerare con `python tools/genera_lab_xshell.py`. Con `--troppo-grande` si cre
 | Sessions/Azienda/Windows/srv-rdp.xsh | R02 gateway: host RDP che eredita l'RD Gateway della cartella |
 | Sessions/Azienda/Windows/srv-ssh.xsh | R02 gateway: host SSH nella stessa cartella, lo ignora |
 | Sessions/Azienda/Rete/host-a.xsh | Omonimo in altra cartella: niente fusioni |
+| LoginPrompts/Azienda/Linux/lin-a, lin-b, lin-c | R10, Login Prompts uguali: `sudo -i` e risposta nascosta |
+| LoginPrompts/Azienda/Linux/lin-senza | R10, Login Prompts spenti |
+| LoginPrompts/Azienda/Linux/lin-visibile | R10, risposta visibile a una richiesta di password |
+| LoginPrompts/Azienda/Linux/lin-salto | R10, segreto dopo un `ssh` verso un altro host |
+| LoginPrompts/Azienda/Linux/lin-cieca | R10, risposta nascosta senza testo atteso |
+| LoginPrompts/Azienda/Rete/sw-a, sw-b | R10, sequenza `enable` di un apparato |
+| LoginPrompts/Azienda/Rete/srv-rdp | R10, sessione RDP: nessun passo |
 | casi-limite/campi-sconosciuti.xsh | Chiavi e sezioni ignote da conservare e segnalare |
 | casi-limite/malformato.xsh | Sezione non chiusa e riga senza `=` |
 
