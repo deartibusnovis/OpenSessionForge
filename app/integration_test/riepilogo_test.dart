@@ -232,6 +232,16 @@ void main() {
     expect((testo('dato-valore:utente'), origine('utente')), ('del-profilo', 'dal profilo «P»'));
     expect(valore(t, 'Utente'), 'del-profilo');
     expect(k('riepilogo-modificato:Utente'), findsNothing);
+
+    // Profilo senza utente: il nome proposto arriva da Xshell, e lo si dice.
+    compilaProfilo(archivio: archivio, nome: 'P', utente: '', metodo: 'password', chiave: '');
+    final d = salvato().connessione(percorso: a, archivio: archivio);
+    chiediCredenziali(t.element(k('riepilogo')), d, archivio: archivio).ignore();
+    await t.pumpAndSettle();
+    expect(testo('cred:da-compilare'), 'Il profilo «P» non ha un utente: uso «${d.utente}», dal file di Xshell.');
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+    compilaProfilo(archivio: archivio, nome: 'P', utente: 'del-profilo', metodo: 'password', chiave: '');
   });
 
   testWidgets('le sessioni di un profilo: ricerca, provenienza e salto nell\'albero', (t) async {

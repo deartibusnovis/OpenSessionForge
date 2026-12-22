@@ -16,7 +16,7 @@ use tokio::sync::{Mutex, Notify};
 
 use crate::api::passi::{sequenza, PassiConnessione};
 use crate::api::vault::RiferimentoVault;
-use crate::esecuzione::{Effetti, Esecuzione};
+use crate::esecuzione::{Effetti, Esecuzione, Sequenza};
 use crate::frb_generated::StreamSink;
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -136,7 +136,8 @@ impl Risponditore for NessunaRisposta {
 
 #[frb(opaque)]
 pub struct Terminale {
-    sessione: Arc<Mutex<Option<Sessione>>>,
+    /// La connessione autenticata; le schede duplicate ne usano una sola.
+    sessione: Arc<Mutex<Option<Arc<Sessione>>>>,
     lettura: Mutex<Option<LetturaShell>>,
     scrittura: Arc<ScritturaShell>,
     passi: Arc<Passi>,
@@ -144,6 +145,15 @@ pub struct Terminale {
     bloccato: Arc<AtomicBool>,
     /// Host e porta a cui si e' connessi, per gli host approvati nel vault.
     destinazione: (String, u16),
+    /// Sveglia la lettura quando si chiude dall'app: con altre schede la connessione resta aperta.
+    fine: Arc<Notify>,
+}
+
+/// Lascia la connessione: la chiude davvero solo l'ultima scheda che la usa.
+async fn lascia(sessione: Arc<Sessione>) {
+    if let Some(s) = Arc::into_inner(sessione) {
+        s.chiudi().await;
+    }
 }
 
 /// I passi dopo il login, condivisi tra la lettura della shell e i tasti dell'utente. Il blocco si
@@ -229,6 +239,61 @@ impl Terminale {
             .apri_shell("xterm-256color", colonne, righe)
             .await
             .map_err(|e| anyhow!("{e}"))?;
+        Self::nuovo(Arc::new(sessione), lettura, scrittura, passi, destinazione)
+    }
+
+    /// Apre un'altra shell sulla stessa connessione, senza un nuovo accesso. Errore se la scheda e'
+    /// bloccata, se la connessione e' caduta o se il server non accetta piu' shell.
+    pub async fn duplica(
+        &self,
+        colonne: u32,
+        righe: u32,
+        passi: Option<PassiConnessione>,
+    ) -> Result<Terminale> {
+        let passi = match passi {
+            Some(c) => sequenza(c, &self.destinazione.0, self.destinazione.1)?,
+            None => None,
+        };
+        if self.bloccato() {
+            return Err(anyhow!("la sessione e' bloccata"));
+        }
+        let sessione = self
+            .sessione
+            .lock()
+            .await
+            .clone()
+            .ok_or_else(|| anyhow!("connessione chiusa"))?;
+        let shell = sessione
+            .apri_altra_shell("xterm-256color", colonne, righe, Duration::from_secs(10))
+            .await;
+        match shell {
+            // Bloccata mentre il server rispondeva: la nuova shell non deve restare aperta.
+            Ok((_, scrittura)) if self.bloccato() => {
+                let _ = scrittura.chiudi().await;
+                lascia(sessione).await;
+                Err(anyhow!("la sessione e' bloccata"))
+            }
+            Ok((lettura, scrittura)) => Self::nuovo(
+                sessione,
+                lettura,
+                scrittura,
+                passi,
+                self.destinazione.clone(),
+            ),
+            Err(e) => {
+                lascia(sessione).await;
+                Err(anyhow!("{e}"))
+            }
+        }
+    }
+
+    fn nuovo(
+        sessione: Arc<Sessione>,
+        lettura: LetturaShell,
+        scrittura: ScritturaShell,
+        passi: Option<Sequenza>,
+        destinazione: (String, u16),
+    ) -> Result<Terminale> {
         let mut esecuzione = Esecuzione::nuova();
         if let Some(s) = passi {
             esecuzione.avvia(s)?;
@@ -243,6 +308,7 @@ impl Terminale {
             }),
             bloccato: Arc::new(AtomicBool::new(false)),
             destinazione,
+            fine: Arc::new(Notify::new()),
         })
     }
 
@@ -257,6 +323,7 @@ impl Terminale {
         let sessione = self.sessione.clone();
         let (scrittura, passi) = (self.scrittura.clone(), self.passi.clone());
         let bloccato = self.bloccato.clone();
+        let fine = self.fine.clone();
         tokio::spawn(async move {
             loop {
                 let scadenza = passi.esecuzione.lock().await.scadenza();
@@ -280,6 +347,7 @@ impl Terminale {
                         let fermati = ferma_se(&bloccato, &mut e);
                         (fermati.poi(e.tempo()), e)
                     }
+                    _ = fine.notified() => break,
                     _ = passi.novita.notified() => {
                         let mut e = passi.esecuzione.lock().await;
                         (ferma_se(&bloccato, &mut e), e)
@@ -312,7 +380,7 @@ impl Terminale {
             });
             drop(e);
             if let Some(s) = sessione.lock().await.take() {
-                s.chiudi().await;
+                lascia(s).await;
             }
         });
         Ok(())
@@ -392,8 +460,9 @@ impl Terminale {
     pub async fn chiudi(&self) -> Result<()> {
         let _ = self.scrittura.chiudi().await;
         if let Some(s) = self.sessione.lock().await.take() {
-            s.chiudi().await;
+            lascia(s).await;
         }
+        self.fine.notify_one();
         Ok(())
     }
 }
