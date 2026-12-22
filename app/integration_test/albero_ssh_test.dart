@@ -134,9 +134,15 @@ void main() {
     // e riapre la connessione di input (bug visto su Windows).
     final vista = find.byType(TerminalView);
     await t.tap(find.byKey(const Key('nodo:Lab')));
+    for (final v in ['File', 'Importa', 'importa-sessioni']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
     await t.tap(find.byKey(const Key('cartella-sessions')));
     await t.pumpAndSettle();
     expect(t.state<TerminalViewState>(vista).hasInputConnection, isFalse, reason: 'focus al campo cartella');
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
     await t.tap(vista);
     await t.pump(const Duration(milliseconds: 200));
     expect(t.state<TerminalViewState>(vista).hasInputConnection, isTrue, reason: 'focus tornato al terminale');
@@ -290,6 +296,38 @@ void main() {
       isTrue,
       reason: 'dopo il menu la tastiera torna al terminale',
     );
+
+    // Tasto destro: una riga si incolla subito, più righe solo dopo la conferma.
+    Future<void> destro() async {
+      await t.tap(find.byType(TerminalView), buttons: kSecondaryMouseButton);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> schermo(String atteso) async {
+      for (var i = 0; i < 50 && !term.buffer.getText().contains(atteso); i++) {
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(term.buffer.getText(), contains(atteso));
+    }
+
+    await Clipboard.setData(const ClipboardData(text: 'echo destro-\$((40+2))'));
+    await destro();
+    expect(find.byKey(const Key('incolla:conferma')), findsNothing);
+    term.textInput('\r');
+    await schermo('destro-42');
+    await Clipboard.setData(const ClipboardData(text: 'echo multi-\$((1+1))\r\necho multi-\$((2+2))\r\n'));
+    await destro();
+    expect(find.text('Incollare 2 righe?'), findsOneWidget);
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+    expect(term.buffer.getText(), isNot(contains('multi-')));
+    await destro();
+    await t.tap(find.byKey(const Key('incolla:conferma')));
+    await t.pumpAndSettle();
+    // Con l'incolla protetto la shell aspetta un Invio, senza li esegue da sola.
+    term.textInput('\r');
+    await schermo('multi-4');
+    expect(term.buffer.getText(), contains('multi-2'));
 
     // Registrazione dal menu del tasto destro: output pulito, niente password con eco spento.
     final registro = File('${tmp.path}${sep}registro.log');

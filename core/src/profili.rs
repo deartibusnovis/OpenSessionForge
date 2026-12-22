@@ -259,6 +259,13 @@ pub fn cartella_credenziali(sorgente: &Path) -> Option<PathBuf> {
         .take(6)
         .map(|c| c.join("Common").join("Credential"))
         .find(|c| c.is_dir())
+        .or_else(|| contiene_profili(sorgente).then(|| sorgente.to_owned()))
+}
+
+fn contiene_profili(cartella: &Path) -> bool {
+    fs::read_dir(cartella).is_ok_and(|mut voci| {
+        voci.any(|e| e.is_ok_and(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("xcrf"))))
+    })
 }
 
 /// Legge i profili di autenticazione di Xshell. Della sezione `SECTION` usa solo USERNAME,

@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
-/// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.8';
+/// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
+const versioneApp = '0.1.9';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -20,7 +20,7 @@ enum DoppioClic {
   final String testo;
 }
 
-typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic});
+typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic, bool copiaSelezione, bool incollaDestro});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -96,13 +96,19 @@ class BarraMenu extends StatelessWidget {
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
 Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
   var scelta = attuali;
+  Opzioni con({bool? chiudiConUltima, DoppioClic? doppioClic, bool? copiaSelezione, bool? incollaDestro}) => (
+    chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
+    doppioClic: doppioClic ?? scelta.doppioClic,
+    copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
+    incollaDestro: incollaDestro ?? scelta.incollaDestro,
+  );
   return showDialog<Opzioni>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 330,
+        altezza: 470,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -113,11 +119,29 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
               CheckboxListTile(
                 key: const Key('opzione:chiudi-con-ultima'),
                 value: scelta.chiudiConUltima,
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: v ?? false, doppioClic: scelta.doppioClic)),
+                onChanged: (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
                 subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+              ),
+              CheckboxListTile(
+                key: const Key('opzione:copia-selezione'),
+                value: scelta.copiaSelezione,
+                onChanged: (v) => aggiorna(() => scelta = con(copiaSelezione: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Copia subito il testo selezionato nel terminale'),
+                subtitle: const Text('Al rilascio del mouse, anche con doppio clic (parola) e triplo clic (riga).'),
+              ),
+              CheckboxListTile(
+                key: const Key('opzione:incolla-destro'),
+                value: scelta.incollaDestro,
+                onChanged: (v) => aggiorna(() => scelta = con(incollaDestro: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Incolla con il tasto destro nel terminale'),
+                subtitle: const Text('Se il testo contiene degli a capo lo mostra e chiede conferma.'),
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<DoppioClic>(
@@ -125,7 +149,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 initialValue: scelta.doppioClic,
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: scelta.chiudiConUltima, doppioClic: v!)),
+                onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
               ),
             ],
           ),

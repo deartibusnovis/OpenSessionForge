@@ -2,9 +2,15 @@ name: accesso
 
 on:
   push:
+    branches: [main]
     paths: ["accesso/**", "core/**", ".github/workflows/accesso.yml"]
   pull_request:
     paths: ["accesso/**", "core/**", ".github/workflows/accesso.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

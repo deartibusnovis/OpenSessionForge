@@ -2,9 +2,15 @@ name: vault
 
 on:
   push:
+    branches: [main]
     paths: ["vault/**", ".github/workflows/vault.yml"]
   pull_request:
     paths: ["vault/**", ".github/workflows/vault.yml"]
+
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

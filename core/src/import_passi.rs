@@ -98,6 +98,10 @@ fn leggi_documento(doc: &Documento, rel: &str) -> (Option<ListaPassi>, Vec<Strin
         let sospetta = parla_di_segreti(attendi) || utente_cifrato(invia);
         let invia = if visibile && !sospetta {
             Invio::Testo(invia.to_owned())
+        } else if invia.is_empty() {
+            // In Xshell quella riga non manda nessun segreto: se diventasse «da compilare», la
+            // sessione finirebbe nel gruppo di chi una password ce l'ha e la riceverebbe anche lei.
+            return scarta(format!("riga {riga}: risposta segreta vuota"));
         } else {
             note.push(if visibile {
                 format!("riga {riga}: risposta visibile trattata come segreto, da compilare")

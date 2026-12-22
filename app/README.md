@@ -12,11 +12,25 @@ delle variazioni prima di applicarle.
 ## Archivio locale
 
 All'avvio l'app carica `%APPDATA%\OpenSessionForge\archivio.json` (su Linux `~/.config/opensessionforge/`).
-Senza archivio propone la cartella Sessions di Xshell 8 nei Documenti, anche se spostati su OneDrive (o il laboratorio sintetico) e importa
-in sola lettura (l'icona della cartella accanto al percorso apre il selettore di sistema): l'anteprima mostra sessioni importate, parziali ed escluse e il file si scrive solo dopo
-«Salva archivio». Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (restano
-le chiavi, con valore vuoto): i Login Prompts si importano a parte come passi dopo il login. «Reimporta» sostituisce l'archivio: per ora le modifiche fatte nell'app
-su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano subito.
+Senza archivio, il pulsante al centro apre l'import; dopo si trova in File › Importa, con tre voci:
+
+- **Sessioni**: propone l'ultima cartella importata, altrimenti la cartella Sessions di Xshell 8 nei Documenti,
+  anche se spostati su OneDrive. L'icona della cartella apre il selettore di sistema. La lettura è in sola lettura,
+  l'anteprima mostra sessioni importate, parziali ed escluse e si scrive solo dopo la conferma. Con un archivio già
+  presente si sceglie tra «unisci» (predefinito: aggiunge solo le sessioni nuove, le altre restano come le hai
+  modificate nell'app) e «sostituisci», che salva prima una copia in `copie/` accanto all'archivio.
+- **Profili di autenticazione**: legge `Common\Credential`, mai le password.
+- **Login Prompts**: i passi dopo il login (sotto).
+
+Password, passphrase, PIN e righe inviate da Expect/Send non vengono salvati (restano le chiavi, con valore
+vuoto). Le modifiche alle proprietà si salvano subito.
+
+Sotto l'albero il riepilogo mostra i valori effettivi dell'elemento selezionato: nome, host, utente, protocollo,
+porta, accesso e descrizione; per una cartella, il numero di sessioni e i valori impostati lì. Doppio clic su
+porta o accesso per modificarli, tasto destro per copiare. L'altezza si trascina e il pannello si nasconde da
+Visualizza › Riepilogo. Nome, host, utente e descrizione vengono dal file di Xshell e non si modificano ancora.
+
+La versione dell'app è accanto al nome, nella barra e nel titolo della finestra.
 
 ## Aprire le sessioni
 
@@ -78,11 +92,12 @@ Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sost
 - La striscia sopra il terminale dice a che punto è la sequenza. «Ferma», un tasto, un prompt che non arriva in tempo
   o una risposta mancante la fermano, e la sessione resta aperta.
 - Tasto destro sulla scheda: «Riesegui i passi dopo il login». Tasto destro sulla sessione: «Connetti senza eseguire i passi».
-- Strumenti › Importa i Login Prompts legge la cartella Sessions indicata nella barra, dopo l'import delle sessioni.
+- File › Importa › Login Prompts legge l'ultima cartella Sessions importata, dopo l'import delle sessioni.
   Propone di mettere le liste uguali sulla cartella; le risposte nascoste restano da compilare.
+  Una sessione con una risposta segreta vuota in Xshell resta senza passi, con una nota nell'anteprima.
 - Togliere un passo non toglie la sua risposta dal vault, così «Annulla» la ritrova: si elimina da Strumenti › Vault.
 - Con almeno una lista l'archivio passa alla versione 2, che la 0.1.7 non legge. La copia precedente è `archivio.v1.json`.
-- «Reimporta» sostituisce l'archivio, passi compresi.
+- Reimportare le sessioni con «unisci» conserva i passi; con «sostituisci» si perdono, ma resta la copia.
 
 ## Menu, scorciatoie e opzioni (0.1.4)
 
@@ -111,6 +126,16 @@ una password chiesta con eco spento non ci entra. Le righe si scrivono appena co
 la scheda si chiude o la connessione cade. I programmi a schermo intero (vim, top) lasciano solo un segnaposto.
 Il file è in chiaro e può contenere dati sensibili. Di R14 mancano ancora: avvio automatico ed ereditato,
 ricerca, conservazione e cifratura dei log. RDP non si registra.
+
+## Copia e incolla nel terminale (0.1.9)
+
+Nel terminale SSH il testo evidenziato va negli appunti appena si rilascia il mouse; doppio clic prende la parola,
+triplo clic la riga. Le righe andate a capo solo per la larghezza della finestra si copiano come una riga sola. Un
+clic semplice o una zona vuota non toccano gli appunti.
+
+Il tasto destro incolla. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo vale
+come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
+Copia e incolla si spengono in Strumenti › Opzioni. Ogni incolla toglie i caratteri di controllo dal testo.
 
 ## Propagazione (0.1.4)
 

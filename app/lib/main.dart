@@ -17,11 +17,13 @@ import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/anteprima.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/importa.dart';
 import 'package:osf_app/licenze.dart';
 import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/profili.dart';
+import 'package:osf_app/riepilogo.dart';
 import 'package:osf_app/scelta_profilo.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/tema.dart';
@@ -60,7 +62,7 @@ class OsfApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: temaOsf(),
       home: PaginaAlbero(
-        percorsoIniziale: percorsoIniziale ?? cartellaXshellPredefinita() ?? percorsoLab,
+        percorsoIniziale: percorsoIniziale,
         percorsoArchivio: percorsoArchivio ?? (archivioDaAmbiente.isEmpty ? null : archivioDaAmbiente),
       ),
     );
@@ -68,9 +70,9 @@ class OsfApp extends StatelessWidget {
 }
 
 class PaginaAlbero extends StatefulWidget {
-  const PaginaAlbero({super.key, required this.percorsoIniziale, this.percorsoArchivio});
+  const PaginaAlbero({super.key, this.percorsoIniziale, this.percorsoArchivio});
 
-  final String percorsoIniziale;
+  final String? percorsoIniziale;
   final String? percorsoArchivio;
 
   @override
@@ -78,7 +80,6 @@ class PaginaAlbero extends StatefulWidget {
 }
 
 class _PaginaAlberoState extends State<PaginaAlbero> {
-  late final TextEditingController _percorso = TextEditingController(text: widget.percorsoIniziale);
   Archivio? _archivio;
   List<VoceAlbero> _voci = const [];
 
@@ -109,6 +110,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Opzione: effetto del doppio clic su una scheda.
   DoppioClic _doppioClic = DoppioClic.chiedi;
 
+  /// Il testo selezionato nel terminale va subito negli appunti.
+  bool _copiaSelezione = true;
+  bool _incollaDestro = true;
+
   /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
   /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
   (_Scheda, Duration)? _ultimoClic;
@@ -119,6 +124,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   late final AppLifecycleListener _cicloVita;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
+
+  /// Riepilogo sotto l'albero.
+  bool _mostraRiepilogo = true;
+  double _altezzaRiepilogo = 176;
+  List<RigaRiepilogo> _righe = const [];
+  (VoceAlbero?, List<VoceAlbero>, Map<String, ProfiloAuth>)? _righeDi;
   double _larghezzaProprieta = 340;
   int _contatore = 0;
 
@@ -165,6 +176,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         altre: altre,
         senzaPassi: senzaPassi,
         comandi: comandi,
+        copiaSelezione: () => _copiaSelezione,
+        incollaDestro: () => _incollaDestro,
         connessa: connessa,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
@@ -433,11 +446,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
   Future<void> _opzioni() async {
-    final scelta = await chiediOpzioni(context, (chiudiConUltima: _chiudiConUltima, doppioClic: _doppioClic));
+    final scelta = await chiediOpzioni(context, (
+      chiudiConUltima: _chiudiConUltima,
+      doppioClic: _doppioClic,
+      copiaSelezione: _copiaSelezione,
+      incollaDestro: _incollaDestro,
+    ));
     if (scelta == null || !mounted) return;
     setState(() {
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
+      _copiaSelezione = scelta.copiaSelezione;
+      _incollaDestro = scelta.incollaDestro;
     });
     _salvaUi();
   }
@@ -485,8 +505,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'File',
         figli: [
-          VoceMenu('Scegli cartella Sessions di Xshell...', azione: _scegliCartella),
-          VoceMenu(a == null ? 'Importa da Xshell...' : 'Reimporta da Xshell...', azione: _importa),
+          VoceMenu(
+            'Importa',
+            figli: [
+              VoceMenu('Sessioni da Xshell...', id: 'importa-sessioni', azione: _importaSessioni),
+              VoceMenu(
+                'Profili da Xshell...',
+                id: 'importa-profili',
+                azione: a == null ? null : () => _importaProfili(a),
+              ),
+              VoceMenu(
+                'Login Prompts da Xshell...',
+                id: 'login-prompts',
+                azione: a == null ? null : () => _importaPrompts(a),
+              ),
+            ],
+          ),
           VoceMenu(
             'Riapri recente',
             figli: [
@@ -529,6 +563,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: () => _pannelli(proprieta: !_mostraProprieta),
           ),
           VoceMenu(
+            'Riepilogo',
+            spunta: _mostraRiepilogo,
+            azione: () {
+              setState(() => _mostraRiepilogo = !_mostraRiepilogo);
+              _salvaUi();
+            },
+          ),
+          VoceMenu(
             'Recenti',
             spunta: _mostraRecenti,
             azione: () {
@@ -554,11 +596,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: a == null ? null : () => _profili(a),
           ),
           _menuVault(),
-          VoceMenu(
-            'Importa i Login Prompts di Xshell...',
-            id: 'login-prompts',
-            azione: a == null ? null : () => _importaPrompts(a),
-          ),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
           VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
           VoceMenu('Opzioni...', azione: _opzioni),
@@ -731,9 +768,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraAlbero = dati['albero'] as bool? ?? true;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
+      _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
+      _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
+      _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
+      _altezzaRiepilogo = (dati['altezzaRiepilogo'] as num? ?? 176).toDouble().clamp(60, 500);
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
     } catch (_) {
@@ -755,8 +796,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'mostraRecenti': _mostraRecenti,
           'chiudiConUltima': _chiudiConUltima,
           'doppioClic': _doppioClic.name,
+          'copiaSelezione': _copiaSelezione,
+          'incollaDestro': _incollaDestro,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
+          'riepilogo': _mostraRiepilogo,
+          'altezzaRiepilogo': _altezzaRiepilogo.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
         }),
       );
@@ -802,101 +847,33 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _selezionata = null;
   }
 
-  /// Importa in memoria, mostra l'anteprima e salva l'archivio solo dopo conferma.
-  /// Percorso assoluto senza `..`, che il selettore di Windows non accetta.
-  static String _assoluto(Directory d) => d.absolute.uri.normalizePath().toFilePath();
+  String get _cartellaXshell => cartellaProposta(_archivio, widget.percorsoIniziale);
 
-  /// Selettore di cartelle del sistema, aperto sulla cartella nel campo se esiste. Riempie solo
-  /// il campo: l'import resta un passo separato. Annullando non cambia nulla.
-  Future<void> _scegliCartella() async {
-    final attuale = Directory(_percorso.text.trim());
-    try {
-      final scelta = await getDirectoryPath(
-        initialDirectory: attuale.path.isNotEmpty && attuale.existsSync() ? _assoluto(attuale) : null,
-        confirmButtonText: 'Scegli',
-      );
-      if (scelta != null && mounted) _percorso.text = scelta;
-    } catch (e) {
-      if (mounted) _mostraErrore('Selettore di cartelle non disponibile: $e');
-    }
+  Future<void> _importaSessioni() async {
+    final nuovo = await importaSessioni(
+      context,
+      attuale: _archivio,
+      cartella: _cartellaXshell,
+      percorsoArchivio: widget.percorsoArchivio,
+    );
+    if (nuovo != null && mounted) setState(() => _mostra(nuovo));
   }
 
-  Future<void> _importa() async {
-    final Archivio nuovo;
-    try {
-      nuovo = Archivio.importa(percorso: _percorso.text.trim());
-    } catch (e) {
-      setState(() => _errore = '$e');
-      return;
-    }
-    final c = nuovo.conteggi();
-    final rapporto = nuovo.rapporto();
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => FinestraRidimensionabile(
-        chiave: 'anteprima-import',
-        larghezza: 640,
-        altezza: 440,
-        larghezzaMin: 420,
-        altezzaMin: 280,
-        titolo: const Text('Anteprima import'),
-        contenuto: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              '${nuovo.sessioni()} sessioni · importate ${c.importate} · parziali ${c.parziali} · escluse ${c.escluse}',
-              key: const Key('conteggi-import'),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _archivio == null
-                  ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
-                  : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
-            ),
-            const Text(
-              'Password e passphrase di Xshell non vengono importate. I Login Prompts si importano dopo, '
-              'da Strumenti › Importa i Login Prompts.',
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView(
-                children: [
-                  for (final r in rapporto.where((r) => !r.startsWith('importata:')))
-                    Text(r, style: Theme.of(ctx).textTheme.bodySmall),
-                ],
-              ),
-            ),
-          ],
-        ),
-        azioni: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('conferma-import'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Salva archivio'),
-          ),
-        ],
-      ),
+  Future<void> _importaProfili(Archivio a) async {
+    final fatto = await importaProfili(
+      context,
+      archivio: a,
+      cartella: _cartellaXshell,
+      percorsoArchivio: widget.percorsoArchivio,
     );
-    if (conferma != true || !mounted) return;
-    try {
-      nuovo.salvaLocale(percorso: widget.percorsoArchivio);
-    } catch (e) {
-      setState(() => _errore = 'Salvataggio non riuscito: $e');
-      return;
-    }
-    // Profili di autenticazione di Xshell (senza segreti): se la cartella non c'e', si va avanti.
-    try {
-      nuovo.importaProfiliXshell(archivio: widget.percorsoArchivio);
-    } catch (_) {}
-    setState(() => _mostra(nuovo));
+    if (!fatto || !mounted) return;
+    setState(() => _rapporto = a.rapporto());
+    _rileggi();
+    await _profili(a);
   }
 
   Future<void> _importaPrompts(Archivio a) async {
-    final cartella = _percorso.text.trim();
-    if (await importaLoginPrompts(context, a, cartella: cartella, percorsoArchivio: widget.percorsoArchivio)) {
+    if (await importaLoginPrompts(context, a, cartella: _cartellaXshell, percorsoArchivio: widget.percorsoArchivio)) {
       _rileggi();
     }
   }
@@ -1099,33 +1076,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ),
       child: LayoutBuilder(
         builder: (context, vincoli) {
-          // Finestra stretta: prima spariscono nome e testo dell'archivio, poi il campo del percorso.
-          final largo = vincoli.maxWidth >= 1000;
-          final conPercorso = vincoli.maxWidth >= 640;
-          final campo = TextField(
-            key: const Key('cartella-sessions'),
-            controller: _percorso,
-            style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
-            decoration: InputDecoration(
-              hintText: 'Cartella Sessions di Xshell (sola lettura)',
-              prefixIcon: IconButton(
-                key: const Key('scegli-cartella'),
-                icon: const Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
-                tooltip: 'Scegli la cartella',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
-                onPressed: _scegliCartella,
-              ),
-              prefixIconConstraints: const BoxConstraints(minWidth: 32),
-            ),
-            onSubmitted: (_) => _importa(),
-          );
+          final largo = vincoli.maxWidth >= 640;
           return Row(
             children: [
               Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
               if (largo) ...[
                 const SizedBox(width: 8),
                 const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                const SizedBox(width: 5),
+                const Text(
+                  versioneApp,
+                  key: Key('versione'),
+                  style: TextStyle(color: Osf.tenue, fontSize: 12),
+                ),
               ],
               const SizedBox(width: 16),
               interruttore(
@@ -1140,31 +1103,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 () => _pannelli(proprieta: !_mostraProprieta),
                 const Key('mostra-proprieta'),
               ),
-              const SizedBox(width: 10),
-              if (largo)
-                Flexible(
-                  child: Text(
-                    a == null ? 'Archivio locale vuoto' : '${a.sessioni()} sessioni da ${a.sorgente()}',
-                    key: const Key('titolo-archivio'),
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Osf.tenue, fontSize: 12),
-                  ),
-                ),
-              const SizedBox(width: 12),
-              if (largo)
-                SizedBox(width: 300, child: campo)
-              else if (conPercorso)
-                Expanded(child: campo)
-              else
-                const Spacer(),
-              const SizedBox(width: 6),
-              FilledButton.icon(
-                key: const Key('importa'),
-                onPressed: _importa,
-                icon: const Icon(Icons.download, size: 16),
-                label: Text(a == null ? 'Importa' : 'Reimporta'),
-              ),
-              const SizedBox(width: 6),
+              const Spacer(),
               IconButton(
                 key: const Key('apri-profili'),
                 icon: const Icon(Icons.badge_outlined, size: 18),
@@ -1244,7 +1183,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   Future<void> _profili(Archivio a) async {
-    if (await gestisciProfili(context, a, widget.percorsoArchivio)) _rileggi();
+    if (await gestisciProfili(context, a, widget.percorsoArchivio, cartellaXshell: _cartellaXshell)) _rileggi();
   }
 
   void _pannelli({bool? albero, bool? proprieta}) {
@@ -1300,9 +1239,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           _sezioneRecenti(),
           Expanded(child: _albero()),
+          if (_mostraRiepilogo && _archivio != null) ...[
+            _Maniglia(
+              key: const Key('maniglia-riepilogo'),
+              orizzontale: true,
+              onTrascina: (dy) => setState(() => _altezzaRiepilogo = (_altezzaRiepilogo - dy).clamp(60, 500)),
+              onFine: _salvaUi,
+            ),
+            // Finestra bassa: l'albero conserva almeno meta' dello spazio.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+              child: SizedBox(height: _altezzaRiepilogo, child: _riepilogo()),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _riepilogo() {
+    final (a, v) = (_archivio, _selezionata);
+    // Si ricalcola solo se cambiano la selezione, l'albero o i profili: legge i profili dal disco.
+    if (_righeDi != (v, _voci, _noti)) {
+      _righeDi = (v, _voci, _noti);
+      _righe = a == null || v == null ? const [] : righeRiepilogo(a, _voci, v, widget.percorsoArchivio);
+    }
+    return Riepilogo(key: const Key('riepilogo'), righe: _righe, onModifica: (p) => v == null ? null : _modifica(v, p));
   }
 
   /// Ultime sessioni aperte, in cima all'albero: clic seleziona, doppio clic o ▶ riapre.
@@ -1444,10 +1406,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               const SizedBox(height: 12),
               Text(
                 _archivio == null
-                    ? 'Importa la cartella Sessions di Xshell per iniziare'
+                    ? 'Importa le sessioni di Xshell per iniziare'
                     : 'Doppio clic su una sessione per aprirla in una scheda',
                 style: const TextStyle(color: Osf.tenue),
               ),
+              if (_archivio == null) ...[
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const Key('importa'),
+                  onPressed: _importaSessioni,
+                  icon: const Icon(Icons.download, size: 16),
+                  label: const Text('Importa da Xshell'),
+                ),
+              ],
             ],
           ),
         ),
@@ -1533,7 +1504,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'Nessun archivio: scegli la cartella Sessions di Xshell e premi Importa.',
+          'Nessun archivio: importa le sessioni di Xshell da File › Importa.',
           style: TextStyle(color: Osf.tenue),
         ),
       );
@@ -1912,9 +1883,12 @@ class _PittoreGuide extends CustomPainter {
   bool shouldRepaint(_PittoreGuide old) => old.guide != guide || old.livello != livello;
 }
 
-/// Maniglia verticale per ridimensionare un pannello trascinandola.
+/// Maniglia per ridimensionare un pannello trascinandola: verticale tra due pannelli affiancati,
+/// orizzontale tra due pannelli uno sopra l'altro.
 class _Maniglia extends StatefulWidget {
-  const _Maniglia({super.key, required this.onTrascina, required this.onFine});
+  const _Maniglia({super.key, required this.onTrascina, required this.onFine, this.orizzontale = false});
+
+  final bool orizzontale;
 
   final ValueChanged<double> onTrascina;
   final VoidCallback onFine;
@@ -1929,18 +1903,25 @@ class _ManigliaState extends State<_Maniglia> {
   @override
   Widget build(BuildContext context) {
     return MouseRegion(
-      cursor: SystemMouseCursors.resizeColumn,
+      cursor: widget.orizzontale ? SystemMouseCursors.resizeRow : SystemMouseCursors.resizeColumn,
       onEnter: (_) => setState(() => _sopra = true),
       onExit: (_) => setState(() => _sopra = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (d) => widget.onTrascina(d.delta.dx),
-        onHorizontalDragEnd: (_) => widget.onFine(),
+        onHorizontalDragUpdate: widget.orizzontale ? null : (d) => widget.onTrascina(d.delta.dx),
+        onHorizontalDragEnd: widget.orizzontale ? null : (_) => widget.onFine(),
+        onVerticalDragUpdate: widget.orizzontale ? (d) => widget.onTrascina(d.delta.dy) : null,
+        onVerticalDragEnd: widget.orizzontale ? (_) => widget.onFine() : null,
         child: Container(
-          width: 5,
+          width: widget.orizzontale ? null : 5,
+          height: widget.orizzontale ? 5 : null,
           color: Osf.sfondo,
           alignment: Alignment.center,
-          child: Container(width: _sopra ? 3 : 1, color: _sopra ? Osf.focus : Osf.bordo),
+          child: Container(
+            width: widget.orizzontale ? null : (_sopra ? 3 : 1),
+            height: widget.orizzontale ? (_sopra ? 3 : 1) : null,
+            color: _sopra ? Osf.focus : Osf.bordo,
+          ),
         ),
       ),
     );
