@@ -5,6 +5,10 @@
 - Le schede si trascinano per riordinarle, anche tra le righe, o su un riquadro. «Blocca schede» le tiene ferme.
 - «Riapri ultima disposizione» riporta riquadri e sessioni dell'ultima volta. Tutto nel menu Visualizza.
 
+## 0.1.12 · 2026-12-22
+
+- Registrazione video delle schede RDP in un file MP4. Il video non contiene audio né puntatore del mouse.
+
 ## 0.1.11 · 2026-12-22
 
 - Riepilogo sotto l'albero: un clic su nome, host, utente, protocollo, porta o descrizione li modifica sul posto. Accesso apre la scelta del profilo.
