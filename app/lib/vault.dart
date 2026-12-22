@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/esporta.dart';
 import 'package:osf_app/src/rust/api/hello.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
@@ -49,6 +50,21 @@ void chiudiVault() {
 /// essere proprio della sessione.
 RiferimentoVault riferimento(DatiConnessione d, String? archivio, {required bool passphrase}) =>
     RiferimentoVault(archivio: archivio, profilo: passphrase ? d.profilo : d.profiloPassword, sessione: d.sessione);
+
+/// Da dove arriva la password, in breve; `null` se non si puo' leggere.
+String? testoOrigine(RiferimentoVault rif) {
+  try {
+    final o = originePassword(rif: rif);
+    return switch (o.stato) {
+      StatoOrigine.dashlane => 'Password da Dashlane, voce «${o.voce}»',
+      StatoOrigine.nelVault => 'Password nel vault di OSF',
+      StatoOrigine.chiesta => 'Password chiesta a ogni connessione',
+      StatoOrigine.vaultChiuso => 'Password: vault chiuso, aprilo per vedere da dove arriva',
+    };
+  } catch (_) {
+    return null;
+  }
+}
 
 HostVault hostDi(DatiConnessione d) =>
     HostVault(protocollo: d.suSsh ? 'SSH' : d.protocollo, host: d.host, porta: d.porta);
@@ -566,8 +582,10 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) {
         var voci = const <VoceVault>[];
+        var inChiaro = const <String>[];
         try {
           voci = vociVault(archivio: archivio);
+          inChiaro = esportazioniInChiaro(archivio: archivio);
         } catch (e) {
           errore = testoErrore(e);
         }
@@ -581,6 +599,30 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
           contenuto: Column(
             children: [
               if (errore case final e?) _nota(e, key: const Key('vault:errore'), colore: Osf.errore),
+              for (final f in inChiaro)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _nota(
+                        'File con password in chiaro ancora sul disco: $f',
+                        key: const Key('vault:in-chiaro'),
+                        colore: Osf.sovrascritto,
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('vault:elimina-in-chiaro'),
+                      onPressed: () => aggiorna(() {
+                        try {
+                          eliminaEsportazione(archivio: archivio, percorso: f);
+                          errore = null;
+                        } catch (e) {
+                          errore = testoErrore(e);
+                        }
+                      }),
+                      child: const Text('Elimina il file'),
+                    ),
+                  ],
+                ),
               Expanded(
                 child: voci.isEmpty
                     ? const Center(
@@ -616,6 +658,7 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
                                 onPressed: () => aggiorna(() {
                                   try {
                                     eliminaDalVault(archivio: archivio, ambito: v.ambito, id: v.id);
+                                    vaultCambiato.value++;
                                     errore = null;
                                   } catch (e) {
                                     errore = testoErrore(e);

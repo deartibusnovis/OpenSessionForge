@@ -14,7 +14,7 @@ Gli account Dashlane senza password principale [non sono supportati da dcli](htt
 
 ## Regole
 
-- Sola lettura. La password principale di Dashlane non passa mai da OSF.
+- `dcli` si usa in sola lettura. La password principale di Dashlane non passa mai da OSF.
 - `dcli read dl://<id>/password` stampa solo la password. Mai gli appunti, che per `dcli password` sono l'uscita predefinita.
 - La ricerca usa l'uscita JSON, che contiene anche password, note e codici OTP delle voci trovate: si tengono solo
   identificativo, titolo, utente e URL, e il resto si azzera.
@@ -23,6 +23,12 @@ Gli account Dashlane senza password principale [non sono supportati da dcli](htt
 - I messaggi d'errore non riportano mai l'output di `dcli`.
 - Un'uscita con caratteri di controllo si rifiuta: un avviso non deve finire a un server come password.
 
+## Esportazione
+
+`csv` compone il file che Dashlane importa, con le colonne del suo
+[modello ufficiale](https://support.dashlane.com/hc/en-us/articles/33050358427666-Import-your-data-to-Dashlane-with-a-CSV-file).
+Il file è in chiaro: password principale, avviso ed eliminazione sono compito dell'app (`app/rust/src/api/esporta.rs`).
+
 ## Limiti
 
 - Di serie `dcli` conserva la chiave nel Gestore credenziali di Windows: finché non si esegue `dcli lock`, altri programmi
@@ -30,6 +36,6 @@ Gli account Dashlane senza password principale [non sono supportati da dcli](htt
 - Con `dcli configure save-master-password false` Dashlane risulta sempre bloccato e OSF non può leggerlo.
 - `dcli` si sincronizza al massimo una volta l'ora: dopo un cambio di password serve «Aggiorna da Dashlane e riprova».
 - Solo password: niente passphrase, chiavi SSH o codici OTP.
-- Le prove usano una finta `dcli`. Un account vero su Windows è ancora da provare.
+- Le prove usano una finta `dcli`. Con un account vero su Windows è provata a mano la lettura per SSH, non per RDP.
 
 Prove: `cargo test`, solo con dati sintetici.

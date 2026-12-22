@@ -37,6 +37,23 @@ pub struct RiferimentoVault {
     pub sessione: String,
 }
 
+/// Da dove arriva la password di una connessione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatoOrigine {
+    NelVault,
+    Dashlane,
+    /// Non e' salvata.
+    Chiesta,
+    /// Il vault c'e' ma e' chiuso: non si puo' sapere.
+    VaultChiuso,
+}
+
+pub struct OriginePassword {
+    pub stato: StatoOrigine,
+    /// Titolo della voce di Dashlane.
+    pub voce: String,
+}
+
 pub enum EsitoVault {
     Pronto,
     /// La password c'e', ma non e' approvata per questo host.
@@ -266,6 +283,39 @@ pub fn cerca_nel_vault(
             Some(s) if passphrase || s.approvati.contains(&d) => EsitoVault::Pronto,
             Some(_) => EsitoVault::DaApprovare,
         })
+    })
+}
+
+/// Da dove arriva la password, solo da mostrare. Non conta come uso: altrimenti basterebbe
+/// scorrere l'albero per tenere aperto il vault.
+#[frb(sync)]
+pub fn origine_password(rif: RiferimentoVault) -> Result<OriginePassword> {
+    let di = |stato| OriginePassword {
+        stato,
+        voce: String::new(),
+    };
+    let file = file_vault(rif.archivio.clone())?;
+    if !file.exists() {
+        return Ok(di(StatoOrigine::Chiesta));
+    }
+    let ambito = rif.ambito()?;
+    let g = aperto();
+    let Some(v) = g.as_ref().filter(|v| v.percorso() == file) else {
+        return Ok(di(StatoOrigine::VaultChiuso));
+    };
+    let scheda = v
+        .schede()
+        .map_err(testo)?
+        .find(|s| Some(&s.ambito) == ambito.as_ref() && s.tipo == osf_vault::Tipo::Password);
+    Ok(match scheda {
+        None => di(StatoOrigine::Chiesta),
+        Some(s) => match &s.esterno {
+            None => di(StatoOrigine::NelVault),
+            Some(e) => OriginePassword {
+                stato: StatoOrigine::Dashlane,
+                voce: e.titolo.clone(),
+            },
+        },
     })
 }
 

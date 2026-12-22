@@ -7,6 +7,7 @@ import 'package:osf_app/profili.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
+import 'package:osf_app/vault.dart';
 
 /// `dato` si modifica sul posto; `proprieta` e' il nome di quella che si modifica nella sua finestra.
 /// Entrambi `null`: sola lettura.
@@ -28,7 +29,10 @@ List<RigaRiepilogo> righeRiepilogo(Archivio archivio, List<VoceAlbero> voci, Voc
       ];
     }
     final d = archivio.connessione(percorso: v.percorso, archivio: percorsoArchivio);
-    final accesso = metodiProfilo[d.metodo] ?? d.metodo;
+    final origine = d.metodo == 'password' || !d.suSsh
+        ? testoOrigine(riferimento(d, percorsoArchivio, passphrase: false))
+        : null;
+    final accesso = origine ?? metodiProfilo[d.metodo] ?? d.metodo;
     return [
       riga('Nome', d.nome),
       riga('Host', d.host),

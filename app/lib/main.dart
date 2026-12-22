@@ -25,6 +25,7 @@ import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/diretta.dart';
+import 'package:osf_app/esporta.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
 import 'package:osf_app/invia.dart';
@@ -230,7 +231,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   bool _mostraRiepilogo = true;
   double _altezzaRiepilogo = 176;
   List<RigaRiepilogo> _righe = const [];
-  (VoceAlbero?, List<VoceAlbero>, Map<String, ProfiloAuth>)? _righeDi;
+  (VoceAlbero?, List<VoceAlbero>, Map<String, ProfiloAuth>, int)? _righeDi;
+
+  /// Da dove arriva la password della selezione; `null` se non ne usa una.
+  String? _originePassword;
   double _larghezzaProprieta = 340;
   int _contatore = 0;
 
@@ -2678,6 +2682,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           id: 'vault-cambia',
           azione: v.aperto ? () => chiediCambio(context, f) : null,
         ),
+        VoceMenu(
+          'Esporta per Dashlane...',
+          id: 'vault-esporta',
+          azione: v.esiste ? () => esportaPerDashlane(context, f) : null,
+        ),
       ],
     );
   }
@@ -2781,14 +2790,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Le righe del riepilogo della selezione, usate anche in cima alle proprieta'. Si ricalcolano
-  /// solo se cambiano la selezione, l'albero o i profili: leggono i profili dal disco.
+  /// solo se cambiano la selezione, l'albero, i profili o il vault: leggono i profili dal disco.
   List<RigaRiepilogo> _righeSelezione() {
     final (a, v) = (_archivio, _selezionata);
-    if (_righeDi != (v, _voci, _noti)) {
-      _righeDi = (v, _voci, _noti);
+    final adesso = (v, _voci, _noti, vaultCambiato.value);
+    if (_righeDi != adesso) {
+      _righeDi = adesso;
+      _originePassword = a == null || v == null ? null : _leggiOrigine(a, v);
       _righe = a == null || v == null ? const [] : righeRiepilogo(a, _voci, v, widget.percorsoArchivio);
     }
     return _righe;
+  }
+
+  /// Per una sessione vale la sua connessione, per una cartella il profilo che da' a chi sta dentro.
+  String? _leggiOrigine(Archivio a, VoceAlbero v) {
+    final f = widget.percorsoArchivio;
+    if (v.cartella) {
+      final p = _noti[v.proprieta.where((p) => p.nome == 'profilo').firstOrNull?.valore];
+      if (p == null || p.metodo != 'password') return null;
+      return testoOrigine(RiferimentoVault(archivio: f, profilo: p.nome, sessione: ''));
+    }
+    try {
+      final d = a.connessione(percorso: v.percorso, archivio: f);
+      return d.metodo == 'password' || !d.suSsh ? testoOrigine(riferimento(d, f, passphrase: false)) : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   Widget _riepilogo() {
@@ -3355,6 +3382,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           ),
                         ],
                       ),
+                    ),
+                if (p.nome == 'profilo')
+                  if (_originePassword case final origine?)
+                    Text(
+                      origine,
+                      key: Key('origine-password:${v.percorso}'),
+                      style: const TextStyle(fontSize: 11.5, color: Osf.attenuato),
                     ),
                 const SizedBox(height: 4),
                 Etichetta(etichetta, key: Key('origine:${v.percorso}:${p.nome}'), colore: colore, sfondo: sfondo),

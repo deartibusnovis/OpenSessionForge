@@ -157,8 +157,23 @@ password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, re
 - Se `dcli` manca, Dashlane è bloccato o il server rifiuta la password, si apre la finestra con il motivo: si scrive la
   password a mano per quella volta, oppure «Aggiorna da Dashlane e riprova».
 - Per scollegare: Strumenti › Vault › Segreti salvati, oppure una password nuova con «Ricorda nel vault».
+- Riepilogo e Proprietà mostrano da dove arriva la password (0.1.32). Guardarlo non conta come uso del vault, quindi non
+  ne rimanda la chiusura; a vault chiuso l'origine non si può sapere.
 - `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
 - Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
+
+### Esporta per Dashlane (0.1.32)
+
+`dcli` non scrive in Dashlane: Strumenti › Vault › Esporta per Dashlane crea un CSV da importare dal
+[sito di Dashlane](https://support.dashlane.com/hc/en-us/articles/33050358427666-Import-your-data-to-Dashlane-with-a-CSV-file).
+
+- Si scelgono le voci una per una e si scrive la password principale, anche a vault aperto o con Windows Hello.
+- Si esportano le password di profili e sessioni, con utente e host. Restano fuori passphrase, risposte dei passi,
+  password già in Dashlane e voci non più in uso.
+- Con un solo host approvato il suo nome va nell'URL. Tutti gli host sono nella nota, la raccolta è «OpenSessionForge».
+- Il file è in chiaro. Il suo percorso resta in `esportazioni.txt`, accanto all'archivio, finché il file esiste: «Segreti
+  salvati» propone di eliminarlo. L'eliminazione è normale: su un SSD il contenuto può restare recuperabile.
+- Il vault non cambia. Dopo l'importazione la password si collega con la nuvola, e la copia locale sparisce.
 
 ## Passi dopo il login (0.1.8)
 

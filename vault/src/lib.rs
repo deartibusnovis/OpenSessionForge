@@ -336,6 +336,24 @@ impl Vault {
         self.decifra(id)
     }
 
+    /// Password da portare in un altro gestore, nell'ordine di `ambiti`. E' l'unica uscita senza una
+    /// destinazione approvata, quindi vuole sempre la password principale: un vault gia' aperto non
+    /// basta. Le password in un vault esterno danno [`ErroreVault::NelVaultEsterno`].
+    pub fn esporta(percorso: &Path, principale: &Segreto, ambiti: &[Ambito]) -> Result<Vec<Segreto>, ErroreVault> {
+        let mut v = Self::carica(percorso)?;
+        v.sblocca(principale)?;
+        ambiti
+            .iter()
+            .map(|a| {
+                let (id, scheda) = v.trova(a, Tipo::Password)?;
+                if scheda.esterno.is_some() {
+                    return Err(ErroreVault::NelVaultEsterno);
+                }
+                v.decifra(id)
+            })
+            .collect()
+    }
+
     /// Salva o aggiorna una password. Le destinazioni si aggiungono a quelle gia' approvate.
     pub fn salva_password(
         &mut self,

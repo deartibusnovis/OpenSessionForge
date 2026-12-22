@@ -1,3 +1,9 @@
+## 0.1.32 · 2026-12-22
+
+- «Esporta per Dashlane...» in Strumenti › Vault scrive un file CSV con le password che scegli, da importare dal sito di Dashlane. Serve sempre la password principale di OSF. Restano fuori passphrase, risposte dei passi dopo il login e ciò che è già in Dashlane.
+- Il file è in chiaro: dopo l'importazione eliminalo con il pulsante. Finché esiste, «Segreti salvati» lo ricorda. Il vault non cambia.
+- Riepilogo e Proprietà dicono da dove arriva la password: Dashlane, vault di OSF o chiesta a ogni connessione. A vault chiuso dicono che va aperto per saperlo.
+
 ## 0.1.30 · 2026-12-22
 
 - Windows Hello riapre il vault con volto, impronta o PIN. Spunta «Poi riapri con Windows Hello» quando scrivi la password principale: Hello chiede subito una conferma, poi basta lui finché non chiudi l'app. A ogni avvio la password principale serve ancora una volta.

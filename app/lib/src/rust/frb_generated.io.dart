@@ -6,6 +6,7 @@
 import 'api/aggiornamento.dart';
 import 'api/albero.dart';
 import 'api/blocco.dart';
+import 'api/esporta.dart';
 import 'api/esterni.dart';
 import 'api/hello.dart';
 import 'api/passi.dart';
@@ -325,6 +326,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VoceDashlane> dco_decode_list_voce_dashlane(dynamic raw);
 
   @protected
+  List<VoceEsportabile> dco_decode_list_voce_esportabile(dynamic raw);
+
+  @protected
   List<VoceFile> dco_decode_list_voce_file(dynamic raw);
 
   @protected
@@ -373,6 +377,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  OriginePassword dco_decode_origine_password(dynamic raw);
+
+  @protected
   ParametriRdp dco_decode_parametri_rdp(dynamic raw);
 
   @protected
@@ -412,6 +419,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StatoDashlane dco_decode_stato_dashlane(dynamic raw);
 
   @protected
+  StatoOrigine dco_decode_stato_origine(dynamic raw);
+
+  @protected
   StatoPassi dco_decode_stato_passi(dynamic raw);
 
   @protected
@@ -443,6 +453,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VoceDashlane dco_decode_voce_dashlane(dynamic raw);
+
+  @protected
+  VoceEsportabile dco_decode_voce_esportabile(dynamic raw);
 
   @protected
   VoceFile dco_decode_voce_file(dynamic raw);
@@ -752,6 +765,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VoceDashlane> sse_decode_list_voce_dashlane(SseDeserializer deserializer);
 
   @protected
+  List<VoceEsportabile> sse_decode_list_voce_esportabile(SseDeserializer deserializer);
+
+  @protected
   List<VoceFile> sse_decode_list_voce_file(SseDeserializer deserializer);
 
   @protected
@@ -800,6 +816,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  OriginePassword sse_decode_origine_password(SseDeserializer deserializer);
+
+  @protected
   ParametriRdp sse_decode_parametri_rdp(SseDeserializer deserializer);
 
   @protected
@@ -839,6 +858,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   StatoDashlane sse_decode_stato_dashlane(SseDeserializer deserializer);
 
   @protected
+  StatoOrigine sse_decode_stato_origine(SseDeserializer deserializer);
+
+  @protected
   StatoPassi sse_decode_stato_passi(SseDeserializer deserializer);
 
   @protected
@@ -870,6 +892,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VoceDashlane sse_decode_voce_dashlane(SseDeserializer deserializer);
+
+  @protected
+  VoceEsportabile sse_decode_voce_esportabile(SseDeserializer deserializer);
 
   @protected
   VoceFile sse_decode_voce_file(SseDeserializer deserializer);
@@ -1214,6 +1239,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_voce_dashlane(List<VoceDashlane> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_voce_esportabile(List<VoceEsportabile> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_voce_file(List<VoceFile> self, SseSerializer serializer);
 
   @protected
@@ -1262,6 +1290,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_list_prim_u_8_strict(Uint8List? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_origine_password(OriginePassword self, SseSerializer serializer);
+
+  @protected
   void sse_encode_parametri_rdp(ParametriRdp self, SseSerializer serializer);
 
   @protected
@@ -1301,6 +1332,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_stato_dashlane(StatoDashlane self, SseSerializer serializer);
 
   @protected
+  void sse_encode_stato_origine(StatoOrigine self, SseSerializer serializer);
+
+  @protected
   void sse_encode_stato_passi(StatoPassi self, SseSerializer serializer);
 
   @protected
@@ -1332,6 +1366,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_voce_dashlane(VoceDashlane self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_voce_esportabile(VoceEsportabile self, SseSerializer serializer);
 
   @protected
   void sse_encode_voce_file(VoceFile self, SseSerializer serializer);

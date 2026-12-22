@@ -4,6 +4,7 @@
 //! ([`dashlane::Dashlane`]). Il collegamento tra un profilo e una voce sta nel vault locale: qui
 //! non si salva nulla, e chi chiama controlla prima che il vault sia aperto e l'host approvato.
 
+pub mod csv;
 pub mod dashlane;
 mod processo;
 

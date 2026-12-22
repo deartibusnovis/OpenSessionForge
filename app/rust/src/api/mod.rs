@@ -1,6 +1,7 @@
 pub mod aggiornamento;
 pub mod albero;
 pub mod blocco;
+pub mod esporta;
 pub mod esterni;
 pub mod hello;
 pub mod passi;
