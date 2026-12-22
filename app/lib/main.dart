@@ -110,6 +110,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Il testo selezionato nel terminale va subito negli appunti.
   bool _copiaSelezione = true;
+  bool _incollaDestro = true;
 
   /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
   /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
@@ -174,6 +175,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         senzaPassi: senzaPassi,
         comandi: comandi,
         copiaSelezione: () => _copiaSelezione,
+        incollaDestro: () => _incollaDestro,
         connessa: connessa,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
@@ -446,12 +448,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       chiudiConUltima: _chiudiConUltima,
       doppioClic: _doppioClic,
       copiaSelezione: _copiaSelezione,
+      incollaDestro: _incollaDestro,
     ));
     if (scelta == null || !mounted) return;
     setState(() {
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
       _copiaSelezione = scelta.copiaSelezione;
+      _incollaDestro = scelta.incollaDestro;
     });
     _salvaUi();
   }
@@ -763,6 +767,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
+      _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
@@ -790,6 +795,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'chiudiConUltima': _chiudiConUltima,
           'doppioClic': _doppioClic.name,
           'copiaSelezione': _copiaSelezione,
+          'incollaDestro': _incollaDestro,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'riepilogo': _mostraRiepilogo,
