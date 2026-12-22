@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/coda.dart';
 import 'package:osf_app/diretta.dart';
 import 'package:osf_app/incolla.dart';
@@ -144,10 +145,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   /// terminale) non è un tasto e non deve fermare i passi.
   bool _rispondeDaSolo = false;
 
-  /// Dimensione del carattere di questa scheda: Ctrl+rotella la cambia, Ctrl+0 la ripristina.
-  double _carattere = stileTerminale.fontSize;
-  static const _carattereMin = 7.0;
-  static const _carattereMax = 36.0;
+  /// Dimensione propria di questa scheda, `null` = quella di Opzioni: Ctrl+rotella la cambia,
+  /// Ctrl+0 la ripristina.
+  double? _carattere;
 
   /// Una shell che termina da sola entro questo tempo è quasi sempre un rifiuto (account disabilitato,
   /// comando forzato): la scheda resta aperta, così il messaggio si legge. Se l'utente ha già scritto,
@@ -269,10 +269,14 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     );
   }
 
+  void _cambiatiCaratteri() => setState(() {});
+
   void _zoom(int punti) => setState(() {
     _carattere = punti == 0
-        ? stileTerminale.fontSize
-        : (_carattere + punti).clamp(_carattereMin, _carattereMax).toDouble();
+        ? null
+        : ((_carattere ?? caratteri.value.terminale.dimensione) + punti)
+              .clamp(limitiTerminale.min, limitiTerminale.max)
+              .toDouble();
   });
 
   void _rotella(PointerSignalEvent e) {
@@ -299,6 +303,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   void initState() {
     super.initState();
+    caratteri.addListener(_cambiatiCaratteri);
     widget.chiusa?.addListener(_applicaBlocco);
     terminal.onDigitato = (d) {
       if (!_chiusa) widget.comandi?.digitato?.call(d);
@@ -588,6 +593,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   @override
   void dispose() {
+    caratteri.removeListener(_cambiatiCaratteri);
     widget.chiusa?.removeListener(_applicaBlocco);
     _fermaRegistrazione(avvisa: false);
     _misura?.cancel();
@@ -702,7 +708,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                       key: _vista,
                       focusNode: _focus,
                       autofocus: true,
-                      textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
+                      textStyle: stileTerminale(caratteri.value.terminale, dimensione: _carattere),
                       theme: temaTerminale,
                       padding: const EdgeInsets.all(6),
                       onKeyEvent: _tasto,

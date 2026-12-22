@@ -2,6 +2,13 @@
 
 - Blocco per inattività: le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune. Finché lavori in una restano aperte tutte, e quando ti fermi si bloccano insieme. Una sessione con un tempo suo conta da sola.
 
+## 0.1.38 · 2026-12-23
+
+- Menu più compatti: le righe sono alte 26 pixel invece di 40, nei menu in alto, nei sottomenu e nel tasto destro.
+- Scegli i caratteri di menu, elenco delle sessioni e terminali in Strumenti › Opzioni, in fondo: famiglia tra quelle installate, dimensione e anteprima. Per i terminali l'elenco mostra solo i caratteri a larghezza fissa. La scelta vale subito, anche nelle schede aperte, e «Ripristina» torna ai caratteri di partenza.
+- Ctrl+rotella cambia ancora la singola scheda; Ctrl+0 torna alla dimensione scelta in Opzioni.
+- La X accanto a «Recenti» svuota l'elenco, e quello di File › Riapri recente. Non chiede conferma: per qualche secondo «Annulla» lo riporta. Le sessioni non si toccano.
+
 ## 0.1.37 · 2026-12-22
 
 - Nuovo metodo di accesso «Agente SSH», accanto a password, chiave privata e interattiva: la chiave resta nell'agente (OpenSSH per Windows o Pageant) e l'app gli chiede solo la firma. Vale per SSH e SFTP.
