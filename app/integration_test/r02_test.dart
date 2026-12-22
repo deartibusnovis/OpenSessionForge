@@ -3,6 +3,8 @@
 
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -57,6 +59,24 @@ void main() {
     await seleziona(t, b);
     expect(testoProp(t, b, 'porta'), 'porta: 2222 | locale');
     expect(testoProp(t, b, 'profilo'), 'profilo: P | da Azienda');
+    // Riepilogo sotto l'albero: valori effettivi, tasto destro per copiare.
+    String riepilogo(String nome) => t.widget<Text>(find.byKey(Key('riepilogo-valore:$nome'))).data!;
+    expect(riepilogo('Nome'), 'host-b');
+    expect(riepilogo('Host'), endsWith('.example.invalid'));
+    expect(riepilogo('Porta'), '2222');
+    expect(riepilogo('Utente'), 'lab-user');
+    expect(riepilogo('Accesso'), 'P · Password');
+    String? copiato;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'Clipboard.setData') copiato = (c.arguments as Map)['text'] as String;
+      return null;
+    });
+    await t.tap(find.byKey(const Key('riepilogo:Porta')), buttons: kSecondaryMouseButton);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('riepilogo-copia')));
+    await t.pumpAndSettle();
+    expect(copiato, '2222');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null);
 
     // Su Azienda: porta 2200, con anteprima e conferma.
     await seleziona(t, 'Azienda');
@@ -77,7 +97,11 @@ void main() {
 
     // Propagazione: di serie solo la cartella; su tutto il ramo B torna a ereditare.
     await seleziona(t, 'Azienda');
-    await t.tap(find.byKey(const Key('modifica:porta')));
+    expect(riepilogo('Sessioni'), '5');
+    // Dal riepilogo, con un doppio clic, si arriva alla stessa finestra.
+    await t.tap(find.byKey(const Key('riepilogo:porta')));
+    await t.pump(const Duration(milliseconds: 60));
+    await t.tap(find.byKey(const Key('riepilogo:porta')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('campo-valore')), '2201');
     await t.tap(find.byKey(const Key('vai-anteprima')));
@@ -120,8 +144,7 @@ void main() {
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
     expect(find.textContaining('Nessun archivio'), findsNothing);
-    expect(find.byKey(const Key('importa')), findsOneWidget);
-    expect(find.text('Reimporta'), findsOneWidget);
+    expect(find.byKey(const Key('importa')), findsNothing, reason: 'con un archivio si importa dal menu File');
     const a = 'Azienda/Linux/Produzione/host-a';
     // Le cartelle aperte nella prova precedente restano aperte.
     expect(find.byKey(const Key('nodo:$a')), findsOneWidget);
@@ -144,6 +167,18 @@ void main() {
     await t.tap(find.byKey(const Key('nascondi-proprieta')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('prop:$a:porta')), findsNothing);
+    // Anche il riepilogo si nasconde, dal menu, e se ne trascina l'altezza.
+    double altezza() => t.getSize(find.byKey(const Key('riepilogo'))).height;
+    final prima = altezza();
+    await t.drag(find.byKey(const Key('maniglia-riepilogo')), const Offset(0, -40));
+    await t.pumpAndSettle();
+    expect(altezza(), greaterThan(prima));
+    for (final v in ['Visualizza', 'Riepilogo']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('riepilogo')), findsNothing);
+    expect(File('${File(archivio).parent.path}/ui.json').readAsStringSync(), contains('"riepilogo":false'));
     await t.pumpWidget(const SizedBox());
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();

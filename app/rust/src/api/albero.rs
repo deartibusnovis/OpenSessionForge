@@ -6,7 +6,7 @@ use flutter_rust_bridge::frb;
 use osf_core::albero::{host_completo, Portata, Variazione};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
-use osf_core::{archivio, chiavi, impronte};
+use osf_core::{archivio, chiavi, impronte, unione};
 use osf_core::{
     Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -29,6 +29,13 @@ pub struct VoceAlbero {
     pub cartella: bool,
     pub protocollo: String,
     pub proprieta: Vec<ValoreRisolto>,
+}
+
+/// Sessioni nella cartella letta rispetto a quelle dell'archivio.
+pub struct ConfrontoImport {
+    pub nuove: Vec<String>,
+    pub presenti: u32,
+    pub assenti: Vec<String>,
 }
 
 /// Conteggi del rapporto di importazione (R01).
@@ -266,11 +273,30 @@ pub fn ricorda_impronta(
 /// Cartella Sessions di Xshell 8 nei Documenti dell'utente, se esiste.
 #[frb(sync)]
 pub fn cartella_xshell_predefinita() -> Option<String> {
-    let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
-    let c = ["Documents", "NetSarang Computer", "8", "Xshell", "Sessions"]
+    documenti()
+        .into_iter()
+        .map(|d| sessioni_xshell(&d))
+        .find(|c| c.is_dir())
+        .map(|c| c.to_string_lossy().into_owned())
+}
+
+/// Dove possono stare i Documenti: prima la cartella che indica Windows, che OneDrive o i criteri
+/// aziendali possono aver spostato, poi quella sotto la home.
+fn documenti() -> Vec<std::path::PathBuf> {
+    let mut trovate = Vec::new();
+    #[cfg(windows)]
+    trovate.extend(known_folders::get_known_folder_path(
+        known_folders::KnownFolder::Documents,
+    ));
+    let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    trovate.extend(casa.map(|c| std::path::PathBuf::from(c).join("Documents")));
+    trovate
+}
+
+fn sessioni_xshell(documenti: &std::path::Path) -> std::path::PathBuf {
+    ["NetSarang Computer", "8", "Xshell", "Sessions"]
         .iter()
-        .fold(std::path::PathBuf::from(&casa), |p, parte| p.join(parte));
-    c.is_dir().then(|| c.to_string_lossy().into_owned())
+        .fold(documenti.to_path_buf(), |p, parte| p.join(parte))
 }
 
 impl Archivio {
@@ -334,6 +360,43 @@ impl Archivio {
     #[frb(sync)]
     pub fn sorgente(&self) -> String {
         self.sorgente.clone()
+    }
+
+    /// Descrizione della sessione scritta in Xshell (vuota se manca).
+    #[frb(sync)]
+    pub fn descrizione(&self, percorso: String) -> String {
+        let Some(n) = self.albero.trova(&percorso) else {
+            return String::new();
+        };
+        ["SessionInfo", "CONNECTION"]
+            .iter()
+            .map(|s| originale(n, s, "Description"))
+            .find(|d| !d.is_empty())
+            .unwrap_or_default()
+    }
+
+    /// Cosa cambierebbe nell'archivio importando `letto`.
+    #[frb(sync)]
+    pub fn confronta(&self, letto: &Archivio) -> Result<ConfrontoImport> {
+        let c = unione::confronta(&self.albero, &letto.albero)?;
+        Ok(ConfrontoImport {
+            nuove: c.nuove,
+            presenti: c.presenti as u32,
+            assenti: c.assenti,
+        })
+    }
+
+    /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
+    /// prende rapporto e cartella. Non salva.
+    #[frb(sync)]
+    pub fn unisci(&self, letto: &Archivio) -> Result<Archivio> {
+        Ok(Archivio {
+            albero: unione::unisci(&self.albero, &letto.albero)?,
+            rapporto: letto.rapporto.clone(),
+            conteggi: letto.conteggi,
+            sorgente: letto.sorgente.clone(),
+            annullabile: None,
+        })
     }
 
     #[frb(sync)]
@@ -463,26 +526,29 @@ impl Archivio {
         p.salva(&file).map_err(|e| anyhow!("{e}"))
     }
 
-    /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
-    /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
-    /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
+    /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
+    /// `cartella` o dalla cartella importata) senza segreti. Non tocca i profili gia' compilati
+    /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
     #[frb(sync)]
-    pub fn importa_profili_xshell(&mut self, archivio: Option<String>) -> Result<Vec<String>> {
-        let cartella = profili::cartella_credenziali(std::path::Path::new(&self.sorgente))
-            .with_context(|| {
-                format!(
-                    "cartella Common/Credential di Xshell non trovata sopra {}",
-                    self.sorgente
-                )
-            })?;
+    pub fn importa_profili_xshell(
+        &mut self,
+        archivio: Option<String>,
+        cartella: Option<String>,
+        anteprima: bool,
+    ) -> Result<Vec<String>> {
+        let da = cartella.unwrap_or_else(|| self.sorgente.clone());
+        let cartella = profili::cartella_credenziali(std::path::Path::new(&da))
+            .with_context(|| format!("nessun profilo di Xshell trovato a partire da {da}"))?;
         let imp = profili::importa_xshell(&cartella)
             .with_context(|| format!("lettura di {}", cartella.display()))?;
         let file = file_profili(archivio)?;
         let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
         let puliti = p.pulisci_utenti_cifrati();
         let cambiati = p.unisci(&imp.profili);
-        p.completa_da_albero(&self.albero);
-        p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        if !anteprima {
+            p.completa_da_albero(&self.albero);
+            p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        }
         let mut righe = vec![format!(
             "profili Xshell: {} letti, {} aggiunti o completati",
             imp.profili.len(),
@@ -504,7 +570,9 @@ impl Archivio {
             .collect();
         righe.extend(imp.note);
         righe.extend(mancanti);
-        self.rapporto.extend(righe.iter().cloned());
+        if !anteprima {
+            self.rapporto.extend(righe.iter().cloned());
+        }
         Ok(righe)
     }
 
@@ -771,4 +839,16 @@ fn testo(v: &Valore) -> String {
 #[frb(init)]
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
+}
+
+#[cfg(test)]
+mod prove {
+    /// Con i Documenti spostati (OneDrive) il percorso giusto lo sa solo Windows: deve venire per primo.
+    #[cfg(windows)]
+    #[test]
+    fn i_documenti_li_indica_windows() {
+        let attesa = known_folders::get_known_folder_path(known_folders::KnownFolder::Documents);
+        assert!(attesa.is_some());
+        assert_eq!(super::documenti().into_iter().next(), attesa);
+    }
 }

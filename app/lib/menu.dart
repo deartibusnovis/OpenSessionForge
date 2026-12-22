@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
-/// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.8';
+/// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
+const versioneApp = '0.1.9';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {

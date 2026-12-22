@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'passi.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `destinazione`, `documenti`, `file_impronte`, `file_profili`, `leggi_portata`, `modifica`, `modifiche`, `nome_proprieta`, `originale`, `origine`, `percorso_archivio`, `sessioni_xshell`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -113,6 +113,9 @@ abstract class Archivio implements RustOpaqueInterface {
   static Archivio? caricaLocale({String? percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);
 
+  /// Cosa cambierebbe nell'archivio importando `letto`.
+  ConfrontoImport confronta({required Archivio letto});
+
   /// Host, porta risolta, utente e metodo di una sessione.
   /// `archivio`: file dell'archivio (`None` = predefinito), accanto al quale stanno i profili.
   DatiConnessione connessione({required String percorso, String? archivio});
@@ -125,6 +128,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
   ConteggiPropagazione conteggiPropagazione({required String percorso, required String proprieta});
 
+  /// Descrizione della sessione scritta in Xshell (vuota se manca).
+  String descrizione({required String percorso});
+
   /// Elimina un profilo non usato da nessuna sessione.
   void eliminaProfilo({String? archivio, required String nome});
 
@@ -134,10 +140,10 @@ abstract class Archivio implements RustOpaqueInterface {
 
   void importaLoginPrompts({required LoginPrompts prompts, required List<String> scelti});
 
-  /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo
-  /// dalla cartella importata) senza segreti. Non tocca i profili gia' compilati nell'app.
-  /// Restituisce le righe di rapporto, aggiunte anche al rapporto dell'archivio.
-  List<String> importaProfiliXshell({String? archivio});
+  /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
+  /// `cartella` o dalla cartella importata) senza segreti. Non tocca i profili gia' compilati
+  /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
+  List<String> importaProfiliXshell({String? archivio, String? cartella, required bool anteprima});
 
   /// Lista effettiva di passi di una cartella o sessione.
   PassiNodo passi({required String percorso});
@@ -167,6 +173,10 @@ abstract class Archivio implements RustOpaqueInterface {
 
   String sorgente();
 
+  /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
+  /// prende rapporto e cartella. Non salva.
+  Archivio unisci({required Archivio letto});
+
   /// Nodi in ordine di percorso, con le proprieta' risolte.
   List<VoceAlbero> voci();
 }
@@ -185,6 +195,27 @@ class ChiaveNota {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is ChiaveNota && runtimeType == other.runtimeType && percorso == other.percorso && origine == other.origine;
+}
+
+/// Sessioni nella cartella letta rispetto a quelle dell'archivio.
+class ConfrontoImport {
+  final List<String> nuove;
+  final int presenti;
+  final List<String> assenti;
+
+  const ConfrontoImport({required this.nuove, required this.presenti, required this.assenti});
+
+  @override
+  int get hashCode => nuove.hashCode ^ presenti.hashCode ^ assenti.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConfrontoImport &&
+          runtimeType == other.runtimeType &&
+          nuove == other.nuove &&
+          presenti == other.presenti &&
+          assenti == other.assenti;
 }
 
 /// Conteggi del rapporto di importazione (R01).

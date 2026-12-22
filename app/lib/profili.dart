@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/chiave.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/importa.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
 
@@ -48,16 +49,23 @@ Future<String?> modificaProfilo(
 }
 
 /// Finestra con l'elenco dei profili. Restituisce true se qualcosa e' cambiato.
-Future<bool> gestisciProfili(BuildContext context, Archivio archivio, String? percorsoArchivio) async {
+Future<bool> gestisciProfili(
+  BuildContext context,
+  Archivio archivio,
+  String? percorsoArchivio, {
+  required String cartellaXshell,
+}) async {
   final cambiato = await showDialog<bool>(
     context: context,
-    builder: (_) => _GestioneProfili(archivio: archivio, percorsoArchivio: percorsoArchivio),
+    builder: (_) =>
+        _GestioneProfili(archivio: archivio, percorsoArchivio: percorsoArchivio, cartellaXshell: cartellaXshell),
   );
   return cambiato ?? false;
 }
 
 class _GestioneProfili extends StatefulWidget {
-  const _GestioneProfili({required this.archivio, required this.percorsoArchivio});
+  const _GestioneProfili({required this.archivio, required this.percorsoArchivio, required this.cartellaXshell});
+  final String cartellaXshell;
   final Archivio archivio;
   final String? percorsoArchivio;
 
@@ -69,7 +77,6 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   List<ProfiloAuth> _profili = [];
   String? _errore;
   bool _cambiato = false;
-  List<String> _note = [];
 
   @override
   void initState() {
@@ -96,17 +103,16 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
     }
   }
 
-  void _importa() {
-    try {
-      final righe = widget.archivio.importaProfiliXshell(archivio: widget.percorsoArchivio);
-      _cambiato = true;
-      setState(() {
-        _ricarica();
-        _note = righe;
-      });
-    } catch (e) {
-      setState(() => _errore = '$e');
-    }
+  Future<void> _importa() async {
+    final fatto = await importaProfili(
+      context,
+      archivio: widget.archivio,
+      cartella: widget.cartellaXshell,
+      percorsoArchivio: widget.percorsoArchivio,
+    );
+    if (!fatto || !mounted) return;
+    _cambiato = true;
+    setState(_ricarica);
   }
 
   void _elimina(ProfiloAuth p) {
@@ -144,16 +150,6 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                 e,
                 key: const Key('profili-errore'),
                 style: const TextStyle(color: Osf.errore),
-              ),
-            ),
-          if (_note.isNotEmpty)
-            Container(
-              key: const Key('profili-note'),
-              margin: const EdgeInsets.only(top: 8),
-              constraints: const BoxConstraints(maxHeight: 110),
-              child: ListView(
-                shrinkWrap: true,
-                children: [for (final n in _note) Text(n, style: const TextStyle(fontSize: 12, color: Osf.attenuato))],
               ),
             ),
           const SizedBox(height: 8),
@@ -204,7 +200,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
           key: const Key('importa-profili'),
           onPressed: _importa,
           icon: const Icon(Icons.download, size: 16),
-          label: const Text('Importa da Xshell'),
+          label: const Text('Importa da Xshell...'),
         ),
         TextButton.icon(
           key: const Key('nuovo-profilo'),

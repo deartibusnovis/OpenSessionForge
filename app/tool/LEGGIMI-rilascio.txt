@@ -4,7 +4,7 @@ OpenSessionForge 0.1 per Windows (x64)
 Avvio: estrai la cartella dove vuoi e lancia OpenSessionForge.exe. Non serve installare nulla.
 
 Primo avvio
-- Premi «Importa»: l'app legge in sola lettura la cartella Sessions di Xshell 8 (Documenti\NetSarang
+- Premi «Importa» (poi: menu File > Importa): l'app legge in sola lettura la cartella Sessions di Xshell 8 (Documenti\NetSarang
   Computer\8\Xshell\Sessions), mostra l'anteprima e salva l'archivio solo dopo la conferma.
 - Password, passphrase, PIN e righe Expect/Send di Xshell NON vengono importati.
 

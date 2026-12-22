@@ -14,6 +14,7 @@ pub mod import_passi;
 pub mod impronte;
 pub mod passi;
 pub mod profili;
+pub mod unione;
 pub mod xsh;
 
 pub use albero::{
