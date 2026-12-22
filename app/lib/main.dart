@@ -109,7 +109,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
   /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
-  (_Scheda, DateTime)? _ultimoClic;
+  (_Scheda, Duration)? _ultimoClic;
+
+  /// Istante del sistema in cui si e' premuto il mouse: se l'app e' lenta a ridisegnare, due clic
+  /// ravvicinati restano ravvicinati.
+  Duration _premuto = Duration.zero;
   late final AppLifecycleListener _cicloVita;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
@@ -280,9 +284,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
   void _clicScheda(_Scheda s, Offset dove) {
-    final (ora, prima) = (DateTime.now(), _ultimoClic);
+    final (ora, prima) = (_premuto, _ultimoClic);
     _vaiAScheda(_schede.indexOf(s));
-    if (prima == null || prima.$1 != s || ora.difference(prima.$2) > kDoubleTapTimeout) {
+    if (prima == null || prima.$1 != s || ora - prima.$2 > kDoubleTapTimeout) {
       _ultimoClic = (s, ora);
       return;
     }
@@ -611,50 +615,58 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       return Material(
         key: Key('scheda:${sc.titolo}'),
         color: attiva ? Osf.centro : Colors.transparent,
-        child: InkWell(
-          onTapUp: (e) => _clicScheda(sc, e.globalPosition),
-          onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
-          child: Container(
-            height: 34,
-            padding: const EdgeInsets.only(left: 4, right: 12),
-            decoration: BoxDecoration(
-              border: Border(
-                top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
-                right: const BorderSide(color: Osf.bordo),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  key: Key('chiudi:${sc.titolo}'),
-                  tooltip: 'Chiudi',
-                  iconSize: 14,
-                  visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.close),
-                  onPressed: () => _chiudiScheda(i),
+        child: Listener(
+          onPointerDown: (e) => _premuto = e.timeStamp,
+          child: InkWell(
+            onTapUp: (e) => _clicScheda(sc, e.globalPosition),
+            onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.only(left: 4, right: 12),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
+                  right: const BorderSide(color: Osf.bordo),
                 ),
-                const SizedBox(width: 4),
-                if (sc.comandi?.registrazione.value case final file?)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Tooltip(
-                      message: 'Registrazione in corso: $file',
-                      child: Icon(Icons.circle, key: Key('in-registrazione:${sc.titolo}'), size: 10, color: Osf.errore),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    key: Key('chiudi:${sc.titolo}'),
+                    tooltip: 'Chiudi',
+                    iconSize: 14,
+                    visualDensity: VisualDensity.compact,
+                    constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => _chiudiScheda(i),
+                  ),
+                  const SizedBox(width: 4),
+                  if (sc.comandi?.registrazione.value case final file?)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Tooltip(
+                        message: 'Registrazione in corso: $file',
+                        child: Icon(
+                          Icons.circle,
+                          key: Key('in-registrazione:${sc.titolo}'),
+                          size: 10,
+                          color: Osf.errore,
+                        ),
+                      ),
+                    ),
+                  Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      sc.titolo,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
                     ),
                   ),
-                Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    sc.titolo,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
