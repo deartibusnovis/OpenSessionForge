@@ -2,7 +2,7 @@
 
 L'app controlla all'avvio, ogni ora e a richiesta se esiste una versione più recente, e su «Aggiorna» si
 sostituisce da sola. Il codice resta in questo repo; zip, novità ed elenco delle versioni stanno nel repo
-pubblico `flashbackpa/OpenSessionForge-releases`, che si legge senza credenziali.
+pubblico `deartibusnovis/OpenSessionForge-releases`, che si legge senza credenziali.
 
 ## Elenco firmato (`versioni.json`)
 
@@ -37,8 +37,9 @@ firma Authenticode.
 
 1. Aggiornare `version` in `app/pubspec.yaml`, `versioneApp` in `app/lib/menu.dart` e aggiungere in cima ad
    `app/NOVITA.md` le novità: diventano pubbliche, quindi niente host, percorsi o nomi.
-2. Unire su `main` e aspettare `app-windows`.
-3. Nel repo pubblico avviare il workflow `pubblica` con versione e numero dell'esecuzione, poi approvarlo.
+2. Unire su `main` e aspettare che le prove passino.
+3. Nel repo delle release avviare il workflow `pubblica` con la versione, poi approvarlo. Il workflow ricostruisce
+   lo zip dal `main` del codice, prova la sostituzione, chiede l'approvazione, firma e pubblica.
 
 La chiave privata esiste solo come segreto `OSF_CHIAVE_FIRMA` dell'environment `pubblicazione` del repo
 pubblico: serve l'approvazione a ogni uso. `osf-pubblica` rifiuta una chiave che l'app non conosce, novità

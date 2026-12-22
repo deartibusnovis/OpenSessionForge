@@ -12,8 +12,8 @@ on:
 permissions:
   contents: read
 
-# Solo l'ultimo push di una PR: i minuti di Windows sono contati. Sul main si finisce sempre, perché da
-# quella build si pubblica la versione.
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati. Sul main si finisce sempre: si
+# pubblica solo un commit con le prove riuscite.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -62,27 +62,10 @@ jobs:
       - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
       # L'app vera si sostituisce con se stessa, conferma l'avvio e resta aperta.
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_aggiornamento.ps1
-      - run: Copy-Item NOVITA.md dist
       - uses: actions/upload-artifact@v4
         with:
           name: OpenSessionForge-windows-x64
           path: |
             app/dist/*.zip
             app/dist/*.zip.sha256
-            app/dist/NOVITA.md
-          retention-days: 14
-
-  strumento:
-    # Prepara e firma l'elenco delle versioni: lo usa solo il workflow del repo pubblico.
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: aggiornamento
-    steps:
-      - uses: actions/checkout@v5
-      - run: cargo build --release --locked --features pubblica --bin osf-pubblica
-      - uses: actions/upload-artifact@v4
-        with:
-          name: osf-pubblica
-          path: aggiornamento/target/release/osf-pubblica
           retention-days: 14
