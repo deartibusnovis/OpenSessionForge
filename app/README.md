@@ -177,8 +177,9 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 
 ## Aree di lavoro (0.1.16)
 
-Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché ce n'è una sola il
-selettore non compare e tutto resta com'era.
+Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché non se ne crea una il
+selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quella resta in vista anche vuota (0.1.26); il
+suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
   un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.

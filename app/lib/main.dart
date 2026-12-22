@@ -131,6 +131,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final List<_Area> _aree = [_Area(areaIniziale)];
   late _Area _area = _aree.first;
 
+  /// Vero da quando si usano le aree: il selettore resta anche se poi ne rimane una sola.
+  bool _mostraAree = false;
+
   /// Le schede di tutte le aree: anche quelle nascoste restano collegate.
   Iterable<_Scheda> get _tutte => _aree.expand((a) => a.schede);
 
@@ -426,7 +429,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   Future<void> _nuovaArea() async {
     final scelta = await chiediArea(context, titolo: 'Nuova area di lavoro');
-    if (scelta?.valore case final nome? when mounted) _vaiAArea(_areaDiNome(nome));
+    if (scelta?.valore case final nome? when mounted) {
+      _mostraAree = true;
+      _vaiAArea(_areaDiNome(nome));
+    }
   }
 
   Future<void> _rinominaArea(_Area area) async {
@@ -449,7 +455,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _salvaUi();
   }
 
-  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla.
+  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla. Chi
+  /// resta si vede ancora, anche se è sola e vuota.
   void _eliminaArea(_Area area) {
     if (_aree.length < 2) return;
     if (_voci.any((v) => v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome))) {
@@ -462,7 +469,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     for (final s in [...area.schede]) {
       _spostaInArea(s, erede);
     }
-    setState(() => _aree.remove(area));
+    setState(() {
+      _aree.remove(area);
+      _mostraAree = true;
+    });
     _salvaUi();
   }
 
@@ -477,12 +487,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           value: () => _rinominaArea(area),
           child: const Text('Rinomina...'),
         ),
-        PopupMenuItem(
-          key: const Key('area-menu:elimina'),
-          height: 36,
-          value: () => _eliminaArea(area),
-          child: const Text('Elimina, le schede restano aperte'),
-        ),
+        if (_aree.length > 1)
+          PopupMenuItem(
+            key: const Key('area-menu:elimina'),
+            height: 36,
+            value: () => _eliminaArea(area),
+            child: const Text('Elimina, le schede restano aperte'),
+          )
+        else
+          PopupMenuItem(
+            key: const Key('area-menu:nascondi'),
+            height: 36,
+            value: () {
+              setState(() => _mostraAree = false);
+              _salvaUi();
+            },
+            child: const Text('Nascondi il selettore delle aree'),
+          ),
       ],
     );
     if (mounted) scelta?.call();
@@ -1979,6 +2000,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ..clear()
       ..addAll(lette);
     _area = lette.where((a) => a.nome == dati['areaAttiva']).firstOrNull ?? lette.first;
+    // Prima della 0.1.26 non c'era: un'area rimasta sola con un nome suo dice che le aree si usano.
+    _mostraAree = dati['mostraAree'] as bool? ?? lette.length > 1 || lette.first.nome != areaIniziale;
   }
 
   void _salvaUi() {
@@ -1997,6 +2020,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               },
           ],
           'areaAttiva': _area.nome,
+          'mostraAree': _mostraAree,
           'schedeBloccate': _schedeBloccate,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
@@ -2728,7 +2752,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Centro: schede delle sessioni aperte, oppure un invito ad aprirne una.
   Widget _centro() {
-    if (_tutte.isEmpty && _aree.length == 1) {
+    final conAree = _mostraAree || _aree.length > 1;
+    if (_tutte.isEmpty && !conAree) {
       return ColoredBox(
         color: Osf.centro,
         child: Center(
@@ -2760,7 +2785,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return Column(
       children: [
         if (_intero != SchermoIntero.sessione) ...[
-          if (_aree.length > 1)
+          if (conAree)
             SelettoreAree(
               aree: [
                 for (final a in _aree)
