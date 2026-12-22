@@ -9,15 +9,11 @@ on:
   pull_request:
     paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
 
-# Solo l'ultimo push di una PR: i minuti di Windows sono contati.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
-# Un nuovo push rende inutile la prova di quello prima: i minuti di Actions sono contati.
+# Solo l'ultimo push di una PR: i minuti di Windows sono contati. Sul main si finisce sempre, perché da
+# quella build si pubblica la versione.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
