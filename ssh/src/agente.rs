@@ -29,6 +29,18 @@ enum Fonte {
     Pageant,
 }
 
+impl Fonte {
+    /// L'errore vuol dire che qui non c'e' nessun agente.
+    fn assente(&self, errore: std::io::ErrorKind) -> bool {
+        match self {
+            Self::Percorso(_) => errore == std::io::ErrorKind::NotFound,
+            // La finestra di Pageant si cerca solo alla prima richiesta: se manca, il flusso si chiude.
+            #[cfg(windows)]
+            Self::Pageant => matches!(errore, std::io::ErrorKind::NotFound | std::io::ErrorKind::UnexpectedEof),
+        }
+    }
+}
+
 /// Gli agenti da interrogare, nell'ordine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agenti(Vec<Fonte>);
@@ -93,7 +105,7 @@ impl Agenti {
                     risposte.push((c, chiavi.collect()));
                 }
                 // Un agente che manca e' normale: conta solo se c'e' ma non risponde bene.
-                Ok(Err(russh::keys::Error::IO(e))) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Ok(Err(russh::keys::Error::IO(e))) if fonte.assente(e.kind()) => {}
                 Ok(Err(e)) => errore = Some(e.to_string()),
                 Err(_) => errore = Some("nessuna risposta".to_owned()),
             }
