@@ -20,7 +20,13 @@ enum DoppioClic {
   final String testo;
 }
 
-typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic, bool copiaSelezione, bool avvisaVersioni});
+typedef Opzioni = ({
+  bool chiudiConUltima,
+  DoppioClic doppioClic,
+  bool copiaSelezione,
+  bool incollaDestro,
+  bool avvisaVersioni,
+});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -96,10 +102,17 @@ class BarraMenu extends StatelessWidget {
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
 Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
   var scelta = attuali;
-  Opzioni con({bool? chiudiConUltima, DoppioClic? doppioClic, bool? copiaSelezione, bool? avvisaVersioni}) => (
+  Opzioni con({
+    bool? chiudiConUltima,
+    DoppioClic? doppioClic,
+    bool? copiaSelezione,
+    bool? incollaDestro,
+    bool? avvisaVersioni,
+  }) => (
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
     copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
+    incollaDestro: incollaDestro ?? scelta.incollaDestro,
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
   );
   return showDialog<Opzioni>(
@@ -108,7 +121,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 490,
+        altezza: 570,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -133,6 +146,15 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Copia subito il testo selezionato nel terminale'),
                 subtitle: const Text('Al rilascio del mouse, anche con doppio clic (parola) e triplo clic (riga).'),
+              ),
+              CheckboxListTile(
+                key: const Key('opzione:incolla-destro'),
+                value: scelta.incollaDestro,
+                onChanged: (v) => aggiorna(() => scelta = con(incollaDestro: v)),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Incolla con il tasto destro nel terminale'),
+                subtitle: const Text('Se il testo contiene degli a capo lo mostra e chiede conferma.'),
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<DoppioClic>(

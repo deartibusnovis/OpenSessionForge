@@ -139,11 +139,15 @@ la scheda si chiude o la connessione cade. I programmi a schermo intero (vim, to
 Il file è in chiaro e può contenere dati sensibili. Di R14 mancano ancora: avvio automatico ed ereditato,
 ricerca, conservazione e cifratura dei log. RDP non si registra.
 
-## Copia della selezione (0.1.9)
+## Copia e incolla nel terminale (0.1.9)
 
 Nel terminale SSH il testo evidenziato va negli appunti appena si rilascia il mouse; doppio clic prende la parola,
 triplo clic la riga. Le righe andate a capo solo per la larghezza della finestra si copiano come una riga sola. Un
-clic semplice o una zona vuota non toccano gli appunti. Si spegne in Strumenti › Opzioni.
+clic semplice o una zona vuota non toccano gli appunti.
+
+Il tasto destro incolla. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo vale
+come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
+Copia e incolla si spengono in Strumenti › Opzioni. Ogni incolla toglie i caratteri di controllo dal testo.
 
 ## Propagazione (0.1.4)
 

@@ -117,6 +117,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Il testo selezionato nel terminale va subito negli appunti.
   bool _copiaSelezione = true;
+  bool _incollaDestro = true;
 
   /// Ultimo clic su una scheda. Il doppio clic si riconosce qui e non con `onDoubleTap`, che
   /// ritarderebbe ogni cambio di scheda in attesa del secondo clic.
@@ -181,6 +182,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         senzaPassi: senzaPassi,
         comandi: comandi,
         copiaSelezione: () => _copiaSelezione,
+        incollaDestro: () => _incollaDestro,
         connessa: connessa,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
@@ -454,6 +456,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       doppioClic: _doppioClic,
       avvisaVersioni: _avvisaVersioni,
       copiaSelezione: _copiaSelezione,
+      incollaDestro: _incollaDestro,
     ));
     if (scelta == null || !mounted) return;
     setState(() {
@@ -461,6 +464,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _doppioClic = scelta.doppioClic;
       _avvisaVersioni = scelta.avvisaVersioni;
       _copiaSelezione = scelta.copiaSelezione;
+      _incollaDestro = scelta.incollaDestro;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -793,6 +797,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
+      _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
       _versioneSaltata = dati['versioneSaltata'] as String?;
@@ -824,6 +829,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'avvisaVersioni': _avvisaVersioni,
           'versioneSaltata': ?_versioneSaltata,
           'copiaSelezione': _copiaSelezione,
+          'incollaDestro': _incollaDestro,
           'proprieta': _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'riepilogo': _mostraRiepilogo,
