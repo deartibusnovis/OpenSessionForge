@@ -6,7 +6,7 @@ use flutter_rust_bridge::frb;
 use osf_core::albero::{host_completo, Variazione};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
-use osf_core::{archivio, impronte};
+use osf_core::{archivio, chiavi, impronte};
 use osf_core::{
     Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -77,6 +77,10 @@ pub struct DatiConnessione {
     pub chiave: String,
     /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
     pub profilo: String,
+    /// Cosa manca al profilo per questa sessione (vuoto se completo o assente).
+    pub profilo_manca: String,
+    /// Sessioni che usano il profilo.
+    pub profilo_sessioni: u32,
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
@@ -87,6 +91,14 @@ pub struct ProfiloAuth {
     pub metodo: String,
     pub chiave: String,
     pub sessioni: u32,
+    /// Cosa resta da compilare (vuoto se completo).
+    pub manca: String,
+}
+
+/// Una chiave privata da proporre: solo il percorso e da dove viene.
+pub struct ChiaveNota {
+    pub percorso: String,
+    pub origine: String,
 }
 
 fn file_profili(archivio: Option<String>) -> Result<std::path::PathBuf> {
@@ -99,6 +111,82 @@ fn carica_profili(archivio: Option<String>) -> Result<Profili> {
 
 fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
     Ok(impronte::percorso_accanto(&percorso_archivio(archivio)?))
+}
+
+/// Avviso sul file della chiave privata; `None` se esiste ed e' in un formato leggibile.
+#[frb(sync)]
+pub fn avviso_chiave(percorso: String) -> Option<String> {
+    chiavi::esamina(std::path::Path::new(percorso.trim()))
+        .avviso()
+        .map(str::to_owned)
+}
+
+/// Vero se la chiave privata e' protetta da passphrase.
+#[frb(sync)]
+pub fn chiave_cifrata(percorso: String) -> bool {
+    chiavi::cifrata(std::path::Path::new(percorso.trim()))
+}
+
+/// Chiavi da proporre: quelle dei profili, le usate di recente e quelle nella cartella `.ssh`
+/// dell'utente (o in `cartella`, per le prove). Quelle che non esistono piu' si saltano.
+#[frb(sync)]
+pub fn chiavi_note(archivio: Option<String>, cartella: Option<String>) -> Result<Vec<ChiaveNota>> {
+    let mut note: Vec<ChiaveNota> = Vec::new();
+    let mut aggiungi = |percorso: String, origine: String| {
+        if !percorso.is_empty()
+            && !note.iter().any(|n| n.percorso == percorso)
+            && chiavi::esamina(std::path::Path::new(&percorso)) == chiavi::Stato::Privata
+        {
+            note.push(ChiaveNota { percorso, origine });
+        }
+    };
+    for (nome, p) in carica_profili(archivio.clone())?.voci {
+        aggiungi(p.chiave, format!("profilo {nome}"));
+    }
+    for c in chiavi::recenti(&chiavi::percorso_accanto(&percorso_archivio(archivio)?)) {
+        aggiungi(c, "usata di recente".into());
+    }
+    let ssh = cartella.map(std::path::PathBuf::from).or_else(|| {
+        let casa = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"))?;
+        Some(std::path::PathBuf::from(casa).join(".ssh"))
+    });
+    for c in ssh.map(|c| chiavi::in_cartella(&c)).unwrap_or_default() {
+        aggiungi(c.to_string_lossy().into_owned(), "cartella .ssh".into());
+    }
+    Ok(note)
+}
+
+/// Ricorda il percorso di una chiave con cui la connessione e' riuscita.
+#[frb(sync)]
+pub fn ricorda_chiave(archivio: Option<String>, percorso: String) -> Result<()> {
+    Ok(chiavi::ricorda(
+        &chiavi::percorso_accanto(&percorso_archivio(archivio)?),
+        &percorso,
+    )?)
+}
+
+/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso della
+/// chiave. Non riceve segreti.
+#[frb(sync)]
+pub fn compila_profilo(
+    archivio: Option<String>,
+    nome: String,
+    utente: String,
+    metodo: String,
+    chiave: String,
+) -> Result<()> {
+    let file = file_profili(archivio)?;
+    let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+    let metodo = Metodo::da_nome(&metodo).with_context(|| format!("metodo {metodo} sconosciuto"))?;
+    p.voci.insert(
+        nome,
+        Profilo {
+            utente: utente.trim().to_owned(),
+            metodo,
+            chiave: chiave.trim().to_owned(),
+        },
+    );
+    p.salva(&file).map_err(|e| anyhow!("{e}"))
 }
 
 /// Impronta gia' confermata per `tipo` ("ssh" o "rdp"), host e porta.
@@ -269,21 +357,27 @@ impl Archivio {
             metodo: metodo.to_owned(),
             chiave: String::new(),
             profilo: String::new(),
+            profilo_manca: String::new(),
+            profilo_sessioni: 0,
             protocollo,
         };
         if let Some(Valore::Testo(nome)) = self.albero.risolvi(&n.id, Proprieta::Profilo)?.valore {
-            // Un profilo non ancora compilato (solo il nome, dall'import) non toglie l'utente
-            // della sessione: vince solo cio' che il profilo definisce.
-            if let Some(p) = carica_profili(archivio)?.voci.get(&nome) {
-                // Metodo e chiave del profilo arrivano sempre precompilati (anche per un profilo
-                // «da compilare» importato come «a chiave»). L'utente del profilo vince solo se
-                // c'e': altrimenti resta quello della sessione Xshell.
+            // Metodo e chiave del profilo arrivano sempre precompilati, anche se manca l'utente
+            // (che allora resta quello della sessione). Un profilo di cui si conosce solo il nome
+            // non dice nulla: vale tutto cio' che dice la sessione.
+            let p = carica_profili(archivio)?.voci.remove(&nome).unwrap_or_default();
+            if !p.vuoto() {
                 dati.metodo = p.metodo.nome().to_owned();
                 dati.chiave = p.chiave.clone();
                 if !p.utente.is_empty() {
                     dati.utente = p.utente.clone();
                 }
             }
+            dati.profilo_manca = p.manca(dati.protocollo == "SSH").to_owned();
+            dati.profilo_sessioni = profili::nomi_usati(&self.albero)
+                .get(&nome)
+                .copied()
+                .unwrap_or(0);
             dati.profilo = nome;
         }
         // Protezione: un USERNAME cifrato di Xshell non deve mai arrivare al campo utente.
@@ -308,6 +402,7 @@ impl Archivio {
             .map(|(nome, v)| ProfiloAuth {
                 sessioni: uso.get(&nome).copied().unwrap_or(0),
                 nome,
+                manca: v.manca(true).to_owned(),
                 utente: v.utente,
                 metodo: v.metodo.nome().to_owned(),
                 chiave: v.chiave,

@@ -7,6 +7,7 @@
 
 pub mod albero;
 pub mod archivio;
+pub mod chiavi;
 pub mod import;
 pub mod impronte;
 pub mod profili;

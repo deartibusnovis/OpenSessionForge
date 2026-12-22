@@ -104,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  ChiaveNota dco_decode_chiave_nota(dynamic raw);
+
+  @protected
   ConteggiImport dco_decode_conteggi_import(dynamic raw);
 
   @protected
@@ -126,6 +129,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ChiaveNota> dco_decode_list_chiave_nota(dynamic raw);
 
   @protected
   List<DomandaSsh> dco_decode_list_domanda_ssh(dynamic raw);
@@ -282,6 +288,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  ChiaveNota sse_decode_chiave_nota(SseDeserializer deserializer);
+
+  @protected
   ConteggiImport sse_decode_conteggi_import(SseDeserializer deserializer);
 
   @protected
@@ -304,6 +313,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ChiaveNota> sse_decode_list_chiave_nota(SseDeserializer deserializer);
 
   @protected
   List<DomandaSsh> sse_decode_list_domanda_ssh(SseDeserializer deserializer);
@@ -480,6 +492,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_chiave_nota(ChiaveNota self, SseSerializer serializer);
+
+  @protected
   void sse_encode_conteggi_import(ConteggiImport self, SseSerializer serializer);
 
   @protected
@@ -502,6 +517,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_chiave_nota(List<ChiaveNota> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_domanda_ssh(List<DomandaSsh> self, SseSerializer serializer);

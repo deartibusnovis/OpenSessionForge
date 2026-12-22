@@ -8,14 +8,17 @@ trap 'kill "${PID:-0}" 2>/dev/null || true; rm -rf "$DIR"' EXIT
 PASSWORD=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 echo "lab-user:$PASSWORD" | chpasswd
 ssh-keygen -q -t ed25519 -N "" -f "$DIR/host"
+ssh-keygen -q -t ed25519 -N "" -f "$DIR/utente"
+chmod 755 "$DIR"
 IMPRONTA=$(ssh-keygen -l -E sha256 -f "$DIR/host.pub" | awk '{print $2}')
 PORTA=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
 mkdir -p /run/sshd
 /usr/sbin/sshd -D -e -f /dev/null -o "HostKey=$DIR/host" -o ListenAddress=127.0.0.1 -o "Port=$PORTA" \
-  -o PasswordAuthentication=yes -o AuthenticationMethods=password -o UsePAM=yes -o AllowUsers=lab-user \
+  -o PasswordAuthentication=yes -o 'AuthenticationMethods=publickey password' \
+  -o "AuthorizedKeysFile=$DIR/utente.pub" -o StrictModes=no -o UsePAM=yes -o AllowUsers=lab-user \
   -o PermitRootLogin=no 2>"$DIR/sshd.log" &
 PID=$!
 sleep 1
 ${XVFB:-xvfb-run -a} flutter test integration_test/terminale_test.dart integration_test/albero_ssh_test.dart -d linux \
   --dart-define=OSF_SSH_PORTA="$PORTA" --dart-define=OSF_SSH_IMPRONTA="$IMPRONTA" \
-  --dart-define=OSF_SSH_PASSWORD="$PASSWORD"
+  --dart-define=OSF_SSH_PASSWORD="$PASSWORD" --dart-define=OSF_SSH_CHIAVE="$DIR/utente"

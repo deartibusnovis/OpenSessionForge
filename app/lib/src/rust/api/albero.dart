@@ -13,6 +13,37 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 String percorsoArchivioLocale({String? percorso}) =>
     RustLib.instance.api.crateApiAlberoPercorsoArchivioLocale(percorso: percorso);
 
+/// Avviso sul file della chiave privata; `None` se esiste ed e' in un formato leggibile.
+String? avvisoChiave({required String percorso}) => RustLib.instance.api.crateApiAlberoAvvisoChiave(percorso: percorso);
+
+/// Vero se la chiave privata e' protetta da passphrase.
+bool chiaveCifrata({required String percorso}) => RustLib.instance.api.crateApiAlberoChiaveCifrata(percorso: percorso);
+
+/// Chiavi da proporre: quelle dei profili, le usate di recente e quelle nella cartella `.ssh`
+/// dell'utente (o in `cartella`, per le prove). Quelle che non esistono piu' si saltano.
+List<ChiaveNota> chiaviNote({String? archivio, String? cartella}) =>
+    RustLib.instance.api.crateApiAlberoChiaviNote(archivio: archivio, cartella: cartella);
+
+/// Ricorda il percorso di una chiave con cui la connessione e' riuscita.
+void ricordaChiave({String? archivio, required String percorso}) =>
+    RustLib.instance.api.crateApiAlberoRicordaChiave(archivio: archivio, percorso: percorso);
+
+/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso della
+/// chiave. Non riceve segreti.
+void compilaProfilo({
+  String? archivio,
+  required String nome,
+  required String utente,
+  required String metodo,
+  required String chiave,
+}) => RustLib.instance.api.crateApiAlberoCompilaProfilo(
+  archivio: archivio,
+  nome: nome,
+  utente: utente,
+  metodo: metodo,
+  chiave: chiave,
+);
+
 /// Impronta gia' confermata per `tipo` ("ssh" o "rdp"), host e porta.
 String? improntaNota({String? archivio, required String tipo, required String host, required int porta}) =>
     RustLib.instance.api.crateApiAlberoImprontaNota(archivio: archivio, tipo: tipo, host: host, porta: porta);
@@ -95,6 +126,22 @@ abstract class Archivio implements RustOpaqueInterface {
   List<VoceAlbero> voci();
 }
 
+/// Una chiave privata da proporre: solo il percorso e da dove viene.
+class ChiaveNota {
+  final String percorso;
+  final String origine;
+
+  const ChiaveNota({required this.percorso, required this.origine});
+
+  @override
+  int get hashCode => percorso.hashCode ^ origine.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChiaveNota && runtimeType == other.runtimeType && percorso == other.percorso && origine == other.origine;
+}
+
 /// Conteggi del rapporto di importazione (R01).
 class ConteggiImport {
   final int importate;
@@ -137,6 +184,12 @@ class DatiConnessione {
   /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
   final String profilo;
 
+  /// Cosa manca al profilo per questa sessione (vuoto se completo o assente).
+  final String profiloManca;
+
+  /// Sessioni che usano il profilo.
+  final int profiloSessioni;
+
   const DatiConnessione({
     required this.nome,
     required this.protocollo,
@@ -146,6 +199,8 @@ class DatiConnessione {
     required this.metodo,
     required this.chiave,
     required this.profilo,
+    required this.profiloManca,
+    required this.profiloSessioni,
   });
 
   @override
@@ -157,7 +212,9 @@ class DatiConnessione {
       utente.hashCode ^
       metodo.hashCode ^
       chiave.hashCode ^
-      profilo.hashCode;
+      profilo.hashCode ^
+      profiloManca.hashCode ^
+      profiloSessioni.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -171,7 +228,9 @@ class DatiConnessione {
           utente == other.utente &&
           metodo == other.metodo &&
           chiave == other.chiave &&
-          profilo == other.profilo;
+          profilo == other.profilo &&
+          profiloManca == other.profiloManca &&
+          profiloSessioni == other.profiloSessioni;
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
@@ -184,16 +243,21 @@ class ProfiloAuth {
   final String chiave;
   final int sessioni;
 
+  /// Cosa resta da compilare (vuoto se completo).
+  final String manca;
+
   const ProfiloAuth({
     required this.nome,
     required this.utente,
     required this.metodo,
     required this.chiave,
     required this.sessioni,
+    required this.manca,
   });
 
   @override
-  int get hashCode => nome.hashCode ^ utente.hashCode ^ metodo.hashCode ^ chiave.hashCode ^ sessioni.hashCode;
+  int get hashCode =>
+      nome.hashCode ^ utente.hashCode ^ metodo.hashCode ^ chiave.hashCode ^ sessioni.hashCode ^ manca.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -204,7 +268,8 @@ class ProfiloAuth {
           utente == other.utente &&
           metodo == other.metodo &&
           chiave == other.chiave &&
-          sessioni == other.sessioni;
+          sessioni == other.sessioni &&
+          manca == other.manca;
 }
 
 /// Una proprieta' risolta, pronta da mostrare.

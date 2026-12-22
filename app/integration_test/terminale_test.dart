@@ -51,8 +51,8 @@ void main() {
     terminal.textInput('exit 3\r');
     for (var i = 0; i < 100; i++) {
       await t.pump(const Duration(milliseconds: 100));
-      if (find.textContaining('Disconnesso').evaluate().isNotEmpty) break;
+      if (find.textContaining('Sessione terminata').evaluate().isNotEmpty) break;
     }
-    expect(find.textContaining('Disconnesso'), findsOneWidget);
+    expect(find.textContaining('Sessione terminata'), findsOneWidget);
   }, skip: PredefinitiSsh.impronta.isEmpty);
 }

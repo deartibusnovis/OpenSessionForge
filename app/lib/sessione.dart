@@ -3,6 +3,7 @@
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/chiave.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -16,12 +17,89 @@ class Credenziali {
     this.password = '',
     this.chiave = '',
     this.passphrase = '',
+    this.salvaNelProfilo = false,
   });
   final String utente;
   final String metodo;
   final String password;
   final String chiave;
   final String passphrase;
+
+  /// Se la connessione riesce, compila il profilo con utente, metodo e percorso della chiave.
+  final bool salvaNelProfilo;
+}
+
+/// Accesso a una sessione dell'albero. Se il profilo basta (chiave senza passphrase o richiesta
+/// interattiva) si connette senza finestra; se manca solo il segreto chiede quello; altrimenti, e
+/// dopo un accesso rifiutato, mostra la finestra completa. Con `altre` la mostra subito.
+/// `prova` tenta la connessione e restituisce `null` se riesce, altrimenti l'errore.
+/// Restituisce falso se l'utente annulla.
+Future<bool> accedi(
+  BuildContext context,
+  DatiConnessione d, {
+  required String? archivio,
+  required bool altre,
+  required Future<Object?> Function(Credenziali) prova,
+}) async {
+  final ssh = d.protocollo == 'SSH';
+  final completo = !altre && d.profilo.isNotEmpty && d.profiloManca.isEmpty;
+  final aChiave = ssh && d.metodo == 'chiave';
+  final chiaveValida = aChiave && avvisoChiave(percorso: d.chiave) == null;
+  final cifrata = chiaveValida && chiaveCifrata(percorso: d.chiave);
+  Credenziali? c;
+  if (completo && ssh && (d.metodo == 'interattiva' || (chiaveValida && !cifrata))) {
+    c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave);
+  }
+  var soloSegreto = completo && (!aChiave || chiaveValida);
+  Credenziali? precedenti;
+  String? motivo;
+  while (true) {
+    if (!context.mounted) return false;
+    c ??= await chiediCredenziali(
+      context,
+      d,
+      archivio: archivio,
+      soloSegreto: soloSegreto,
+      precedenti: precedenti,
+      motivo: motivo,
+    );
+    if (c == null) return false;
+    final errore = await prova(c);
+    if (!context.mounted) return true;
+    if (errore == null) {
+      final esito = _dopoConnessione(d, c, archivio);
+      if (esito != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(esito)));
+      return true;
+    }
+    // Rete, impronta o altro: cambiare credenziali non serve, resta il messaggio nella scheda.
+    if (!accessoRifiutato(errore)) return true;
+    motivo = testoErrore(errore, host: d.host);
+    precedenti = c;
+    soloSegreto = false;
+    c = null;
+  }
+}
+
+/// Vero se l'errore dipende dalle credenziali (o dalla chiave) e non dalla rete.
+bool accessoRifiutato(Object e) {
+  final t = '${e is AnyhowException ? e.message : e}';
+  return RegExp(
+    r'FattoreRifiutato|FattoreMancante|^\s*Chiave\(|LOGON|logon|CredSSP|Credssp|credssp|AccessDenied|access denied',
+  ).hasMatch(t);
+}
+
+/// Ricorda la chiave usata e, se richiesto, compila il profilo. Restituisce il messaggio da mostrare.
+String? _dopoConnessione(DatiConnessione d, Credenziali c, String? archivio) {
+  try {
+    if (c.metodo == 'chiave' && c.chiave.isNotEmpty && d.protocollo == 'SSH') {
+      ricordaChiave(archivio: archivio, percorso: c.chiave);
+    }
+    if (!c.salvaNelProfilo) return null;
+    compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
+    return 'Profilo «${d.profilo}» aggiornato';
+  } catch (e) {
+    return 'Connesso, ma il salvataggio non è riuscito: ${testoErrore(e)}';
+  }
 }
 
 /// Restituisce l'impronta attesa: quella gia' confermata, oppure la ricevuta dal server dopo conferma.
@@ -92,33 +170,63 @@ Future<String?> improntaConfermata(
 }
 
 /// Chiede le credenziali; `metodo` e' "password", "chiave" o "interattiva".
-Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) {
-  final utente = TextEditingController(text: d.utente);
+/// Con `soloSegreto` mostra solo password o passphrase (il resto lo dice il profilo).
+/// `precedenti` e `motivo`: valori e spiegazione del tentativo appena rifiutato.
+Future<Credenziali?> chiediCredenziali(
+  BuildContext context,
+  DatiConnessione d, {
+  String? archivio,
+  bool soloSegreto = false,
+  Credenziali? precedenti,
+  String? motivo,
+}) {
+  final note = d.protocollo == 'SSH' ? chiaviProposte(archivio) : const <ChiaveNota>[];
+  var ridotta = soloSegreto;
+  var salvaNelProfilo = precedenti?.salvaNelProfilo ?? false;
+  final utente = TextEditingController(text: precedenti?.utente ?? d.utente);
   final password = TextEditingController();
-  final chiave = TextEditingController(text: d.chiave);
+  final chiave = TextEditingController(text: precedenti?.chiave ?? d.chiave);
   final passphrase = TextEditingController();
-  var metodo = d.metodo;
+  var metodo = precedenti?.metodo ?? d.metodo;
+  bool conChiave() => metodo == 'chiave' && d.protocollo == 'SSH';
+  // Un problema gia' visibile (chiave del profilo spostata o non valida) si dice subito.
+  String? avviso = conChiave() && chiave.text.isNotEmpty ? avvisoChiave(percorso: chiave.text) : null;
   // Invio in un campo qualsiasi equivale a Connetti.
-  void conferma(BuildContext ctx) => Navigator.pop(
-    ctx,
-    Credenziali(
-      utente: utente.text.trim(),
-      metodo: metodo,
-      password: password.text,
-      chiave: chiave.text.trim(),
-      passphrase: passphrase.text,
-    ),
-  );
+  void conferma(BuildContext ctx, StateSetter aggiorna) {
+    // Come nel profilo: il primo Connetti mostra l'avviso sulla chiave, il secondo prova comunque.
+    if (conChiave() && avviso == null) {
+      final a = chiave.text.trim().isEmpty
+          ? 'Indica il file della chiave privata.'
+          : avvisoChiave(percorso: chiave.text);
+      if (a != null) {
+        aggiorna(() => avviso = a);
+        return;
+      }
+    }
+    Navigator.pop(
+      ctx,
+      Credenziali(
+        utente: utente.text.trim(),
+        metodo: metodo,
+        password: password.text,
+        chiave: chiave.text.trim(),
+        passphrase: passphrase.text,
+        salvaNelProfilo: salvaNelProfilo,
+      ),
+    );
+  }
+
   return showDialog<Credenziali>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
-        chiave: 'credenziali',
+        key: ValueKey(ridotta),
+        chiave: ridotta ? 'credenziali-segreto' : 'credenziali',
         larghezza: 460,
-        altezza: 420,
+        altezza: ridotta ? 260 : 540,
         larghezzaMin: 360,
-        altezzaMin: 260,
+        altezzaMin: ridotta ? 220 : 260,
         titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
         contenuto: SingleChildScrollView(
           child: Column(
@@ -128,16 +236,38 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
               if (d.profilo.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Profilo: ${d.profilo}', key: const Key('cred:profilo')),
+                  child: Text(
+                    ridotta ? 'Profilo: ${d.profilo} · ${d.utente}' : 'Profilo: ${d.profilo}',
+                    key: const Key('cred:profilo'),
+                  ),
                 ),
-              TextField(
-                key: const Key('cred:utente'),
-                controller: utente,
-                onSubmitted: (_) => conferma(ctx),
-                autofocus: d.utente.isEmpty,
-                decoration: const InputDecoration(labelText: 'Utente'),
-              ),
-              if (d.protocollo == 'SSH')
+              if (motivo != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    motivo,
+                    key: const Key('cred:motivo'),
+                    style: const TextStyle(color: Osf.errore),
+                  ),
+                ),
+              if (!ridotta && d.profiloManca.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Nel profilo manca ${d.profiloManca}.',
+                    key: const Key('cred:da-compilare'),
+                    style: const TextStyle(color: Osf.sovrascritto, fontSize: 12),
+                  ),
+                ),
+              if (!ridotta)
+                TextField(
+                  key: const Key('cred:utente'),
+                  controller: utente,
+                  onSubmitted: (_) => conferma(ctx, aggiorna),
+                  autofocus: d.utente.isEmpty,
+                  decoration: const InputDecoration(labelText: 'Utente'),
+                ),
+              if (!ridotta && d.protocollo == 'SSH')
                 DropdownButtonFormField<String>(
                   key: const Key('cred:metodo'),
                   initialValue: metodo,
@@ -147,48 +277,70 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                     DropdownMenuItem(value: 'chiave', child: Text('Chiave privata')),
                     DropdownMenuItem(value: 'interattiva', child: Text('Richiesta interattiva (MFA)')),
                   ],
-                  onChanged: (v) => aggiorna(() => metodo = v ?? metodo),
+                  onChanged: (v) => aggiorna(() {
+                    metodo = v ?? metodo;
+                    avviso = null;
+                  }),
                 ),
               if (metodo == 'password' || d.protocollo != 'SSH')
                 CampoTesto(
                   key: const Key('cred:password'),
                   controller: password,
-                  onSubmitted: (_) => conferma(ctx),
+                  onSubmitted: (_) => conferma(ctx, aggiorna),
                   segreto: true,
                   autofocus: d.utente.isNotEmpty,
                   decoration: const InputDecoration(labelText: 'Password'),
                 ),
-              if (metodo == 'chiave') ...[
-                TextField(
-                  key: const Key('cred:chiave'),
-                  controller: chiave,
-                  onSubmitted: (_) => conferma(ctx),
-                  decoration: InputDecoration(
-                    labelText: 'File chiave privata (OpenSSH)',
-                    suffixIcon: IconButton(
-                      key: const Key('scegli-chiave-cred'),
-                      icon: const Icon(Icons.folder_open, size: 18),
-                      tooltip: 'Scegli il file',
-                      onPressed: () => scegliFileChiave(ctx, chiave),
-                    ),
+              if (conChiave()) ...[
+                if (!ridotta)
+                  CampoChiave(
+                    prefisso: 'cred',
+                    controller: chiave,
+                    note: note,
+                    avviso: avviso,
+                    onCambiato: () => aggiorna(() => avviso = null),
+                    onSubmitted: (_) => conferma(ctx, aggiorna),
                   ),
-                ),
                 CampoTesto(
                   key: const Key('cred:passphrase'),
                   controller: passphrase,
                   autofocus: d.chiave.isNotEmpty,
-                  onSubmitted: (_) => conferma(ctx),
+                  onSubmitted: (_) => conferma(ctx, aggiorna),
                   segreto: true,
                   decoration: const InputDecoration(labelText: 'Passphrase'),
                 ),
               ],
-              const Text('Le credenziali non vengono salvate.'),
+              if (!ridotta && d.profilo.isNotEmpty)
+                CheckboxListTile(
+                  key: const Key('cred:salva-profilo'),
+                  value: salvaNelProfilo,
+                  onChanged: (v) => aggiorna(() => salvaNelProfilo = v ?? false),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Salva nel profilo se la connessione riesce'),
+                  subtitle: Text(
+                    '${d.protocollo == 'SSH' ? 'Utente, metodo e percorso della chiave' : 'Solo l\'utente'}. '
+                    'Vale per ${d.profiloSessioni == 1 ? '1 sessione' : '${d.profiloSessioni} sessioni'}.',
+                  ),
+                ),
+              const Text('Password e passphrase non vengono mai salvate.'),
             ]),
           ),
         ),
         azioni: [
+          if (ridotta)
+            TextButton(
+              key: const Key('cred:altre'),
+              onPressed: () => aggiorna(() => ridotta = false),
+              child: const Text('Altre credenziali'),
+            ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          FilledButton(key: const Key('cred:connetti'), onPressed: () => conferma(ctx), child: const Text('Connetti')),
+          FilledButton(
+            key: const Key('cred:connetti'),
+            onPressed: () => conferma(ctx, aggiorna),
+            child: Text(avviso == null ? 'Connetti' : 'Connetti comunque'),
+          ),
         ],
       ),
     ),
@@ -248,6 +400,19 @@ String testoErrore(Object e, {String? host}) {
   var t = e is AnyhowException ? e.message : '$e';
   final interno = RegExp(r'^\w+\("(.*)"\)$', dotAll: true).firstMatch(t.trim());
   if (interno != null) t = interno.group(1)!.replaceAll(r'\"', '"');
+  final rifiutato = RegExp(r'FattoreRifiutato .*metodo: "([\w-]+)"').firstMatch(t)?.group(1);
+  if (rifiutato != null) {
+    final cosa = switch (rifiutato) {
+      'publickey' => 'la chiave',
+      'password' => 'utente o password',
+      _ => 'la risposta alla richiesta interattiva',
+    };
+    return 'Accesso rifiutato: il server non accetta $cosa.';
+  }
+  if (t.contains('CredSSP') || t.contains('access denied')) {
+    return 'Accesso RDP non riuscito: controlla utente, dominio e password ($t).';
+  }
+  if (t.contains('FattoreMancante')) return 'Il server chiede un altro metodo di accesso: $t';
   final chi = host == null || host.isEmpty ? 'l\'host' : '«$host»';
   final codice = RegExp(r'os error (\d+)').firstMatch(t)?.group(1);
   final basso = t.toLowerCase();

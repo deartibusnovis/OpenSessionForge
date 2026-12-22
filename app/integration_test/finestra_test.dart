@@ -63,6 +63,14 @@ void main() {
     expect(grande.width, greaterThan(iniziale.width + 80));
     expect(grande.height, greaterThan(iniziale.height + 40));
 
+    // Il bordo trascinato segue il mouse e quello opposto resta fermo.
+    final prima = t.getRect(find.byKey(const Key('finestra-corpo')));
+    await t.timedDrag(find.byKey(const Key('ridim:destra')), const Offset(-60, 0), const Duration(milliseconds: 300));
+    await t.pumpAndSettle();
+    final dopo = t.getRect(find.byKey(const Key('finestra-corpo')));
+    expect(dopo.left, moreOrLessEquals(prima.left, epsilon: 1));
+    expect(prima.right - dopo.right, inInclusiveRange(35, 61));
+
     // Trascina il bordo sinistro oltre il minimo: si ferma al minimo.
     await t.drag(find.byKey(const Key('ridim:sinistra')), const Offset(1000, 0));
     await t.pumpAndSettle();

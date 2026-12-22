@@ -89,7 +89,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   int _contatore = 0;
 
   /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
-  void _apri(VoceAlbero v) {
+  /// Con `altre` chiede subito tutte le credenziali, anche se il profilo basterebbe.
+  void _apri(VoceAlbero v, {bool altre = false}) {
     final a = _archivio;
     if (a == null || v.cartella) return;
     final DatiConnessione d;
@@ -103,9 +104,27 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraErrore('${v.percorso}: host mancante');
       return;
     }
+    DatiConnessione rileggi() {
+      try {
+        return _archivio!.connessione(percorso: v.percorso, archivio: widget.percorsoArchivio);
+      } catch (_) {
+        return d; // la sessione non c'e' piu' nell'albero: valgono i dati dell'apertura
+      }
+    }
+
+    final id = 'scheda-${_contatore++}';
     final Widget corpo = switch (d.protocollo) {
-      'SSH' => PaginaTerminale(dati: d, archivio: widget.percorsoArchivio),
-      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio),
+      'SSH' => PaginaTerminale(
+        dati: d,
+        archivio: widget.percorsoArchivio,
+        rileggi: rileggi,
+        altre: altre,
+        onTerminata: () {
+          final i = _schede.indexWhere((s) => s.chiave == id);
+          if (mounted && i >= 0) _chiudiScheda(i);
+        },
+      ),
+      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio, rileggi: rileggi, altre: altre),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
@@ -114,7 +133,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda('scheda-${_contatore++}', titolo, d.protocollo, corpo, v.percorso));
+      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso));
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -123,6 +142,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _attiva = _schede.length - 1;
     });
     _salvaUi();
+  }
+
+  /// Menu del tasto destro su una sessione.
+  Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
+    final schermo = Offset.zero & MediaQuery.of(context).size;
+    final altre = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromRect(dove & Size.zero, schermo),
+      items: const [
+        PopupMenuItem(value: false, child: Text('Connetti')),
+        PopupMenuItem(key: Key('menu:altre'), value: true, child: Text('Connetti con altre credenziali...')),
+      ],
+    );
+    if (altre != null && mounted) _apri(v, altre: altre);
   }
 
   void _chiudiScheda(int i) {
@@ -151,7 +184,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           }),
           child: Container(
             height: 34,
-            padding: const EdgeInsets.only(left: 12, right: 4),
+            padding: const EdgeInsets.only(left: 4, right: 12),
             decoration: BoxDecoration(
               border: Border(
                 top: BorderSide(color: attiva ? Osf.focus : Colors.transparent, width: 2),
@@ -161,10 +194,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
-                const SizedBox(width: 8),
-                Text(sc.titolo, style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato)),
-                const SizedBox(width: 4),
                 IconButton(
                   key: Key('chiudi:${sc.titolo}'),
                   tooltip: 'Chiudi',
@@ -175,6 +204,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   icon: const Icon(Icons.close),
                   onPressed: () => _chiudiScheda(i),
                 ),
+                const SizedBox(width: 4),
+                Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    sc.titolo,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
+                  ),
+                ),
               ],
             ),
           ),
@@ -182,16 +221,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       );
     }
 
+    // Le schede che non ci stanno vanno a capo: restano tutte visibili e il terminale sotto si adatta.
     return Container(
-      height: 34,
+      width: double.infinity,
       decoration: const BoxDecoration(
         color: Osf.pannello,
         border: Border(bottom: BorderSide(color: Osf.bordo)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [for (var i = 0; i < _schede.length; i++) scheda(i)]),
-      ),
+      child: Wrap(children: [for (var i = 0; i < _schede.length; i++) scheda(i)]),
     );
   }
 
@@ -503,28 +540,36 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               child: Text(_errore!, style: const TextStyle(color: Osf.errore, fontSize: 13)),
             ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_mostraAlbero) ...[
-                  SizedBox(width: _larghezzaAlbero, child: _pannelloAlbero()),
-                  _Maniglia(
-                    key: const Key('maniglia-albero'),
-                    onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
-                    onFine: _salvaUi,
-                  ),
-                ],
-                Expanded(child: _centro()),
-                if (_mostraProprieta) ...[
-                  _Maniglia(
-                    key: const Key('maniglia-proprieta'),
-                    onTrascina: (dx) =>
-                        setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
-                    onFine: _salvaUi,
-                  ),
-                  SizedBox(width: _larghezzaProprieta, child: _pannelloProprieta()),
-                ],
-              ],
+            child: LayoutBuilder(
+              builder: (context, vincoli) {
+                // Finestra stretta: i pannelli laterali cedono spazio, il centro resta usabile.
+                final chiesto = (_mostraAlbero ? _larghezzaAlbero : 0) + (_mostraProprieta ? _larghezzaProprieta : 0);
+                final libero = (vincoli.maxWidth - 260).clamp(0.0, double.infinity);
+                final scala = chiesto > libero ? libero / chiesto : 1.0;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_mostraAlbero) ...[
+                      SizedBox(width: _larghezzaAlbero * scala, child: _pannelloAlbero()),
+                      _Maniglia(
+                        key: const Key('maniglia-albero'),
+                        onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
+                        onFine: _salvaUi,
+                      ),
+                    ],
+                    Expanded(child: _centro()),
+                    if (_mostraProprieta) ...[
+                      _Maniglia(
+                        key: const Key('maniglia-proprieta'),
+                        onTrascina: (dx) =>
+                            setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
+                        onFine: _salvaUi,
+                      ),
+                      SizedBox(width: _larghezzaProprieta * scala, child: _pannelloProprieta()),
+                    ],
+                  ],
+                );
+              },
             ),
           ),
           _barraStato(),
@@ -559,77 +604,97 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         color: Osf.barra,
         border: Border(bottom: BorderSide(color: Osf.bordo)),
       ),
-      child: Row(
-        children: [
-          Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
-          const SizedBox(width: 8),
-          const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-          const SizedBox(width: 16),
-          interruttore('Albero', _mostraAlbero, () => _pannelli(albero: !_mostraAlbero), const Key('mostra-albero')),
-          interruttore(
-            'Proprietà',
-            _mostraProprieta,
-            () => _pannelli(proprieta: !_mostraProprieta),
-            const Key('mostra-proprieta'),
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              a == null ? 'Archivio locale vuoto' : '${a.sessioni()} sessioni da ${a.sorgente()}',
-              key: const Key('titolo-archivio'),
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Osf.tenue, fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 300,
-            child: TextField(
-              key: const Key('cartella-sessions'),
-              controller: _percorso,
-              style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
-              decoration: InputDecoration(
-                hintText: 'Cartella Sessions di Xshell (sola lettura)',
-                prefixIcon: IconButton(
-                  key: const Key('scegli-cartella'),
-                  icon: const Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
-                  tooltip: 'Scegli la cartella',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
-                  onPressed: _scegliCartella,
-                ),
-                prefixIconConstraints: const BoxConstraints(minWidth: 32),
+      child: LayoutBuilder(
+        builder: (context, vincoli) {
+          // Finestra stretta: prima spariscono nome e testo dell'archivio, poi il campo del percorso.
+          final largo = vincoli.maxWidth >= 1000;
+          final conPercorso = vincoli.maxWidth >= 640;
+          final campo = TextField(
+            key: const Key('cartella-sessions'),
+            controller: _percorso,
+            style: const TextStyle(fontSize: 12.5, fontFamily: Osf.mono),
+            decoration: InputDecoration(
+              hintText: 'Cartella Sessions di Xshell (sola lettura)',
+              prefixIcon: IconButton(
+                key: const Key('scegli-cartella'),
+                icon: const Icon(Icons.folder_outlined, size: 16, color: Osf.cartella),
+                tooltip: 'Scegli la cartella',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 28),
+                onPressed: _scegliCartella,
               ),
-              onSubmitted: (_) => _importa(),
+              prefixIconConstraints: const BoxConstraints(minWidth: 32),
             ),
-          ),
-          const SizedBox(width: 6),
-          FilledButton.icon(
-            key: const Key('importa'),
-            onPressed: _importa,
-            icon: const Icon(Icons.download, size: 16),
-            label: Text(a == null ? 'Importa' : 'Reimporta'),
-          ),
-          const SizedBox(width: 6),
-          IconButton(
-            key: const Key('apri-profili'),
-            icon: const Icon(Icons.badge_outlined, size: 18),
-            tooltip: 'Profili di autenticazione',
-            onPressed: a == null ? null : () => _profili(a),
-          ),
-          IconButton(
-            key: const Key('apri-terminale'),
-            icon: const Icon(Icons.terminal, size: 18),
-            tooltip: 'Terminale SSH di prova',
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
-          ),
-          IconButton(
-            key: const Key('apri-rdp'),
-            icon: const Icon(Icons.desktop_windows_outlined, size: 18),
-            tooltip: 'Desktop RDP di prova',
-            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
-          ),
-        ],
+            onSubmitted: (_) => _importa(),
+          );
+          return Row(
+            children: [
+              Image.asset('assets/icona/osf-64.png', width: 20, height: 20, filterQuality: FilterQuality.medium),
+              if (largo) ...[
+                const SizedBox(width: 8),
+                const Text('OpenSessionForge', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+              ],
+              const SizedBox(width: 16),
+              interruttore(
+                'Albero',
+                _mostraAlbero,
+                () => _pannelli(albero: !_mostraAlbero),
+                const Key('mostra-albero'),
+              ),
+              interruttore(
+                'Proprietà',
+                _mostraProprieta,
+                () => _pannelli(proprieta: !_mostraProprieta),
+                const Key('mostra-proprieta'),
+              ),
+              const SizedBox(width: 10),
+              if (largo)
+                Flexible(
+                  child: Text(
+                    a == null ? 'Archivio locale vuoto' : '${a.sessioni()} sessioni da ${a.sorgente()}',
+                    key: const Key('titolo-archivio'),
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Osf.tenue, fontSize: 12),
+                  ),
+                ),
+              const SizedBox(width: 12),
+              if (largo)
+                SizedBox(width: 300, child: campo)
+              else if (conPercorso)
+                Expanded(child: campo)
+              else
+                const Spacer(),
+              const SizedBox(width: 6),
+              FilledButton.icon(
+                key: const Key('importa'),
+                onPressed: _importa,
+                icon: const Icon(Icons.download, size: 16),
+                label: Text(a == null ? 'Importa' : 'Reimporta'),
+              ),
+              const SizedBox(width: 6),
+              IconButton(
+                key: const Key('apri-profili'),
+                icon: const Icon(Icons.badge_outlined, size: 18),
+                tooltip: 'Profili di autenticazione',
+                onPressed: a == null ? null : () => _profili(a),
+              ),
+              IconButton(
+                key: const Key('apri-terminale'),
+                icon: const Icon(Icons.terminal, size: 18),
+                tooltip: 'Terminale SSH di prova',
+                onPressed: () =>
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaTerminale())),
+              ),
+              IconButton(
+                key: const Key('apri-rdp'),
+                icon: const Icon(Icons.desktop_windows_outlined, size: 18),
+                tooltip: 'Desktop RDP di prova',
+                onPressed: () =>
+                    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -755,6 +820,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                     hoverColor: Osf.hover,
                     onTap: () {},
                     onDoubleTap: () => _apri(v),
+                    onSecondaryTapUp: (e) => _menuSessione(v, e.globalPosition),
                     child: SizedBox(
                       height: _RigaAlbero.altezza,
                       child: Padding(
@@ -946,6 +1012,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           onDoppioTap: v.cartella ? null : () => _apri(v),
           onEspandi: () => _apriChiudi(v),
           onApri: () => _apri(v),
+          onMenu: v.cartella ? null : (dove) => _menuSessione(v, dove),
         );
       },
     );
@@ -1092,6 +1159,7 @@ class _RigaAlbero extends StatefulWidget {
     required this.onDoppioTap,
     required this.onEspandi,
     required this.onApri,
+    this.onMenu,
   });
 
   static const altezza = 22.0;
@@ -1107,6 +1175,7 @@ class _RigaAlbero extends StatefulWidget {
   final VoidCallback? onDoppioTap;
   final VoidCallback onEspandi;
   final VoidCallback onApri;
+  final ValueChanged<Offset>? onMenu;
 
   @override
   State<_RigaAlbero> createState() => _RigaAlberoState();
@@ -1143,6 +1212,7 @@ class _RigaAlberoState extends State<_RigaAlbero> {
             hoverColor: Osf.hover,
             onTap: widget.onTap,
             onDoubleTap: widget.onDoppioTap,
+            onSecondaryTapUp: widget.onMenu == null ? null : (e) => widget.onMenu!(e.globalPosition),
             child: Stack(
               children: [
                 Positioned.fill(child: CustomPaint(painter: _PittoreGuide(widget.guide, livello))),

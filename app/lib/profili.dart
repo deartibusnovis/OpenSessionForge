@@ -2,6 +2,7 @@
 // Un profilo non contiene segreti: password e passphrase si chiedono alla connessione.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/chiave.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
@@ -48,7 +49,7 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
   }
 
   Future<void> _modifica(ProfiloAuth? p) async {
-    final r = await _chiediProfilo(context, p);
+    final r = await _chiediProfilo(context, p, widget.percorsoArchivio);
     if (r == null) return;
     try {
       widget.archivio.salvaProfilo(
@@ -140,10 +141,13 @@ class _GestioneProfiliState extends State<_GestioneProfili> {
                           dense: true,
                           title: Text(p.nome),
                           subtitle: Text(
-                            p.utente.isEmpty
-                                ? 'da compilare · ${p.sessioni} sessioni'
-                                : '${p.utente} · ${metodiProfilo[p.metodo] ?? p.metodo} · ${p.sessioni} sessioni',
-                            style: TextStyle(color: p.utente.isEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
+                            [
+                              if (p.utente.isNotEmpty) p.utente,
+                              metodiProfilo[p.metodo] ?? p.metodo,
+                              if (p.manca.isNotEmpty) 'manca ${p.manca}',
+                              '${p.sessioni} sessioni',
+                            ].join(' · '),
+                            style: TextStyle(color: p.manca.isNotEmpty ? Osf.sovrascritto : Osf.tenue, fontSize: 12),
                           ),
                           onTap: () => _modifica(p),
                           trailing: Row(
@@ -202,13 +206,26 @@ class _DatiProfilo {
   final String chiave;
 }
 
-Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
+Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p, String? archivio) {
+  final note = chiaviProposte(archivio);
   final nome = TextEditingController(text: p?.nome ?? '');
   final utente = TextEditingController(text: p?.utente ?? '');
   final chiave = TextEditingController(text: p?.chiave ?? '');
   var metodo = p?.metodo ?? 'password';
-  void conferma(BuildContext ctx) =>
-      Navigator.pop(ctx, _DatiProfilo(nome.text.trim(), utente.text.trim(), metodo, chiave.text.trim()));
+  // Avviso sul file della chiave: il primo Salva lo mostra, il secondo salva comunque (la chiave
+  // può stare su un disco non collegato in questo momento).
+  String? avviso;
+  void conferma(BuildContext ctx, StateSetter aggiorna) {
+    if (metodo == 'chiave' && chiave.text.trim().isNotEmpty && avviso == null) {
+      final a = avvisoChiave(percorso: chiave.text);
+      if (a != null) {
+        aggiorna(() => avviso = a);
+        return;
+      }
+    }
+    Navigator.pop(ctx, _DatiProfilo(nome.text.trim(), utente.text.trim(), metodo, chiave.text.trim()));
+  }
+
   return showDialog<_DatiProfilo>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -228,7 +245,7 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
                 key: const Key('profilo:nome'),
                 controller: nome,
                 autofocus: p == null,
-                onSubmitted: (_) => conferma(ctx),
+                onSubmitted: (_) => conferma(ctx, aggiorna),
                 decoration: InputDecoration(
                   labelText: 'Nome',
                   helperText: p != null && p.sessioni > 0
@@ -240,30 +257,32 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
                 key: const Key('profilo:utente'),
                 controller: utente,
                 autofocus: p != null,
-                onSubmitted: (_) => conferma(ctx),
-                decoration: const InputDecoration(labelText: 'Utente (per RDP anche DOMINIO\\utente)'),
+                onSubmitted: (_) => conferma(ctx, aggiorna),
+                onChanged: (_) => aggiorna(() {}),
+                decoration: InputDecoration(
+                  labelText: 'Utente (per RDP anche DOMINIO\\utente)',
+                  helperText: utente.text.trim().isEmpty ? 'Vuoto: vale l\'utente della sessione, se c\'è' : null,
+                  helperStyle: const TextStyle(color: Osf.sovrascritto),
+                ),
               ),
               DropdownButtonFormField<String>(
                 key: const Key('profilo:metodo'),
                 initialValue: metodo,
                 decoration: const InputDecoration(labelText: 'Metodo'),
                 items: [for (final m in metodiProfilo.entries) DropdownMenuItem(value: m.key, child: Text(m.value))],
-                onChanged: (v) => aggiorna(() => metodo = v ?? metodo),
+                onChanged: (v) => aggiorna(() {
+                  metodo = v ?? metodo;
+                  avviso = null;
+                }),
               ),
               if (metodo == 'chiave')
-                TextField(
-                  key: const Key('profilo:chiave'),
+                CampoChiave(
+                  prefisso: 'profilo',
                   controller: chiave,
-                  onSubmitted: (_) => conferma(ctx),
-                  decoration: InputDecoration(
-                    labelText: 'File chiave privata (OpenSSH)',
-                    suffixIcon: IconButton(
-                      key: const Key('scegli-chiave-profilo'),
-                      icon: const Icon(Icons.folder_open, size: 18),
-                      tooltip: 'Scegli il file',
-                      onPressed: () => scegliFileChiave(ctx, chiave),
-                    ),
-                  ),
+                  note: note,
+                  avviso: avviso,
+                  onCambiato: () => aggiorna(() => avviso = null),
+                  onSubmitted: (_) => conferma(ctx, aggiorna),
                 ),
               const Text('Il profilo non salva password né passphrase.', style: TextStyle(color: Osf.tenue)),
             ]),
@@ -271,7 +290,11 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
         ),
         azioni: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          FilledButton(key: const Key('profilo:salva'), onPressed: () => conferma(ctx), child: const Text('Salva')),
+          FilledButton(
+            key: const Key('profilo:salva'),
+            onPressed: () => conferma(ctx, aggiorna),
+            child: Text(avviso == null ? 'Salva' : 'Salva comunque'),
+          ),
         ],
       ),
     ),

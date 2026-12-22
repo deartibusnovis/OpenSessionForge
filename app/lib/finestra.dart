@@ -8,7 +8,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
@@ -84,6 +83,7 @@ class FinestraRidimensionabile extends StatefulWidget {
 
 class _FinestraRidimensionabileState extends State<FinestraRidimensionabile> {
   late Size _dim;
+  Offset _spostamento = Offset.zero;
 
   @override
   void initState() {
@@ -100,14 +100,27 @@ class _FinestraRidimensionabileState extends State<FinestraRidimensionabile> {
     required bool alto,
   }) {
     final schermo = MediaQuery.of(context).size;
-    var w = _dim.width;
-    var h = _dim.height;
-    if (destra) w += delta.dx;
-    if (sinistra) w -= delta.dx;
-    if (basso) h += delta.dy;
-    if (alto) h -= delta.dy;
+    double limita(double v, double minimo, double massimo) => v.clamp(minimo, massimo < minimo ? minimo : massimo);
+    final prima = _dim;
+    final w = limita(
+      prima.width + (destra ? delta.dx : 0) - (sinistra ? delta.dx : 0),
+      widget.larghezzaMin,
+      schermo.width - 48,
+    );
+    final h = limita(
+      prima.height + (basso ? delta.dy : 0) - (alto ? delta.dy : 0),
+      widget.altezzaMin,
+      schermo.height - 48,
+    );
+    // La finestra è centrata: si sposta di metà della variazione, così il lato opposto resta fermo
+    // e quello trascinato segue il mouse. Non esce mai dallo schermo.
+    final dx = (w - prima.width) / 2 * (sinistra ? -1 : 1);
+    final dy = (h - prima.height) / 2 * (alto ? -1 : 1);
+    final maxX = ((schermo.width - w) / 2).clamp(0.0, double.infinity);
+    final maxY = ((schermo.height - h) / 2).clamp(0.0, double.infinity);
     setState(() {
-      _dim = Size(w.clamp(widget.larghezzaMin, schermo.width - 48), h.clamp(widget.altezzaMin, schermo.height - 48));
+      _dim = Size(w, h);
+      _spostamento = Offset((_spostamento.dx + dx).clamp(-maxX, maxX), (_spostamento.dy + dy).clamp(-maxY, maxY));
     });
   }
 
@@ -139,6 +152,10 @@ class _FinestraRidimensionabileState extends State<FinestraRidimensionabile> {
 
   @override
   Widget build(BuildContext context) {
+    // Una dimensione ricordata su uno schermo più grande non deve uscire da quello attuale.
+    final schermo = MediaQuery.of(context).size;
+    final larghezza = _dim.width.clamp(0.0, schermo.width);
+    final altezza = _dim.height.clamp(0.0, schermo.height);
     const sp = 8.0; // spessore delle zone di trascinamento
     final corpo = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -159,146 +176,138 @@ class _FinestraRidimensionabileState extends State<FinestraRidimensionabile> {
     );
 
     return Center(
-      child: Material(
-        color: Osf.pannello,
-        borderRadius: BorderRadius.circular(Osf.raggio),
-        clipBehavior: Clip.antiAlias,
-        child: SizedBox(
-          key: const Key('finestra-corpo'),
-          width: _dim.width,
-          height: _dim.height,
-          child: Stack(
-            children: [
-              Padding(padding: const EdgeInsets.all(sp / 2), child: corpo),
-              // Bordi
-              Positioned(
-                left: sp,
-                right: sp,
-                top: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:alto'),
-                  cursore: SystemMouseCursors.resizeUpDown,
-                  destra: false,
-                  basso: false,
-                  sinistra: false,
-                  alto: true,
-                  altezza: sp,
+      child: Transform.translate(
+        offset: _spostamento,
+        child: Material(
+          color: Osf.pannello,
+          borderRadius: BorderRadius.circular(Osf.raggio),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            key: const Key('finestra-corpo'),
+            width: larghezza,
+            height: altezza,
+            child: Stack(
+              children: [
+                Padding(padding: const EdgeInsets.all(sp / 2), child: corpo),
+                // Bordi
+                Positioned(
+                  left: sp,
+                  right: sp,
+                  top: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:alto'),
+                    cursore: SystemMouseCursors.resizeUpDown,
+                    destra: false,
+                    basso: false,
+                    sinistra: false,
+                    alto: true,
+                    altezza: sp,
+                  ),
                 ),
-              ),
-              Positioned(
-                left: sp,
-                right: sp,
-                bottom: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:basso'),
-                  cursore: SystemMouseCursors.resizeUpDown,
-                  destra: false,
-                  basso: true,
-                  sinistra: false,
-                  alto: false,
-                  altezza: sp,
+                Positioned(
+                  left: sp,
+                  right: sp,
+                  bottom: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:basso'),
+                    cursore: SystemMouseCursors.resizeUpDown,
+                    destra: false,
+                    basso: true,
+                    sinistra: false,
+                    alto: false,
+                    altezza: sp,
+                  ),
                 ),
-              ),
-              Positioned(
-                top: sp,
-                bottom: sp,
-                left: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:sinistra'),
-                  cursore: SystemMouseCursors.resizeLeftRight,
-                  destra: false,
-                  basso: false,
-                  sinistra: true,
-                  alto: false,
-                  larghezza: sp,
+                Positioned(
+                  top: sp,
+                  bottom: sp,
+                  left: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:sinistra'),
+                    cursore: SystemMouseCursors.resizeLeftRight,
+                    destra: false,
+                    basso: false,
+                    sinistra: true,
+                    alto: false,
+                    larghezza: sp,
+                  ),
                 ),
-              ),
-              Positioned(
-                top: sp,
-                bottom: sp,
-                right: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:destra'),
-                  cursore: SystemMouseCursors.resizeLeftRight,
-                  destra: true,
-                  basso: false,
-                  sinistra: false,
-                  alto: false,
-                  larghezza: sp,
+                Positioned(
+                  top: sp,
+                  bottom: sp,
+                  right: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:destra'),
+                    cursore: SystemMouseCursors.resizeLeftRight,
+                    destra: true,
+                    basso: false,
+                    sinistra: false,
+                    alto: false,
+                    larghezza: sp,
+                  ),
                 ),
-              ),
-              // Angoli
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:angolo-basso-destra'),
-                  cursore: SystemMouseCursors.resizeDownRight,
-                  destra: true,
-                  basso: true,
-                  sinistra: false,
-                  alto: false,
-                  larghezza: sp * 2,
-                  altezza: sp * 2,
+                // Angoli
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:angolo-basso-destra'),
+                    cursore: SystemMouseCursors.resizeDownRight,
+                    destra: true,
+                    basso: true,
+                    sinistra: false,
+                    alto: false,
+                    larghezza: sp * 2,
+                    altezza: sp * 2,
+                  ),
                 ),
-              ),
-              Positioned(
-                left: 0,
-                bottom: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:angolo-basso-sinistra'),
-                  cursore: SystemMouseCursors.resizeDownLeft,
-                  destra: false,
-                  basso: true,
-                  sinistra: true,
-                  alto: false,
-                  larghezza: sp * 2,
-                  altezza: sp * 2,
+                Positioned(
+                  left: 0,
+                  bottom: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:angolo-basso-sinistra'),
+                    cursore: SystemMouseCursors.resizeDownLeft,
+                    destra: false,
+                    basso: true,
+                    sinistra: true,
+                    alto: false,
+                    larghezza: sp * 2,
+                    altezza: sp * 2,
+                  ),
                 ),
-              ),
-              Positioned(
-                right: 0,
-                top: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:angolo-alto-destra'),
-                  cursore: SystemMouseCursors.resizeUpRight,
-                  destra: true,
-                  basso: false,
-                  sinistra: false,
-                  alto: true,
-                  larghezza: sp * 2,
-                  altezza: sp * 2,
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:angolo-alto-destra'),
+                    cursore: SystemMouseCursors.resizeUpRight,
+                    destra: true,
+                    basso: false,
+                    sinistra: false,
+                    alto: true,
+                    larghezza: sp * 2,
+                    altezza: sp * 2,
+                  ),
                 ),
-              ),
-              Positioned(
-                left: 0,
-                top: 0,
-                child: _bordo(
-                  chiave: const Key('ridim:angolo-alto-sinistra'),
-                  cursore: SystemMouseCursors.resizeUpLeft,
-                  destra: false,
-                  basso: false,
-                  sinistra: true,
-                  alto: true,
-                  larghezza: sp * 2,
-                  altezza: sp * 2,
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: _bordo(
+                    chiave: const Key('ridim:angolo-alto-sinistra'),
+                    cursore: SystemMouseCursors.resizeUpLeft,
+                    destra: false,
+                    basso: false,
+                    sinistra: true,
+                    alto: true,
+                    larghezza: sp * 2,
+                    altezza: sp * 2,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
-  }
-}
-
-/// Apre il selettore di file di sistema per scegliere una chiave privata e riempie [campo].
-/// Nessun filtro per estensione: le chiavi OpenSSH spesso non ne hanno. Annullando non cambia nulla.
-Future<void> scegliFileChiave(BuildContext context, TextEditingController campo) async {
-  try {
-    final f = await openFile(confirmButtonText: 'Scegli');
-    if (f != null) campo.text = f.path;
-  } catch (_) {
-    // Selettore non disponibile su questa piattaforma: si continua a scrivere a mano.
   }
 }

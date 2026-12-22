@@ -62,6 +62,24 @@ pub struct Profilo {
     pub chiave: String,
 }
 
+impl Profilo {
+    /// Profilo di cui si conosce solo il nome: non dice nulla nemmeno sul metodo.
+    pub fn vuoto(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Cosa resta da compilare (vuoto se completo). Per RDP conta solo l'utente.
+    pub fn manca(&self, ssh: bool) -> &'static str {
+        let senza_chiave = ssh && self.metodo == Metodo::Chiave && self.chiave.is_empty();
+        match (self.utente.is_empty(), senza_chiave) {
+            (true, true) => "l'utente e il file della chiave",
+            (true, false) => "l'utente",
+            (false, true) => "il file della chiave",
+            (false, false) => "",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FileProfili {
@@ -382,6 +400,17 @@ mod test {
         assert!(imp.note.iter().any(|n| n.contains("lab-chiave")), "{:?}", imp.note);
         // Un USERNAME cifrato non entra nel campo utente e il profilo resta da compilare.
         assert_eq!(imp.profili["Cifrato"].utente, "");
+        assert_eq!(imp.profili["Cifrato"].manca(true), "l'utente");
+        assert!(imp.profili["Cifrato"].vuoto());
+        let chiave = Profilo {
+            metodo: Metodo::Chiave,
+            ..Profilo::default()
+        };
+        assert!(!chiave.vuoto());
+        assert_eq!(
+            (chiave.manca(true), chiave.manca(false)),
+            ("l'utente e il file della chiave", "l'utente")
+        );
         assert!(
             imp.note.iter().any(|n| n.contains("Cifrato") && n.contains("cifrato")),
             "{:?}",
