@@ -15,6 +15,13 @@ Uso
   cifrate in un vault aperto da una password principale: se la dimentichi, i segreti non si recuperano.
 - «suffisso DNS» su una cartella completa i nomi host corti delle sessioni che contiene.
 
+Aggiornamenti
+- L'app controlla all'avvio e ogni ora se c'e' una versione nuova (si spegne in Strumenti > Opzioni). Il numero
+  accanto al nome si colora e un riquadro mostra le novita': «Aggiorna» fa tutto da solo e riavvia l'app.
+- Tieni nella cartella dell'app solo i suoi file: con altro dentro, l'aggiornamento si ferma e te lo dice.
+- La versione di prima resta accanto, in una cartella che finisce con -precedente. I dati vengono copiati in
+  %APPDATA%\OpenSessionForge\copie prima di ogni aggiornamento (ultime 3 copie).
+
 Dove sono i dati
 - %APPDATA%\OpenSessionForge\archivio.json   archivio delle sessioni (senza segreti)
 - %APPDATA%\OpenSessionForge\known_hosts.json impronte confermate

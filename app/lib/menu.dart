@@ -8,7 +8,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.9';
+const versioneApp = '0.1.10';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -20,7 +20,7 @@ enum DoppioClic {
   final String testo;
 }
 
-typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic});
+typedef Opzioni = ({bool chiudiConUltima, DoppioClic doppioClic, bool avvisaVersioni});
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -102,7 +102,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 330,
+        altezza: 400,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -113,7 +113,13 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
               CheckboxListTile(
                 key: const Key('opzione:chiudi-con-ultima'),
                 value: scelta.chiudiConUltima,
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: v ?? false, doppioClic: scelta.doppioClic)),
+                onChanged: (v) => aggiorna(
+                  () => scelta = (
+                    chiudiConUltima: v ?? false,
+                    doppioClic: scelta.doppioClic,
+                    avvisaVersioni: scelta.avvisaVersioni,
+                  ),
+                ),
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
@@ -125,7 +131,29 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 initialValue: scelta.doppioClic,
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
-                onChanged: (v) => aggiorna(() => scelta = (chiudiConUltima: scelta.chiudiConUltima, doppioClic: v!)),
+                onChanged: (v) => aggiorna(
+                  () => scelta = (
+                    chiudiConUltima: scelta.chiudiConUltima,
+                    doppioClic: v!,
+                    avvisaVersioni: scelta.avvisaVersioni,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                key: const Key('opzione:avvisa-versioni'),
+                value: scelta.avvisaVersioni,
+                onChanged: (v) => aggiorna(
+                  () => scelta = (
+                    chiudiConUltima: scelta.chiudiConUltima,
+                    doppioClic: scelta.doppioClic,
+                    avvisaVersioni: v ?? false,
+                  ),
+                ),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Avvisa quando esce una versione nuova'),
+                subtitle: const Text('Controlla su GitHub all\'avvio e ogni ora, senza inviare dati tuoi.'),
               ),
             ],
           ),

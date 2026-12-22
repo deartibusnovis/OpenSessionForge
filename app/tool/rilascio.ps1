@@ -18,6 +18,11 @@ New-Item -ItemType Directory -Force $cartella | Out-Null
 Copy-Item build\windows\x64\runner\Release\* $cartella -Recurse
 Rename-Item (Join-Path $cartella 'osf_app.exe') 'OpenSessionForge.exe'
 
+# Il programma che sostituisce l'app durante un aggiornamento (crate aggiornamento\).
+cargo build --release --locked --manifest-path ..\aggiornamento\Cargo.toml --bin osf-aggiorna
+if ($LASTEXITCODE -ne 0) { throw 'build di osf-aggiorna non riuscita' }
+Copy-Item ..\aggiornamento\target\release\osf-aggiorna.exe $cartella
+
 # Runtime Visual C++ (ridistribuibili Microsoft): l'app parte anche senza il pacchetto VC++ installato.
 foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
     $sorgente = Join-Path $env:SystemRoot "System32\$dll"
@@ -25,6 +30,10 @@ foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
 }
 Copy-Item ..\LICENSE $cartella
 Copy-Item tool\LEGGIMI-rilascio.txt (Join-Path $cartella 'LEGGIMI.txt')
+
+# Elenco di cio' che appartiene all'app: l'aggiornamento si rifiuta se nella cartella c'e' altro.
+@(Get-ChildItem $cartella -Force | ForEach-Object Name) + 'contenuto.txt' |
+    Set-Content -Encoding utf8 (Join-Path $cartella 'contenuto.txt')
 
 $zip = Join-Path $dist "$nome.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }

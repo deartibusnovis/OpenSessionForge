@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
@@ -36,6 +36,7 @@ jobs:
       - run: flutter test integration_test/menu_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
       - run: flutter test integration_test/passi_test.dart -d windows
+      - run: flutter test integration_test/aggiornamento_test.dart -d windows
       - run: cargo test
         working-directory: app/rust
 
@@ -53,10 +54,29 @@ jobs:
           channel: stable
       - run: flutter --version
       - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
+      # L'app vera si sostituisce con se stessa, conferma l'avvio e resta aperta.
+      - run: powershell -ExecutionPolicy Bypass -File tool\prova_aggiornamento.ps1
+      - run: Copy-Item NOVITA.md dist
       - uses: actions/upload-artifact@v4
         with:
           name: OpenSessionForge-windows-x64
           path: |
             app/dist/*.zip
             app/dist/*.zip.sha256
+            app/dist/NOVITA.md
+          retention-days: 14
+
+  strumento:
+    # Prepara e firma l'elenco delle versioni: lo usa solo il workflow del repo pubblico.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aggiornamento
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --release --locked --features pubblica --bin osf-pubblica
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osf-pubblica
+          path: aggiornamento/target/release/osf-pubblica
           retention-days: 14
