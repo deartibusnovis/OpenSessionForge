@@ -1969,6 +1969,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
+name = "osf-accesso"
+version = "0.0.1"
+dependencies = [
+ "osf-core",
+ "zeroize",
+]
+
+[[package]]
 name = "osf-core"
 version = "0.0.1"
 dependencies = [
@@ -2021,11 +2029,13 @@ dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "futures",
+ "osf-accesso",
  "osf-core",
  "osf-rdp",
  "osf-ssh",
  "osf-vault",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]

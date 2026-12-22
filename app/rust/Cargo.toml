@@ -10,11 +10,16 @@ crate-type = ["cdylib", "staticlib"]
 anyhow = "1"
 futures = { version = "0.3", default-features = false, features = ["executor"] }
 flutter_rust_bridge = "=2.12.0"
+osf-accesso = { path = "../../accesso" }
 osf-core = { path = "../../core" }
 osf-ssh = { path = "../../ssh" }
 osf-rdp = { path = "../../rdp" }
 osf-vault = { path = "../../vault" }
-tokio = { version = "1", features = ["sync", "rt"] }
+tokio = { version = "1", features = ["sync", "rt", "time", "macros"] }
+zeroize = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

@@ -7,7 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{anyhow, bail, Result};
 use flutter_rust_bridge::frb;
-use osf_core::albero::{Albero, Proprieta, Tipo, Valore};
+use osf_core::albero::{Albero, Nodo, Proprieta, Tipo, Valore};
 use osf_core::archivio;
 use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
@@ -69,7 +69,7 @@ fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf> {
 }
 
 /// Esegue `f` sul vault aperto di questo archivio.
-fn con_vault<T>(
+pub(super) fn con_vault<T>(
     archivio: Option<String>,
     f: impl FnOnce(&mut Vault) -> Result<T, ErroreVault>,
 ) -> Result<T> {
@@ -82,12 +82,12 @@ fn con_vault<T>(
     f(v).map_err(testo)
 }
 
-fn testo(e: ErroreVault) -> anyhow::Error {
+pub(super) fn testo(e: ErroreVault) -> anyhow::Error {
     anyhow!("{e}")
 }
 
 impl HostVault {
-    fn destinazione(&self) -> Result<Destinazione> {
+    pub(super) fn destinazione(&self) -> Result<Destinazione> {
         let p = match self.protocollo.as_str() {
             "SSH" => Protocollo::Ssh,
             "RDP" => Protocollo::Rdp,
@@ -96,7 +96,7 @@ impl HostVault {
         Ok(Destinazione::new(p, &self.host, self.porta))
     }
 
-    fn da(d: &Destinazione) -> Self {
+    pub(super) fn da(d: &Destinazione) -> Self {
         Self {
             protocollo: match d.protocollo() {
                 Protocollo::Ssh => "SSH",
@@ -111,7 +111,7 @@ impl HostVault {
 
 impl RiferimentoVault {
     /// Proprietario del segreto; `None` se il profilo non e' mai stato legato al vault.
-    fn ambito(&self) -> Result<Option<Ambito>> {
+    pub(super) fn ambito(&self) -> Result<Option<Ambito>> {
         if self.profilo.is_empty() {
             return Ok(Some(Ambito::Sessione(self.sessione.clone())));
         }
@@ -124,7 +124,7 @@ impl RiferimentoVault {
     }
 
     /// Come `ambito`, ma assegna l'identificativo al profilo se manca.
-    fn ambito_da_creare(&self) -> Result<Ambito> {
+    pub(super) fn ambito_da_creare(&self) -> Result<Ambito> {
         if self.profilo.is_empty() {
             return Ok(Ambito::Sessione(self.sessione.clone()));
         }
@@ -262,7 +262,7 @@ pub fn approva_nel_vault(rif: RiferimentoVault, host: Vec<HostVault>) -> Result<
     con_vault(rif.archivio, |v| v.approva(&ambito, host))
 }
 
-fn destinazioni(host: &[HostVault]) -> Result<Vec<Destinazione>> {
+pub(super) fn destinazioni(host: &[HostVault]) -> Result<Vec<Destinazione>> {
     host.iter().map(HostVault::destinazione).collect()
 }
 
@@ -283,26 +283,27 @@ pub fn host_del_profilo(archivio: Option<String>, profilo: String) -> Result<Vec
         if !usa {
             continue;
         }
-        // Una sessione incompleta o di un protocollo non supportato non ha un host da approvare.
-        let Ok((protocollo, h, porta)) = destinazione(&albero, n) else {
-            continue;
-        };
-        if h.is_empty() {
-            continue;
-        }
-        let h = HostVault {
-            protocollo,
-            host: h,
-            porta,
-        };
-        if let Ok(d) = h.destinazione() {
-            host.insert(d);
-        }
+        host.extend(host_da_approvare(&albero, n));
     }
     Ok(host.iter().map(HostVault::da).collect())
 }
 
-fn carica_albero(archivio: &Path) -> Result<Albero> {
+/// Host di una sessione. Se e' incompleta o di un protocollo non supportato non ce n'e' uno.
+pub(super) fn host_da_approvare(albero: &Albero, n: &Nodo) -> Option<Destinazione> {
+    let (protocollo, host, porta) = destinazione(albero, n).ok()?;
+    if host.is_empty() {
+        return None;
+    }
+    HostVault {
+        protocollo,
+        host,
+        porta,
+    }
+    .destinazione()
+    .ok()
+}
+
+pub(super) fn carica_albero(archivio: &Path) -> Result<Albero> {
     if !archivio.exists() {
         return Ok(Albero::new());
     }
@@ -325,7 +326,7 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                         ("profilo", id, trovato.map(|(n, _)| n.clone()))
                     }
                     Ambito::Sessione(id) => ("sessione", id, albero.percorso(id).ok()),
-                    Ambito::Passo(id) => ("passo", id, None),
+                    Ambito::Passo(id) => ("passo", id, super::passi::nome_passo(&albero, id)),
                 };
                 VoceVault {
                     nome: nome.unwrap_or_default(),

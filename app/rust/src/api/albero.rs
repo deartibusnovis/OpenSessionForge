@@ -41,12 +41,12 @@ pub struct ConteggiImport {
 /// Albero importato, tenuto lato Rust e manipolato da Flutter tramite handle opaco.
 #[frb(opaque)]
 pub struct Archivio {
-    albero: Albero,
+    pub(super) albero: Albero,
     rapporto: Vec<String>,
     conteggi: (u32, u32, u32),
     sorgente: String,
     /// Ultima modifica annullabile: descrizione e modifiche inverse. Solo in memoria.
-    annullabile: Option<(String, Vec<Modifica>)>,
+    pub(super) annullabile: Option<(String, Vec<Modifica>)>,
 }
 
 /// Elementi sotto una cartella con un valore proprio, per ogni portata della propagazione.
@@ -649,13 +649,7 @@ impl Archivio {
         valore: Option<String>,
         portata: &str,
     ) -> Result<Vec<Modifica>> {
-        let portata = match portata {
-            "cartella" => Portata::Cartella,
-            "sottocartelle" => Portata::Sottocartelle,
-            "sessioni" => Portata::Sessioni,
-            "ramo" => Portata::Ramo,
-            altro => bail!("portata sconosciuta: {altro}"),
-        };
+        let portata = leggi_portata(portata)?;
         let m = self.modifica(percorso, proprieta, valore)?;
         let mut tutte = Vec::new();
         if let Modifica::Imposta {
@@ -705,7 +699,7 @@ impl Archivio {
         })
     }
 
-    fn origine(&self, r: &Risolto) -> Result<String> {
+    pub(super) fn origine<T>(&self, r: &Risolto<T>) -> Result<String> {
         Ok(match &r.origine {
             Origine::Nodo(id) => self.albero.percorso(id)?,
             Origine::Predefinito => "predefinito".into(),
@@ -744,6 +738,16 @@ impl Archivio {
             })
             .collect()
     }
+}
+
+pub(super) fn leggi_portata(portata: &str) -> Result<Portata> {
+    Ok(match portata {
+        "cartella" => Portata::Cartella,
+        "sottocartelle" => Portata::Sottocartelle,
+        "sessioni" => Portata::Sessioni,
+        "ramo" => Portata::Ramo,
+        altro => bail!("portata sconosciuta: {altro}"),
+    })
 }
 
 fn nome_proprieta(p: Proprieta) -> &'static str {

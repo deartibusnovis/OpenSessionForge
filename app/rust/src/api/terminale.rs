@@ -11,9 +11,11 @@ use osf_ssh::{
     Destinazione, Domanda, EventoShell, Fattore, LetturaShell, Profilo, Risponditore,
     ScritturaShell, Segreto, Sessione,
 };
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Notify};
 
+use crate::api::passi::{sequenza, PassiConnessione};
 use crate::api::vault::RiferimentoVault;
+use crate::esecuzione::{Effetti, Esecuzione};
 use crate::frb_generated::StreamSink;
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -31,6 +33,8 @@ pub struct ParametriSsh {
     pub interattiva: bool,
     /// Prende dal vault la passphrase (se c'e' `chiave`) o la password, invece che da qui sopra.
     pub vault: Option<RiferimentoVault>,
+    /// Passi dopo il login (R10) da eseguire appena si apre la shell.
+    pub passi: Option<PassiConnessione>,
 }
 
 /// Domanda della richiesta interattiva, verso Dart.
@@ -66,6 +70,37 @@ pub struct EventoTerminale {
     pub uscita: Option<u32>,
     /// Vero sull'ultimo evento: il canale e' chiuso.
     pub chiuso: bool,
+    /// Avanzamento dei passi dopo il login, quando cambia.
+    pub passi: Option<StatoPassi>,
+}
+
+#[derive(Clone, Copy)]
+pub enum FasePassi {
+    /// Si attende il testo del passo.
+    Attesa,
+    /// Invio invia il segreto, un altro tasto ferma.
+    Conferma,
+    Finita,
+    Timeout,
+    FermatiDaUtente,
+    /// Risposta mancante, vault bloccato o host non approvato.
+    SenzaRisposta,
+    /// Il prompt e' sparito prima dell'invio.
+    PromptCambiato,
+    ConnessioneChiusa,
+}
+
+/// Dove sono arrivati i passi dopo il login. Non contiene cio' che viene inviato.
+#[derive(Clone)]
+pub struct StatoPassi {
+    pub fase: FasePassi,
+    /// Da 1.
+    pub passo: u32,
+    pub totale: u32,
+    /// Testo atteso dal passo, vuoto se basta l'output fermo.
+    pub atteso: String,
+    /// Secondi di attesa per passo.
+    pub timeout: u32,
 }
 
 #[frb(ignore)]
@@ -102,7 +137,28 @@ impl Risponditore for NessunaRisposta {
 pub struct Terminale {
     sessione: Arc<Mutex<Option<Sessione>>>,
     lettura: Mutex<Option<LetturaShell>>,
-    scrittura: ScritturaShell,
+    scrittura: Arc<ScritturaShell>,
+    passi: Arc<Passi>,
+    /// Host e porta a cui si e' connessi, per gli host approvati nel vault.
+    destinazione: (String, u16),
+}
+
+/// I passi dopo il login, condivisi tra la lettura della shell e i tasti dell'utente. Il blocco si
+/// tiene anche mentre si scrive cio' che decide il motore: cosi' nessun suo invio segue un tasto.
+#[frb(ignore)]
+struct Passi {
+    esecuzione: Mutex<Esecuzione>,
+    /// Sveglia la lettura quando i tasti o i pulsanti cambiano lo stato.
+    novita: Notify,
+}
+
+/// Scrive nella shell cio' che ha deciso il motore e restituisce l'output da mostrare.
+async fn compi(scrittura: &ScritturaShell, e: Effetti) -> Vec<u8> {
+    for byte in &e.da_scrivere {
+        // Se il canale e' chiuso lo dira' la lettura.
+        let _ = scrittura.scrivi(byte).await;
+    }
+    e.visibile
 }
 
 impl Terminale {
@@ -116,6 +172,11 @@ impl Terminale {
             + Sync
             + 'static,
     ) -> Result<Terminale> {
+        // Prima della connessione: una lista non valida non deve lasciare una shell a meta'.
+        let passi = match p.passi {
+            Some(c) => sequenza(c, &p.host, p.porta)?,
+            None => None,
+        };
         let mut password = p.password.filter(|s| !s.is_empty()).map(Segreto::new);
         let mut passphrase = p.passphrase.filter(|s| !s.is_empty()).map(Segreto::new);
         if let Some(v) = p.vault {
@@ -138,6 +199,7 @@ impl Terminale {
         if p.interattiva {
             fattori.push(Fattore::TastieraInterattiva);
         }
+        let destinazione = (p.host.clone(), p.porta);
         let dest = Destinazione {
             host: p.host,
             porta: p.porta,
@@ -155,10 +217,19 @@ impl Terminale {
             .apri_shell("xterm-256color", colonne, righe)
             .await
             .map_err(|e| anyhow!("{e}"))?;
+        let mut esecuzione = Esecuzione::nuova();
+        if let Some(s) = passi {
+            esecuzione.avvia(s)?;
+        }
         Ok(Terminale {
             sessione: Arc::new(Mutex::new(Some(sessione))),
             lettura: Mutex::new(Some(lettura)),
-            scrittura,
+            scrittura: Arc::new(scrittura),
+            passi: Arc::new(Passi {
+                esecuzione: Mutex::new(esecuzione),
+                novita: Notify::new(),
+            }),
+            destinazione,
         })
     }
 
@@ -171,29 +242,58 @@ impl Terminale {
             .take()
             .ok_or_else(|| anyhow!("flusso gia' aperto"))?;
         let sessione = self.sessione.clone();
+        let (scrittura, passi) = (self.scrittura.clone(), self.passi.clone());
         tokio::spawn(async move {
-            while let Some(ev) = lettura.leggi().await {
-                let e = match ev {
-                    EventoShell::Dati(dati) => EventoTerminale {
-                        dati,
-                        uscita: None,
-                        chiuso: false,
-                    },
-                    EventoShell::Uscita(c) => EventoTerminale {
-                        dati: Vec::new(),
-                        uscita: Some(c),
-                        chiuso: false,
-                    },
+            loop {
+                let scadenza = passi.esecuzione.lock().await.scadenza();
+                let mut uscita = None;
+                let (effetti, mut e) = tokio::select! {
+                    ev = lettura.leggi() => {
+                        let mut e = passi.esecuzione.lock().await;
+                        let effetti = match ev {
+                            Some(EventoShell::Dati(dati)) => e.uscita(&dati),
+                            Some(EventoShell::Uscita(c)) => {
+                                uscita = Some(c);
+                                Effetti::default()
+                            }
+                            None => break,
+                        };
+                        (effetti, e)
+                    }
+                    _ = tokio::time::sleep_until(scadenza.unwrap_or_else(tokio::time::Instant::now)), if scadenza.is_some() => {
+                        let mut e = passi.esecuzione.lock().await;
+                        (e.tempo(), e)
+                    }
+                    _ = passi.novita.notified() => {
+                        (Effetti::default(), passi.esecuzione.lock().await)
+                    }
                 };
-                if sink.add(e).is_err() {
+                let mut dati = e.trattenuto();
+                dati.extend(compi(&scrittura, effetti).await);
+                let stato = e.novita();
+                drop(e);
+                if dati.is_empty() && uscita.is_none() && stato.is_none() {
+                    continue;
+                }
+                let evento = EventoTerminale {
+                    dati,
+                    uscita,
+                    chiuso: false,
+                    passi: stato,
+                };
+                if sink.add(evento).is_err() {
                     break;
                 }
             }
+            let mut e = passi.esecuzione.lock().await;
+            let dati = e.chiusa().visibile;
             let _ = sink.add(EventoTerminale {
-                dati: Vec::new(),
+                dati,
                 uscita: None,
                 chiuso: true,
+                passi: e.novita(),
             });
+            drop(e);
             if let Some(s) = sessione.lock().await.take() {
                 s.chiudi().await;
             }
@@ -201,11 +301,48 @@ impl Terminale {
         Ok(())
     }
 
-    pub async fn scrivi(&self, dati: Vec<u8>) -> Result<()> {
+    /// `utente`: vero se l'ha digitato o incollato l'utente, falso per le risposte automatiche del
+    /// terminale, che non fermano i passi dopo il login.
+    pub async fn scrivi(&self, dati: Vec<u8>, utente: bool) -> Result<()> {
+        if utente {
+            let mut e = self.passi.esecuzione.lock().await;
+            let (inoltra, effetti) = e.tasto(&dati);
+            // Dopo un tasto il motore non ha output da mostrare.
+            compi(&self.scrittura, effetti).await;
+            drop(e);
+            self.passi.novita.notify_one();
+            if !inoltra {
+                return Ok(());
+            }
+        }
         self.scrittura
             .scrivi(&dati)
             .await
             .map_err(|e| anyhow!("{e}"))
+    }
+
+    /// Ferma i passi dopo il login; la sessione resta aperta.
+    pub async fn ferma_passi(&self) {
+        let mut e = self.passi.esecuzione.lock().await;
+        let effetti = e.ferma();
+        compi(&self.scrittura, effetti).await;
+        drop(e);
+        self.passi.novita.notify_one();
+    }
+
+    /// Riesegue dal primo passo la lista attuale della sessione. Errore se una e' in corso.
+    pub async fn esegui_passi(&self, passi: PassiConnessione) -> Result<()> {
+        let (host, porta) = &self.destinazione;
+        let s =
+            sequenza(passi, host, *porta)?.ok_or_else(|| anyhow!("la sessione non ha passi"))?;
+        let mut e = self.passi.esecuzione.lock().await;
+        if e.in_corso() {
+            return Err(anyhow!("i passi sono gia' in esecuzione"));
+        }
+        e.avvia(s)?;
+        drop(e);
+        self.passi.novita.notify_one();
+        Ok(())
     }
 
     pub async fn ridimensiona(&self, colonne: u32, righe: u32) -> Result<()> {
