@@ -134,7 +134,10 @@ void main() {
     await t.tap(find.byKey(const Key('scheda:sshd')));
     await t.pumpAndSettle();
     expect(
-      find.descendant(of: find.byType(PaginaTerminale, skipOffstage: false), matching: find.text('Connetti', skipOffstage: false)),
+      find.descendant(
+        of: find.byType(PaginaTerminale, skipOffstage: false),
+        matching: find.text('Connetti', skipOffstage: false),
+      ),
       findsNothing,
       reason: 'SSH ancora connessa dopo le RDP fallite',
     );
@@ -157,7 +160,10 @@ void main() {
       t.getTopLeft(find.byKey(const Key('recente:Lab/rdp-ko'))).dy,
       lessThan(t.getTopLeft(find.byKey(const Key('recente:Lab/sshd'))).dy),
     );
-    expect(File('${tmp.path}${sep}dati${sep}ui.json').readAsStringSync(), contains('"recenti":["Lab/rdp-ko","Lab/sshd"]'));
+    expect(
+      File('${tmp.path}${sep}dati${sep}ui.json').readAsStringSync(),
+      contains('"recenti":["Lab/rdp-ko","Lab/sshd"]'),
+    );
 
     // Chiusura della scheda (chiude la connessione) e riapertura: impronta gia' nota.
     await t.tap(find.byKey(const Key('chiudi:sshd')));

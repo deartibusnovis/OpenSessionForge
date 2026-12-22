@@ -41,7 +41,9 @@ legge anche i profili di Xshell (`Common\Credential\*.xcrf`, cercata sopra la ca
 metodo, mai la password; anche «Importa da Xshell» nella finestra dei profili, senza toccare quelli già
 compilati nell'app. Le chiavi di Xshell stanno nel suo gestore in formato proprio: vanno esportate in
 formato OpenSSH e indicate nel profilo. I nomi usati dalle sessioni ma assenti in Xshell compaiono come
-profili «da compilare». Rinominare
+profili «da compilare». Alcune versioni di Xshell salvano il nome utente in forma cifrata: l'import
+lo riconoscе dalla struttura, non lo decifra e lascia il profilo da compilare, così nel campo utente
+non compare mai una stringa cifrata (vale anche per i profili già importati da una versione precedente). Rinominare
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
 

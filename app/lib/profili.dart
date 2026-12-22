@@ -217,7 +217,7 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
           width: 420,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [
+            children: campiSpaziati([
               TextField(
                 key: const Key('profilo:nome'),
                 controller: nome,
@@ -251,9 +251,8 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p) {
                   onSubmitted: (_) => conferma(ctx),
                   decoration: const InputDecoration(labelText: 'File chiave privata (OpenSSH)'),
                 ),
-              const SizedBox(height: 8),
               const Text('Il profilo non salva password né passphrase.', style: TextStyle(color: Osf.tenue)),
-            ],
+            ]),
           ),
         ),
         actions: [

@@ -283,6 +283,10 @@ impl Archivio {
             }
             dati.profilo = nome;
         }
+        // Protezione: un USERNAME cifrato di Xshell non deve mai arrivare al campo utente.
+        if profili::utente_cifrato(&dati.utente) {
+            dati.utente = String::new();
+        }
         Ok(dati)
     }
 
@@ -356,6 +360,7 @@ impl Archivio {
             .with_context(|| format!("lettura di {}", cartella.display()))?;
         let file = file_profili(archivio)?;
         let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        let puliti = p.pulisci_utenti_cifrati();
         let cambiati = p.unisci(&imp.profili);
         p.completa_da_albero(&self.albero);
         p.salva(&file).map_err(|e| anyhow!("{e}"))?;
@@ -364,6 +369,13 @@ impl Archivio {
             imp.profili.len(),
             cambiati.len()
         )];
+        if !puliti.is_empty() {
+            righe.push(format!(
+                "nome utente cifrato rimosso da {} profili importati prima della correzione: {}",
+                puliti.len(),
+                puliti.join(", ")
+            ));
+        }
         let mancanti: Vec<String> = profili::nomi_usati(&self.albero)
             .into_iter()
             .filter(|(n, _)| !imp.profili.contains_key(n))

@@ -42,6 +42,9 @@ void main() {
     expect(find.byKey(const Key('profilo:P')), findsOneWidget);
     expect(find.byKey(const Key('profilo:Q')), findsOneWidget);
     expect(find.textContaining('lab-user · Password'), findsOneWidget);
+    // Il profilo con USERNAME cifrato è presente ma senza utente (da compilare).
+    expect(find.byKey(const Key('profilo:Cifrato')), findsOneWidget);
+    expect(fileProfili.readAsStringSync(), isNot(contains('QUFB')));
 
     // Reimport dal pulsante: nessun cambiamento, nota sulla chiave da esportare.
     await t.tap(find.byKey(const Key('importa-profili')));
@@ -82,7 +85,9 @@ void main() {
     // Nessun segreto nel file dei profili.
     final json = fileProfili.readAsStringSync();
     expect(json, contains('lab-admin'));
-    expect(json.toLowerCase(), isNot(contains('password"')));
+    // Nessun valore segreto (password marcata, chiave base64 cifrata): solo utente e metodo.
+    expect(json.toLowerCase(), isNot(contains("segreto")));
+    expect(json, isNot(contains("QUFB")));
     expect(json.toLowerCase(), isNot(contains('passphrase')));
 
     // La rinomina e' salvata nell'archivio e i dati di connessione arrivano dal profilo.

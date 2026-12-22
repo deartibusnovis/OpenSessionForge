@@ -5,6 +5,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
+import 'package:osf_app/tema.dart';
 
 /// Credenziali inserite per una connessione: non vengono salvate.
 class Credenziali {
@@ -109,7 +110,7 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
           width: 420,
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [
+            children: campiSpaziati([
               if (d.profilo.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -159,9 +160,8 @@ Future<Credenziali?> chiediCredenziali(BuildContext context, DatiConnessione d) 
                   decoration: const InputDecoration(labelText: 'Passphrase'),
                 ),
               ],
-              const SizedBox(height: 8),
               const Text('Le credenziali non vengono salvate.'),
-            ],
+            ]),
           ),
         ),
         actions: [

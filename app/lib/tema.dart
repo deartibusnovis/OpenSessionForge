@@ -45,10 +45,7 @@ Color coloreProtocollo(String protocollo) => protocollo == 'RDP' ? Osf.rdp : Osf
 IconData iconaProtocollo(String protocollo) => protocollo == 'RDP' ? Icons.desktop_windows_outlined : Icons.terminal;
 
 ThemeData temaOsf() {
-  final schema = ColorScheme.fromSeed(
-    seedColor: Osf.primario,
-    brightness: Brightness.dark,
-  ).copyWith(
+  final schema = ColorScheme.fromSeed(seedColor: Osf.primario, brightness: Brightness.dark).copyWith(
     primary: Osf.primario,
     onPrimary: Colors.white,
     secondary: Osf.accento,
@@ -209,7 +206,21 @@ class Etichetta extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(color: sfondo, borderRadius: BorderRadius.circular(4)),
-      child: Text(testo, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: colore)),
+      child: Text(
+        testo,
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: colore),
+      ),
     );
   }
+}
+
+/// Inserisce spazio verticale tra i campi di un form in dialogo, così etichette e testi di aiuto
+/// non si sovrappongono al campo successivo.
+List<Widget> campiSpaziati(List<Widget> campi, {double spazio = 14}) {
+  final out = <Widget>[];
+  for (var i = 0; i < campi.length; i++) {
+    if (i > 0) out.add(SizedBox(height: spazio));
+    out.add(campi[i]);
+  }
+  return out;
 }
