@@ -21,25 +21,38 @@ foreach ($i in 1..30) {
 }
 
 # All'accesso l'utente di prova avvia questo ciclo: a un testo noto arrivato dal PC risponde
-# copiandone un altro.
-$appunti = 'C:\Users\Public\osf-appunti.ps1'
+# copiandone un altro. Il diario dice alla prova quando il desktop remoto e' pronto (al primo accesso
+# Windows prepara il profilo, anche piu' di un minuto) e cosa e' successo se fallisce.
+$cartella = 'C:\osf-appunti'
+$diario = "$cartella\diario.txt"
+New-Item -ItemType Directory -Force $cartella | Out-Null
+icacls $cartella /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 @'
+function Scrivi($t) { Add-Content C:\osf-appunti\diario.txt "$(Get-Date -Format HH:mm:ss) $t" }
+Scrivi 'avviato'
+$ultimo = ''
 while ($true) {
     Start-Sleep 1
     try {
-        if ((Get-Clipboard -Raw) -eq 'appunti dal pc') { Set-Clipboard 'appunti dal server' }
-    } catch { }
+        $testo = [string](Get-Clipboard -Raw)
+        if ($testo -ne $ultimo) { Scrivi "letto: $testo"; $ultimo = $testo }
+        if ($testo -eq 'appunti dal pc') { Set-Clipboard 'appunti dal server'; Scrivi 'risposto' }
+    } catch { Scrivi "errore: $_" }
 }
-'@ | Set-Content -Encoding ASCII $appunti
+'@ | Set-Content -Encoding ASCII "$cartella\ciclo.ps1"
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' osf-appunti -Force -Value `
-    "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $appunti" | Out-Null
+    "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $cartella\ciclo.ps1" | Out-Null
 
 $dir = Join-Path $env:RUNNER_TEMP 'video-rdp'
 New-Item -ItemType Directory -Force $dir | Out-Null
 flutter test integration_test/video_rdp_test.dart -d windows `
     --dart-define=OSF_RDP_PASSWORD=$password --dart-define=OSF_RDP_NLA=true `
-    --dart-define=OSF_VIDEO_DIR=$($dir.Replace('\', '/'))
-if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    --dart-define=OSF_VIDEO_DIR=$($dir.Replace('\', '/')) `
+    --dart-define=OSF_APPUNTI_DIARIO=$($diario.Replace('\', '/'))
+$esito = $LASTEXITCODE
+Write-Output "Diario del desktop remoto, ora $(Get-Date -Format HH:mm:ss):"
+if (Test-Path $diario) { Get-Content $diario } else { Write-Output 'mai avviato' }
+if ($esito) { exit $esito }
 
 # Rilegge i file con il decodificatore di Windows.
 Set-Location ..\video
