@@ -1,6 +1,7 @@
 //! API per il desktop remoto RDP: connessione, fotogrammi verso Dart, mouse e tastiera.
 //! La password arriva da Dart se digitata, oppure dal vault senza passare da Dart.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, Result};
@@ -261,6 +262,8 @@ pub fn video_disponibile() -> bool {
 #[frb(opaque)]
 pub struct DesktopRdp {
     sessione: Mutex<Option<SessioneRdp>>,
+    /// Scheda bloccata (R15): l'input dell'utente si scarta.
+    bloccato: AtomicBool,
     uscita: Arc<Mutex<Uscita>>,
 }
 
@@ -296,6 +299,7 @@ impl DesktopRdp {
         .map_err(|e| anyhow!("{e}"))?;
         Ok(DesktopRdp {
             sessione: Mutex::new(Some(sessione)),
+            bloccato: AtomicBool::new(false),
             uscita,
         })
     }
@@ -313,7 +317,22 @@ impl DesktopRdp {
         Ok(())
     }
 
+    /// Con `si` tastiera, mouse e appunti non arrivano piu' al desktop remoto; immagini e video continuano.
+    #[frb(sync)]
+    pub fn blocca(&self, si: bool) {
+        let prima = self.bloccato.swap(si, Ordering::SeqCst);
+        if si && !prima {
+            if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+                s.rilascia_tutto();
+                s.attiva(false);
+            }
+        }
+    }
+
     fn invia(&self, i: Ingresso) {
+        if self.bloccato.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
             s.invia(i);
         }
@@ -374,23 +393,27 @@ impl DesktopRdp {
     #[frb(sync)]
     pub fn attiva(&self, attiva: bool) {
         if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
-            s.attiva(attiva);
+            s.attiva(attiva && !self.bloccato.load(Ordering::SeqCst));
         }
     }
 
     /// Dice al server che sul PC c'e' del testo da incollare, senza mandarlo.
     #[frb(sync)]
     pub fn offri_appunti(&self) {
+        if self.bloccato.load(Ordering::SeqCst) {
+            return;
+        }
         if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
             s.offri_appunti();
         }
     }
 
-    /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'.
+    /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'. A scheda bloccata e' un rifiuto:
+    /// la richiesta puo' essere partita un attimo prima.
     #[frb(sync)]
     pub fn rispondi_appunti(&self, testo: Option<String>) {
         if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
-            s.rispondi_appunti(testo);
+            s.rispondi_appunti(testo.filter(|_| !self.bloccato.load(Ordering::SeqCst)));
         }
     }
 

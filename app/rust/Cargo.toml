@@ -32,3 +32,10 @@ ironrdp-pdu = { path = "../../rdp/third_party/ironrdp-pdu" }
 
 [target."cfg(windows)".dependencies]
 known-folders = "1.4.2"
+
+# Argon2id senza ottimizzazioni impiega secondi: le attese dopo i tentativi errati non si potrebbero provare.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

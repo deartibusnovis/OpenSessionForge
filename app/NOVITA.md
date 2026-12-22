@@ -1,3 +1,11 @@
+## 0.1.18 · 2026-12-22
+
+- Blocca sessione (Ctrl+Maiusc+L, tasto destro sulla scheda o lucchetto nel riquadro): il contenuto si copre e tastiera, mouse e incolla non arrivano al server. La sessione resta collegata e i comandi in corso continuano.
+- Si sblocca con una password temporanea, scelta al momento e mai salvata, oppure sempre con la password principale del vault.
+- Blocca app (Ctrl+Maiusc+Alt+L) copre tutto, finestre di dialogo comprese, e chiude il vault.
+- Blocco dopo 1, 5 o 15 minuti senza attività: per tutta l'app in Opzioni, per sessione o cartella nel pannello proprietà. Richiede la password principale.
+- Dopo tre password errate l'attesa cresce fino a un minuto, anche per aprire il vault.
+
 ## 0.1.17 · 2026-12-22
 
 - «Invia a» (Ctrl+Maiusc+I): lo stesso comando a una sessione, a un gruppo, a un colore, alle schede con un certo nome o a tutte quelle dell'area. Vedi sempre chi riceve e confermi prima dell'invio.

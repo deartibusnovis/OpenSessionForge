@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,6 +66,7 @@ class PaginaTerminale extends StatefulWidget {
     this.comandi,
     this.copiaSelezione,
     this.incollaDestro,
+    this.chiusa,
   });
 
   final DatiConnessione? dati;
@@ -93,6 +95,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Dice se il tasto destro incolla (sì se manca).
   final bool Function()? incollaDestro;
+
+  /// Vero mentre la scheda o l'app sono bloccate (R15): nulla di ciò che fa l'utente arriva al server.
+  final ValueListenable<bool>? chiusa;
 
   @override
   State<PaginaTerminale> createState() => _PaginaTerminaleState();
@@ -145,7 +150,15 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   Registrazione? _registrazione;
 
+  bool get _chiusa => widget.chiusa?.value ?? false;
+
+  void _applicaBlocco() {
+    _remoto?.blocca(si: _chiusa);
+    if (!_chiusa) TestataRiquadro.dopoSblocco(context, () => _vista.currentState?.requestKeyboard());
+  }
+
   void _registra(String percorso) {
+    if (_chiusa) throw StateError('sessione bloccata');
     _fermaRegistrazione();
     final b = terminal.buffer;
     final alternativo = terminal.isUsingAltBuffer;
@@ -196,18 +209,20 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   void _copia() {
     final s = _selezione.selection;
-    if (s != null) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
+    if (s != null && !_chiusa) Clipboard.setData(ClipboardData(text: terminal.buffer.getText(s)));
   }
 
   Future<void> _incolla() async {
     // Ctrl+V tenuto premuto non apre piu' conferme una sull'altra.
-    if (_incollaInCorso) return;
+    if (_incollaInCorso || _chiusa) return;
     _incollaInCorso = true;
     try {
       await incollaDagliAppunti(
         context,
         chiesto: () => _vista.currentState?.requestKeyboard(),
         invia: (testo) {
+          // Bloccata mentre si chiedeva conferma: il testo non parte.
+          if (_chiusa) return;
           terminal.paste(testo);
           _selezione.clearSelection();
         },
@@ -218,6 +233,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   }
 
   void _invia(String testo, {required bool conInvio}) {
+    if (_chiusa) return;
     terminal.paste(testo);
     if (conInvio) terminal.textInput('\r');
   }
@@ -261,6 +277,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   void initState() {
     super.initState();
+    widget.chiusa?.addListener(_applicaBlocco);
     widget.comandi
       ?..copia = _copia
       ..incolla = _incolla
@@ -403,6 +420,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         righe: terminal.viewHeight,
         rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
       );
+      // Bloccata mentre si collegava: prima di leggere, cosi' non parte nessun passo dopo il login.
+      if (_chiusa) t.blocca(si: true);
       // I byte UTF-8 possono arrivare spezzati tra due pacchetti: decodifica a blocchi.
       final decodifica = const Utf8Decoder(allowMalformed: true).startChunkedConversion(_SinkTerminale(_ricevi));
       final durata = Stopwatch()..start();
@@ -434,7 +453,10 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       final coda = CodaScritture<({String testo, bool utente})>(
         (d) => t.scrivi(dati: utf8.encode(d.testo), utente: d.utente),
       );
-      terminal.onOutput = (testo) => coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
+      terminal.onOutput = (testo) {
+        // A scheda bloccata Rust scarta l'input dell'utente: qui non entra in coda, dove uscirebbe dopo lo sblocco.
+        if (_rispondeDaSolo || !_chiusa) coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
+      };
       terminal.onResize = (c, r, _, _) {
         _registrazione?.estrattore.larghezza = c;
         // Mentre si trascina un divisore il server riceve solo la misura finale.
@@ -462,6 +484,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   @override
   void dispose() {
+    widget.chiusa?.removeListener(_applicaBlocco);
     _fermaRegistrazione(avvisa: false);
     _misura?.cancel();
     _flusso?.cancel();

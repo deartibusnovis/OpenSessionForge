@@ -4,12 +4,13 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/blocco.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.17';
+const versioneApp = '0.1.18';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -27,6 +28,9 @@ typedef Opzioni = ({
   bool copiaSelezione,
   bool incollaDestro,
   bool avvisaVersioni,
+
+  /// Minuti di inattività prima di bloccare l'app, 0 = mai.
+  int bloccoDopo,
 });
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
@@ -41,6 +45,8 @@ final scTutto = _ctrlMaiusc(LogicalKeyboardKey.keyA);
 final scDividiDestra = _ctrlMaiusc(LogicalKeyboardKey.keyE);
 final scDividiSotto = _ctrlMaiusc(LogicalKeyboardKey.keyO);
 final scGriglia = _ctrlMaiusc(LogicalKeyboardKey.keyG);
+final scBlocca = _ctrlMaiusc(LogicalKeyboardKey.keyL);
+const scBloccaApp = SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true, alt: true);
 final scInvia = _ctrlMaiusc(LogicalKeyboardKey.keyI);
 final scInteroApp = _ctrlMaiusc(LogicalKeyboardKey.f11);
 final scInteroSessione = _ctrlMaiusc(LogicalKeyboardKey.enter);
@@ -121,7 +127,8 @@ class BarraMenu extends StatelessWidget {
 }
 
 /// Opzioni dell'app. `null` se si annulla, altrimenti la scelta.
-Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
+/// Con `vault` falso il blocco automatico non si può scegliere: manca la password che lo apre.
+Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required bool vault}) {
   var scelta = attuali;
   Opzioni con({
     bool? chiudiConUltima,
@@ -129,12 +136,14 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
     bool? copiaSelezione,
     bool? incollaDestro,
     bool? avvisaVersioni,
+    int? bloccoDopo,
   }) => (
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
     copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
     incollaDestro: incollaDestro ?? scelta.incollaDestro,
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
+    bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
   );
   return showDialog<Opzioni>(
     context: context,
@@ -142,7 +151,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 570,
+        altezza: 660,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
@@ -184,6 +193,22 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
                 onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                key: const Key('opzione:blocco-dopo'),
+                initialValue: scelta.bloccoDopo,
+                decoration: InputDecoration(
+                  labelText: 'Blocca l\'app per inattività',
+                  helperText: vault
+                      ? 'Si riapre con la password principale. Le sessioni restano collegate.'
+                      : 'Serve una password principale: crea prima il vault, in Strumenti › Vault.',
+                ),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('Mai')),
+                  for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
+                ],
+                onChanged: vault ? (v) => aggiorna(() => scelta = con(bloccoDopo: v)) : null,
               ),
               const SizedBox(height: 8),
               CheckboxListTile(
@@ -230,6 +255,8 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Doppio clic sulla scheda', 'Duplica o chiudi (si sceglie in Opzioni)'),
           ('Ctrl+Maiusc+D', 'Duplica la scheda'),
           ('Ctrl+Maiusc+W', 'Chiudi la scheda'),
+          ('Ctrl+Maiusc+L', 'Blocca la sessione con una password'),
+          ('Ctrl+Maiusc+Alt+L', 'Blocca tutta l\'app'),
           ('Ctrl+Maiusc+I', 'Invia un testo a più sessioni'),
           ('Ctrl+Maiusc+E', 'Dividi a destra'),
           ('Ctrl+Maiusc+O', 'Dividi sotto'),

@@ -79,6 +79,12 @@ class AppuntiCondivisi {
     if (testo == null) await controlla();
   }
 
+  /// Il server vuole il testo ma la scheda e' bloccata (R15): un rifiuto. Sbloccata, si annuncia di nuovo.
+  void rifiuta() {
+    _noti = null;
+    _rispondi(null);
+  }
+
   /// Testo copiato sul desktop remoto.
   Future<void> ricevuti(String testo) async {
     if (testo.isEmpty) return;

@@ -13,6 +13,7 @@
 //! Limiti: il ripristino dell'intero file a una copia vecchia ma autentica non si riconosce, e un
 //! programma che gira con lo stesso utente puo' leggere la memoria mentre il vault e' aperto.
 
+mod blocco;
 mod cifra;
 mod disco;
 
@@ -24,6 +25,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+pub use blocco::{TEMPORANEA_MINIMA, Temporanea, Tentativi};
 use cifra::Chiave;
 pub use cifra::Kdf;
 use disco::FileVault;
@@ -144,6 +146,7 @@ pub enum ErroreVault {
     /// Contenuto alterato, tolto o scambiato.
     Alterato,
     PrincipaleCorta,
+    TemporaneaCorta,
     SegretoNonValido,
     Assente,
     /// La password esiste ma non e' approvata per questa destinazione.
@@ -170,6 +173,7 @@ impl fmt::Display for ErroreVault {
                     "la password principale deve avere almeno {PRINCIPALE_MINIMA} caratteri"
                 )
             }
+            Self::TemporaneaCorta => write!(f, "servono almeno {TEMPORANEA_MINIMA} caratteri"),
             Self::SegretoNonValido => write!(f, "segreto vuoto o troppo lungo"),
             Self::Assente => write!(f, "nessun segreto salvato"),
             Self::HostNonApprovato(d) => write!(f, "password non approvata per {}:{}", d.host, d.porta),

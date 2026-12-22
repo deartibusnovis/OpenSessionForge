@@ -13,6 +13,7 @@ use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
 use super::albero::{carica_profili, destinazione, file_profili, percorso_archivio};
+use super::blocco::con_principale;
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
@@ -64,8 +65,13 @@ fn aperto() -> MutexGuard<'static, Option<Vault>> {
     APERTO.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf> {
+pub(super) fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf> {
     Ok(osf_vault::percorso_accanto(&percorso_archivio(archivio)?))
+}
+
+/// Tiene aperto il vault appena sbloccato.
+pub(super) fn apri_vault(v: Vault) {
+    *aperto() = Some(v);
 }
 
 /// Esegue `f` sul vault aperto di questo archivio.
@@ -186,9 +192,14 @@ pub fn crea_vault(archivio: Option<String>, principale: String) -> Result<()> {
 /// Apre il vault. La derivazione della chiave avviene prima di prendere il blocco, cosi'
 /// l'interfaccia non si ferma.
 pub fn sblocca_vault(archivio: Option<String>, principale: String) -> Result<()> {
-    let mut v = Vault::carica(&file_vault(archivio)?).map_err(testo)?;
-    v.sblocca(&Segreto::new(principale)).map_err(testo)?;
-    *aperto() = Some(v);
+    let file = file_vault(archivio)?;
+    let principale = Segreto::new(principale);
+    let v = con_principale(|| {
+        let mut v = Vault::carica(&file)?;
+        v.sblocca(&principale)?;
+        Ok(v)
+    })?;
+    apri_vault(v);
     Ok(())
 }
 
@@ -203,7 +214,15 @@ pub fn cambia_principale_vault(
     nuova: String,
 ) -> Result<()> {
     let (vecchia, nuova) = (Segreto::new(vecchia), Segreto::new(nuova));
-    con_vault(archivio, |v| v.cambia_principale(&vecchia, &nuova))
+    let file = file_vault(archivio)?;
+    con_principale(|| {
+        let mut g = aperto();
+        let v = g
+            .as_mut()
+            .filter(|v| v.percorso() == file)
+            .ok_or(ErroreVault::Chiuso)?;
+        v.cambia_principale(&vecchia, &nuova)
+    })
 }
 
 /// Dice se il segreto si puo' usare, senza decifrarlo. Con `passphrase` cerca quella della chiave

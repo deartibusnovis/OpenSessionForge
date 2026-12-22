@@ -172,6 +172,40 @@ fn archivio_versione_3_solo_con_dati_propri() {
 }
 
 #[test]
+fn archivio_versione_7_solo_con_il_blocco_per_inattivita() {
+    let tmp = std::env::temp_dir().join(format!("osf-inattivita-{}", std::process::id()));
+    let file = tmp.join("archivio.json");
+    let mut a = lab();
+    salva(&file, &a, "x").unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 1"));
+    let blocco = |a: &Albero, dove: &str, i| Modifica::Imposta {
+        nodo: id(a, dove),
+        proprieta: Proprieta::BloccoInattivita,
+        impostazione: i,
+    };
+    // 5 minuti dalla cartella, mai sull'host b.
+    let m = [
+        blocco(&a, "Azienda/Linux", Impostazione::Fissa(Valore::Intero(5))),
+        blocco(&a, B, Impostazione::Disattiva),
+    ];
+    a.applica(&m).unwrap();
+    salva(&file, &a, "x").unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 7"));
+    assert!(percorso_copia(&file, 1).exists());
+    let letto = carica(&file).unwrap().albero;
+    let minuti = |dove: &str| {
+        letto
+            .risolvi(&id(&letto, dove), Proprieta::BloccoInattivita)
+            .unwrap()
+            .valore
+    };
+    assert_eq!(minuti(A), Some(Valore::Intero(5)));
+    assert_eq!(minuti(B), None);
+    assert_eq!(minuti("Azienda/Windows/srv-rdp"), None);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
 fn archivio_versione_4_solo_con_gli_appunti_impostati() {
     let tmp = std::env::temp_dir().join(format!("osf-appunti-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp);

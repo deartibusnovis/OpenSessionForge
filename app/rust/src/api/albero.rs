@@ -10,6 +10,7 @@ use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte, unione};
+use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::{
     Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -921,6 +922,7 @@ impl Archivio {
             "colore" => Proprieta::Colore,
             "gruppo" => Proprieta::Gruppo,
             "area" => Proprieta::Area,
+            "blocco per inattività" => Proprieta::BloccoInattivita,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -931,13 +933,18 @@ impl Archivio {
             if p == Proprieta::Porta && !(1..=65535).contains(&n) {
                 bail!("La porta va da 1 a 65535.");
             }
+            if p == Proprieta::BloccoInattivita && !MINUTI_BLOCCO.contains(&n) {
+                bail!("Il blocco per inattività è dopo 1, 5 o 15 minuti.");
+            }
             Ok(Valore::Intero(n))
         };
         let impostazione = match valore {
             None => Impostazione::Eredita,
             Some(v) if v.is_empty() => Impostazione::Disattiva,
             Some(v) => match p {
-                Proprieta::Porta | Proprieta::Timeout => Impostazione::Fissa(numero(&v)?),
+                Proprieta::Porta | Proprieta::Timeout | Proprieta::BloccoInattivita => {
+                    Impostazione::Fissa(numero(&v)?)
+                }
                 Proprieta::Appunti if v != APPUNTI_DUE_VERSI && v != APPUNTI_VERSO_SERVER => {
                     bail!("appunti: {v} non e' tra le scelte")
                 }
@@ -1013,6 +1020,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Colore => "colore",
         Proprieta::Gruppo => "gruppo",
         Proprieta::Area => "area",
+        Proprieta::BloccoInattivita => "blocco per inattività",
     }
 }
 

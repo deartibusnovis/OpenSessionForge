@@ -208,6 +208,7 @@ pub enum Ingresso {
 
 enum Comando {
     Ingresso(Ingresso),
+    Rilascia,
     Attiva(bool),
     OffriAppunti,
     RispondiAppunti(Option<Testo>),
@@ -271,6 +272,11 @@ pub fn avvia(
 impl SessioneRdp {
     pub fn invia(&self, ingresso: Ingresso) {
         let _ = self.comandi.send(Comando::Ingresso(ingresso));
+    }
+
+    /// Rilascia tasti e pulsanti ancora premuti: chi smette di ascoltare l'utente non ne vedra' il rilascio.
+    pub fn rilascia_tutto(&self) {
+        let _ = self.comandi.send(Comando::Rilascia);
     }
 
     /// Dice se questa e' la sessione attiva: solo lei condivide gli appunti.
@@ -380,8 +386,11 @@ fn ciclo(
         }
         loop {
             match comandi.try_recv() {
-                Ok(Comando::Ingresso(i)) => {
-                    let eventi = stato_input.apply(operazioni(i));
+                Ok(c @ (Comando::Ingresso(_) | Comando::Rilascia)) => {
+                    let eventi = match c {
+                        Comando::Ingresso(i) => stato_input.apply(operazioni(i)),
+                        _ => stato_input.release_all(),
+                    };
                     uscite.extend(
                         attivo
                             .process_fastpath_input(&mut immagine, &eventi)

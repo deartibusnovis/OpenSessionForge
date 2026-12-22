@@ -42,6 +42,15 @@ pub struct Effetti {
     pub da_scrivere: Vec<Zeroizing<Vec<u8>>>,
 }
 
+impl Effetti {
+    /// Questi effetti seguiti da altri.
+    pub fn poi(mut self, altri: Effetti) -> Effetti {
+        self.visibile.extend(altri.visibile);
+        self.da_scrivere.extend(altri.da_scrivere);
+        self
+    }
+}
+
 pub struct Esecuzione {
     inizio: Instant,
     corso: Option<InCorso>,

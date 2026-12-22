@@ -29,6 +29,9 @@ abstract class DesktopRdp implements RustOpaqueInterface {
   /// Registra il desktop remoto in un file MP4, dall'immagine attuale in poi.
   Future<void> avviaVideo({required String file});
 
+  /// Con `si` tastiera, mouse e appunti non arrivano piu' al desktop remoto; immagini e video continuano.
+  void blocca({required bool si});
+
   Future<void> chiudi();
 
   /// Connette (TLS con impronta fissata) e avvia la sessione.
@@ -48,7 +51,8 @@ abstract class DesktopRdp implements RustOpaqueInterface {
 
   void pulsante({required bool destro, required bool premuto});
 
-  /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'.
+  /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'. A scheda bloccata e' un rifiuto:
+  /// la richiesta puo' essere partita un attimo prima.
   void rispondiAppunti({String? testo});
 
   void rotella({required int verticale});

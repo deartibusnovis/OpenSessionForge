@@ -2,6 +2,7 @@
 //! Password e passphrase arrivano da Dart se digitate, oppure dal vault senza passare da Dart.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -139,6 +140,8 @@ pub struct Terminale {
     lettura: Mutex<Option<LetturaShell>>,
     scrittura: Arc<ScritturaShell>,
     passi: Arc<Passi>,
+    /// Scheda bloccata (R15): l'input dell'utente si scarta.
+    bloccato: Arc<AtomicBool>,
     /// Host e porta a cui si e' connessi, per gli host approvati nel vault.
     destinazione: (String, u16),
 }
@@ -159,6 +162,15 @@ async fn compi(scrittura: &ScritturaShell, e: Effetti) -> Vec<u8> {
         let _ = scrittura.scrivi(byte).await;
     }
     e.visibile
+}
+
+/// A scheda bloccata ferma i passi in corso.
+fn ferma_se(bloccato: &AtomicBool, e: &mut Esecuzione) -> Effetti {
+    if bloccato.load(Ordering::SeqCst) && e.in_corso() {
+        e.ferma()
+    } else {
+        Effetti::default()
+    }
 }
 
 impl Terminale {
@@ -229,6 +241,7 @@ impl Terminale {
                 esecuzione: Mutex::new(esecuzione),
                 novita: Notify::new(),
             }),
+            bloccato: Arc::new(AtomicBool::new(false)),
             destinazione,
         })
     }
@@ -243,6 +256,7 @@ impl Terminale {
             .ok_or_else(|| anyhow!("flusso gia' aperto"))?;
         let sessione = self.sessione.clone();
         let (scrittura, passi) = (self.scrittura.clone(), self.passi.clone());
+        let bloccato = self.bloccato.clone();
         tokio::spawn(async move {
             loop {
                 let scadenza = passi.esecuzione.lock().await.scadenza();
@@ -250,11 +264,12 @@ impl Terminale {
                 let (effetti, mut e) = tokio::select! {
                     ev = lettura.leggi() => {
                         let mut e = passi.esecuzione.lock().await;
+                        let fermati = ferma_se(&bloccato, &mut e);
                         let effetti = match ev {
-                            Some(EventoShell::Dati(dati)) => e.uscita(&dati),
+                            Some(EventoShell::Dati(dati)) => fermati.poi(e.uscita(&dati)),
                             Some(EventoShell::Uscita(c)) => {
                                 uscita = Some(c);
-                                Effetti::default()
+                                fermati
                             }
                             None => break,
                         };
@@ -262,10 +277,12 @@ impl Terminale {
                     }
                     _ = tokio::time::sleep_until(scadenza.unwrap_or_else(tokio::time::Instant::now)), if scadenza.is_some() => {
                         let mut e = passi.esecuzione.lock().await;
-                        (e.tempo(), e)
+                        let fermati = ferma_se(&bloccato, &mut e);
+                        (fermati.poi(e.tempo()), e)
                     }
                     _ = passi.novita.notified() => {
-                        (Effetti::default(), passi.esecuzione.lock().await)
+                        let mut e = passi.esecuzione.lock().await;
+                        (ferma_se(&bloccato, &mut e), e)
                     }
                 };
                 let mut dati = e.trattenuto();
@@ -306,6 +323,10 @@ impl Terminale {
     pub async fn scrivi(&self, dati: Vec<u8>, utente: bool) -> Result<()> {
         if utente {
             let mut e = self.passi.esecuzione.lock().await;
+            // Dopo l'attesa: nel frattempo la scheda puo' essersi bloccata.
+            if self.bloccato() {
+                return Ok(());
+            }
             let (inoltra, effetti) = e.tasto(&dati);
             // Dopo un tasto il motore non ha output da mostrare.
             compi(&self.scrittura, effetti).await;
@@ -319,6 +340,19 @@ impl Terminale {
             .scrivi(&dati)
             .await
             .map_err(|e| anyhow!("{e}"))
+    }
+
+    fn bloccato(&self) -> bool {
+        self.bloccato.load(Ordering::SeqCst)
+    }
+
+    /// Con `si` cio' che l'utente digita o incolla non arriva piu' al server. L'output continua, e
+    /// con lui le risposte automatiche del terminale, che servono ai programmi in corso.
+    /// I passi dopo il login in corso si fermano prima del prossimo invio.
+    #[frb(sync)]
+    pub fn blocca(&self, si: bool) {
+        self.bloccato.store(si, Ordering::SeqCst);
+        self.passi.novita.notify_one();
     }
 
     /// Ferma i passi dopo il login; la sessione resta aperta.
@@ -336,6 +370,9 @@ impl Terminale {
         let s =
             sequenza(passi, host, *porta)?.ok_or_else(|| anyhow!("la sessione non ha passi"))?;
         let mut e = self.passi.esecuzione.lock().await;
+        if self.bloccato() {
+            return Err(anyhow!("la sessione e' bloccata"));
+        }
         if e.in_corso() {
             return Err(anyhow!("i passi sono gia' in esecuzione"));
         }

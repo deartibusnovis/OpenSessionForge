@@ -64,7 +64,12 @@ void main() {
       expect(accessoRifiutato(rifiuto!), isTrue, reason: testoErrore(rifiuto));
 
       final registratore = ComandiRegistrazione();
-      await t.pumpWidget(MaterialApp(home: PaginaDesktopRdp(registratore: registratore)));
+      final chiusa = ValueNotifier(false);
+      await t.pumpWidget(
+        MaterialApp(
+          home: PaginaDesktopRdp(registratore: registratore, chiusa: chiusa),
+        ),
+      );
       await t.enterText(find.byKey(const Key('rdp:impronta certificato')), impronta);
       await t.tap(find.byKey(const Key('connetti-rdp')));
       await attendi(t, () => find.byKey(const Key('rdp-immagine')).evaluate().isNotEmpty, 'primo fotogramma');
@@ -93,13 +98,30 @@ void main() {
       // Il primo accesso di un utente nuovo e' lento: l'attesa del desktop non fa parte della prova.
       await attendi(t, () => File(diario).existsSync(), 'accesso al desktop remoto', secondi: 300);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      String? copiato;
+      Future<void> rispostaDalServer(int decimi) async {
+        copiato = null;
+        for (var i = 0; i < decimi && copiato != 'appunti dal server'; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          copiato = await leggiAppunti();
+        }
+      }
+
       await copiaDaFuori('appunti dal pc');
       await t.tap(find.byKey(const Key('rdp-immagine')));
-      String? copiato;
-      for (var i = 0; i < 600 && copiato != 'appunti dal server'; i++) {
-        await t.pump(const Duration(milliseconds: 100));
-        copiato = await leggiAppunti();
-      }
+      await rispostaDalServer(600);
+      expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
+
+      // Bloccata (R15) gli appunti non passano, nemmeno con un clic; sbloccata sì.
+      chiusa.value = true;
+      await copiaDaFuori('appunti dal pc');
+      await t.tap(find.byKey(const Key('rdp-immagine')));
+      await rispostaDalServer(60);
+      expect(copiato, 'appunti dal pc');
+      chiusa.value = false;
+      await t.pump(const Duration(milliseconds: 300));
+      await t.tap(find.byKey(const Key('rdp-immagine')));
+      await rispostaDalServer(300);
       expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
 
       await t.tap(find.text('Disconnetti'));

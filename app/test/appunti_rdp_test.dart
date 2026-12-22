@@ -113,6 +113,20 @@ void main() {
     expect(eventi.sublist(eventi.length - 2), ['risposta: null', 'offerta']);
   });
 
+  test('a scheda bloccata il server riceve un rifiuto, dopo lo sblocco un annuncio nuovo', () async {
+    prepara(windows: true);
+    copia('uno');
+    a.attiva(true);
+    await a.controlla();
+    a.attiva(false);
+    letture = 0;
+    a.rifiuta();
+    expect((eventi.last, letture), ('risposta: null', 0));
+    a.attiva(true);
+    await a.controlla();
+    expect(eventi.last, 'offerta');
+  });
+
   test('lo stesso testo ricopiato torna a valere', () async {
     prepara(windows: true);
     copia('uno');

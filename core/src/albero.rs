@@ -39,13 +39,18 @@ pub enum Proprieta {
     Gruppo,
     /// Area di lavoro in cui si aprono le schede della sessione (R13).
     Area,
+    /// Minuti senza tastiera ne' mouse dopo cui la sessione si blocca (R15).
+    BloccoInattivita,
 }
 
 pub const APPUNTI_DUE_VERSI: &str = "due versi";
 pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 
+/// Tempi a scelta per il blocco per inattivita', in minuti. «Mai» e' [`Impostazione::Disattiva`].
+pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
+
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 9] = [
+    pub const TUTTE: [Proprieta; 10] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
@@ -55,6 +60,7 @@ impl Proprieta {
         Self::Colore,
         Self::Gruppo,
         Self::Area,
+        Self::BloccoInattivita,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {

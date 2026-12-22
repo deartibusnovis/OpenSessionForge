@@ -45,6 +45,12 @@ class TestataRiquadro extends InheritedWidget {
   /// Se la sessione puo' prendersi la tastiera: collegandosi non deve rubarla a un altro riquadro.
   static bool puoPrendereTastiera(BuildContext c) => c.getInheritedWidgetOfExactType<TestataRiquadro>()?.attiva ?? true;
 
+  /// Tolto il blocco (R15), se la pagina `c` può prendersi la tastiera: è nel riquadro attivo e
+  /// senza finestre di dialogo sopra.
+  static void dopoSblocco(BuildContext c, VoidCallback prendi) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (c.mounted && puoPrendereTastiera(c) && (ModalRoute.of(c)?.isCurrent ?? true)) prendi();
+  });
+
   @override
   bool updateShouldNotify(TestataRiquadro old) =>
       attiva != old.attiva ||
@@ -74,6 +80,17 @@ PreferredSizeWidget? testataPagina(
   );
 }
 
+/// Pulsante piccolo per l'intestazione di un riquadro.
+Widget pulsanteRiquadro(Key chiave, IconData icona, String aiuto, VoidCallback premi) => IconButton(
+  key: chiave,
+  tooltip: aiuto,
+  iconSize: 15,
+  constraints: const BoxConstraints.tightFor(width: 28, height: 28),
+  padding: EdgeInsets.zero,
+  icon: Icon(icona),
+  onPressed: premi,
+);
+
 class VistaRiquadri extends StatefulWidget {
   const VistaRiquadri({
     super.key,
@@ -92,8 +109,9 @@ class VistaRiquadri extends StatefulWidget {
   final Disposizione disposizione;
 
   /// Tutte le sessioni aperte, per chiave della scheda.
+  /// `azioni` si aggiungono ai pulsanti dell'intestazione, per primi.
   /// `nome` solo se la scheda ne ha uno proprio, `colore` colora il bordo del riquadro.
-  final Map<String, ({String titolo, String? nome, Color? colore, Widget corpo})> sessioni;
+  final Map<String, ({String titolo, String? nome, Color? colore, Widget corpo, List<Widget> azioni})> sessioni;
 
   /// Scheda che occupa da sola tutta l'area.
   final String? aSchermoIntero;
@@ -126,17 +144,15 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
     return widget.disposizione.bersaglio(p, _area);
   }
 
-  Widget _pulsante(Key chiave, IconData icona, String aiuto, VoidCallback premi) => IconButton(
-    key: chiave,
-    tooltip: aiuto,
-    iconSize: 15,
-    constraints: const BoxConstraints.tightFor(width: 28, height: 28),
-    padding: EdgeInsets.zero,
-    icon: Icon(icona),
-    onPressed: premi,
-  );
-
-  Widget _sessione(String chiave, String titolo, String? nome, Widget corpo, Riquadro? r, Rect area) {
+  Widget _sessione(
+    String chiave,
+    String titolo,
+    String? nome,
+    Widget corpo,
+    List<Widget> azioni,
+    Riquadro? r,
+    Rect area,
+  ) {
     final intera = widget.aSchermoIntero == chiave;
     final visibile = intera || (r != null && widget.aSchermoIntero == null);
     return Positioned.fromRect(
@@ -156,14 +172,15 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                 nome: nome,
                 azioni: [
                   if (r != null) ...[
-                    _pulsante(
+                    ...azioni,
+                    pulsanteRiquadro(
                       Key('intero:$titolo'),
                       Icons.fullscreen,
                       'Schermo intero (Ctrl+Maiusc+Invio)',
                       () => widget.onSchermoIntero(r),
                     ),
                     if (widget.disposizione.divisa)
-                      _pulsante(
+                      pulsanteRiquadro(
                         Key('togli:$titolo'),
                         Icons.remove,
                         'Togli il riquadro, la scheda resta aperta',
@@ -212,9 +229,11 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
           builder: (context, _, _) => Stack(
             children: [
               const Positioned.fill(child: ColoredBox(color: Osf.centro)),
-              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :corpo)) in widget.sessioni.entries)
-                _sessione(k, titolo, nome, corpo, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
-              for (final MapEntry(key: k, value: (:titolo, nome: _, :colore, corpo: _)) in widget.sessioni.entries)
+              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :corpo, :azioni))
+                  in widget.sessioni.entries)
+                _sessione(k, titolo, nome, corpo, azioni, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
+              for (final MapEntry(key: k, value: (:titolo, nome: _, :colore, corpo: _, azioni: _))
+                  in widget.sessioni.entries)
                 if (colore != null && (intero ? widget.aSchermoIntero == k : d.riquadroDi(k) != null))
                   Positioned.fromRect(
                     key: ValueKey(('colore', k)),

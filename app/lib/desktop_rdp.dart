@@ -4,6 +4,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -38,6 +39,7 @@ class PaginaDesktopRdp extends StatefulWidget {
     this.altre = false,
     this.connessa,
     this.registratore,
+    this.chiusa,
   });
 
   final DatiConnessione? dati;
@@ -55,6 +57,9 @@ class PaginaDesktopRdp extends StatefulWidget {
 
   /// Registrazione video, collegata solo dove il sistema la permette.
   final ComandiRegistrazione? registratore;
+
+  /// Vero mentre la scheda o l'app sono bloccate (R15): tastiera e mouse non arrivano al desktop.
+  final ValueListenable<bool>? chiusa;
 
   @override
   State<PaginaDesktopRdp> createState() => _PaginaDesktopRdpState();
@@ -104,6 +109,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   void initState() {
     super.initState();
+    widget.chiusa?.addListener(_applicaBlocco);
     _focus.addListener(_aggiornaAttiva);
     _finestra = AppLifecycleListener(onStateChange: (_) => _aggiornaAttiva());
     if (videoDisponibile()) {
@@ -114,13 +120,22 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
+  bool get _chiusa => widget.chiusa?.value ?? false;
+
+  void _applicaBlocco() {
+    _remoto?.blocca(si: _chiusa);
+    if (!_chiusa && _remoto != null) TestataRiquadro.dopoSblocco(context, _focus.requestFocus);
+    _aggiornaAttiva();
+  }
+
   /// Gli appunti si condividono solo mentre la tastiera va a questo desktop e l'app e' in primo piano.
   void _aggiornaAttiva() {
     final stato = WidgetsBinding.instance.lifecycleState;
-    _appunti?.attiva(_focus.hasFocus && (stato == null || stato == AppLifecycleState.resumed));
+    _appunti?.attiva(!_chiusa && _focus.hasFocus && (stato == null || stato == AppLifecycleState.resumed));
   }
 
   Future<void> _registra(String percorso) async {
+    if (_chiusa) throw StateError('sessione bloccata');
     final d = _remoto;
     if (d == null) throw StateError('sessione non collegata');
     await d.avviaVideo(file: percorso);
@@ -209,6 +224,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         larghezza: 1280,
         altezza: 800,
       );
+      if (_chiusa) d.blocca(si: true);
       final appunti = AppuntiCondivisi(
         sequenza: DesktopRdp.sequenzaAppunti,
         attiva: (si) => d.attiva(attiva: si),
@@ -217,11 +233,11 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       );
       _flusso = d.fotogrammi().listen((f) {
         if (f.appuntiRichiesti) {
-          appunti.richiesti();
+          _chiusa ? appunti.rifiuta() : appunti.richiesti();
           return;
         }
         if (f.appunti case final testo?) {
-          appunti.ricevuti(testo);
+          if (!_chiusa) appunti.ricevuti(testo);
           return;
         }
         if (f.videoInterrotto case final motivo?) {
@@ -338,6 +354,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
 
   @override
   void dispose() {
+    widget.chiusa?.removeListener(_applicaBlocco);
     _finestra.dispose();
     _flusso?.cancel();
     // Chiudendo la sessione Rust completa anche il video.

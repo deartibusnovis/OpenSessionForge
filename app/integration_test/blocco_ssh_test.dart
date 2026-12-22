@@ -1,0 +1,245 @@
+// Blocco di una sessione SSH vera (R15): il server continua a lavorare, ma tasti, incolla e passi
+// dopo il login non lo raggiungono e il contenuto non si vede.
+// Si attiva con i --dart-define OSF_SSH_* (vedi tool/prova_terminale.sh e .ps1).
+
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/blocco.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/passi.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/terminale.dart';
+import 'package:xterm/xterm.dart';
+
+import 'albero_ssh_test.dart' show xsh;
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-blocco-ssh-');
+  final sep = Platform.pathSeparator;
+  final sessioni = Directory('${tmp.path}${sep}Sessions${sep}Lab')..createSync(recursive: true);
+  for (final n in ['uno', 'due']) {
+    File('${sessioni.path}$sep$n.xsh').writeAsBytesSync(xsh(PredefinitiSsh.host, PredefinitiSsh.porta));
+  }
+  final archivio = '${tmp.path}${sep}dati${sep}archivio.json';
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  Finder k(String chiave) => find.byKey(Key(chiave));
+
+  testWidgets('sessione SSH bloccata', (t) async {
+    var avanti = Duration.zero;
+    creaOrologio = () => Orologio(sistema: () => DateTime.now().add(avanti));
+    ricordaImpronta(
+      archivio: archivio,
+      tipo: 'ssh',
+      host: PredefinitiSsh.host,
+      porta: int.parse(PredefinitiSsh.porta),
+      impronta: PredefinitiSsh.impronta,
+    );
+    PassoLogin passo(String attendi, String testo) => PassoLogin(
+      id: nuovoIdPasso(),
+      attendi: attendi,
+      testo: testo,
+      segreto: false,
+      dalProfilo: false,
+      conferma: false,
+      aCapo: true,
+    );
+    Archivio.importa(percorso: '${tmp.path}${sep}Sessions')
+      ..applicaPassi(
+        percorso: 'Lab/due',
+        modo: ModoPassi.propria,
+        passi: [passo('', "sleep 4; read -p 'pron''to: ' x"), passo('pronto:', 'passo-partito')],
+        timeout: 30,
+        portata: 'cartella',
+      )
+      ..salvaLocale(percorso: archivio);
+    await t.pumpWidget(OsfApp(percorsoIniziale: tmp.path, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    if (k('nodo:Lab/uno').evaluate().isEmpty) {
+      await t.tap(k('nodo:Lab'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> attendi(bool Function() vero, String cosa) async {
+      for (var i = 0; i < 200; i++) {
+        if (vero()) return;
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      fail('timeout: $cosa');
+    }
+
+    Future<void> menu(List<String> voci) async {
+      for (final v in voci) {
+        await t.tap(k('menu:$v'));
+        await t.pumpAndSettle();
+      }
+    }
+
+    MenuItemButton voce(String id) => t.widget<MenuItemButton>(k('menu:$id'));
+
+    Future<Terminal> apri(String nome) async {
+      await t.tap(k('nodo:Lab/$nome'));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tap(k('apri:Lab/$nome'));
+      await attendi(() => k('cred:password').evaluate().isNotEmpty, 'credenziali');
+      await t.enterText(k('cred:password'), PredefinitiSsh.password);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump(const Duration(milliseconds: 100));
+      return (t.state<State<PaginaTerminale>>(find.byType(PaginaTerminale)) as dynamic).terminal as Terminal;
+    }
+
+    var term = await apri('uno');
+    String testo() => term.buffer.getText();
+    await attendi(() => testo().contains('\$'), 'shell');
+    final vista = t.state<TerminalViewState>(find.byType(TerminalView));
+    final colonne = term.viewWidth;
+
+    String scheda() => (t.widget<ModuloSblocco>(find.byType(ModuloSblocco))).chiave;
+    var nome = 'uno';
+    bool bloccata() => k('bloccata:$nome').evaluate().isNotEmpty;
+    Future<void> prova(String password) async {
+      await t.enterText(k('sblocco:${scheda()}'), password);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pump();
+      await attendi(() => find.text('Attendi...').evaluate().isEmpty, 'verifica');
+      await t.pump(const Duration(milliseconds: 100));
+    }
+
+    // Un lavoro in corso, che deve continuare anche a scheda bloccata.
+    term.textInput('for i in \$(seq 1 600); do echo tic-\$i; sleep 0.1; done &\r');
+    await attendi(() => testo().contains('tic-3'), 'lavoro avviato');
+
+    // Blocco dalla scorciatoia, con password temporanea.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyL);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'richiesta della password');
+    await t.enterText(k('blocco:password'), 'temp-1');
+    await t.enterText(k('blocco:ripeti'), 'temp-1');
+    await t.tap(k('vault:conferma'));
+    await attendi(bloccata, 'scheda bloccata');
+    await t.pump(const Duration(milliseconds: 300));
+
+    // Coperta: niente tastiera né mouse, stessa misura, nessuna azione dal menu.
+    expect(vista.hasInputConnection, isFalse);
+    expect(find.byType(TerminalView).hitTestable(), findsNothing);
+    expect(term.viewWidth, colonne);
+    final prima = testo();
+    expect(prima, contains('tic-'));
+    expect(find.semantics.byLabel(RegExp('tic-')), findsNothing);
+    await Clipboard.setData(const ClipboardData(text: 'echo incollato-\$((6*7))'));
+    await menu(['Modifica']);
+    for (final v in ['Copia', 'Incolla', 'Seleziona tutto']) {
+      expect(voce(v).onPressed, isNull, reason: v);
+    }
+    await menu(['Modifica', 'Schede']);
+    for (final v in ['registra', 'riesegui-passi', 'blocca-sessione', 'Duplica']) {
+      expect(voce(v).onPressed, isNull, reason: v);
+    }
+    // «Invia a» la mostra tra chi resta fuori.
+    await menu(['invia']);
+    expect(find.text('bloccata'), findsOneWidget);
+    expect(find.text('Attendi...'), findsNothing);
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+
+    // Anche chi scavalca la copertura si ferma prima del server.
+    term.textInput('echo digitato-\$((6*7))\r');
+    term.paste('echo incollato-\$((6*7))\r');
+    term.keyInput(TerminalKey.enter);
+    await attendi(() => testo().split('tic-').length > prima.split('tic-').length + 5, 'il lavoro continua');
+    expect(testo(), isNot(contains('digitato')));
+    expect(testo(), isNot(contains('incollato')));
+
+    // Password errata, poi giusta: si torna al terminale con la tastiera.
+    await prova('sbagliata');
+    expect(bloccata(), isTrue);
+    expect(find.textContaining('Password errata'), findsOneWidget);
+    await prova('temp-1');
+    await attendi(() => !bloccata(), 'sbloccata');
+    await attendi(() => vista.hasInputConnection, 'tastiera al terminale');
+    expect(testo(), isNot(contains('digitato')), reason: 'l\'input scartato non arriva dopo');
+    term.textInput('kill %1; echo libera-\$((6*7))\r');
+    await attendi(() => testo().contains('libera-42'), 'terminale sbloccato');
+
+    // Inattività ereditata dalla cartella: si apre con la password principale.
+    await creaVault(archivio: archivio, principale: 'principale-di-prova');
+    await t.tap(k('nodo:Lab'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+    await t.pumpAndSettle();
+    await t.tap(k('modifica:$proprietaBlocco'));
+    await t.pumpAndSettle();
+    await t.tap(k('vai-anteprima'));
+    await t.pumpAndSettle();
+    await t.tap(k('applica'));
+    await t.pumpAndSettle();
+    avanti += const Duration(minutes: 4);
+    await t.pump(const Duration(seconds: 2));
+    expect(bloccata(), isFalse);
+    avanti += const Duration(minutes: 2);
+    await attendi(bloccata, 'blocco per inattività');
+    await prova('temp-1');
+    expect(bloccata(), isTrue);
+    await prova('principale-di-prova');
+    await attendi(() => !bloccata(), 'sbloccata con la principale');
+
+    // Il tempo passa anche per una sessione in un'area di lavoro che non si vede.
+    await menu(['Visualizza', 'aree', 'nuova-area']);
+    await t.enterText(k('campo-nome'), 'Casa');
+    await t.pump();
+    await t.tap(k('conferma-nome'));
+    await t.pumpAndSettle();
+    expect(k('scheda:uno'), findsNothing);
+    avanti += const Duration(minutes: 6);
+    await t.pump(const Duration(seconds: 2));
+    term.textInput('echo nascosta-\$((6*7))\r');
+    await t.tap(k('area:Principale'));
+    await attendi(bloccata, 'bloccata nell\'area nascosta');
+    await t.pumpAndSettle();
+    await prova('principale-di-prova');
+    await attendi(() => !bloccata(), 'sbloccata dopo l\'area');
+    term.textInput('echo dopo-\$((6*7))\r');
+    await attendi(() => testo().contains('dopo-42'), 'terminale sbloccato');
+    expect(testo(), isNot(contains('nascosta')));
+
+    // Chiudere una scheda bloccata e collegata chiede conferma.
+    await t.tap(k('blocca:uno'));
+    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'richiesta');
+    await t.tap(k('vault:conferma'));
+    await attendi(bloccata, 'bloccata con la sola principale');
+    await t.pumpAndSettle();
+    await t.tap(k('chiudi:uno'));
+    await t.pumpAndSettle();
+    await t.tap(k('conferma-chiudi-schede'));
+    await t.pumpAndSettle();
+    expect(k('scheda:uno'), findsNothing);
+
+    // Bloccata con un passo in attesa: il passo si ferma e non parte allo sblocco.
+    nome = 'due';
+    term = await apri('due');
+    await attendi(() => testo().contains('sleep 4'), 'primo passo inviato');
+    await t.tap(k('blocca:due'));
+    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'richiesta');
+    await t.tap(k('vault:conferma'));
+    await attendi(bloccata, 'bloccata durante i passi');
+    await attendi(() => testo().contains('pronto:'), 'prompt atteso dal passo');
+    await t.pump(const Duration(seconds: 2));
+    await prova('principale-di-prova');
+    await attendi(() => !bloccata(), 'sbloccata');
+    await t.pump(const Duration(seconds: 1));
+    expect(testo(), isNot(contains('passo-partito')));
+    expect(t.widget<Text>(k('passi:stato')).data, contains('fermata'));
+  }, skip: PredefinitiSsh.impronta.isEmpty);
+}
