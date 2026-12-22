@@ -345,6 +345,15 @@ class Disposizione {
     for (final r in _riquadri(_leggi(json, (s) => s) ?? Riquadro())) ?r.scheda,
   ];
 
+  /// La stessa disposizione salvata, con i nuovi percorsi delle sessioni; `null` se non si legge.
+  static Map<String, dynamic>? rinomina(Map<String, dynamic> json, String Function(String sessione) nuovo) {
+    try {
+      return daJson(json, (s) => s)?.toJson(nuovo);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Ricostruisce una disposizione salvata. I riquadri per cui `scheda` da' `null` si omettono;
   /// `null` se non ne resta nessuno. Lancia se il JSON non e' valido.
   static Disposizione? daJson(Map<String, dynamic> json, String? Function(String sessione) scheda) {

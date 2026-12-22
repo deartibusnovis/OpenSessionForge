@@ -166,6 +166,10 @@ void main() {
     expect(Disposizione.sessioni(j), ['Azienda/a', 'Azienda/b', 'Azienda/c']);
     final r = Disposizione.daJson(j, (s) => s.split('/').last)!;
     expect(misure(r), misure(d));
+    final rinominata = Disposizione.rinomina(j, (p) => p == 'Azienda/b' ? 'Azienda/z' : p)!;
+    expect(Disposizione.sessioni(rinominata), ['Azienda/a', 'Azienda/z', 'Azienda/c']);
+    expect(rinominata['pesi'], j['pesi']);
+    expect(Disposizione.rinomina({'figli': 3, 'sessione': 4}, (p) => p), isNull);
     final senza = Disposizione.daJson(j, (s) => s.endsWith('b') ? null : s)!;
     expect(senza.riquadri.map((x) => x.scheda), ['Azienda/a', 'Azienda/c']);
     expect(Disposizione.daJson(j, (_) => null), isNull);

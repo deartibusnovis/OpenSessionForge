@@ -185,7 +185,6 @@ void main() {
     await t.pump(const Duration(seconds: 4));
     expect(find.byKey(const Key('barra-uscita')), findsNothing);
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
-    await mouse.addPointer(location: const Offset(5, 300));
     await mouse.moveTo(t.getCenter(find.byKey(const Key('bordo-uscita'))));
     await attendi(t);
     await mouse.moveTo(t.getCenter(find.byKey(const Key('esci-schermo-intero'))));

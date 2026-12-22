@@ -1347,6 +1347,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (prima.keys.every((p) => nuovo(p) == p)) return;
     _aperte = {for (final p in _aperte) nuovo(p)};
     _recenti = [for (final p in _recenti) nuovo(p)];
+    if (_ultimaVista case final v?) _ultimaVista = Disposizione.rinomina(v, nuovo);
     for (final s in _schede) {
       s.percorso = nuovo(s.percorso);
     }
