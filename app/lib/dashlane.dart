@@ -353,6 +353,8 @@ class _RiprovaDashlaneState extends State<RiprovaDashlane> {
       _errore = testoErrore(e);
       try {
         _stato = await statoDashlane(archivio: widget.archivio);
+        // Il rimedio dice gia' tutto.
+        if (_stato != StatoDashlane.pronto) _errore = null;
       } catch (_) {
         // Resta l'errore di prima.
       }

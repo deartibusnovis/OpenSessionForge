@@ -464,7 +464,9 @@ Future<Credenziali?> chiediCredenziali(
                       key: const Key('cred:dashlane'),
                       onPressed: ricordabile() && !salvaNelProfilo ? () => collega(ctx, aggiorna) : null,
                       icon: const Icon(Icons.cloud_outlined, size: 16),
-                      label: const Text('Leggi la password da Dashlane...'),
+                      label: Text(
+                        dashlane == null ? 'Leggi la password da Dashlane...' : 'Scegli un\'altra voce di Dashlane...',
+                      ),
                     ),
                   ),
                 ),
