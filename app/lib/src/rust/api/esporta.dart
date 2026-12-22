@@ -12,7 +12,7 @@ import 'vault.dart';
 // These functions are ignored because they are not marked as `pub`: `file_promemoria`, `in_csv`, `ricorda`
 
 /// Le password custodite nel vault di profili e sessioni esistenti. Restano fuori passphrase,
-/// risposte dei passi e cio' che sta gia' in Dashlane. Richiede il vault aperto.
+/// risposte dei passi, sessioni nel cestino e cio' che sta gia' in Dashlane. Richiede il vault aperto.
 List<VoceEsportabile> vociEsportabili({String? archivio}) =>
     RustLib.instance.api.crateApiEsportaVociEsportabili(archivio: archivio);
 

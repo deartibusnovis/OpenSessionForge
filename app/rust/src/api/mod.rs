@@ -7,5 +7,6 @@ pub mod hello;
 pub mod passi;
 pub mod rdp;
 pub mod sftp;
+pub mod struttura;
 pub mod terminale;
 pub mod vault;

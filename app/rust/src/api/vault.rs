@@ -10,6 +10,7 @@ use anyhow::{anyhow, bail, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{Albero, Nodo, Proprieta, Tipo, Valore};
 use osf_core::archivio;
+use osf_core::cestino::Eliminato;
 use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
@@ -19,6 +20,10 @@ use super::esterni;
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
+
+/// Il vault aperto e' uno solo: le prove che lo usano vanno una alla volta.
+#[cfg(test)]
+pub(super) static PROVE: Mutex<()> = Mutex::new(());
 
 /// Quante volte il vault aperto e' servito.
 static USI: AtomicU32 = AtomicU32::new(0);
@@ -403,6 +408,11 @@ pub(super) fn carica_albero(archivio: &Path) -> Result<Albero> {
         .albero)
 }
 
+/// Nome di cio' che e' stato eliminato ma si puo' ripristinare.
+pub(super) fn nel_cestino(e: &Eliminato) -> String {
+    format!("{} (nel cestino)", e.percorso)
+}
+
 /// Voci salvate, con il nome di chi le possiede. Richiede il vault aperto.
 #[frb(sync)]
 pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
@@ -416,7 +426,10 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                         let trovato = profili.voci.iter().find(|(_, p)| p.id == *id);
                         ("profilo", id, trovato.map(|(n, _)| n.clone()))
                     }
-                    Ambito::Sessione(id) => ("sessione", id, albero.percorso(id).ok()),
+                    Ambito::Sessione(id) => {
+                        let eliminata = || albero.nel_cestino(id).map(nel_cestino);
+                        ("sessione", id, albero.percorso(id).ok().or_else(eliminata))
+                    }
                     Ambito::Passo(id) => ("passo", id, super::passi::nome_passo(&albero, id)),
                 };
                 VoceVault {

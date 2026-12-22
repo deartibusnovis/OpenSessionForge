@@ -47,6 +47,9 @@ List<RigaRiepilogo> righeRiepilogo(Archivio archivio, List<VoceAlbero> voci, Voc
   }
 }
 
+/// Quelli che l'app sa aprire.
+const protocolli = ['SSH', 'RDP', 'SFTP'];
+
 /// Da dove arriva il valore che si avrebbe senza quello proprio.
 String provenienza(DatoModificabile d) => switch (d.da) {
   'Xshell' => 'dal file di Xshell',
@@ -61,9 +64,14 @@ String ripristino(DatoModificabile d) => 'Torna a ${d.sotto.isEmpty ? 'vuoto' : 
 /// La porta no: puo' essere propria anche perche' importata cosi'.
 const _conOriginale = {'host', 'utente', 'descrizione'};
 
+/// Host, utente e descrizione che non arrivano ne' da un profilo ne' da una cartella.
+bool _senzaEredita(DatoModificabile d) =>
+    _conOriginale.contains(d.campo) && (d.da == 'Xshell' || d.da == 'predefinito');
+
 bool conOriginale(RigaRiepilogo r) => _conOriginale.contains(r.dato?.campo);
 
-bool modificatoAMano(RigaRiepilogo r) => conOriginale(r) && r.dato!.proprio;
+/// Una sessione creata nell'app non ha un file di Xshell: i suoi dati non sono una modifica.
+bool modificatoAMano(RigaRiepilogo r) => conOriginale(r) && r.dato!.proprio && r.dato!.da != 'predefinito';
 
 enum _Azione { copia, modifica, ripristina }
 
@@ -145,10 +153,7 @@ class _RiepilogoState extends State<Riepilogo> {
       context: context,
       position: _a(dove),
       initialValue: d.testo,
-      items: [
-        for (final p in ['SSH', 'RDP', 'SFTP'])
-          PopupMenuItem(key: Key('riepilogo-protocollo:$p'), value: p, child: Text(p)),
-      ],
+      items: [for (final p in protocolli) PopupMenuItem(key: Key('riepilogo-protocollo:$p'), value: p, child: Text(p))],
     );
     if (scelto != null && mounted) _salva(d.campo, scelto);
   }
@@ -200,7 +205,7 @@ class _RiepilogoState extends State<Riepilogo> {
     // Solo cio' che arriva da una cartella o dal profilo puo' far credere di cambiarlo per tutti.
     final nota =
         _errore ??
-        (!d.proprio && d.da.isNotEmpty && d.da != 'Xshell'
+        (!d.proprio && d.da.isNotEmpty && !_senzaEredita(d)
             ? '${provenienza(d)[0].toUpperCase()}${provenienza(d).substring(1)}: cambia solo per questa sessione.'
             : null);
     return CallbackShortcuts(

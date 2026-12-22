@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito_esistente`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `passphrase`, `password`, `testo`
+// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito_esistente`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `nel_cestino`, `passphrase`, `password`, `testo`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`
 
 StatoVault statoVault({String? archivio}) => RustLib.instance.api.crateApiVaultStatoVault(archivio: archivio);
