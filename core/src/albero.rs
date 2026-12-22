@@ -8,11 +8,12 @@
 //! - prima di una modifica si calcolano le variazioni per ogni discendente,
 //!   poi si applica tutto in un'unica transazione.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::passi::{ErrorePassi, ListaPassi};
 use crate::xsh::Sezione;
 
 /// Identificatore stabile di un nodo.
@@ -74,12 +75,18 @@ pub enum Valore {
 
 /// Impostazione locale di una proprieta' su un nodo.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
-pub enum Impostazione {
+pub enum Impostazione<T = Valore> {
     #[default]
     Eredita,
-    Fissa(Valore),
+    Fissa(T),
     /// Disattivazione esplicita: ferma la ricerca e non restituisce valori.
     Disattiva,
+}
+
+impl<T> Impostazione<T> {
+    pub fn eredita(&self) -> bool {
+        matches!(self, Self::Eredita)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -104,6 +111,10 @@ pub struct Nodo {
     pub revisione: u64,
     /// Solo le proprieta' non ereditate.
     pub proprieta: BTreeMap<Proprieta, Impostazione>,
+    /// Passi dopo il login (R10), ereditabili come le altre proprieta'. La lista propria sostituisce
+    /// per intero quella ereditata. Fuori da `proprieta` perche' il valore ha un altro tipo.
+    #[serde(default, skip_serializing_if = "Impostazione::eredita")]
+    pub passi: Impostazione<ListaPassi>,
     /// Contenuto originale del file sorgente, conservato integralmente.
     pub originale: Vec<Sezione>,
 }
@@ -125,6 +136,7 @@ impl Nodo {
             tipo,
             revisione: 1,
             proprieta: BTreeMap::new(),
+            passi: Impostazione::Eredita,
             originale: Vec::new(),
         }
     }
@@ -145,8 +157,8 @@ pub enum Origine {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Risolto {
-    pub valore: Option<Valore>,
+pub struct Risolto<T = Valore> {
+    pub valore: Option<T>,
     pub origine: Origine,
 }
 
@@ -155,9 +167,22 @@ pub enum Errore {
     NodoInesistente(Id),
     IdDuplicato(Id),
     GenitoreNonCartella(Id),
-    Ciclo { nodo: Id, destinazione: Id },
-    NonApplicabile { nodo: Id, proprieta: Proprieta },
+    Ciclo {
+        nodo: Id,
+        destinazione: Id,
+    },
+    NonApplicabile {
+        nodo: Id,
+        proprieta: Proprieta,
+    },
     RadiceNonSpostabile(Id),
+    PassiNonApplicabili(Id),
+    PassiNonValidi {
+        nodo: Id,
+        errore: ErrorePassi,
+    },
+    /// Due nodi hanno un passo con lo stesso identificatore: condividerebbero il segreto.
+    PassoDuplicato(String),
 }
 
 impl fmt::Display for Errore {
@@ -175,6 +200,10 @@ pub enum Modifica {
         nodo: Id,
         proprieta: Proprieta,
         impostazione: Impostazione,
+    },
+    ImpostaPassi {
+        nodo: Id,
+        impostazione: Impostazione<ListaPassi>,
     },
     Sposta {
         nodo: Id,
@@ -196,6 +225,18 @@ pub enum Portata {
     Ramo,
 }
 
+impl Portata {
+    /// Vero se il discendente `n` di `cartella` rientra nella portata.
+    fn comprende(self, cartella: &str, n: &Nodo) -> bool {
+        match self {
+            Portata::Cartella => false,
+            Portata::Sottocartelle => n.tipo == Tipo::Cartella,
+            Portata::Sessioni => n.tipo != Tipo::Cartella && n.genitore.as_deref() == Some(cartella),
+            Portata::Ramo => true,
+        }
+    }
+}
+
 /// Effetto di una modifica su un nodo, mostrato in anteprima prima di applicarla.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Variazione {
@@ -210,6 +251,32 @@ pub enum Variazione {
         prima: Risolto,
         dopo: Risolto,
     },
+}
+
+/// Cambio della lista di passi effettiva di un nodo ([`Albero::anteprima_passi`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VariazionePassi {
+    pub nodo: Id,
+    pub prima: Risolto<ListaPassi>,
+    pub dopo: Risolto<ListaPassi>,
+}
+
+/// I passi si eseguono nella shell: valgono per le sessioni SSH e si impostano anche sulle cartelle.
+fn accetta_passi(tipo: &Tipo) -> bool {
+    matches!(tipo, Tipo::Cartella | Tipo::Sessione(Protocollo::Ssh))
+}
+
+fn controlla_passi(nodo: &Id, tipo: &Tipo, i: &Impostazione<ListaPassi>) -> Result<(), Errore> {
+    if !accetta_passi(tipo) && !i.eredita() {
+        return Err(Errore::PassiNonApplicabili(nodo.clone()));
+    }
+    if let Impostazione::Fissa(l) = i {
+        l.controlla().map_err(|errore| Errore::PassiNonValidi {
+            nodo: nodo.clone(),
+            errore,
+        })?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -229,6 +296,7 @@ impl Albero {
         if let Some(g) = &nodo.genitore {
             self.richiedi_cartella(g)?;
         }
+        controlla_passi(&nodo.id, &nodo.tipo, &nodo.passi)?;
         self.nodi.insert(nodo.id.clone(), nodo);
         Ok(())
     }
@@ -303,16 +371,22 @@ impl Albero {
     pub fn propaga(&self, id: &str, p: Proprieta, portata: Portata) -> Vec<Modifica> {
         self.discendenti(id)
             .into_iter()
-            .filter(|n| *n.impostazione(p) != Impostazione::Eredita)
-            .filter(|n| match portata {
-                Portata::Cartella => false,
-                Portata::Sottocartelle => n.tipo == Tipo::Cartella,
-                Portata::Sessioni => n.tipo != Tipo::Cartella && n.genitore.as_deref() == Some(id),
-                Portata::Ramo => true,
-            })
+            .filter(|n| !n.impostazione(p).eredita() && portata.comprende(id, n))
             .map(|n| Modifica::Imposta {
                 nodo: n.id.clone(),
                 proprieta: p,
+                impostazione: Impostazione::Eredita,
+            })
+            .collect()
+    }
+
+    /// Come [`Albero::propaga`], per la lista dei passi dopo il login.
+    pub fn propaga_passi(&self, id: &str, portata: Portata) -> Vec<Modifica> {
+        self.discendenti(id)
+            .into_iter()
+            .filter(|n| !n.passi.eredita() && portata.comprende(id, n))
+            .map(|n| Modifica::ImpostaPassi {
+                nodo: n.id.clone(),
                 impostazione: Impostazione::Eredita,
             })
             .collect()
@@ -328,6 +402,10 @@ impl Albero {
                     nodo: nodo.clone(),
                     proprieta: *proprieta,
                     impostazione: self.nodo(nodo)?.impostazione(*proprieta).clone(),
+                }),
+                Modifica::ImpostaPassi { nodo, .. } => Ok(Modifica::ImpostaPassi {
+                    nodo: nodo.clone(),
+                    impostazione: self.nodo(nodo)?.passi.clone(),
                 }),
                 Modifica::Sposta { nodo, .. } => Ok(Modifica::Sposta {
                     nodo: nodo.clone(),
@@ -366,27 +444,88 @@ impl Albero {
                 origine: Origine::NonApplicabile,
             });
         }
+        Ok(self
+            .primo_esplicito(id, |n| n.impostazione(p))?
+            .unwrap_or_else(|| Risolto {
+                valore: p.predefinito(&nodo.tipo),
+                origine: Origine::Predefinito,
+            }))
+    }
+
+    /// Lista di passi effettiva: la prima esplicita dal nodo alla radice, mai una somma.
+    pub fn risolvi_passi(&self, id: &str) -> Result<Risolto<ListaPassi>, Errore> {
+        if !accetta_passi(&self.nodo(id)?.tipo) {
+            return Ok(Risolto {
+                valore: None,
+                origine: Origine::NonApplicabile,
+            });
+        }
+        Ok(self.primo_esplicito(id, |n| &n.passi)?.unwrap_or(Risolto {
+            valore: None,
+            origine: Origine::Predefinito,
+        }))
+    }
+
+    fn primo_esplicito<'a, T: Clone + 'a>(
+        &'a self,
+        id: &str,
+        leggi: impl Fn(&'a Nodo) -> &'a Impostazione<T>,
+    ) -> Result<Option<Risolto<T>>, Errore> {
         for n in self.antenati(id)? {
-            match n.impostazione(p) {
+            let valore = match leggi(n) {
                 Impostazione::Eredita => continue,
-                Impostazione::Fissa(v) => {
-                    return Ok(Risolto {
-                        valore: Some(v.clone()),
-                        origine: Origine::Nodo(n.id.clone()),
-                    });
-                }
-                Impostazione::Disattiva => {
-                    return Ok(Risolto {
-                        valore: None,
-                        origine: Origine::Nodo(n.id.clone()),
-                    });
+                Impostazione::Fissa(v) => Some(v.clone()),
+                Impostazione::Disattiva => None,
+            };
+            return Ok(Some(Risolto {
+                valore,
+                origine: Origine::Nodo(n.id.clone()),
+            }));
+        }
+        Ok(None)
+    }
+
+    /// Nodi la cui lista di passi effettiva cambierebbe, anche per uno spostamento. Va mostrata
+    /// insieme ad [`Albero::anteprima`], che riguarda solo le altre proprieta'.
+    pub fn anteprima_passi(&self, modifiche: &[Modifica]) -> Result<Vec<VariazionePassi>, Errore> {
+        let copia = self.con(modifiche)?;
+        let mut out = Vec::new();
+        for id in self.nodi.keys() {
+            let (prima, dopo) = (self.risolvi_passi(id)?, copia.risolvi_passi(id)?);
+            if prima != dopo {
+                out.push(VariazionePassi {
+                    nodo: id.clone(),
+                    prima,
+                    dopo,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Un segreto appartiene al suo passo: lo stesso identificatore non puo' stare in due posti.
+    pub fn verifica_passi(&self) -> Result<(), Errore> {
+        let mut visti = BTreeSet::new();
+        for n in self.nodi.values() {
+            if let Impostazione::Fissa(l) = &n.passi {
+                for p in &l.passi {
+                    if !visti.insert(&p.id) {
+                        return Err(Errore::PassoDuplicato(p.id.clone()));
+                    }
                 }
             }
         }
-        Ok(Risolto {
-            valore: p.predefinito(&nodo.tipo),
-            origine: Origine::Predefinito,
-        })
+        Ok(())
+    }
+
+    /// Copia dell'albero con le modifiche applicate e controllate.
+    fn con(&self, modifiche: &[Modifica]) -> Result<Self, Errore> {
+        let mut copia = self.clone();
+        for m in modifiche {
+            copia.applica_una(m)?;
+        }
+        copia.verifica_passi()?;
+        Ok(copia)
     }
 
     /// Calcola le variazioni senza toccare l'albero.
@@ -427,11 +566,7 @@ impl Albero {
     /// Applica tutte le modifiche in un'unica transazione: o tutte o nessuna.
     pub fn applica(&mut self, modifiche: &[Modifica]) -> Result<Vec<Variazione>, Errore> {
         let variazioni = self.anteprima(modifiche)?;
-        let mut copia = self.clone();
-        for m in modifiche {
-            copia.applica_una(m)?;
-        }
-        *self = copia;
+        *self = self.con(modifiche)?;
         Ok(variazioni)
     }
 
@@ -456,6 +591,16 @@ impl Albero {
                     Impostazione::Eredita => n.proprieta.remove(proprieta),
                     altra => n.proprieta.insert(*proprieta, altra.clone()),
                 };
+                n.revisione += 1;
+                Ok(Vec::new())
+            }
+            Modifica::ImpostaPassi { nodo, impostazione } => {
+                let n = self
+                    .nodi
+                    .get_mut(nodo)
+                    .ok_or_else(|| Errore::NodoInesistente(nodo.clone()))?;
+                controlla_passi(nodo, &n.tipo, impostazione)?;
+                n.passi = impostazione.clone();
                 n.revisione += 1;
                 Ok(Vec::new())
             }
