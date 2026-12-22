@@ -7,6 +7,8 @@ Connessione RDP dietro un'interfaccia propria di OpenSessionForge:
   rotella, testo Unicode e tasti per scancode.
 - Il certificato TLS del server è accettato solo se la sua impronta SHA256 coincide con quella attesa
   (`CertificatoNonAttendibile` riporta l'impronta ricevuta). Backend crittografico: rustls con ring.
+- `Appunti` condivide il testo degli appunti (canale CLIPRDR) nei due versi o solo verso il server; spento, il canale
+  non si apre. Risponde solo la sessione dichiarata attiva con `attiva`.
 - `nla: true` attiva CredSSP (NTLM, senza accesso a un KDC Kerberos).
 
 `third_party/ironrdp-pdu` è una copia di ironrdp-pdu 0.12.0 con una correzione per la chiave di

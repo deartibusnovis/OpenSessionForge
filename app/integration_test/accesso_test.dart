@@ -36,6 +36,7 @@ void main() {
     String profilo = 'Lab',
     String protocollo = 'SSH',
   }) => DatiConnessione(
+    appunti: '',
     nome: 'host-a',
     protocollo: protocollo,
     host: 'host-a.example.invalid',

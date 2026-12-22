@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::albero::{Albero, Errore, Nodo, Proprieta};
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
-/// al posto di quelli importati, la 4 e' riservata agli appunti RDP, la 5 aggiunge colore e gruppo delle schede (R13).
+/// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede (R13).
 pub const VERSIONE: u32 = 5;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
@@ -116,6 +116,8 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
     let versione = if usa(Proprieta::Colore) || usa(Proprieta::Gruppo) {
         5
+    } else if usa(Proprieta::Appunti) {
+        4
     } else if nodi.iter().any(|n| !n.propri.vuoti()) {
         3
     } else if nodi.iter().any(|n| !n.passi.eredita()) {

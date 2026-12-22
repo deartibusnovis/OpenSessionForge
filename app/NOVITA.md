@@ -4,6 +4,12 @@
 - Le schede dello stesso gruppo stanno vicine, con un'etichetta: un clic comprime il gruppo, il tasto destro lo mette in griglia o lo chiude.
 - Il colore si vede sulla scheda, nell'albero e sul bordo del riquadro. Ogni scheda può avere anche un nome suo.
 
+## 0.1.14 · 2026-12-22
+
+- Appunti condivisi con i desktop RDP, solo testo: copi sul PC e incolli nel desktop remoto, e viceversa. Vale per la sola scheda attiva.
+- Proprietà «appunti», ereditabile dalla cartella: due versi, solo dal PC al server, oppure spenti. Da spegnere per i server di cui non ti fidi: possono leggere ciò che copi mentre la scheda è attiva.
+- Ctrl+V nel terminale SSH si comporta come il tasto destro: un solo Invio per riga e conferma se le righe sono più di una.
+
 ## 0.1.13 · 2026-12-22
 
 - Sessioni affiancate: dividi a destra o sotto, anche più volte, e trascini il divisore per le proporzioni. «Griglia» dispone tutte le schede aperte.

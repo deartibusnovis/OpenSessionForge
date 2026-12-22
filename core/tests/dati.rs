@@ -170,3 +170,34 @@ fn archivio_versione_3_solo_con_dati_propri() {
     assert_eq!(letto.trova(B).unwrap().dato(Campo::Host), "nuovo.example.invalid");
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn archivio_versione_4_solo_con_gli_appunti_impostati() {
+    let tmp = std::env::temp_dir().join(format!("osf-appunti-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp);
+    let file = tmp.join("archivio.json");
+    let mut a = lab();
+    let w = id(&a, "Azienda/Windows");
+    a.applica(&[Modifica::Imposta {
+        nodo: w.clone(),
+        proprieta: Proprieta::Appunti,
+        impostazione: Impostazione::Disattiva,
+    }])
+    .unwrap();
+    salva(&file, &a, "x").unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 4"));
+    let mut letto = carica(&file).unwrap().albero;
+    let rdp = id(&letto, "Azienda/Windows/srv-rdp");
+    assert_eq!(letto.risolvi(&rdp, Proprieta::Appunti).unwrap().valore, None);
+    // Tornando a ereditare il file torna leggibile dalle app precedenti.
+    letto
+        .applica(&[Modifica::Imposta {
+            nodo: w,
+            proprieta: Proprieta::Appunti,
+            impostazione: Impostazione::Eredita,
+        }])
+        .unwrap();
+    salva(&file, &letto, "x").unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 1"));
+    fs::remove_dir_all(&tmp).unwrap();
+}

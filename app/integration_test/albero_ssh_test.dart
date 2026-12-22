@@ -19,6 +19,8 @@ import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
 
+import 'copia_da_fuori.dart';
+
 /// Selettore «Salva con nome» finto: risponde sempre con lo stesso file.
 class _SalvaFinto extends FileSelectorPlatform {
   _SalvaFinto(this.percorso);
@@ -328,6 +330,29 @@ void main() {
     term.textInput('\r');
     await schermo('multi-4');
     expect(term.buffer.getText(), contains('multi-2'));
+
+    // Tastiera e menu, con il testo copiato da un altro programma: una riga subito, più righe solo dopo la conferma.
+    await copiaDaFuori('echo tasti-\$((40+3))');
+    await ctrl(LogicalKeyboardKey.keyV);
+    await t.pumpAndSettle();
+    term.textInput('\r');
+    await schermo('tasti-43');
+    await copiaDaFuori('echo ancora-\$((1+1))\r\necho ancora-\$((2+2))\r\n');
+    await ctrl(LogicalKeyboardKey.keyV);
+    await t.pumpAndSettle();
+    expect(find.text('Incollare 2 righe?'), findsOneWidget);
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+    expect(term.buffer.getText(), isNot(contains('ancora-')));
+    for (final v in ['Modifica', 'Incolla']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    await t.tap(find.byKey(const Key('incolla:conferma')));
+    await t.pumpAndSettle();
+    term.textInput('\r');
+    await schermo('ancora-4');
+    expect(term.buffer.getText(), contains('ancora-2'));
 
     // Registrazione dal menu del tasto destro: output pulito, niente password con eco spento.
     final registro = File('${tmp.path}${sep}registro.log');

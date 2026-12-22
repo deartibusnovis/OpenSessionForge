@@ -212,9 +212,26 @@ Nel terminale SSH il testo evidenziato va negli appunti appena si rilascia il mo
 triplo clic la riga. Le righe andate a capo solo per la larghezza della finestra si copiano come una riga sola. Un
 clic semplice o una zona vuota non toccano gli appunti.
 
-Il tasto destro incolla. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo vale
-come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
+Il tasto destro, Ctrl+V, Ctrl+Maiusc+V e Modifica › Incolla mandano al server il testo degli appunti di sistema,
+anche copiato da altri programmi. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo
+vale come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
 Copia e incolla si spengono in Strumenti › Opzioni. Ogni incolla toglie i caratteri di controllo dal testo.
+
+## Appunti condivisi con RDP (0.1.14)
+
+Il testo copiato sul PC si incolla nel desktop remoto e viceversa; immagini e file no. Condivide solo la scheda
+attiva, cioè quella che riceve la tastiera con l'app in primo piano: le altre non sanno che si è copiato qualcosa e
+non cambiano gli appunti del PC. Il server sa che c'è del testo, il contenuto parte solo quando lo chiede e non
+finisce nei log. Dopo un cambio di scheda restano 2 secondi per completare una copia o un incolla già iniziati.
+
+Un server può chiedere il testo in qualsiasi momento mentre la scheda è attiva, anche senza Ctrl+V: una password
+copiata allora è leggibile. Per questo la proprietà «appunti», ereditabile dalla cartella, ha tre scelte: «due versi»
+(predefinita), «solo dal PC al server», oppure spenti, e allora il canale non si apre nemmeno. Vale dalla connessione
+successiva. Se è impostata da qualche parte l'archivio passa alla versione 4, che la 0.1.13 non legge.
+
+`tool/prova_rdp.sh` lo prova contro xrdp e `tool/prova_video_rdp.ps1`, sulla CI, contro un desktop Windows vero.
+
+Limiti: fino a 8 MB di testo verso il server; oltre 64 MB copiati sul server la sessione si chiude.
 
 ## Propagazione (0.1.4)
 

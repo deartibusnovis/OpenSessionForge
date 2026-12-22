@@ -93,3 +93,30 @@ fn cartella_sbagliata_non_toglie_nulla() {
     assert_eq!(u.len(), attuale.len() + 2);
     assert!(attuale.nodi().all(|n| u.nodo(&n.id).unwrap() == n));
 }
+
+#[test]
+fn un_reimport_non_riaccende_gli_appunti_spenti_sulla_cartella() {
+    let nuovo = |sessioni: &[&str]| {
+        let mut a = Albero::new();
+        a.aggiungi(Nodo::cartella("lab", "Lab", None)).unwrap();
+        for s in sessioni {
+            a.aggiungi(Nodo::sessione(*s, *s, Some("lab".into()), Protocollo::Rdp))
+                .unwrap();
+        }
+        a
+    };
+    let mut attuale = nuovo(&["a"]);
+    assert_eq!(
+        attuale.risolvi("a", Proprieta::Appunti).unwrap().valore,
+        Some(Valore::Testo("due versi".into()))
+    );
+    attuale
+        .applica(&[Modifica::Imposta {
+            nodo: "lab".into(),
+            proprieta: Proprieta::Appunti,
+            impostazione: Impostazione::Disattiva,
+        }])
+        .unwrap();
+    let u = unisci(&attuale, &nuovo(&["a", "b"])).unwrap();
+    assert_eq!(u.risolvi("b", Proprieta::Appunti).unwrap().valore, None);
+}
