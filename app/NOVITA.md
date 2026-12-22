@@ -1,3 +1,10 @@
+## 0.1.34 · 2026-12-22
+
+- Installer per Windows: installa l'app per il tuo utente, senza diritti di amministratore, con la voce nel menu Start e, se vuoi, l'icona sul Desktop. Lo zip resta come versione portatile.
+- Si toglie da Impostazioni di Windows › App: alla disinstallazione scegli se tenere sessioni e vault.
+- L'aggiornamento con un clic funziona anche con l'app installata.
+- Installer e programma non hanno ancora una firma digitale: Windows può mostrare un avviso all'apertura.
+
 ## 0.1.30 · 2026-12-22
 
 - Windows Hello riapre il vault con volto, impronta o PIN. Spunta «Poi riapri con Windows Hello» quando scrivi la password principale: Hello chiede subito una conferma, poi basta lui finché non chiudi l'app. A ogni avvio la password principale serve ancora una volta.

@@ -66,7 +66,7 @@ Il PC genera una coppia di chiavi effimera X25519 e un codice monouso, e mostra 
 
 ## Aggiornamenti (R19)
 
-Il crate `aggiornamento/` controlla l'elenco firmato delle versioni e prepara quella nuova accanto all'app; un eseguibile separato, `osf-aggiorna`, scambia le cartelle mentre l'app è chiusa e torna indietro se la versione nuova non conferma l'avvio. Zip ed elenco stanno in un repo pubblico, firmati da un workflow con approvazione. Vale solo per Windows: su Android e iOS gli aggiornamenti passano dai rispettivi canali.
+Il crate `aggiornamento/` controlla l'elenco firmato delle versioni e prepara quella nuova accanto all'app; un eseguibile separato, `osf-aggiorna`, scambia le cartelle mentre l'app è chiusa e torna indietro se la versione nuova non conferma l'avvio. Zip ed elenco stanno in un repo pubblico, firmati da un workflow con approvazione. L'installer Windows (`app/installer/`) mette l'app in una sottocartella tutta sua, così lo scambio funziona allo stesso modo per la versione installata e per quella portatile. Vale solo per Windows: su Android e iOS gli aggiornamenti passano dai rispettivi canali.
 
 ## Sincronizzazione
 

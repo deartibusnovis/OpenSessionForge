@@ -447,12 +447,27 @@ flutter test integration_test -d windows        # prova end-to-end R02 (anche -d
 pwsh tool/prova_rdp.ps1                         # desktop RDP su Windows contro xrdp in Docker (127.0.0.1:3390)
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust
 pwsh tool/rilascio.ps1                          # zip di rilascio Windows in dist/ (+ .sha256), app chiusa
+pwsh tool/installer.ps1                         # installer Windows dalla cartella preparata sopra (Inno Setup 6)
 ```
 
 Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ presi dalla cartella
 dei ridistribuibili di Visual Studio, `LICENSE`, `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`) e le licenze
 dei componenti: `OFL-*.txt` per i font, `LICENZE-RUST.txt` per le librerie Rust. Quest'ultimo elenco si rigenera
 con `python tools/genera_licenze.py`, dalla radice, quando cambia `app/rust/Cargo.lock`: la CI lo controlla. La versione viene da `pubspec.yaml`.
+
+### Installer Windows (0.1.34)
+
+`installer/OpenSessionForge.iss` installa in `%LOCALAPPDATA%\Programs\OpenSessionForge`, per il solo utente. L'app sta nella
+sottocartella `app`: accanto ci sono `app-precedente` e `app-aggiornamento` di `osf-aggiorna`, e `disinstalla`. Così
+l'aggiornamento con un clic scambia `app` come fa con la versione portatile, e il collegamento nel menu Start resta valido.
+
+- Con l'app aperta, anche in versione portatile, installer e disinstallatore chiedono di chiuderla. Una versione più
+  recente già installata non si sostituisce.
+- I dati in `%APPDATA%\OpenSessionForge` sono gli stessi della versione portatile e l'installer non li tocca. La
+  disinstallazione chiede se tenerli; con `/VERYSILENT` restano, salvo `/DATI=elimina`.
+- Installazione silenziosa: `OpenSessionForge-<versione>-windows-x64-setup.exe /VERYSILENT`, con `/TASKS=desktop` per l'icona.
+- `tool/prova_installer.ps1` prova tutto questo in CI. Cancella i dati dell'app, quindi altrove si rifiuta di partire.
+- Installer ed eseguibili non sono ancora firmati: vedi [ROADMAP](../ROADMAP.md#installer-windows-e-firma-del-codice).
 
 Requisiti: Flutter stable 3.50, Rust stable, su Windows Visual Studio Build Tools con C++ e Modalità sviluppatore
 attiva (Impostazioni › Sistema › Per sviluppatori), necessaria per i symlink dei plugin.

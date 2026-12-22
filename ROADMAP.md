@@ -14,6 +14,21 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 | 5 · Qualifica | Audit indipendente, test di durata e importazione su copie locali delle sessioni | Rendiconto completo, nessuna perdita silenziosa e nessun rilievo critico o alto aperto |
 | 6 · Migrazione facoltativa | Uso parallelo con Xshell per un periodo proposto di 60 giorni | Tutti i requisiti necessari superati, nessun blocco irrisolto e decisione esplicita del responsabile |
 
+## Installer Windows e firma del codice
+
+Installer (R20) dalla 0.1.34, con Inno Setup: installazione, aggiornamento e rimozione si provano in CI. **La firma manca ancora**, quindi SmartScreen, browser e antivirus possono segnalare o bloccare zip e installer.
+
+Opzioni verificate il 22 dicembre 2026:
+
+| Opzione | Costo | Limiti |
+|---|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | Gratis | Valuta reputazione e controllo del progetto: uno appena nato può essere respinto. Chiede un rilascio già pubblicato nella forma da firmare, build automatiche dal repo, MFA e approvazione a mano di ogni firma. L'editore mostrato è SignPath Foundation |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | Circa 49 € | Intestato a una persona, il cui nome diventa pubblico nella firma. Ogni firma passa da un'app sul telefono: l'uso in CI è da verificare. Disponibilità da ricontrollare |
+| Certificato OV | 150–300 dollari l'anno | Secondo [Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) anche gli EV non evitano più gli avvisi iniziali |
+| Azure Artifact Signing | Circa 10 dollari al mese | Per i privati solo USA e Canada |
+
+Nessuna firma toglie subito gli avvisi: la reputazione di SmartScreen si costruisce nel tempo. Ordine di lavoro: pubblicare una versione con l'installer, chiedere a SignPath, valutare Certum se rifiuta. La firma va inserita tra `rilascio.ps1` e `installer.ps1`, poi su installer e disinstallatore.
+
 ## Versione Linux
 
 Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia le condizioni delle fasi. Stato verificato nel codice il 22 dicembre 2026.

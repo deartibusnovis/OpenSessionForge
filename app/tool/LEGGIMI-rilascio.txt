@@ -1,7 +1,8 @@
 OpenSessionForge 0.1 per Windows (x64)
 =====================================
 
-Avvio: estrai la cartella dove vuoi e lancia OpenSessionForge.exe. Non serve installare nulla.
+Versione portatile (zip): estrai la cartella dove vuoi e lancia OpenSessionForge.exe.
+Versione installata (setup.exe): avviala dal menu Start.
 
 Primo avvio
 - Premi «Importa» (poi: menu File > Importa): l'app legge in sola lettura la cartella Sessions di Xshell 8 (Documenti\NetSarang
@@ -27,7 +28,8 @@ Dove sono i dati
 - %APPDATA%\OpenSessionForge\known_hosts.json impronte confermate
 - %APPDATA%\OpenSessionForge\vault.osf       password e passphrase salvate, cifrate
 - %APPDATA%\OpenSessionForge\ui.json          stato dell'interfaccia
-Per disinstallare basta cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
+Per disinstallare: Impostazioni di Windows > App, che chiede se tenere i dati. Per la versione portatile basta
+cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
 
 Non ancora nella 0.1: Dashlane, RD Gateway, Quick Commands, finestre divise.
 

@@ -34,6 +34,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // Finche' l'app e' aperta esiste questo nome: installer e disinstallatore (installer/) chiedono di
+  // chiuderla prima di toccarne i file. Lo libera Windows alla fine del processo.
+  ::CreateMutexW(nullptr, FALSE, L"OpenSessionForge-in-uso");
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
