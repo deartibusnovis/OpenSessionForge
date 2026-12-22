@@ -101,6 +101,7 @@ void main() {
     // Con una finestra di dialogo aperta le scorciatoie non toccano le schede.
     await menu(t, ['Aiuto', 'Informazioni...']);
     expect(find.textContaining(versioneApp), findsOneWidget);
+    expect(find.text('Created, designed and built by Roberto Agria, with some outside help'), findsOneWidget);
     await tasti(t, LogicalKeyboardKey.keyW, maiusc: true);
     expect(uscite, 0);
     await t.tap(find.text('Chiudi').last);
