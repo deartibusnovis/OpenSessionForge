@@ -11,6 +11,8 @@ import 'package:osf_app/scancode.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
+import 'package:osf_app/vault.dart';
 
 /// Valori predefiniti del modulo, passabili con --dart-define (solo laboratorio).
 class PredefinitiRdp {
@@ -24,7 +26,7 @@ class PredefinitiRdp {
 class PaginaDesktopRdp extends StatefulWidget {
   /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
   /// con NLA (certificato al primo uso, credenziali chieste alla connessione).
-  const PaginaDesktopRdp({super.key, this.dati, this.archivio, this.rileggi, this.altre = false});
+  const PaginaDesktopRdp({super.key, this.dati, this.archivio, this.rileggi, this.altre = false, this.connessa});
 
   final DatiConnessione? dati;
   final String? archivio;
@@ -35,6 +37,9 @@ class PaginaDesktopRdp extends StatefulWidget {
 
   /// Alla prima connessione mostra subito la finestra completa delle credenziali.
   final bool altre;
+
+  /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
+  final ValueNotifier<bool>? connessa;
 
   @override
   State<PaginaDesktopRdp> createState() => _PaginaDesktopRdpState();
@@ -103,7 +108,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         _impronta.text = impronta;
         _utente.text = parti.last;
         _password.text = c.password;
-        final errore = await _connetti();
+        final errore = await _connetti(vault: c.dalVault ? riferimento(d, widget.archivio) : null);
         _password.clear();
         return errore;
       },
@@ -112,7 +117,8 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   }
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
-  Future<Object?> _connetti() async {
+  /// Con `vault` la password la legge Rust.
+  Future<Object?> _connetti({RiferimentoVault? vault}) async {
     setState(() {
       _connessione = true;
       _stato = 'Connessione...';
@@ -127,6 +133,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           password: _password.text,
           dominio: _dominio,
           nla: _nla,
+          vault: vault,
         ),
         larghezza: 1280,
         altezza: 800,
@@ -136,6 +143,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           setState(() {
             _stato = f.errore == null ? 'Disconnesso' : 'Disconnesso: ${f.errore}';
             _remoto = null;
+            widget.connessa?.value = false;
           });
           return;
         }
@@ -149,6 +157,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       });
       setState(() {
         _remoto = d;
+        widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
       _focus.requestFocus();

@@ -23,7 +23,7 @@ su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano 
 Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH o RDP. Al primo collegamento
 l'app mostra l'impronta della chiave host (SSH) o del certificato (RDP) e chiede di fidarsi; l'impronta si
 salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere.
-Password e passphrase si chiedono alla connessione e non si salvano (il vault arriva dopo la 0.1). Per RDP un
+Password e passphrase si chiedono alla connessione, oppure arrivano dal vault (sotto). Per RDP un
 utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è attivo di default.
 
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
@@ -34,7 +34,7 @@ aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic
 
 Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per RDP anche
 `DOMINIO\utente`), metodo (password, chiave, interattiva) e file della chiave privata. Nessun segreto:
-password e passphrase si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
+password e passphrase stanno nel vault o si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
 una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
 come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. L'import
 legge anche i profili di Xshell (`Common\Credential\*.xcrf`, cercata sopra la cartella Sessions): utente e
@@ -47,13 +47,40 @@ non compare mai una stringa cifrata (vale anche per i profili già importati da 
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
 
+## Vault (0.1.6)
+
+- La casella «Ricorda nel vault» salva password o passphrase solo se la connessione riesce. Al primo uso si crea
+  la password principale (almeno 12 caratteri). Il file è `vault.osf`, accanto all'archivio.
+- Il segreto appartiene al profilo, o alla sessione se non ne ha uno. Si può ricordare solo se utente, metodo e
+  chiave sono quelli del profilo; altrimenti serve «Salva nel profilo».
+- Salvando una password si sceglie se approvare anche gli altri host del profilo. Un host o una porta non approvati
+  richiedono una conferma prima dell'invio.
+- Con il vault bloccato la password principale viene chiesta alla prima connessione che ha bisogno di un segreto;
+  «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
+- Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
+  connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
+- I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
+- Mancano ancora: blocco per inattività, ritardo dopo i tentativi errati, Windows Hello (R15) e Dashlane.
+- Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
-File, Modifica, Visualizza, Strumenti, Scheda, Finestra e Aiuto contengono solo funzioni che esistono. Le
+File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
 Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
-i tasti vanno tutti al desktop remoto. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
+i tasti vanno tutti al desktop remoto. «Chiudi tutte» e
+«Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
+
+## Registrazione dell'output (0.1.5)
+
+Schede › Registra output, o il tasto destro su una scheda SSH collegata: si sceglie il file (proposti nome,
+data e ora) e un pallino rosso segna la scheda finché registra. Il file è testo UTF-8 senza colori: contiene
+ciò che il server manda da quel momento, a partire dalla riga del prompt; i tasti non si registrano, quindi
+una password chiesta con eco spento non ci entra. Le righe si scrivono appena complete. Si ferma da sola quando
+la scheda si chiude o la connessione cade. I programmi a schermo intero (vim, top) lasciano solo un segnaposto.
+Il file è in chiaro e può contenere dati sensibili. Di R14 mancano ancora: avvio automatico ed ereditato,
+ricerca, conservazione e cifratura dei log. RDP non si registra.
 
 ## Propagazione (0.1.4)
 
@@ -96,7 +123,7 @@ La personalizzazione dell'aspetto (R16) arriva dopo la 0.1.
 ```
 flutter run -d windows                          # avvia l'app sul laboratorio ../lab/xshell8-sintetico/Sessions
 flutter test integration_test -d windows        # prova end-to-end R02 (anche -d linux)
-./tool/prova_terminale.sh                       # terminale SSH contro sshd di laboratorio (Linux, root)
+./tool/prova_terminale.sh                       # terminale SSH e vault contro sshd di laboratorio (Linux, root)
 ./tool/prova_rdp.sh                             # desktop RDP contro xrdp di laboratorio (Linux, root)
 pwsh tool/prova_rdp.ps1                         # desktop RDP su Windows contro xrdp in Docker (127.0.0.1:3390)
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust

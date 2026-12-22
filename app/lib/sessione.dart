@@ -8,8 +8,9 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/tema.dart';
+import 'package:osf_app/vault.dart';
 
-/// Credenziali inserite per una connessione: non vengono salvate.
+/// Credenziali per una connessione, digitate o prese dal vault.
 class Credenziali {
   const Credenziali({
     required this.utente,
@@ -18,6 +19,8 @@ class Credenziali {
     this.chiave = '',
     this.passphrase = '',
     this.salvaNelProfilo = false,
+    this.ricorda = false,
+    this.dalVault = false,
   });
   final String utente;
   final String metodo;
@@ -27,9 +30,15 @@ class Credenziali {
 
   /// Se la connessione riesce, compila il profilo con utente, metodo e percorso della chiave.
   final bool salvaNelProfilo;
+
+  /// Se la connessione riesce, salva password o passphrase nel vault.
+  final bool ricorda;
+
+  /// Il segreto e' nel vault: qui mancano password e passphrase, le legge Rust alla connessione.
+  final bool dalVault;
 }
 
-/// Accesso a una sessione dell'albero. Se il profilo basta (chiave senza passphrase o richiesta
+/// Accesso a una sessione dell'albero. Se serve un segreto si cerca prima nel vault. Se il profilo basta (chiave senza passphrase o richiesta
 /// interattiva) si connette senza finestra; se manca solo il segreto chiede quello; altrimenti, e
 /// dopo un accesso rifiutato, mostra la finestra completa. Con `altre` la mostra subito.
 /// `prova` tenta la connessione e restituisce `null` se riesce, altrimenti l'errore.
@@ -49,6 +58,21 @@ Future<bool> accedi(
   Credenziali? c;
   if (completo && ssh && (d.metodo == 'interattiva' || (chiaveValida && !cifrata))) {
     c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave);
+  } else if (!altre && _bastaIlSegreto(d) && (!aChiave || cifrata)) {
+    try {
+      switch (await segretoDalVault(context, d, archivio: archivio, passphrase: aChiave)) {
+        case UsoVault.usa:
+          c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave, dalVault: true);
+        case UsoVault.annulla:
+          return false;
+        case UsoVault.digita:
+      }
+    } catch (e) {
+      // Un vault illeggibile non impedisce di connettersi digitando.
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testoErrore(e))));
+      }
+    }
   }
   var soloSegreto = completo && (!aChiave || chiaveValida);
   Credenziali? precedenti;
@@ -67,8 +91,8 @@ Future<bool> accedi(
     final errore = await prova(c);
     if (!context.mounted) return true;
     if (errore == null) {
-      final esito = _dopoConnessione(d, c, archivio);
-      if (esito != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(esito)));
+      final esito = await _dopoConnessione(context, d, c, archivio);
+      if (esito != null && context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(esito)));
       return true;
     }
     // Rete, impronta o altro: cambiare credenziali non serve, resta il messaggio nella scheda.
@@ -80,6 +104,10 @@ Future<bool> accedi(
   }
 }
 
+/// Utente, metodo e chiave sono noti: manca al piu' il segreto.
+bool _bastaIlSegreto(DatiConnessione d) =>
+    d.utente.isNotEmpty && d.profiloManca.isEmpty && (d.profilo.isNotEmpty || d.metodo != 'chiave');
+
 /// Vero se l'errore dipende dalle credenziali (o dalla chiave) e non dalla rete.
 bool accessoRifiutato(Object e) {
   final t = '${e is AnyhowException ? e.message : e}';
@@ -88,15 +116,22 @@ bool accessoRifiutato(Object e) {
   ).hasMatch(t);
 }
 
-/// Ricorda la chiave usata e, se richiesto, compila il profilo. Restituisce il messaggio da mostrare.
-String? _dopoConnessione(DatiConnessione d, Credenziali c, String? archivio) {
+/// Ricorda la chiave usata e, se richiesto, compila il profilo e salva il segreto nel vault.
+/// Restituisce il messaggio da mostrare.
+Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Credenziali c, String? archivio) async {
   try {
     if (c.metodo == 'chiave' && c.chiave.isNotEmpty && d.protocollo == 'SSH') {
       ricordaChiave(archivio: archivio, percorso: c.chiave);
     }
-    if (!c.salvaNelProfilo) return null;
-    compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
-    return 'Profilo «${d.profilo}» aggiornato';
+    if (c.salvaNelProfilo) {
+      compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
+    }
+    final passphrase = d.protocollo == 'SSH' && c.metodo == 'chiave';
+    final segreto = passphrase ? c.passphrase : c.password;
+    if (c.ricorda && segreto.isNotEmpty) {
+      return await salvaSegreto(context, d, archivio: archivio, passphrase: passphrase, segreto: segreto);
+    }
+    return c.salvaNelProfilo ? 'Profilo «${d.profilo}» aggiornato' : null;
   } catch (e) {
     return 'Connesso, ma il salvataggio non è riuscito: ${testoErrore(e)}';
   }
@@ -183,12 +218,21 @@ Future<Credenziali?> chiediCredenziali(
   final note = d.protocollo == 'SSH' ? chiaviProposte(archivio) : const <ChiaveNota>[];
   var ridotta = soloSegreto;
   var salvaNelProfilo = precedenti?.salvaNelProfilo ?? false;
+  // Se il server ha appena rifiutato il segreto del vault, quello nuovo lo sostituisce.
+  var ricorda = (precedenti?.ricorda ?? false) || (precedenti?.dalVault ?? false);
   final utente = TextEditingController(text: precedenti?.utente ?? d.utente);
   final password = TextEditingController();
   final chiave = TextEditingController(text: precedenti?.chiave ?? d.chiave);
   final passphrase = TextEditingController();
   var metodo = precedenti?.metodo ?? d.metodo;
   bool conChiave() => metodo == 'chiave' && d.protocollo == 'SSH';
+  // Il segreto si ritrova solo se la prossima volta utente, metodo e chiave saranno questi.
+  bool ricordabile() =>
+      salvaNelProfilo ||
+      (_bastaIlSegreto(d) &&
+          utente.text.trim() == d.utente &&
+          (d.protocollo != 'SSH' || metodo == d.metodo) &&
+          (!conChiave() || chiave.text.trim() == d.chiave));
   // Un problema gia' visibile (chiave del profilo spostata o non valida) si dice subito.
   String? avviso = conChiave() && chiave.text.isNotEmpty ? avvisoChiave(percorso: chiave.text) : null;
   // Invio in un campo qualsiasi equivale a Connetti.
@@ -212,6 +256,7 @@ Future<Credenziali?> chiediCredenziali(
         chiave: chiave.text.trim(),
         passphrase: passphrase.text,
         salvaNelProfilo: salvaNelProfilo,
+        ricorda: ricorda && ricordabile(),
       ),
     );
   }
@@ -224,7 +269,7 @@ Future<Credenziali?> chiediCredenziali(
         key: ValueKey(ridotta),
         chiave: ridotta ? 'credenziali-segreto' : 'credenziali',
         larghezza: 460,
-        altezza: ridotta ? 260 : 540,
+        altezza: ridotta ? 290 : 590,
         larghezzaMin: 360,
         altezzaMin: ridotta ? 220 : 260,
         titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
@@ -324,7 +369,26 @@ Future<Credenziali?> chiediCredenziali(
                     'Vale per ${d.profiloSessioni == 1 ? '1 sessione' : '${d.profiloSessioni} sessioni'}.',
                   ),
                 ),
-              const Text('Password e passphrase non vengono mai salvate.'),
+              if (metodo != 'interattiva' || d.protocollo != 'SSH')
+                ListenableBuilder(
+                  listenable: Listenable.merge([utente, chiave]),
+                  builder: (_, _) => CheckboxListTile(
+                    key: const Key('cred:ricorda'),
+                    value: ricorda && ricordabile(),
+                    onChanged: ricordabile() ? (v) => aggiorna(() => ricorda = v ?? false) : null,
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text('Ricorda ${conChiave() ? 'la passphrase' : 'la password'} nel vault'),
+                    subtitle: Text(
+                      ricordabile()
+                          ? 'Cifrata con la password principale. Altrimenti non viene salvata.'
+                          : d.profilo.isEmpty
+                          ? 'Serve un profilo con utente e metodo da assegnare alla sessione.'
+                          : 'Questi dati non sono nel profilo: scegli prima «Salva nel profilo».',
+                    ),
+                  ),
+                ),
             ]),
           ),
         ),

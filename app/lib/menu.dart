@@ -8,7 +8,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.4';
+const versioneApp = '0.1.6';
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
 
@@ -176,6 +176,11 @@ Future<void> mostraInformazioni(BuildContext context) => showDialog<void>(
         Text('Versione $versioneApp'),
         SizedBox(height: 8),
         Text('Gestore di connessioni open source con profili ereditabili. Licenza Apache 2.0.'),
+        SizedBox(height: 12),
+        Text(
+          'Created, designed and built by Roberto Agria, with some outside help',
+          style: TextStyle(color: Osf.tenue, fontSize: 12),
+        ),
       ],
     ),
     azioni: [

@@ -1,5 +1,5 @@
 //! API per il desktop remoto RDP: connessione, fotogrammi verso Dart, mouse e tastiera.
-//! Spike: credenziali dalla schermata di prova; arriveranno dal vault (R04).
+//! La password arriva da Dart se digitata, oppure dal vault senza passare da Dart.
 
 use std::sync::{Arc, Mutex};
 
@@ -9,6 +9,7 @@ use osf_rdp::{
     CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata, SessioneRdp,
 };
 
+use crate::api::vault::RiferimentoVault;
 use crate::frb_generated::StreamSink;
 
 /// Parametri di connessione inseriti nella schermata di prova.
@@ -22,6 +23,8 @@ pub struct ParametriRdp {
     pub dominio: Option<String>,
     /// NLA (CredSSP): attiva verso Windows, spenta verso xrdp.
     pub nla: bool,
+    /// Prende la password dal vault invece che da `password`.
+    pub vault: Option<RiferimentoVault>,
 }
 
 /// Fotogramma verso Dart (struttura piatta). Con `chiuso` vero e' l'ultimo evento.
@@ -153,6 +156,10 @@ pub struct DesktopRdp {
 impl DesktopRdp {
     /// Connette (TLS con impronta fissata) e avvia la sessione.
     pub fn connetti(p: ParametriRdp, larghezza: u16, altezza: u16) -> Result<DesktopRdp> {
+        let password = match p.vault {
+            Some(v) => v.password("RDP", &p.host, p.porta)?.esponi().to_owned(),
+            None => p.password,
+        };
         let dest = DestinazioneRdp {
             host: p.host,
             porta: p.porta,
@@ -162,7 +169,7 @@ impl DesktopRdp {
         };
         let cred = CredenzialiRdp {
             utente: p.utente,
-            password: p.password,
+            password,
             dominio: p.dominio.filter(|d| !d.is_empty()),
         };
         let uscita = Arc::new(Mutex::new(Uscita::default()));

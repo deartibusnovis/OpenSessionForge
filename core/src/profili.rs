@@ -3,7 +3,7 @@
 //! Un profilo ha nome, utente, metodo e percorso della chiave privata. Si sceglie per cartella o
 //! sessione con la proprieta' ereditabile `Profilo` (R02), che ne contiene il nome.
 //! Regola di sicurezza: un profilo non contiene segreti. Password e passphrase si chiedono alla
-//! connessione finche' non c'e' il vault (R04); il formato rifiuta campi sconosciuti, cosi' un
+//! connessione o stanno nel vault (R04), legate all'identificativo del profilo; il formato rifiuta campi sconosciuti, cosi' un
 //! file modificato a mano non puo' far passare una password.
 //! I profili si salvano in `profili.json` accanto all'archivio, con scrittura atomica.
 
@@ -17,8 +17,9 @@ use serde::{Deserialize, Serialize};
 use crate::albero::{Albero, Proprieta, Tipo, Valore};
 use crate::xsh;
 
-/// Versione del formato del file.
-pub const VERSIONE: u32 = 1;
+/// Versione del formato del file: la 2 aggiunge gli identificativi. Un file senza identificativi si
+/// scrive ancora in versione 1, cosi' chi non usa il vault puo' tornare a una versione precedente.
+pub const VERSIONE: u32 = 2;
 
 /// Metodo di autenticazione proposto alla connessione.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -52,6 +53,10 @@ impl Metodo {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Profilo {
+    /// Identificativo casuale che lega il profilo ai suoi segreti nel vault: resta lo stesso se il
+    /// profilo cambia nome. Vuoto finche' non serve, vedi [`Profili::identifica`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     /// Utente; per RDP anche `DOMINIO\utente`. Vuoto = chiesto alla connessione.
     #[serde(default)]
     pub utente: String,
@@ -65,7 +70,12 @@ pub struct Profilo {
 impl Profilo {
     /// Profilo di cui si conosce solo il nome: non dice nulla nemmeno sul metodo.
     pub fn vuoto(&self) -> bool {
-        *self == Self::default()
+        self.uguale(&Self::default())
+    }
+
+    /// Stesso contenuto, senza guardare l'identificativo.
+    fn uguale(&self, altro: &Self) -> bool {
+        (&self.utente, self.metodo, &self.chiave) == (&altro.utente, altro.metodo, &altro.chiave)
     }
 
     /// Cosa resta da compilare (vuoto se completo). Per RDP conta solo l'utente.
@@ -146,7 +156,11 @@ impl Profili {
 
     pub fn salva(&self, file: &Path) -> Result<(), ErroreProfili> {
         let f = FileProfili {
-            versione: VERSIONE,
+            versione: if self.voci.values().any(|p| !p.id.is_empty()) {
+                VERSIONE
+            } else {
+                1
+            },
             profili: self.voci.clone(),
         };
         let json = serde_json::to_vec_pretty(&f).map_err(|e| ErroreProfili::Formato(e.to_string()))?;
@@ -160,7 +174,8 @@ impl Profili {
     }
 
     /// Crea o aggiorna un profilo. Con `vecchio` diverso da `nome` e' una rinomina.
-    pub fn imposta(&mut self, vecchio: Option<&str>, nome: &str, p: Profilo) -> Result<(), ErroreProfili> {
+    /// L'identificativo resta quello che il profilo aveva gia'.
+    pub fn imposta(&mut self, vecchio: Option<&str>, nome: &str, mut p: Profilo) -> Result<(), ErroreProfili> {
         let nome = nome.trim();
         if nome.is_empty() {
             return Err(ErroreProfili::NomeNonValido);
@@ -168,13 +183,30 @@ impl Profili {
         if vecchio != Some(nome) && self.voci.contains_key(nome) {
             return Err(ErroreProfili::Esiste(nome.to_owned()));
         }
-        if let Some(v) = vecchio
-            && self.voci.remove(v).is_none()
-        {
-            return Err(ErroreProfili::Inesistente(v.to_owned()));
+        if let Some(v) = vecchio {
+            let prima = self
+                .voci
+                .remove(v)
+                .ok_or_else(|| ErroreProfili::Inesistente(v.to_owned()))?;
+            p.id = prima.id;
         }
         self.voci.insert(nome.to_owned(), p);
         Ok(())
+    }
+
+    /// Identificativo del profilo, creato se manca. Con `true` il file va salvato.
+    pub fn identifica(&mut self, nome: &str) -> Result<(String, bool), ErroreProfili> {
+        let p = self
+            .voci
+            .get_mut(nome)
+            .ok_or_else(|| ErroreProfili::Inesistente(nome.to_owned()))?;
+        let nuovo = p.id.is_empty();
+        if nuovo {
+            let mut b = [0; 16];
+            getrandom::fill(&mut b).map_err(|e| ErroreProfili::Io(io::Error::other(e.to_string())))?;
+            p.id = b.iter().map(|x| format!("{x:02x}")).collect();
+        }
+        Ok((p.id.clone(), nuovo))
     }
 
     /// Aggiunge un profilo vuoto per ogni nome usato nell'albero e non ancora definito
@@ -285,7 +317,7 @@ pub fn importa_xshell(cartella: &Path) -> io::Result<ImportXshell> {
             Profilo {
                 utente,
                 metodo,
-                chiave: String::new(),
+                ..Profilo::default()
             },
         );
     }
@@ -313,8 +345,9 @@ impl Profili {
         let mut cambiati = Vec::new();
         for (nome, p) in importati {
             let compilato = self.voci.get(nome).is_some_and(|v| !v.utente.is_empty());
-            if !compilato && self.voci.get(nome) != Some(p) {
-                self.voci.insert(nome.clone(), p.clone());
+            if !compilato && !self.voci.get(nome).is_some_and(|v| v.uguale(p)) {
+                let id = self.voci.get(nome).map(|v| v.id.clone()).unwrap_or_default();
+                self.voci.insert(nome.clone(), Profilo { id, ..p.clone() });
                 cambiati.push(nome.clone());
             }
         }
@@ -386,6 +419,30 @@ mod test {
         assert_eq!(rinomina_nell_albero(&mut a, "P", "R"), 1);
         assert_eq!(nomi_usati(&a).get("R"), Some(&1));
         assert!(!p.voci.contains_key("P"));
+    }
+
+    #[test]
+    fn identificativo_stabile() {
+        let mut p = Profili::default();
+        p.imposta(None, "P", Profilo::default()).unwrap();
+        let (id, nuovo) = p.identifica("P").unwrap();
+        assert!(nuovo && id.len() == 32);
+        assert!(p.voci["P"].vuoto(), "l'identificativo non compila il profilo");
+        // Modifica, rinomina e import non lo cambiano.
+        p.imposta(Some("P"), "R", Profilo::default()).unwrap();
+        let importati = BTreeMap::from([(
+            "R".to_owned(),
+            Profilo {
+                utente: "lab-user".into(),
+                ..Profilo::default()
+            },
+        )]);
+        assert_eq!(p.unisci(&importati), vec!["R"]);
+        assert_eq!(p.identifica("R").unwrap(), (id.clone(), false));
+        // Un profilo nuovo con il nome di prima e' un altro profilo.
+        p.imposta(None, "P", Profilo::default()).unwrap();
+        assert_ne!(p.identifica("P").unwrap().0, id);
+        assert!(p.identifica("assente").is_err());
     }
 
     #[test]
@@ -476,10 +533,17 @@ mod test {
                 utente: "lab-user".into(),
                 metodo: Metodo::Chiave,
                 chiave: "C:\\chiavi\\lab.example.invalid".into(),
+                ..Profilo::default()
             },
         )
         .unwrap();
         p.salva(&file).unwrap();
+        assert_eq!(Profili::carica(&file).unwrap(), p);
+        // Senza identificativi il file resta leggibile dalle versioni precedenti.
+        assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 1"));
+        p.identifica("lab").unwrap();
+        p.salva(&file).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 2"));
         assert_eq!(Profili::carica(&file).unwrap(), p);
         // Un campo in piu' (ad esempio una password scritta a mano) rende il file non valido.
         fs::write(

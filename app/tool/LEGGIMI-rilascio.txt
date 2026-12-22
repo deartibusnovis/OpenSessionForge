@@ -11,15 +11,17 @@ Primo avvio
 Uso
 - Doppio clic su una sessione per aprirla in una scheda (SSH o RDP).
 - Al primo collegamento l'app mostra l'impronta del server: confermala solo se è quella attesa.
-- Le credenziali si chiedono a ogni connessione e non vengono salvate.
+- Le credenziali si chiedono alla connessione. Con «Ricorda nel vault» password e passphrase si salvano
+  cifrate in un vault aperto da una password principale: se la dimentichi, i segreti non si recuperano.
 - «suffisso DNS» su una cartella completa i nomi host corti delle sessioni che contiene.
 
 Dove sono i dati
 - %APPDATA%\OpenSessionForge\archivio.json   archivio delle sessioni (senza segreti)
 - %APPDATA%\OpenSessionForge\known_hosts.json impronte confermate
+- %APPDATA%\OpenSessionForge\vault.osf       password e passphrase salvate, cifrate
 - %APPDATA%\OpenSessionForge\ui.json          stato dell'interfaccia
 Per disinstallare basta cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
 
-Non ancora nella 0.1: vault/Dashlane, RD Gateway, SFTP, Quick Commands, finestre divise.
+Non ancora nella 0.1: Dashlane, RD Gateway, SFTP, Quick Commands, finestre divise.
 
 Licenza Apache 2.0 (LICENSE). Font Inter e JetBrains Mono: SIL Open Font License 1.1.

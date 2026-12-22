@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
@@ -27,12 +27,14 @@ jobs:
           flutter-version: 3.50.3
           channel: stable
       # Un file alla volta: ogni prova avvia la propria istanza dell'app.
+      - run: flutter test test
       - run: flutter test integration_test/r02_test.dart -d windows
       - run: flutter test integration_test/profili_test.dart -d windows
       - run: flutter test integration_test/cartella_test.dart -d windows
       - run: flutter test integration_test/finestra_test.dart -d windows
       - run: flutter test integration_test/accesso_test.dart -d windows
       - run: flutter test integration_test/menu_test.dart -d windows
+      - run: flutter test integration_test/vault_test.dart -d windows
 
   zip:
     runs-on: windows-latest

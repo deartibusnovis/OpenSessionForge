@@ -5,19 +5,22 @@
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show AppExitType;
+import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/profili.dart';
+import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
+import 'package:osf_app/vault.dart';
 
 /// Percorso del laboratorio sintetico, relativo alla cartella `app/` da cui si lancia
 /// `flutter run`: proposto solo se la cartella Sessions di Xshell non esiste.
@@ -92,6 +95,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
   bool _chiudiConUltima = false;
+  late final AppLifecycleListener _cicloVita;
   bool _mostraProprieta = true;
   double _larghezzaAlbero = 300;
   double _larghezzaProprieta = 340;
@@ -123,6 +127,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
     final id = 'scheda-${_contatore++}';
     final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
+    final connessa = ValueNotifier(false);
+    // Menu e pallino di registrazione seguono lo stato della scheda.
+    void aggiornaMenu() {
+      if (mounted) setState(() {});
+    }
+
+    connessa.addListener(aggiornaMenu);
+    comandi?.registrazione.addListener(aggiornaMenu);
     final Widget corpo = switch (d.protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
@@ -130,12 +142,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         rileggi: rileggi,
         altre: altre,
         comandi: comandi,
+        connessa: connessa,
         onTerminata: () {
           final i = _schede.indexWhere((s) => s.chiave == id);
           if (mounted && i >= 0) _chiudiScheda(i);
         },
       ),
-      'RDP' => PaginaDesktopRdp(dati: d, archivio: widget.percorsoArchivio, rileggi: rileggi, altre: altre),
+      'RDP' => PaginaDesktopRdp(
+        dati: d,
+        archivio: widget.percorsoArchivio,
+        rileggi: rileggi,
+        altre: altre,
+        connessa: connessa,
+      ),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
@@ -144,7 +163,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       titolo = '${d.nome} ($n)';
     }
     setState(() {
-      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi));
+      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, comandi, connessa));
       _recenti
         ..remove(v.percorso)
         ..insert(0, v.percorso);
@@ -170,6 +189,74 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (altre != null && mounted) _apri(v, altre: altre);
   }
 
+  /// Avvia la registrazione dell'output di una scheda SSH, o la ferma se e' in corso.
+  Future<void> _registraOutput(_Scheda s) async {
+    final c = s.comandi;
+    if (c == null) return;
+    final attuale = c.registrazione.value;
+    if (attuale != null) {
+      c.fermaRegistrazione?.call();
+      _mostraErrore('Registrazione salvata in $attuale');
+      return;
+    }
+    try {
+      final dove = await getSaveLocation(suggestedName: nomeRegistrazione(s.titolo, DateTime.now()));
+      // Nel frattempo la scheda puo' essersi chiusa o scollegata.
+      if (dove == null || !mounted || !_schede.contains(s) || !s.connessa.value) return;
+      c.registra?.call(dove.path);
+      _mostraErrore('Registrazione avviata. Il file è in chiaro e può contenere dati sensibili: ${dove.path}');
+    } catch (e) {
+      if (mounted) _mostraErrore('Registrazione non avviata: $e');
+    }
+    _tastieraAllaScheda();
+  }
+
+  VoceMenu _voceRegistra(_Scheda? s) {
+    final inCorso = s?.comandi?.registrazione.value != null;
+    final possibile = s != null && s.comandi != null && s.connessa.value;
+    return VoceMenu(
+      inCorso ? 'Ferma registrazione' : (s?.protocollo == 'RDP' ? 'Registra output (solo SSH)' : 'Registra output...'),
+      id: 'registra',
+      azione: possibile ? () => _registraOutput(s) : null,
+    );
+  }
+
+  /// Menu del tasto destro su una scheda.
+  Future<void> _menuScheda(_Scheda s, Offset dove) async {
+    final voci = [
+      _voceRegistra(s),
+      VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
+      VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
+      VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
+    ];
+    final scelta = await showMenu<VoceMenu>(
+      context: context,
+      position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
+      items: [
+        for (final v in voci)
+          PopupMenuItem(
+            key: Key('scheda-menu:${v.id ?? v.testo}'),
+            value: v,
+            enabled: v.azione != null,
+            child: Text(v.testo),
+          ),
+      ],
+    );
+    if (scelta != null && mounted && _schede.contains(s)) scelta.azione?.call();
+  }
+
+  /// Chiude l'app dopo aver chiuso i file delle registrazioni in corso.
+  void _esci() {
+    _fermaRegistrazioni();
+    esciApp();
+  }
+
+  void _fermaRegistrazioni() {
+    for (final s in _schede) {
+      s.comandi?.fermaRegistrazione?.call();
+    }
+  }
+
   void _chiudiScheda(int i) {
     final chiusa = _schede[i];
     setState(() {
@@ -185,22 +272,54 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  void _chiudiAltre() {
-    final resta = _schede[_attiva];
-    final chiuse = [
-      for (final s in _schede)
-        if (s != resta) s,
-    ];
+  /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma.
+  Future<void> _chiudiSchede(List<_Scheda> daChiudere) async {
+    final attive = daChiudere.where((s) => s.connessa.value).length;
+    if (attive > 0) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => FinestraRidimensionabile(
+          chiave: 'chiudi-schede',
+          larghezza: 420,
+          altezza: 200,
+          altezzaMin: 180,
+          titolo: Text('Chiudere ${daChiudere.length == 1 ? '1 scheda' : '${daChiudere.length} schede'}?'),
+          contenuto: Text(
+            attive == 1
+                ? 'Una connessione è attiva e verrà chiusa.'
+                : '$attive connessioni sono attive e verranno chiuse.',
+          ),
+          azioni: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+            FilledButton(
+              key: const Key('conferma-chiudi-schede'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Chiudi'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
+    // Durante la conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
+    final chiuse = daChiudere.where(_schede.contains).toList();
+    final inPrimoPiano = _schede.isEmpty ? null : _schede[_attiva];
     setState(() {
-      _schede.removeWhere((s) => s != resta);
-      _attiva = 0;
+      _schede.removeWhere(chiuse.contains);
+      final i = inPrimoPiano == null ? -1 : _schede.indexOf(inPrimoPiano);
+      _attiva = i < 0 ? 0 : i;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final s in chiuse) {
         s.fuoco.dispose();
       }
     });
-    _tastieraAllaScheda();
+    if (_schede.isNotEmpty) {
+      // Se quella in primo piano è fra le chiuse, le proprietà passano alla nuova.
+      chiuse.contains(inPrimoPiano) ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
+    } else if (chiuse.isNotEmpty && _chiudiConUltima) {
+      esciApp();
+    }
   }
 
   /// Porta in primo piano una scheda: il pannello proprietà mostra la sua sessione.
@@ -291,7 +410,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               for (final v in recenti) VoceMenu(v.percorso, id: 'recente:${v.percorso}', azione: () => _apri(v)),
             ],
           ),
-          VoceMenu('Esci', azione: () => esciApp()),
+          VoceMenu('Esci', azione: _esci),
         ],
       ),
       VoceMenu(
@@ -350,14 +469,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             scorciatoia: scProfili,
             azione: a == null ? null : () => _profili(a),
           ),
+          _menuVault(),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
           VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
           VoceMenu('Opzioni...', azione: _opzioni),
         ],
       ),
       VoceMenu(
-        'Scheda',
+        'Schede',
         figli: [
+          _voceRegistra(scheda),
           VoceMenu(
             'Successiva',
             scorciatoia: scSuccessiva,
@@ -370,7 +491,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           VoceMenu('Duplica', scorciatoia: scDuplica, azione: scheda == null ? null : _duplicaScheda),
           VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
-          VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : _chiudiAltre),
+          VoceMenu(
+            'Chiudi le altre',
+            azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
+          ),
+          VoceMenu('Chiudi tutte', azione: scheda == null ? null : () => _chiudiSchede([..._schede])),
         ],
       ),
       VoceMenu(
@@ -404,6 +529,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         color: attiva ? Osf.centro : Colors.transparent,
         child: InkWell(
           onTap: () => _vaiAScheda(i),
+          onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
           child: Container(
             height: 34,
             padding: const EdgeInsets.only(left: 4, right: 12),
@@ -427,6 +553,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   onPressed: () => _chiudiScheda(i),
                 ),
                 const SizedBox(width: 4),
+                if (sc.comandi?.registrazione.value case final file?)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Tooltip(
+                      message: 'Registrazione in corso: $file',
+                      child: Icon(Icons.circle, key: Key('in-registrazione:${sc.titolo}'), size: 10, color: Osf.errore),
+                    ),
+                  ),
                 Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
                 const SizedBox(width: 8),
                 Flexible(
@@ -459,6 +593,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     super.initState();
     MemoriaFinestre.istanza.inizializza(widget.percorsoArchivio);
     FocusManager.instance.addEarlyKeyEventHandler(_scorciatoia);
+    vaultCambiato.addListener(_aggiornaVault);
+    ascoltaBloccoDiSistema();
+    // La x della finestra: prima di uscire si chiudono i file delle registrazioni.
+    _cicloVita = AppLifecycleListener(
+      onExitRequested: () async {
+        _fermaRegistrazioni();
+        return AppExitResponse.exit;
+      },
+    );
     try {
       final a = Archivio.caricaLocale(percorso: widget.percorsoArchivio);
       if (a != null) _mostra(a);
@@ -471,6 +614,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   @override
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_scorciatoia);
+    vaultCambiato.removeListener(_aggiornaVault);
+    _cicloVita.dispose();
     super.dispose();
   }
 
@@ -607,7 +752,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   ? 'Verra\' creato l\'archivio locale. I file di Xshell non vengono modificati.'
                   : 'L\'archivio locale verra\' sostituito. I file di Xshell non vengono modificati.',
             ),
-            const Text('Password, passphrase e righe Expect/Send non vengono salvate.'),
+            const Text('Password, passphrase e righe Expect/Send di Xshell non vengono importate.'),
             const SizedBox(height: 8),
             Expanded(
               child: ListView(
@@ -991,6 +1136,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 tooltip: 'Profili di autenticazione',
                 onPressed: a == null ? null : () => _profili(a),
               ),
+              _lucchetto(),
               IconButton(
                 key: const Key('apri-terminale'),
                 icon: const Icon(Icons.terminal, size: 18),
@@ -1009,6 +1155,56 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           );
         },
       ),
+    );
+  }
+
+  StatoVault get _vault {
+    try {
+      return statoVault(archivio: widget.percorsoArchivio);
+    } catch (_) {
+      return const StatoVault(esiste: false, aperto: false);
+    }
+  }
+
+  void _aggiornaVault() {
+    if (mounted) setState(() {});
+  }
+
+  VoceMenu _menuVault() {
+    final v = _vault;
+    final f = widget.percorsoArchivio;
+    return VoceMenu(
+      'Vault',
+      figli: [
+        if (!v.esiste)
+          VoceMenu('Crea...', id: 'vault-crea', azione: () => chiediCreazione(context, f))
+        else if (v.aperto)
+          const VoceMenu('Blocca', id: 'vault-blocca', azione: chiudiVault)
+        else
+          VoceMenu('Sblocca...', id: 'vault-sblocca', azione: () => chiediSblocco(context, f)),
+        VoceMenu('Segreti salvati...', id: 'vault-voci', azione: v.esiste ? () => mostraVoci(context, f) : null),
+        VoceMenu(
+          'Cambia password principale...',
+          id: 'vault-cambia',
+          azione: v.aperto ? () => chiediCambio(context, f) : null,
+        ),
+      ],
+    );
+  }
+
+  /// Lucchetto nella barra: compare quando esiste un vault, un clic lo blocca o lo sblocca.
+  Widget _lucchetto() {
+    final v = _vault;
+    if (!v.esiste) return const SizedBox.shrink();
+    return IconButton(
+      key: const Key('lucchetto'),
+      icon: Icon(
+        v.aperto ? Icons.lock_open_outlined : Icons.lock_outline,
+        size: 18,
+        color: v.aperto ? Osf.verde : null,
+      ),
+      tooltip: v.aperto ? 'Vault aperto: blocca' : 'Vault bloccato: sblocca',
+      onPressed: v.aperto ? chiudiVault : () => chiediSblocco(context, widget.percorsoArchivio),
     );
   }
 
@@ -1711,7 +1907,9 @@ class _ManigliaState extends State<_Maniglia> {
 }
 
 class _Scheda {
-  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi);
+  _Scheda(this.chiave, this.titolo, this.protocollo, this.corpo, this.percorso, this.comandi, this.connessa);
+
+  final ValueNotifier<bool> connessa;
 
   /// Ogni scheda ha il suo ambito: cambiando scheda la tastiera passa a quella in primo piano.
   final FocusScopeNode fuoco = FocusScopeNode(debugLabel: 'scheda');

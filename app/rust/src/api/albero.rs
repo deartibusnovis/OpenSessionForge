@@ -8,7 +8,7 @@ use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte};
 use osf_core::{
-    Albero, Impostazione, Modifica, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
+    Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
 
 /// Una proprieta' risolta, pronta da mostrare.
@@ -56,7 +56,7 @@ pub struct ConteggiPropagazione {
     pub ramo: u32,
 }
 
-fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
+pub(crate) fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
     match percorso.filter(|p| !p.is_empty()) {
         Some(p) => Ok(p.into()),
         None => {
@@ -90,6 +90,40 @@ pub struct DatiConnessione {
     pub profilo_manca: String,
     /// Sessioni che usano il profilo.
     pub profilo_sessioni: u32,
+    /// Identificativo stabile della sessione, per il vault.
+    pub sessione: String,
+}
+
+/// Protocollo, host e porta di una sessione, con le proprieta' ereditate.
+pub(crate) fn destinazione(albero: &Albero, n: &Nodo) -> Result<(String, String, u16)> {
+    let protocollo = match &n.tipo {
+        Tipo::Cartella => bail!("{} e' una cartella", n.nome),
+        Tipo::Sessione(Protocollo::Ssh) => "SSH".to_owned(),
+        Tipo::Sessione(Protocollo::Rdp) => "RDP".to_owned(),
+        Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
+    };
+    let porta = match albero.risolvi(&n.id, Proprieta::Porta)?.valore {
+        Some(Valore::Intero(p)) => u16::try_from(p).context("porta fuori intervallo")?,
+        _ if protocollo == "RDP" => 3389,
+        _ => 22,
+    };
+    let suffisso = match albero.risolvi(&n.id, Proprieta::SuffissoDns)?.valore {
+        Some(Valore::Testo(s)) => Some(s),
+        _ => None,
+    };
+    let host = host_completo(&originale(n, "CONNECTION", "Host"), suffisso.as_deref());
+    Ok((protocollo, host, porta))
+}
+
+/// Valore di una chiave del file Xshell da cui arriva il nodo (vuoto se manca).
+fn originale(n: &Nodo, sezione: &str, chiave: &str) -> String {
+    n.originale
+        .iter()
+        .filter(|s| s.nome == sezione)
+        .flat_map(|s| &s.chiavi)
+        .find(|(k, _)| k == chiave)
+        .map(|(_, v)| v.trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Un profilo di autenticazione, senza segreti, con il numero di sessioni che lo usano.
@@ -110,7 +144,7 @@ pub struct ChiaveNota {
     pub origine: String,
 }
 
-fn file_profili(archivio: Option<String>) -> Result<std::path::PathBuf> {
+pub(crate) fn file_profili(archivio: Option<String>) -> Result<std::path::PathBuf> {
     Ok(profili::percorso_accanto(&percorso_archivio(archivio)?))
 }
 
@@ -186,15 +220,12 @@ pub fn compila_profilo(
 ) -> Result<()> {
     let file = file_profili(archivio)?;
     let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
-    let metodo = Metodo::da_nome(&metodo).with_context(|| format!("metodo {metodo} sconosciuto"))?;
-    p.voci.insert(
-        nome,
-        Profilo {
-            utente: utente.trim().to_owned(),
-            metodo,
-            chiave: chiave.trim().to_owned(),
-        },
-    );
+    let metodo =
+        Metodo::da_nome(&metodo).with_context(|| format!("metodo {metodo} sconosciuto"))?;
+    let voce = p.voci.entry(nome).or_default();
+    voce.utente = utente.trim().to_owned();
+    voce.metodo = metodo;
+    voce.chiave = chiave.trim().to_owned();
     p.salva(&file).map_err(|e| anyhow!("{e}"))
 }
 
@@ -326,57 +357,33 @@ impl Archivio {
             .albero
             .trova(&percorso)
             .with_context(|| format!("sessione {percorso} inesistente"))?;
-        let protocollo = match &n.tipo {
-            Tipo::Cartella => bail!("{percorso} e' una cartella"),
-            Tipo::Sessione(Protocollo::Ssh) => "SSH".to_owned(),
-            Tipo::Sessione(Protocollo::Rdp) => "RDP".to_owned(),
-            Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
-        };
-        let valore = |sezione: &str, chiave: &str| {
-            n.originale
-                .iter()
-                .filter(|s| s.nome == sezione)
-                .flat_map(|s| &s.chiavi)
-                .find(|(k, _)| k == chiave)
-                .map(|(_, v)| v.trim().to_owned())
-                .unwrap_or_default()
-        };
-        let porta = match self.albero.risolvi(&n.id, Proprieta::Porta)?.valore {
-            Some(Valore::Intero(p)) => u16::try_from(p).context("porta fuori intervallo")?,
-            _ => {
-                if protocollo == "RDP" {
-                    3389
-                } else {
-                    22
-                }
-            }
-        };
-        let metodo = match valore("CONNECTION:AUTHENTICATION", "Method").as_str() {
+        let (protocollo, host, porta) = destinazione(&self.albero, n)?;
+        let metodo = match originale(n, "CONNECTION:AUTHENTICATION", "Method").as_str() {
             "1" => "chiave",
             "2" => "interattiva",
             _ => "password",
         };
-        let suffisso = match self.albero.risolvi(&n.id, Proprieta::SuffissoDns)?.valore {
-            Some(Valore::Testo(s)) => Some(s),
-            _ => None,
-        };
         let mut dati = DatiConnessione {
             nome: n.nome.clone(),
-            host: host_completo(&valore("CONNECTION", "Host"), suffisso.as_deref()),
+            host,
             porta,
-            utente: valore("CONNECTION:AUTHENTICATION", "UserName"),
+            utente: originale(n, "CONNECTION:AUTHENTICATION", "UserName"),
             metodo: metodo.to_owned(),
             chiave: String::new(),
             profilo: String::new(),
             profilo_manca: String::new(),
             profilo_sessioni: 0,
+            sessione: n.id.clone(),
             protocollo,
         };
         if let Some(Valore::Testo(nome)) = self.albero.risolvi(&n.id, Proprieta::Profilo)?.valore {
             // Metodo e chiave del profilo arrivano sempre precompilati, anche se manca l'utente
             // (che allora resta quello della sessione). Un profilo di cui si conosce solo il nome
             // non dice nulla: vale tutto cio' che dice la sessione.
-            let p = carica_profili(archivio)?.voci.remove(&nome).unwrap_or_default();
+            let p = carica_profili(archivio)?
+                .voci
+                .remove(&nome)
+                .unwrap_or_default();
             if !p.vuoto() {
                 dati.metodo = p.metodo.nome().to_owned();
                 dati.chiave = p.chiave.clone();
@@ -442,6 +449,7 @@ impl Archivio {
             utente: utente.trim().to_owned(),
             metodo,
             chiave: chiave.trim().to_owned(),
+            ..Profilo::default()
         };
         p.imposta(vecchio.as_deref(), &nome, profilo)
             .map_err(|e| anyhow!("{e}"))?;
@@ -508,10 +516,13 @@ impl Archivio {
         }
         let file = file_profili(archivio)?;
         let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;
-        if p.voci.remove(&nome).is_none() {
+        let Some(tolto) = p.voci.remove(&nome) else {
             bail!("profilo {nome} inesistente");
-        }
-        p.salva(&file).map_err(|e| anyhow!("{e}"))
+        };
+        p.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        // A vault chiuso i segreti restano, irraggiungibili: l'identificativo non si riusa.
+        super::vault::dimentica_profilo(&tolto.id);
+        Ok(())
     }
 
     /// Numero di sessioni (non cartelle) nell'albero.
@@ -606,10 +617,7 @@ impl Archivio {
         proprieta: String,
     ) -> Result<ConteggiPropagazione> {
         let conta = |portata: &str| -> Result<u32> {
-            Ok(self
-                .modifiche(&percorso, &proprieta, None, portata)?
-                .len() as u32
-                - 1)
+            Ok(self.modifiche(&percorso, &proprieta, None, portata)?.len() as u32 - 1)
         };
         Ok(ConteggiPropagazione {
             sottocartelle: conta("sottocartelle")?,

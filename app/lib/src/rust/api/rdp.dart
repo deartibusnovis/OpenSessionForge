@@ -7,6 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'vault.dart';
+
 // These functions are ignored because they are not marked as `pub`: `consegna`, `fotogramma`, `invia`, `puntatore`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Uscita`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
@@ -95,6 +97,9 @@ class ParametriRdp {
   /// NLA (CredSSP): attiva verso Windows, spenta verso xrdp.
   final bool nla;
 
+  /// Prende la password dal vault invece che da `password`.
+  final RiferimentoVault? vault;
+
   const ParametriRdp({
     required this.host,
     required this.porta,
@@ -103,6 +108,7 @@ class ParametriRdp {
     required this.password,
     this.dominio,
     required this.nla,
+    this.vault,
   });
 
   @override
@@ -113,7 +119,8 @@ class ParametriRdp {
       utente.hashCode ^
       password.hashCode ^
       dominio.hashCode ^
-      nla.hashCode;
+      nla.hashCode ^
+      vault.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -126,7 +133,8 @@ class ParametriRdp {
           utente == other.utente &&
           password == other.password &&
           dominio == other.dominio &&
-          nla == other.nla;
+          nla == other.nla &&
+          vault == other.vault;
 }
 
 /// Forma del puntatore remoto: `nascosto`, freccia locale (`predefinito`) o immagine RGBA

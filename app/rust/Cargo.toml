@@ -13,6 +13,7 @@ flutter_rust_bridge = "=2.12.0"
 osf-core = { path = "../../core" }
 osf-ssh = { path = "../../ssh" }
 osf-rdp = { path = "../../rdp" }
+osf-vault = { path = "../../vault" }
 tokio = { version = "1", features = ["sync", "rt"] }
 
 [lints.rust]

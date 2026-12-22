@@ -9,6 +9,7 @@
 import 'api/albero.dart';
 import 'api/rdp.dart';
 import 'api/terminale.dart';
+import 'api/vault.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -94,6 +95,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  HostVault dco_decode_box_autoadd_host_vault(dynamic raw);
+
+  @protected
   ParametriRdp dco_decode_box_autoadd_parametri_rdp(dynamic raw);
 
   @protected
@@ -101,6 +105,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PuntatoreRdp dco_decode_box_autoadd_puntatore_rdp(dynamic raw);
+
+  @protected
+  RiferimentoVault dco_decode_box_autoadd_riferimento_vault(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
@@ -121,13 +128,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DomandaSsh dco_decode_domanda_ssh(dynamic raw);
 
   @protected
+  EsitoVault dco_decode_esito_vault(dynamic raw);
+
+  @protected
   EventoTerminale dco_decode_evento_terminale(dynamic raw);
 
   @protected
   FotogrammaRdp dco_decode_fotogramma_rdp(dynamic raw);
 
   @protected
+  HostVault dco_decode_host_vault(dynamic raw);
+
+  @protected
   int dco_decode_i_16(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
 
   @protected
   PlatformInt64 dco_decode_isize(dynamic raw);
@@ -140,6 +156,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DomandaSsh> dco_decode_list_domanda_ssh(dynamic raw);
+
+  @protected
+  List<HostVault> dco_decode_list_host_vault(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -157,6 +176,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VoceAlbero> dco_decode_list_voce_albero(dynamic raw);
 
   @protected
+  List<VoceVault> dco_decode_list_voce_vault(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
@@ -167,6 +189,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PuntatoreRdp? dco_decode_opt_box_autoadd_puntatore_rdp(dynamic raw);
+
+  @protected
+  RiferimentoVault? dco_decode_opt_box_autoadd_riferimento_vault(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
@@ -185,6 +210,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PuntatoreRdp dco_decode_puntatore_rdp(dynamic raw);
+
+  @protected
+  RiferimentoVault dco_decode_riferimento_vault(dynamic raw);
+
+  @protected
+  StatoVault dco_decode_stato_vault(dynamic raw);
 
   @protected
   int dco_decode_u_16(dynamic raw);
@@ -206,6 +237,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VoceAlbero dco_decode_voce_albero(dynamic raw);
+
+  @protected
+  VoceVault dco_decode_voce_vault(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -281,6 +315,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  HostVault sse_decode_box_autoadd_host_vault(SseDeserializer deserializer);
+
+  @protected
   ParametriRdp sse_decode_box_autoadd_parametri_rdp(SseDeserializer deserializer);
 
   @protected
@@ -288,6 +325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PuntatoreRdp sse_decode_box_autoadd_puntatore_rdp(SseDeserializer deserializer);
+
+  @protected
+  RiferimentoVault sse_decode_box_autoadd_riferimento_vault(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -308,13 +348,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DomandaSsh sse_decode_domanda_ssh(SseDeserializer deserializer);
 
   @protected
+  EsitoVault sse_decode_esito_vault(SseDeserializer deserializer);
+
+  @protected
   EventoTerminale sse_decode_evento_terminale(SseDeserializer deserializer);
 
   @protected
   FotogrammaRdp sse_decode_fotogramma_rdp(SseDeserializer deserializer);
 
   @protected
+  HostVault sse_decode_host_vault(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_16(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
@@ -327,6 +376,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<DomandaSsh> sse_decode_list_domanda_ssh(SseDeserializer deserializer);
+
+  @protected
+  List<HostVault> sse_decode_list_host_vault(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
@@ -344,6 +396,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<VoceAlbero> sse_decode_list_voce_albero(SseDeserializer deserializer);
 
   @protected
+  List<VoceVault> sse_decode_list_voce_vault(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
@@ -354,6 +409,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PuntatoreRdp? sse_decode_opt_box_autoadd_puntatore_rdp(SseDeserializer deserializer);
+
+  @protected
+  RiferimentoVault? sse_decode_opt_box_autoadd_riferimento_vault(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
@@ -372,6 +430,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PuntatoreRdp sse_decode_puntatore_rdp(SseDeserializer deserializer);
+
+  @protected
+  RiferimentoVault sse_decode_riferimento_vault(SseDeserializer deserializer);
+
+  @protected
+  StatoVault sse_decode_stato_vault(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_16(SseDeserializer deserializer);
@@ -395,7 +459,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VoceAlbero sse_decode_voce_albero(SseDeserializer deserializer);
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
+  VoceVault sse_decode_voce_vault(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(AnyhowException self, SseSerializer serializer);
@@ -488,6 +552,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_host_vault(HostVault self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_parametri_rdp(ParametriRdp self, SseSerializer serializer);
 
   @protected
@@ -495,6 +562,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_riferimento_vault(RiferimentoVault self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
@@ -515,13 +585,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_domanda_ssh(DomandaSsh self, SseSerializer serializer);
 
   @protected
+  void sse_encode_esito_vault(EsitoVault self, SseSerializer serializer);
+
+  @protected
   void sse_encode_evento_terminale(EventoTerminale self, SseSerializer serializer);
 
   @protected
   void sse_encode_fotogramma_rdp(FotogrammaRdp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_host_vault(HostVault self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_16(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
@@ -534,6 +613,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_domanda_ssh(List<DomandaSsh> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_host_vault(List<HostVault> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
@@ -551,6 +633,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_voce_albero(List<VoceAlbero> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_voce_vault(List<VoceVault> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
@@ -561,6 +646,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_puntatore_rdp(PuntatoreRdp? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_riferimento_vault(RiferimentoVault? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
@@ -579,6 +667,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_puntatore_rdp(PuntatoreRdp self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_riferimento_vault(RiferimentoVault self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_stato_vault(StatoVault self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_16(int self, SseSerializer serializer);
@@ -602,7 +696,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_voce_albero(VoceAlbero self, SseSerializer serializer);
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
+  void sse_encode_voce_vault(VoceVault self, SseSerializer serializer);
 }
 
 // Section: wire_class
