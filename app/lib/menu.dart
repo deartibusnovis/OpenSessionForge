@@ -108,7 +108,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali) {
       builder: (ctx, aggiorna) => FinestraRidimensionabile(
         chiave: 'opzioni',
         larghezza: 460,
-        altezza: 400,
+        altezza: 490,
         larghezzaMin: 340,
         altezzaMin: 200,
         titolo: const Text('Opzioni'),
