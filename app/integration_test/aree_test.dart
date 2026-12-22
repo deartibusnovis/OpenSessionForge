@@ -78,6 +78,12 @@ void main() {
   Map<String, dynamic> salvato() => jsonDecode(ui.readAsStringSync()) as Map<String, dynamic>;
 
   testWidgets('aree di lavoro: schede, cartelle collegate e disposizioni', (t) async {
+    // Misura fissa: sui runner Windows la finestra e' troppo stretta per la griglia (vedi gruppi_test).
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
     await menu(t, ['File', 'Importa', 'importa-sessioni']);
