@@ -41,6 +41,7 @@ import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/sftp.dart';
+import 'package:osf_app/struttura.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:osf_app/vault.dart';
@@ -790,9 +791,174 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final scelta = await showMenu<Object>(
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
-      items: _vociAspetto(v),
+      items: [
+        _voceStruttura(_Struttura.nuovaSessione),
+        _voceStruttura(_Struttura.nuovaCartella),
+        _voceStruttura(_Struttura.rinomina),
+        _voceStruttura(_Struttura.elimina),
+        const PopupMenuDivider(),
+        ..._vociAspetto(v),
+      ],
     );
     if (scelta != null && mounted) await _cambiaDaMenu(v, scelta);
+  }
+
+  static PopupMenuEntry<Object> _voceStruttura(_Struttura s) =>
+      PopupMenuItem(key: Key('menu:${s.name}'), height: _altezzaVoce, value: s, child: Text(s.testo));
+
+  /// Le voci di menu dell'albero sono tante: compatte entrano anche in una finestra bassa.
+  static const _altezzaVoce = 36.0;
+
+  /// Menu del tasto destro nello spazio vuoto sotto l'albero.
+  Future<void> _menuSfondo(Offset dove) async {
+    final scelta = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromRect(dove & Size.zero, Offset.zero & MediaQuery.of(context).size),
+      items: [
+        PopupMenuItem(
+          key: const Key('menu:nuovaCartella'),
+          height: _altezzaVoce,
+          value: _nuovaCartella,
+          child: Text(_Struttura.nuovaCartella.testo),
+        ),
+        PopupMenuItem(
+          key: const Key('menu:cestino'),
+          height: _altezzaVoce,
+          value: _apriCestino,
+          child: const Text('Cestino...'),
+        ),
+      ],
+    );
+    if (mounted) scelta?.call();
+  }
+
+  List<VoceAlbero> get _cartelle => [
+    for (final v in _voci)
+      if (v.cartella) v,
+  ];
+
+  /// La cartella di una voce: lei stessa, o quella che contiene la sessione.
+  VoceAlbero? _cartellaDi(VoceAlbero? v) {
+    if (v == null || v.cartella) return v;
+    final sopra = _antenati(v.percorso).lastOrNull;
+    return _cartelle.where((c) => c.percorso == sopra).firstOrNull;
+  }
+
+  /// Cambia la struttura dell'albero, salva e rilegge. Restituisce il motivo se non riesce.
+  String? _cambiaAlbero(void Function(Archivio a) cambia) {
+    final a = _archivio;
+    if (a == null) return null;
+    try {
+      cambia(a);
+      a.salvaLocale(percorso: widget.percorsoArchivio);
+    } catch (e) {
+      return testoErrore(e);
+    }
+    _rileggi();
+    return null;
+  }
+
+  /// Come [_cambiaAlbero] per un'operazione che crea una voce: poi la seleziona.
+  String? _creaVoce(String Function(Archivio a) crea) {
+    String? id;
+    final errore = _cambiaAlbero((a) => id = crea(a));
+    final nuova = _voci.where((v) => v.id == id).firstOrNull;
+    if (nuova != null) _vaiAVoce(nuova.percorso);
+    return errore;
+  }
+
+  Future<void> _nuovaCartella([VoceAlbero? dentro]) => chiediNomeVoce(
+    context,
+    titolo: dentro == null ? 'Nuova cartella' : 'Nuova cartella in ${dentro.percorso}',
+    conferma: 'Crea',
+    esegui: (nome) {
+      // Senza un import la prima cartella fa nascere l'archivio.
+      if (_archivio == null) {
+        final vuoto = Archivio.vuoto();
+        try {
+          vuoto.creaCartella(nome: nome);
+          vuoto.salvaLocale(percorso: widget.percorsoArchivio);
+        } catch (e) {
+          return testoErrore(e);
+        }
+        setState(() => _mostra(vuoto));
+        return null;
+      }
+      return _creaVoce((a) => a.creaCartella(genitore: dentro?.id, nome: nome));
+    },
+  );
+
+  Future<void> _nuovaSessione(Archivio a, VoceAlbero cartella) => chiediSessione(
+    context,
+    archivio: a,
+    cartelle: _cartelle,
+    cartella: cartella.id,
+    esegui: (d) => _creaVoce(
+      (a) => a.creaSessione(
+        cartella: d.cartella,
+        nome: d.nome,
+        protocollo: d.protocollo,
+        host: d.host,
+        porta: d.porta,
+        utente: d.utente,
+      ),
+    ),
+  );
+
+  Future<void> _spostaSessione(Archivio a, VoceAlbero v) {
+    final ora = _cartellaDi(v)?.id;
+    return chiediSpostamento(
+      context,
+      archivio: a,
+      voce: v,
+      cartelle: [
+        for (final c in _cartelle)
+          if (c.id != ora) c,
+      ],
+      esegui: (cartella) => _creaVoce((a) {
+        a.spostaSessione(id: v.id, cartella: cartella);
+        return v.id;
+      }),
+    );
+  }
+
+  Future<void> _elimina(VoceAlbero v) async {
+    final aperte = _tutte.where((s) => s.percorso == v.percorso || s.percorso.startsWith('${v.percorso}/')).length;
+    if (!await confermaEliminazione(context, v, _voci, aperte: aperte) || !mounted) return;
+    _mostraErrore(
+      _cambiaAlbero((a) => a.elimina(id: v.id)) ?? '«${v.nome}» è nel Cestino. Si ripristina da File › Cestino.',
+    );
+  }
+
+  Future<void> _apriCestino() async {
+    final a = _archivio;
+    if (a == null) return;
+    await mostraCestino(context, archivio: a, percorsoArchivio: widget.percorsoArchivio, cambiato: _rileggi);
+  }
+
+  Future<void> _cambiaStruttura(VoceAlbero v, _Struttura scelta) async {
+    final a = _archivio;
+    if (a == null) return;
+    switch (scelta) {
+      case _Struttura.nuovaSessione:
+        if (_cartellaDi(v) case final c?) await _nuovaSessione(a, c);
+      case _Struttura.nuovaCartella:
+        await _nuovaCartella(_cartellaDi(v));
+      case _Struttura.duplica:
+        if (_creaVoce((a) => a.duplicaSessione(id: v.id)) case final errore?) _mostraErrore(errore);
+      case _Struttura.rinomina:
+        await chiediNomeVoce(
+          context,
+          titolo: 'Rinomina «${v.nome}»',
+          conferma: 'Rinomina',
+          iniziale: v.nome,
+          esegui: (nome) => _modificaDato(v, 'nome', nome),
+        );
+      case _Struttura.sposta:
+        await _spostaSessione(a, v);
+      case _Struttura.elimina:
+        await _elimina(v);
+    }
   }
 
   List<PopupMenuEntry<Object>> _vociAspetto(VoceAlbero v) {
@@ -801,18 +967,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceColore(
         key: const Key('menu:colore'),
         eredita: 'Eredita dalla cartella sopra',
+        height: _altezzaVoce,
         attuale: colore.locale ? colore.valore ?? '' : null,
         effettivo: colore.valore,
         valore: (scelta) => _Scelta(scelta.valore),
       ),
-      const PopupMenuItem(key: Key('menu:gruppo'), value: 'gruppo', child: Text('Gruppo...')),
-      const PopupMenuItem(key: Key('menu:area'), value: 'area', child: Text('Area di lavoro...')),
+      const PopupMenuItem(key: Key('menu:gruppo'), height: _altezzaVoce, value: 'gruppo', child: Text('Gruppo...')),
+      const PopupMenuItem(key: Key('menu:area'), height: _altezzaVoce, value: 'area', child: Text('Area di lavoro...')),
     ];
   }
 
-  /// Un `_Scelta` e' un colore gia' scelto, altrimenti e' il nome della proprieta' da chiedere.
-  Future<void> _cambiaDaMenu(VoceAlbero v, Object scelta) =>
-      scelta is _Scelta ? _modifica(v, 'colore', gia: scelta) : _modifica(v, scelta as String);
+  /// Un `_Scelta` e' un colore gia' scelto, una stringa il nome della proprieta' da chiedere.
+  Future<void> _cambiaDaMenu(VoceAlbero v, Object scelta) => switch (scelta) {
+    final _Struttura s => _cambiaStruttura(v, s),
+    final _Scelta colore => _modifica(v, 'colore', gia: colore),
+    _ => _modifica(v, scelta as String),
+  };
 
   /// Menu del tasto destro su una sessione.
   Future<void> _menuSessione(VoceAlbero v, Offset dove) async {
@@ -821,20 +991,31 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       context: context,
       position: RelativeRect.fromRect(dove & Size.zero, schermo),
       items: [
-        const PopupMenuItem(value: _Apertura.normale, child: Text('Connetti')),
+        const PopupMenuItem(height: _altezzaVoce, value: _Apertura.normale, child: Text('Connetti')),
         const PopupMenuItem(
           key: Key('menu:altre'),
+          height: _altezzaVoce,
           value: _Apertura.altre,
           child: Text('Connetti con altre credenziali...'),
         ),
         if (v.protocollo == 'SSH')
-          const PopupMenuItem(key: Key('menu:sftp'), value: _Apertura.file, child: Text('Apri SFTP')),
+          const PopupMenuItem(
+            key: Key('menu:sftp'),
+            height: _altezzaVoce,
+            value: _Apertura.file,
+            child: Text('Apri SFTP'),
+          ),
         if (_haPassi(v))
           const PopupMenuItem(
             key: Key('menu:senza-passi'),
+            height: _altezzaVoce,
             value: _Apertura.senzaPassi,
             child: Text('Connetti senza eseguire i passi'),
           ),
+        const PopupMenuDivider(),
+        for (final s in _Struttura.values)
+          if (s != _Struttura.nuovaCartella) _voceStruttura(s),
+        const PopupMenuDivider(),
         ..._vociAspetto(v),
       ],
     );
@@ -1621,11 +1802,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             _tastieraAllaScheda();
           };
     final cosa = a?.annullabile();
+    final eliminate = a?.cestino().length ?? 0;
     final recenti = [for (final p in _recenti) ..._voci.where((v) => v.percorso == p)];
     return [
       VoceMenu(
         'File',
         figli: [
+          VoceMenu(
+            _Struttura.nuovaSessione.testo,
+            id: 'nuova-sessione',
+            azione: a == null || _cartelle.isEmpty
+                ? null
+                : () => _nuovaSessione(a, _cartellaDi(_selezionata) ?? _cartelle.first),
+          ),
+          VoceMenu(_Struttura.nuovaCartella.testo, id: 'nuova-cartella', azione: _nuovaCartella),
           VoceMenu(
             'Importa',
             figli: [
@@ -1649,6 +1839,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               for (final v in recenti) VoceMenu(v.percorso, id: 'recente:${v.percorso}', azione: () => _apri(v)),
             ],
           ),
+          VoceMenu(
+            eliminate == 0 ? 'Cestino' : 'Cestino ($eliminate)...',
+            id: 'cestino',
+            azione: eliminate == 0 ? null : _apriCestino,
+          ),
           VoceMenu('Esci', azione: _esci),
         ],
       ),
@@ -1663,7 +1858,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: sulTerminale(t == null ? null : () => t.selezionaTutto?.call()),
           ),
           VoceMenu(
-            cosa == null ? 'Annulla modifica alle proprietà' : 'Annulla: $cosa',
+            cosa == null ? 'Annulla l\'ultima modifica all\'albero' : 'Annulla: $cosa',
             id: 'annulla',
             azione: a == null || cosa == null ? null : () => _annullaModifica(a),
           ),
@@ -2481,16 +2676,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  /// Annulla l'ultima modifica alle proprietà, propagazione compresa.
+  /// Annulla l'ultima modifica all'albero o alle proprietà, propagazione compresa.
   void _annullaModifica(Archivio a) {
     try {
       a.annulla();
       a.salvaLocale(percorso: widget.percorsoArchivio);
     } catch (e) {
-      _mostraErrore('$e');
+      _mostraErrore(testoErrore(e));
       return;
     }
-    setState(() => _rileggiVoci(a));
+    _rileggi();
   }
 
   void _mostraErrore(String testo) {
@@ -3139,14 +3334,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       return const Padding(
         padding: EdgeInsets.all(16),
         child: Text(
-          'Nessun archivio: importa le sessioni di Xshell da File › Importa.',
+          'Nessun archivio: importa le sessioni di Xshell da File › Importa, o comincia da File › Nuova cartella.',
           style: TextStyle(color: Osf.tenue),
         ),
       );
     }
     final voci = _visibili;
     final guide = _guide(voci);
-    return ListView.builder(
+    final elenco = ListView.builder(
       controller: _scorriAlbero,
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: voci.length,
@@ -3177,6 +3372,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           colore: tinte[_aspettoDi(v, 'colore')],
         );
       },
+    );
+    // Nello spazio vuoto; sulle righe vince il loro menu.
+    return GestureDetector(
+      key: const Key('sfondo-albero'),
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: (e) => _menuSfondo(e.globalPosition),
+      child: elenco,
     );
   }
 
@@ -3250,6 +3452,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Widget _rigaDato(VoceAlbero v, RigaRiepilogo r) {
     final d = r.dato!;
     final (String etichetta, Color colore, Color sfondo) = switch (d) {
+      _ when r.valore.isEmpty && !modificatoAMano(r) => ('non impostato', Osf.attenuato, Osf.rialzato),
+      _ when d.da == 'predefinito' => ('scritto nell\'app', Osf.attenuato, Osf.rialzato),
       _ when d.proprio => ('modificato a mano', Osf.sovrascritto, Osf.rialzato),
       _ when d.da == 'Xshell' => ('da Xshell', Osf.attenuato, Osf.rialzato),
       _ => ('dal ${d.da}', Osf.accento, Osf.bluSfondo),
@@ -3279,7 +3483,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 ),
                 const SizedBox(height: 4),
                 Etichetta(etichetta, key: Key('dato-origine:${d.campo}'), colore: colore, sfondo: sfondo),
-                if (d.proprio)
+                if (modificatoAMano(r))
                   Padding(
                     padding: const EdgeInsets.only(top: 3),
                     child: Text(
@@ -3725,6 +3929,19 @@ class _Scheda {
 
   /// Percorso della sessione nell'albero; segue i cambi di nome.
   String percorso;
+}
+
+/// Cio' che il tasto destro sull'albero fa a cartelle e sessioni.
+enum _Struttura {
+  nuovaSessione('Nuova sessione...'),
+  nuovaCartella('Nuova cartella...'),
+  duplica('Duplica'),
+  rinomina('Rinomina...'),
+  sposta('Sposta in...'),
+  elimina('Elimina...');
+
+  const _Struttura(this.testo);
+  final String testo;
 }
 
 class _Scelta {
