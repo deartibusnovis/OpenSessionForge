@@ -15,14 +15,15 @@ $Crittografia = [Windows.Security.Cryptography.CryptographicBuffer, Windows.Secu
 $Ritrovata = [Windows.Security.Credentials.KeyCredentialRetrievalResult, Windows.Security.Credentials, ContentType = WindowsRuntime]
 $Firmata = [Windows.Security.Credentials.KeyCredentialOperationResult, Windows.Security.Credentials, ContentType = WindowsRuntime]
 $TipoChiave = [Windows.Security.Credentials.KeyCredential, Windows.Security.Credentials, ContentType = WindowsRuntime]
-$Impronte = [Windows.Security.Cryptography.Core.HashAlgorithmProvider, Windows.Security.Cryptography.Core, ContentType = WindowsRuntime]
+$Protezione = [Windows.Security.Cryptography.DataProtection.DataProtectionProvider, Windows.Security.Cryptography.DataProtection, ContentType = WindowsRuntime]
+$TipoBuffer = [Windows.Storage.Streams.IBuffer, Windows.Storage.Streams, ContentType = WindowsRuntime]
 $Attestata = [Windows.Security.Credentials.KeyCredentialAttestationResult, Windows.Security.Credentials, ContentType = WindowsRuntime]
 
 $metodi = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
 $conEsito = $metodi | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
 $senzaEsito = $metodi | Where-Object { $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' } | Select-Object -First 1
 
-function Attendi($operazione, [Type]$tipo) { $conEsito.MakeGenericMethod($tipo).Invoke($null, @($operazione)).GetAwaiter().GetResult() }
+function Attendi($operazione, [Type]$tipo) { $conEsito.MakeGenericMethod($tipo).Invoke($null, [object[]]@($operazione.PSObject.BaseObject)).GetAwaiter().GetResult() }
 
 # PowerShell non converte da solo un IBuffer (System.__ComObject) nel tipo chiesto dal metodo: la
 # chiamata per riflessione si'. Senza oggetto chiama un metodo statico.
@@ -38,11 +39,13 @@ $nome = 'OpenSessionForge-prova'
 $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
 Write-Output "Windows: build $($v.CurrentBuild).$($v.UBR)"
 
-# Stesso passaggio di IBuffer della firma, ma senza Hello.
+# Stessi passaggi della firma (IBuffer in ingresso, attesa, IBuffer in uscita), ma senza Hello:
+# cifra e decifra un valore casuale con le API di Windows.
 $valore = $Crittografia::GenerateRandom(32)
-$sha = $Impronte::OpenAlgorithm('SHA256')
-$uno = Esadecimale (Chiama $Impronte 'HashData' $sha $valore)
-$due = Esadecimale (Chiama $Impronte 'HashData' $sha $valore)
+$cifrato = Attendi (Chiama $Protezione 'ProtectAsync' ($Protezione::new('LOCAL=user')) $valore) $TipoBuffer
+$chiaro = Attendi (Chiama $Protezione 'UnprotectAsync' ($Protezione::new()) $cifrato) $TipoBuffer
+$uno = Esadecimale $valore
+$due = Esadecimale $chiaro
 if ($uno.Length -ne 64 -or $uno -cne $due -or -not $TipoChiave.GetMethod('RequestSignAsync')) { throw 'Controllo dei buffer non riuscito' }
 Write-Output 'Controllo dei buffer: ok'
 
