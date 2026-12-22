@@ -93,7 +93,7 @@ class BloccoApp extends ChangeNotifier {
   /// Blocca subito: si apre con la password principale. Il vault si chiude.
   void conPrincipale(String? archivio) {
     if (_bloccata) return;
-    bloccaConPrincipale(archivio: archivio, chiave: chiave);
+    bloccaConPrincipale(archivio: archivio, chiavi: [chiave]);
     _blocca(archivio, conTemporanea: false);
   }
 
@@ -226,7 +226,7 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
   @override
   void initState() {
     super.initState();
-    _attendi(attesaSblocco(chiave: widget.chiave));
+    _attendi(attesaSblocco(chiavi: [widget.chiave]));
   }
 
   @override
@@ -249,6 +249,9 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
 
   Future<void> _prova() async {
     if (_inCorso || _attesa > 0 || _password.text.isEmpty) return;
+    // Gli errori fatti da un'altra scheda dello stesso gruppo contano anche qui.
+    final attesa = attesaSblocco(chiavi: [widget.chiave]);
+    if (attesa > 0) return setState(() => _attendi(attesa));
     setState(() {
       _inCorso = true;
       _errore = null;
@@ -258,12 +261,12 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
     try {
       final e = await sblocca(
         archivio: widget.archivio,
-        chiave: widget.chiave,
+        chiavi: [widget.chiave],
         password: password,
         riapriVault: widget.riapriVault,
       );
       if (!mounted) return;
-      if (e.riuscito) return widget.onSbloccato();
+      if (e.aperte.isNotEmpty) return widget.onSbloccato();
       setState(() {
         _errore = 'Password errata.';
         _attendi(e.attesa);
@@ -347,16 +350,18 @@ bool _esisteVault(String? archivio) {
   }
 }
 
-/// Chiede la password temporanea e registra il blocco `chiave`. Con il vault si puo' lasciare vuota:
-/// vale solo la principale. `null` se si annulla, altrimenti se c'e' una temporanea.
-Future<bool?> chiediBlocco(
+/// Chiede la password temporanea e registra i blocchi, tutti con la stessa. `chiavi` si legge alla
+/// conferma: nel frattempo una scheda puo' essersi chiusa o bloccata da sola. Con il vault la password
+/// si puo' lasciare vuota: vale solo la principale. `null` se si annulla.
+Future<({List<String> chiavi, bool conTemporanea})?> chiediBlocco(
   BuildContext context, {
-  required String chiave,
+  required List<String> Function() chiavi,
   required String cosa,
   required String? archivio,
 }) async {
   final conVault = _esisteVault(archivio);
   var conTemporanea = true;
+  var bloccate = const <String>[];
   final esito = await mostraFinestra(
     context,
     FinestraPrincipale(
@@ -372,6 +377,7 @@ Future<bool?> chiediBlocco(
       ],
       conferma: 'Blocca',
       controlla: (v) {
+        if (chiavi().isEmpty) return 'Non c\'è più nulla da bloccare.';
         if (conVault && v[0].isEmpty && v[1].isEmpty) return null;
         final minimo = minimoTemporanea();
         if (v[0].runes.length < minimo) return 'Servono almeno $minimo caratteri.';
@@ -379,13 +385,49 @@ Future<bool?> chiediBlocco(
       },
       esegui: (v) async {
         conTemporanea = v[0].isNotEmpty;
+        bloccate = chiavi();
         conTemporanea
-            ? await bloccaConTemporanea(chiave: chiave, password: v[0])
-            : bloccaConPrincipale(archivio: archivio, chiave: chiave);
+            ? await bloccaConTemporanea(chiavi: bloccate, password: v[0])
+            : bloccaConPrincipale(archivio: archivio, chiavi: bloccate);
       },
     ),
   );
-  return esito == UsoVault.usa ? conTemporanea : null;
+  return esito == UsoVault.usa ? (chiavi: bloccate, conTemporanea: conTemporanea) : null;
+}
+
+/// Chiede una password per sbloccare insieme le schede di un gruppo. Restituisce quelle aperte: con una
+/// temporanea solo quelle che hanno proprio quella, con la principale tutte.
+Future<List<String>> chiediSbloccoGruppo(
+  BuildContext context, {
+  required List<String> chiavi,
+  required String gruppo,
+  required String? archivio,
+}) async {
+  var aperte = const <String>[];
+  await mostraFinestra(
+    context,
+    FinestraPrincipale(
+      chiave: 'sblocca-gruppo',
+      titolo: 'Sblocca il gruppo «$gruppo»',
+      altezza: 270,
+      campi: [('sblocco:gruppo', _esisteVault(archivio) ? 'Password temporanea o principale' : 'Password temporanea')],
+      note: const ['Una scheda bloccata con una password sua resta bloccata, a meno di usare quella principale.'],
+      conferma: 'Sblocca',
+      controlla: (v) {
+        if (v[0].isEmpty) return 'Scrivi la password.';
+        final attesa = attesaSblocco(chiavi: chiavi);
+        return attesa > 0 ? 'Riprova tra ${(attesa / 1000).ceil()} s.' : null;
+      },
+      esegui: (v) async {
+        final e = await sblocca(archivio: archivio, chiavi: chiavi, password: v[0], riapriVault: false);
+        aperte = e.aperte;
+        if (aperte.isEmpty) {
+          throw ['Password errata.', if (e.attesa > 0) 'Riprova tra ${(e.attesa / 1000).ceil()} s.'].join(' ');
+        }
+      },
+    ),
+  );
+  return aperte;
 }
 
 /// Sceglie il tempo di inattività di una cartella o sessione: `valore` null = eredita, '' = mai.

@@ -3382,11 +3382,11 @@ fn wire__crate__api__blocco__attesa_sblocco_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_chiave = <String>::sse_decode(&mut deserializer);
+            let api_chiavi = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok =
-                    Result::<_, ()>::Ok(crate::api::blocco::attesa_sblocco(api_chiave))?;
+                    Result::<_, ()>::Ok(crate::api::blocco::attesa_sblocco(api_chiavi))?;
                 Ok(output_ok)
             })())
         },
@@ -3445,12 +3445,12 @@ fn wire__crate__api__blocco__blocca_con_principale_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
-            let api_chiave = <String>::sse_decode(&mut deserializer);
+            let api_chiavi = <Vec<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                 (move || {
                     let output_ok =
-                        crate::api::blocco::blocca_con_principale(api_archivio, api_chiave)?;
+                        crate::api::blocco::blocca_con_principale(api_archivio, api_chiavi)?;
                     Ok(output_ok)
                 })(),
             )
@@ -3479,14 +3479,14 @@ fn wire__crate__api__blocco__blocca_con_temporanea_impl(
             };
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
-            let api_chiave = <String>::sse_decode(&mut deserializer);
+            let api_chiavi = <Vec<String>>::sse_decode(&mut deserializer);
             let api_password = <String>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
                     (move || {
                         let output_ok =
-                            crate::api::blocco::blocca_con_temporanea(api_chiave, api_password)?;
+                            crate::api::blocco::blocca_con_temporanea(api_chiavi, api_password)?;
                         Ok(output_ok)
                     })(),
                 )
@@ -4491,7 +4491,7 @@ fn wire__crate__api__blocco__sblocca_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
-            let api_chiave = <String>::sse_decode(&mut deserializer);
+            let api_chiavi = <Vec<String>>::sse_decode(&mut deserializer);
             let api_password = <String>::sse_decode(&mut deserializer);
             let api_riapri_vault = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -4500,7 +4500,7 @@ fn wire__crate__api__blocco__sblocca_impl(
                     (move || {
                         let output_ok = crate::api::blocco::sblocca(
                             api_archivio,
-                            api_chiave,
+                            api_chiavi,
                             api_password,
                             api_riapri_vault,
                         )?;
@@ -5124,10 +5124,10 @@ impl SseDecode for crate::api::terminale::DomandaSsh {
 impl SseDecode for crate::api::blocco::EsitoSblocco {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_riuscito = <bool>::sse_decode(deserializer);
+        let mut var_aperte = <Vec<String>>::sse_decode(deserializer);
         let mut var_attesa = <u32>::sse_decode(deserializer);
         return crate::api::blocco::EsitoSblocco {
-            riuscito: var_riuscito,
+            aperte: var_aperte,
             attesa: var_attesa,
         };
     }
@@ -6377,7 +6377,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::terminale::DomandaSsh>
 impl flutter_rust_bridge::IntoDart for crate::api::blocco::EsitoSblocco {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.riuscito.into_into_dart().into_dart(),
+            self.aperte.into_into_dart().into_dart(),
             self.attesa.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -7177,7 +7177,7 @@ impl SseEncode for crate::api::terminale::DomandaSsh {
 impl SseEncode for crate::api::blocco::EsitoSblocco {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <bool>::sse_encode(self.riuscito, serializer);
+        <Vec<String>>::sse_encode(self.aperte, serializer);
         <u32>::sse_encode(self.attesa, serializer);
     }
 }

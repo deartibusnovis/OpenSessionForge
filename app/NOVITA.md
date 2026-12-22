@@ -1,3 +1,8 @@
+## 0.1.26 · 2026-12-22
+
+- «Blocca gruppo» nel tasto destro sull'etichetta di un gruppo: una sola password temporanea copre tutte le sue schede. «Sblocca gruppo» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda.
+- Una scheda già bloccata tiene la sua password. Quella principale apre sempre tutto.
+
 ## 0.1.24 · 2026-12-22
 
 - Un riquadro si sposta trascinandone la barra del titolo, come una scheda: al centro di un altro riquadro i due si scambiano, su un bordo lo divide. «Blocca schede» ferma anche questo.
