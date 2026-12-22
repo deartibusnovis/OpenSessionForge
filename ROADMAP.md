@@ -14,6 +14,29 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 | 5 · Qualifica | Audit indipendente, test di durata e importazione su copie locali delle sessioni | Rendiconto completo, nessuna perdita silenziosa e nessun rilievo critico o alto aperto |
 | 6 · Migrazione facoltativa | Uso parallelo con Xshell per un periodo proposto di 60 giorni | Tutti i requisiti necessari superati, nessun blocco irrisolto e decisione esplicita del responsabile |
 
+## Versione Linux
+
+Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia le condizioni delle fasi. Stato verificato nel codice il 22 dicembre 2026.
+
+**Base disponibile.** Flutter e Rust compilano già per Linux, dove l'app gira solo per sviluppo e prove: import, albero, vault, terminale SSH e desktop RDP contro server di laboratorio, su schermo virtuale X11 (Xvfb). Archivio e vault hanno già un percorso Linux (`~/.config/opensessionforge/`). La CI prova su Ubuntu i crate Rust, non l'app.
+
+**Prima versione**, senza registrazione video RDP e senza aggiornamento con un clic:
+
+| Attività | Situazione attuale | Condizione per avanzare |
+|---|---|---|
+| Pacchetto installabile | Nessuno. Mancano anche icona e voce di menu, e la finestra si intitola ancora `osf_app` | Installazione, avvio dal menu e rimozione su una macchina pulita, senza toccare i dati dell'utente |
+| Schermo intero (R11) | Il comando nativo esiste solo nel runner Windows: su Linux la sessione riempie la finestra | Entrata e uscita su X11 e Wayland |
+| Blocco insieme al sistema (R04, R15) | Il vault si chiude con il blocco dello schermo solo su Windows | Il vault si chiude anche al blocco dello schermo Linux |
+| CI | L'app si compila e si prova solo su Windows | Compilazione e prove dell'app su Linux a ogni PR |
+| Prove su un desktop vero | Mai eseguite | Scorciatoie, appunti, tastiera italiana e scala dello schermo verificati su X11 e Wayland |
+
+**In seguito:**
+
+- Registrazione video RDP (R14): oggi usa il codificatore H.264 di Windows (Media Foundation), e su Linux il menu indica «solo Windows». Per Linux ne va scelto uno, verificando licenza e disponibilità.
+- Aggiornamento con un clic (R19): il codice prevede già la piattaforma `linux-x64`, ma si pubblica solo lo zip Windows. La sostituzione della cartella dell'app non vale per un pacchetto installato dal sistema, quindi dipende dal formato scelto.
+
+**Decisione aperta:** la distribuzione di riferimento, da cui dipende il formato del pacchetto (per esempio AppImage, `.deb` o `.rpm`).
+
 ## Primo esperimento ripetibile
 
 Preparare una cartella di laboratorio con due sessioni fittizie, un override di porta e un profilo senza segreti. Eseguire il caso R02, ripetere l'importazione, confrontare i file sorgente e registrare il risultato. Estendere poi a nomi duplicati in cartelle diverse e a campi sconosciuti.
