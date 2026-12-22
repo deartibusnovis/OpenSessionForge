@@ -10,7 +10,7 @@ icacls C:\osf-diag /grant '*S-1-5-32-545:(OI)(CI)M' | Out-Null
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' osf -Force -Value 'cmd /c echo pronto > C:\osf-diag\%USERNAME%.txt' | Out-Null
 Set-Location rdp
 $ErrorActionPreference = 'Continue'
-foreach ($n in 1..4) {
+foreach ($n in 1..8) {
     $casuali = New-Object byte[] 16
     [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($casuali)
     $password = 'Lab-' + [BitConverter]::ToString($casuali).Replace('-', '').ToLower()

@@ -19,3 +19,15 @@ jobs:
           channel: stable
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
         working-directory: app
+  sessioni:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: cargo build --example diagnosi
+        working-directory: rdp
+      - run: powershell -ExecutionPolicy Bypass -File app\tool\diagnosi.ps1
