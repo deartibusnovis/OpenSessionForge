@@ -412,6 +412,17 @@ fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
     }
 }
 
+macro_rules! diag {
+    ($($t:tt)*) => {{
+        use std::io::Write as _;
+        let r = format!($($t)*);
+        eprintln!("{r}");
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open("C:\\osf-diag\\log.txt") {
+            let _ = writeln!(f, "{r}");
+        }
+    }};
+}
+
 fn ciclo(
     risultato: ConnectionResult,
     mut framed: Incorniciato,
@@ -428,9 +439,27 @@ fn ciclo(
     let mut visto = false;
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
+    let (mut giri, mut pdu, mut byte, mut lento, mut battito) = (0u32, 0u32, 0usize, 0f32, Instant::now());
+    diag!("inizio ciclo");
     loop {
         let mut uscite = VecDeque::new();
-        match framed.read_pdu() {
+        giri += 1;
+        if battito.elapsed() > Duration::from_secs(3) {
+            battito = Instant::now();
+            diag!("  {:6.1} giri {giri} pdu {pdu} byte {byte} lettura piu' lenta {lento:.2} cambiato {cambiato}", inizio.elapsed().as_secs_f32());
+            (giri, pdu, byte, lento) = (0, 0, 0, 0.0);
+        }
+        let q = Instant::now();
+        let letto = framed.read_pdu();
+        lento = lento.max(q.elapsed().as_secs_f32());
+        if let Ok((_, d)) = &letto {
+            pdu += 1;
+            byte += d.len();
+        }
+        if let Err(e) = &letto && !matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) {
+            diag!("  {:6.1} errore di lettura {e:?}", inizio.elapsed().as_secs_f32());
+        }
+        match letto {
             Ok((azione, dati)) => uscite.extend(
                 attivo
                     .process(&mut immagine, azione, &dati, framed.last_read_at())
@@ -474,7 +503,7 @@ fn ciclo(
                     }
                 }
                 Ok(Comando::Fotogramma) => cambiato = true,
-                Ok(Comando::Ridimensiona(d)) => risoluzione.chiedi(d),
+                Ok(Comando::Ridimensiona(d)) => { diag!("  {:6.1} comando {}x{}", inizio.elapsed().as_secs_f32(), d.larghezza, d.altezza); risoluzione.chiedi(d) }
                 Ok(Comando::TieniRisoluzione(si)) => risoluzione.ferma = si,
                 Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
                     for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
@@ -517,7 +546,7 @@ fn ciclo(
         let ora = attivo.display_control_capabilities().is_some();
         if ora != visto {
             visto = ora;
-            eprintln!("  {:6.1} canale {ora}", inizio.elapsed().as_secs_f32());
+            diag!("  {:6.1} canale {ora}", inizio.elapsed().as_secs_f32());
         }
         if let Some(d) = risoluzione.da_inviare((immagine.width(), immagine.height()), Instant::now())
             // `None` finche' il server non apre il canale: la richiesta resta in attesa.
@@ -525,7 +554,7 @@ fn ciclo(
         {
             uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
             risoluzione.inviata(d, Instant::now());
-            eprintln!("  {:6.1} chiesta {}x{} tentativo {} immagine {}x{}", inizio.elapsed().as_secs_f32(), d.larghezza, d.altezza, risoluzione.tentativi, immagine.width(), immagine.height());
+            diag!("  {:6.1} chiesta {}x{} tentativo {} immagine {}x{}", inizio.elapsed().as_secs_f32(), d.larghezza, d.altezza, risoluzione.tentativi, immagine.width(), immagine.height());
         }
         while let Some(u) = uscite.pop_front() {
             match u {
@@ -534,7 +563,7 @@ fn ciclo(
                 ActiveStageOutput::DeactivateAll => {
                     let (nuova, altre) = riattiva(&riattivazione, &mut attivo, &mut framed)?;
                     immagine = nuova;
-                    eprintln!("  {:6.1} riattivata {}x{}", inizio.elapsed().as_secs_f32(), immagine.width(), immagine.height());
+                    diag!("  {:6.1} riattivata {}x{}", inizio.elapsed().as_secs_f32(), immagine.width(), immagine.height());
                     uscite.extend(altre);
                     cambiato = false;
                     risoluzione.riattivata();

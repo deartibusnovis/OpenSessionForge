@@ -43,6 +43,7 @@ while ($true) {
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' osf-appunti -Force -Value `
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $cartella\ciclo.ps1" | Out-Null
 
+New-Item -ItemType Directory -Force C:\osf-diag | Out-Null
 $dir = Join-Path $env:RUNNER_TEMP 'video-rdp'
 New-Item -ItemType Directory -Force $dir | Out-Null
 flutter test integration_test/video_rdp_test.dart -d windows `
@@ -52,7 +53,8 @@ flutter test integration_test/video_rdp_test.dart -d windows `
 $esito = $LASTEXITCODE
 Write-Output "Diario del desktop remoto, ora $(Get-Date -Format HH:mm:ss):"
 if (Test-Path $diario) { Get-Content $diario } else { Write-Output 'mai avviato' }
-if ($esito) { exit $esito }
+Get-Content C:\osf-diag\log.txt
+exit $esito
 
 # Rilegge i file con il decodificatore di Windows.
 Set-Location ..\video
