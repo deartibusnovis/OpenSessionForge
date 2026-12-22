@@ -162,6 +162,10 @@ abstract class Archivio implements RustOpaqueInterface {
 
   List<String> rapporto();
 
+  /// Rinomina un'area di lavoro nelle cartelle e sessioni che vi si aprono. Non salva.
+  /// Restituisce quante ne ha cambiate.
+  int rinominaArea({required String vecchio, required String nuovo});
+
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
   String salvaLocale({String? percorso});
 

@@ -6,7 +6,7 @@ use flutter_rust_bridge::frb;
 use osf_core::albero::{
     host_completo, Portata, Variazione, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
 };
-use osf_core::dati::Campo;
+use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte, unione};
@@ -680,6 +680,22 @@ impl Archivio {
         p.salva(&file).map_err(|e| anyhow!("{e}"))
     }
 
+    /// Rinomina un'area di lavoro nelle cartelle e sessioni che vi si aprono. Non salva.
+    /// Restituisce quante ne ha cambiate.
+    #[frb(sync)]
+    pub fn rinomina_area(&mut self, vecchio: String, nuovo: String) -> Result<u32> {
+        dati::controlla_valore(Proprieta::Area, &Valore::Testo(nuovo.clone()))
+            .map_err(|e| anyhow!(e))?;
+        let n = self
+            .albero
+            .sostituisci_testo(Proprieta::Area, &vecchio, &nuovo);
+        if n > 0 {
+            // Annullare riporterebbe nell'albero il nome vecchio dell'area.
+            self.annullabile = None;
+        }
+        Ok(n as u32)
+    }
+
     /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
     /// `cartella` o dalla cartella importata) senza segreti. Non tocca i profili gia' compilati
     /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
@@ -904,6 +920,7 @@ impl Archivio {
             "appunti" => Proprieta::Appunti,
             "colore" => Proprieta::Colore,
             "gruppo" => Proprieta::Gruppo,
+            "area" => Proprieta::Area,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -995,6 +1012,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Appunti => "appunti",
         Proprieta::Colore => "colore",
         Proprieta::Gruppo => "gruppo",
+        Proprieta::Area => "area",
     }
 }
 

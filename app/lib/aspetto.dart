@@ -18,7 +18,7 @@ const tinte = {
   'rosa': Color(0xFFF778BA),
 };
 
-/// Lunghezza massima del nome di un gruppo o di una scheda, come nel core.
+/// Lunghezza massima del nome di un gruppo, di un'area o di una scheda, come nel core.
 const nomeMax = 40;
 
 /// Le schede con quelle dello stesso gruppo una accanto all'altra: ogni gruppo sta dove si trova la
@@ -103,7 +103,7 @@ Future<SceltaAspetto?> scegliGruppo(
   required List<String> noti,
 }) => showDialog<SceltaAspetto>(
   context: context,
-  builder: (_) => _FinestraNome(
+  builder: (_) => FinestraNome(
     chiave: 'scegli-gruppo',
     titolo: titolo,
     etichetta: 'Nome del gruppo',
@@ -120,7 +120,7 @@ Future<SceltaAspetto?> scegliGruppo(
 Future<SceltaAspetto?> chiediNome(BuildContext context, {required String attuale, required String sessione}) =>
     showDialog<SceltaAspetto>(
       context: context,
-      builder: (_) => _FinestraNome(
+      builder: (_) => FinestraNome(
         chiave: 'nome-scheda',
         titolo: 'Nome della scheda',
         etichetta: 'Nome',
@@ -130,8 +130,10 @@ Future<SceltaAspetto?> chiediNome(BuildContext context, {required String attuale
       ),
     );
 
-class _FinestraNome extends StatefulWidget {
-  const _FinestraNome({
+/// Un nome da scrivere, o da scegliere tra quelli `noti` e le `azioni`.
+class FinestraNome extends StatefulWidget {
+  const FinestraNome({
+    super.key,
     required this.chiave,
     required this.titolo,
     required this.etichetta,
@@ -148,10 +150,10 @@ class _FinestraNome extends StatefulWidget {
   final List<({String chiave, String testo, String? valore})> azioni;
 
   @override
-  State<_FinestraNome> createState() => _FinestraNomeState();
+  State<FinestraNome> createState() => FinestraNomeState();
 }
 
-class _FinestraNomeState extends State<_FinestraNome> {
+class FinestraNomeState extends State<FinestraNome> {
   late final _campo = TextEditingController(text: widget.iniziale)
     ..selection = TextSelection(baseOffset: 0, extentOffset: widget.iniziale.length);
 

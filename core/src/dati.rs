@@ -80,19 +80,19 @@ pub const COLORI: [&str; 8] = [
     "rosso", "arancio", "giallo", "verde", "turchese", "blu", "viola", "rosa",
 ];
 
-/// Lunghezza massima del nome di un gruppo, in caratteri.
-pub const GRUPPO_MAX: usize = 40;
+/// Lunghezza massima del nome di un gruppo o di un'area, in caratteri.
+pub const NOME_MAX: usize = 40;
 
 /// Come [`controlla`], per il valore di una proprieta' ereditabile.
 pub fn controlla_valore(p: Proprieta, v: &Valore) -> Result<(), String> {
     let motivo = match (p, v) {
         (Proprieta::Colore, Valore::Testo(t)) if COLORI.contains(&t.as_str()) => return Ok(()),
         (Proprieta::Colore, _) => format!("Colore sconosciuto. Scegli fra: {}.", COLORI.join(", ")),
-        (Proprieta::Gruppo, Valore::Testo(t)) if t.trim().is_empty() => "Il nome del gruppo è vuoto.".to_owned(),
-        (Proprieta::Gruppo, Valore::Testo(t))
-            if t.trim() != t || t.chars().count() > GRUPPO_MAX || t.chars().any(char::is_control) =>
-        {
-            format!("Il nome del gruppo può avere al massimo {GRUPPO_MAX} caratteri, senza spazi ai lati.")
+        (Proprieta::Gruppo | Proprieta::Area, Valore::Testo(t)) => {
+            if !t.is_empty() && t.trim() == t && t.chars().count() <= NOME_MAX && !t.chars().any(char::is_control) {
+                return Ok(());
+            }
+            format!("Il nome può avere da 1 a {NOME_MAX} caratteri, senza spazi ai lati.")
         }
         _ => return Ok(()),
     };

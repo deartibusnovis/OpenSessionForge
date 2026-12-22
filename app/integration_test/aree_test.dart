@@ -1,0 +1,181 @@
+// Aree di lavoro (R13): selettore, schede nascoste ma vive, cartelle collegate, disposizioni ricordate.
+// Nessun server: le sessioni sintetiche puntano a host inesistenti, le schede restano aperte.
+// Esecuzione dalla cartella app/: flutter test integration_test/aree_test.dart -d linux (o windows).
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/terminale.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-aree-');
+  final archivio = '${tmp.path}${Platform.pathSeparator}archivio.json';
+  final ui = File('${tmp.path}${Platform.pathSeparator}ui.json');
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  const linux = 'Azienda/Linux/Produzione';
+  const windows = 'Azienda/Windows';
+
+  Future<void> attendi(WidgetTester t) async {
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> tocca(WidgetTester t, String chiave) async {
+    final f = find.byKey(Key(chiave));
+    await t.ensureVisible(f);
+    await t.pumpAndSettle();
+    await t.tap(f);
+    await attendi(t);
+  }
+
+  Future<void> menu(WidgetTester t, List<String> voci) async {
+    for (final v in voci) {
+      await tocca(t, 'menu:$v');
+    }
+  }
+
+  Future<void> destro(WidgetTester t, String chiave, String voce) async {
+    await t.tap(find.byKey(Key(chiave)), buttons: kSecondaryMouseButton);
+    await attendi(t);
+    await tocca(t, voce);
+  }
+
+  Future<void> scrivi(WidgetTester t, String nome) async {
+    await t.enterText(find.byKey(const Key('campo-nome')), nome);
+    await t.pump();
+    await tocca(t, 'conferma-nome');
+  }
+
+  Future<void> apri(WidgetTester t, String percorso) async {
+    await t.tap(find.byKey(Key('nodo:$percorso')));
+    await attendi(t);
+    await tocca(t, 'apri:$percorso');
+  }
+
+  List<String> conPrefisso(WidgetTester t, String prefisso) => [
+    for (final w in t.widgetList(find.byWidgetPredicate((w) => '${w.key}'.startsWith("[<'$prefisso:"))))
+      '${w.key}'.split("'")[1].substring(prefisso.length + 1),
+  ];
+  List<String> schede(WidgetTester t) => conPrefisso(t, 'scheda');
+  List<String> aree(WidgetTester t) => conPrefisso(t, 'area');
+
+  /// Titoli delle sessioni che si vedono in un riquadro.
+  Set<String> visibili(WidgetTester t) => conPrefisso(t, 'intero').toSet();
+
+  Set<State> pagine(WidgetTester t) =>
+      t.stateList<State<PaginaTerminale>>(find.byType(PaginaTerminale, skipOffstage: false)).toSet();
+
+  Map<String, dynamic> salvato() => jsonDecode(ui.readAsStringSync()) as Map<String, dynamic>;
+
+  testWidgets('aree di lavoro: schede, cartelle collegate e disposizioni', (t) async {
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    await menu(t, ['File', 'Importa', 'importa-sessioni']);
+    await tocca(t, 'conferma-import');
+    for (final n in ['Azienda', 'Azienda/Linux', linux, windows]) {
+      await t.tap(find.byKey(Key('nodo:$n')));
+      await attendi(t);
+    }
+
+    // Senza aree il selettore non c'e'.
+    await apri(t, '$linux/host-a');
+    await apri(t, '$linux/host-b');
+    expect(aree(t), isEmpty);
+    await menu(t, ['Visualizza', 'Griglia']);
+    expect(visibili(t), {'host-a', 'host-b'});
+    final aperte = pagine(t);
+
+    // Un'area nuova parte vuota; le sessioni dell'altra restano vive ma senza tastiera.
+    await menu(t, ['Visualizza', 'aree', 'nuova-area']);
+    await scrivi(t, 'Casa');
+    expect(aree(t), ['Principale', 'Casa']);
+    expect(schede(t), isEmpty);
+    expect(visibili(t), isEmpty);
+    expect(find.byKey(const Key('togli-vuoto')), findsNothing);
+    expect(pagine(t), aperte);
+    for (final p in aperte) {
+      expect(FocusScope.of(p.context).hasFocus, isFalse, reason: 'i tasti non devono finire in una sessione nascosta');
+    }
+
+    // Una cartella collegata a un'area: le sue sessioni si aprono li', le altre dove ci si trova.
+    await apri(t, '$linux/host-a');
+    expect(schede(t), ['host-a (2)']);
+    await destro(t, 'nodo:$windows', 'menu:area');
+    await scrivi(t, 'Lavoro');
+    await tocca(t, 'applica');
+    expect(aree(t), ['Principale', 'Casa', 'Lavoro']);
+    expect((jsonDecode(File(archivio).readAsStringSync()) as Map)['versione'], 6);
+    await apri(t, '$windows/srv-ssh');
+    expect(schede(t), ['srv-ssh']);
+    expect(salvato()['areaAttiva'], 'Lavoro');
+
+    // Ogni area ritrova i suoi riquadri.
+    await tocca(t, 'area:Principale');
+    expect(schede(t), ['host-a', 'host-b']);
+    expect(visibili(t), {'host-a', 'host-b'});
+    await tocca(t, 'area:Casa');
+    expect(visibili(t), {'host-a (2)'});
+
+    // Spostare una scheda, dal menu e trascinandola, non tocca la sua sessione.
+    final tutte = pagine(t);
+    await tocca(t, 'area:Principale');
+    await destro(t, 'scheda:host-b', 'scheda-menu:area');
+    await tocca(t, 'noto:Casa');
+    expect(schede(t), ['host-a']);
+    final g = await t.startGesture(
+      t.getCenter(find.byKey(const Key('trascina:host-a'))),
+      kind: PointerDeviceKind.mouse,
+    );
+    await g.moveBy(const Offset(12, 0));
+    await t.pump();
+    await g.moveTo(t.getCenter(find.byKey(const Key('area:Casa'))));
+    await t.pump();
+    await g.up();
+    await attendi(t);
+    expect(schede(t), isEmpty);
+    await tocca(t, 'area:Casa');
+    expect(schede(t), ['host-a (2)', 'host-b', 'host-a']);
+    expect(pagine(t), tutte);
+
+    // Rinominata, l'area resta collegata alla cartella; collegata, non si elimina.
+    await destro(t, 'area:Lavoro', 'area-menu:rinomina');
+    await scrivi(t, 'Casa');
+    expect(aree(t), ['Principale', 'Casa', 'Lavoro'], reason: 'nome gia\' preso');
+    await destro(t, 'area:Lavoro', 'area-menu:rinomina');
+    await scrivi(t, 'Ufficio');
+    expect(aree(t), ['Principale', 'Casa', 'Ufficio']);
+    final json = File(archivio).readAsStringSync();
+    expect((json.contains('"Ufficio"'), json.contains('"Lavoro"')), (true, false));
+    await destro(t, 'area:Ufficio', 'area-menu:elimina');
+    expect(aree(t), contains('Ufficio'));
+
+    // Eliminata, le sue schede passano alla prima che resta.
+    await destro(t, 'area:Principale', 'area-menu:elimina');
+    expect(aree(t), ['Casa', 'Ufficio']);
+    await menu(t, ['Visualizza', 'Griglia']);
+    expect(visibili(t), {'host-a (2)', 'host-b', 'host-a'});
+    await tocca(t, 'area:Ufficio');
+    await menu(t, ['Visualizza', 'aree', 'area:Casa']);
+    expect(schede(t), hasLength(3));
+
+    // Al riavvio tornano le aree, l'ultima vista e la disposizione di ognuna.
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await attendi(t);
+    expect(aree(t), ['Casa', 'Ufficio']);
+    expect(schede(t), isEmpty);
+    await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
+    expect(visibili(t), hasLength(3));
+    expect(salvato()['areaAttiva'], 'Casa');
+  });
+}
