@@ -893,6 +893,8 @@ impl Archivio {
             "timeout" => Proprieta::Timeout,
             "gateway" => Proprieta::Gateway,
             "suffisso DNS" => Proprieta::SuffissoDns,
+            "colore" => Proprieta::Colore,
+            "gruppo" => Proprieta::Gruppo,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -978,6 +980,8 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Timeout => "timeout",
         Proprieta::Gateway => "gateway",
         Proprieta::SuffissoDns => "suffisso DNS",
+        Proprieta::Colore => "colore",
+        Proprieta::Gruppo => "gruppo",
     }
 }
 

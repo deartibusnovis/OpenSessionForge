@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::albero::Nodo;
+use crate::albero::{Nodo, Proprieta, Valore};
 use crate::profili::{Profilo, utente_cifrato};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +73,30 @@ pub fn controlla_nome(v: &str) -> Result<(), String> {
         return Ok(());
     };
     Err(motivo.to_owned())
+}
+
+/// Colori ammessi per le schede. Si salva il nome: le tinte le sceglie l'interfaccia, leggibili sul suo tema.
+pub const COLORI: [&str; 8] = [
+    "rosso", "arancio", "giallo", "verde", "turchese", "blu", "viola", "rosa",
+];
+
+/// Lunghezza massima del nome di un gruppo, in caratteri.
+pub const GRUPPO_MAX: usize = 40;
+
+/// Come [`controlla`], per il valore di una proprieta' ereditabile.
+pub fn controlla_valore(p: Proprieta, v: &Valore) -> Result<(), String> {
+    let motivo = match (p, v) {
+        (Proprieta::Colore, Valore::Testo(t)) if COLORI.contains(&t.as_str()) => return Ok(()),
+        (Proprieta::Colore, _) => format!("Colore sconosciuto. Scegli fra: {}.", COLORI.join(", ")),
+        (Proprieta::Gruppo, Valore::Testo(t)) if t.trim().is_empty() => "Il nome del gruppo è vuoto.".to_owned(),
+        (Proprieta::Gruppo, Valore::Testo(t))
+            if t.trim() != t || t.chars().count() > GRUPPO_MAX || t.chars().any(char::is_control) =>
+        {
+            format!("Il nome del gruppo può avere al massimo {GRUPPO_MAX} caratteri, senza spazi ai lati.")
+        }
+        _ => return Ok(()),
+    };
+    Err(motivo)
 }
 
 impl Nodo {

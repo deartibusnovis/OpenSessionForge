@@ -30,15 +30,21 @@ pub enum Proprieta {
     /// Suffisso DNS aggiunto ai nomi host corti (senza punto), tipicamente impostato su una
     /// cartella: Xshell non lo salva, lo prende dalla configurazione di rete del PC.
     SuffissoDns,
+    /// Colore con cui riconoscere le schede della sessione (R13): uno dei nomi in [`dati::COLORI`].
+    Colore,
+    /// Gruppo in cui stanno le schede della sessione (R13).
+    Gruppo,
 }
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 5] = [
+    pub const TUTTE: [Proprieta; 7] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
         Self::Gateway,
         Self::SuffissoDns,
+        Self::Colore,
+        Self::Gruppo,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
@@ -620,6 +626,9 @@ impl Albero {
                         nodo: nodo.clone(),
                         proprieta: *proprieta,
                     });
+                }
+                if let Impostazione::Fissa(v) = impostazione {
+                    dati::controlla_valore(*proprieta, v).map_err(Errore::NonValido)?;
                 }
                 match impostazione {
                     Impostazione::Eredita => n.proprieta.remove(proprieta),
