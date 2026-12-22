@@ -22,8 +22,8 @@ su una sessione reimportata si perdono. Le modifiche alle proprietà si salvano 
 
 Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH o RDP. Al primo collegamento
 l'app mostra l'impronta della chiave host (SSH) o del certificato (RDP) e chiede di fidarsi; l'impronta si
-salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere. Le
-password e la passphrase si chiedono alla connessione e non si salvano (il vault arriva dopo la 0.1). Per RDP un
+salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere.
+Password e passphrase si chiedono alla connessione e non si salvano (il vault arriva dopo la 0.1). Per RDP un
 utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è attivo di default.
 
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
