@@ -4,6 +4,15 @@
 - Il file è in chiaro: dopo l'importazione eliminalo con il pulsante. Finché esiste, «Segreti salvati» lo ricorda. Il vault non cambia.
 - Riepilogo e Proprietà dicono da dove arriva la password: Dashlane, vault di OSF o chiesta a ogni connessione. A vault chiuso dicono che va aperto per saperlo.
 
+## 0.1.31 · 2026-12-22
+
+- Dall'elenco si creano, duplicano, rinominano, spostano ed eliminano le sessioni, con il tasto destro. Anche le cartelle si creano, rinominano ed eliminano. Si può cominciare senza importare nulla, da File › Nuova cartella.
+- «Elimina» chiede conferma e manda nel Cestino (in File), da dove si ripristina con i suoi valori. Una scheda aperta resta collegata.
+- Svuotando il Cestino spariscono anche le password del vault che erano solo di quelle sessioni: per questo chiede il vault aperto. Quelle dei profili restano.
+- Reimportando da Xshell le sessioni eliminate non tornano da sole: l'anteprima le elenca e scegli tu quali riportare. I file di Xshell non cambiano.
+- «Sposta in» mostra prima quali valori ereditati cambiano. Una copia non ha le password salvate per l'originale.
+- Dopo la prima eliminazione l'archivio passa a un formato che le versioni precedenti non aprono.
+
 ## 0.1.30 · 2026-12-22
 
 - Windows Hello riapre il vault con volto, impronta o PIN. Spunta «Poi riapri con Windows Hello» quando scrivi la password principale: Hello chiede subito una conferma, poi basta lui finché non chiudi l'app. A ogni avvio la password principale serve ancora una volta.

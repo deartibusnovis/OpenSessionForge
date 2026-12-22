@@ -38,6 +38,8 @@ Il modulo Rust `esterni/` legge le password da altri gestori dietro l'interfacci
 
 Host, utente e descrizione scritti nell'app stanno in `Nodo::propri`, separati dal file Xshell importato, che resta com'era. Nome e protocollo si cambiano sul nodo: l'identificatore non dipende dal nome, quindi segreti e reimport ritrovano la sessione. Un utente proprio diverso da quello del profilo sposta la password dal profilo alla sessione (`Nodo::password_propria`). Con almeno un dato proprio l'archivio è in versione 3; prima di ogni passaggio di versione resta una copia (`archivio.v1.json`, `archivio.v2.json`).
 
+Un nodo sta nell'albero o nel cestino (`core/src/cestino.rs`), mai in entrambi, e conserva l'identificatore: ripristinandolo ritrova i suoi segreti. Svuotando il cestino resta l'elenco `tolti`, identificatore e percorso di ciò che arrivava da Xshell, perché un reimport non lo riporti senza chiederlo. I nodi creati nell'app hanno il prefisso `osf-`, che un import non può produrre. I segreti si tolgono dal vault prima di svuotare; a vault chiuso non si svuota.
+
 ## Passi dopo il login (R10)
 
 Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole e limiti sono in [accesso/README.md](accesso/README.md).

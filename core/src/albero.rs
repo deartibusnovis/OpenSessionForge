@@ -13,6 +13,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::cestino::Eliminato;
 use crate::dati::{self, Campo, DatiPropri};
 use crate::passi::{ErrorePassi, ListaPassi};
 use crate::xsh::Sezione;
@@ -356,7 +357,11 @@ fn controlla_passi(nodo: &Id, tipo: &Tipo, i: &Impostazione<ListaPassi>) -> Resu
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Albero {
-    nodi: BTreeMap<Id, Nodo>,
+    pub(crate) nodi: BTreeMap<Id, Nodo>,
+    /// Cio' che l'utente ha eliminato e puo' ripristinare (modulo `cestino`).
+    pub(crate) cestino: BTreeMap<Id, Eliminato>,
+    /// Percorsi importati eliminati per sempre: un reimport li elenca invece di riportarli.
+    pub(crate) tolti: BTreeMap<Id, String>,
 }
 
 impl Albero {
@@ -372,6 +377,7 @@ impl Albero {
             self.richiedi_cartella(g)?;
         }
         controlla_passi(&nodo.id, &nodo.tipo, &nodo.passi)?;
+        self.tolti.remove(&nodo.id);
         self.nodi.insert(nodo.id.clone(), nodo);
         Ok(())
     }
@@ -508,10 +514,11 @@ impl Albero {
     }
 
     /// Sostituisce il testo `vecchio` con `nuovo` nelle impostazioni locali di `p` (rinomina di
-    /// un profilo). Restituisce il numero di nodi modificati.
+    /// un profilo), anche nel cestino. Restituisce il numero di nodi modificati.
     pub fn sostituisci_testo(&mut self, p: Proprieta, vecchio: &str, nuovo: &str) -> usize {
         let mut n = 0;
-        for nodo in self.nodi.values_mut() {
+        let eliminati = self.cestino.values_mut().map(|e| &mut e.nodo);
+        for nodo in self.nodi.values_mut().chain(eliminati) {
             if let Some(Impostazione::Fissa(Valore::Testo(t))) = nodo.proprieta.get_mut(&p)
                 && t == vecchio
             {
@@ -594,7 +601,7 @@ impl Albero {
     /// Un segreto appartiene al suo passo: lo stesso identificatore non puo' stare in due posti.
     pub fn verifica_passi(&self) -> Result<(), Errore> {
         let mut visti = BTreeSet::new();
-        for n in self.nodi.values() {
+        for n in self.nodi.values().chain(self.cestino.values().map(|e| &e.nodo)) {
             if let Impostazione::Fissa(l) = &n.passi {
                 for p in &l.passi {
                     if !visti.insert(&p.id) {
@@ -708,6 +715,7 @@ impl Albero {
                         destinazione: destinazione.clone(),
                     });
                 }
+                self.controlla_libero(Some(destinazione), &self.nodo(nodo)?.nome, nodo)?;
                 let n = self.nodi.get_mut(nodo).expect("verificato sopra");
                 n.genitore = Some(destinazione.clone());
                 n.revisione += 1;
@@ -719,16 +727,7 @@ impl Albero {
             }
             Modifica::Rinomina { nodo, nome } => {
                 dati::controlla_nome(nome).map_err(Errore::NonValido)?;
-                let genitore = &self.nodo(nodo)?.genitore;
-                let occupato = self
-                    .nodi
-                    .values()
-                    .any(|n| n.id != *nodo && n.genitore == *genitore && n.nome.to_lowercase() == nome.to_lowercase());
-                if occupato {
-                    return Err(Errore::NonValido(format!(
-                        "Qui c'è già un elemento che si chiama «{nome}»."
-                    )));
-                }
+                self.controlla_libero(self.nodo(nodo)?.genitore.as_deref(), nome, nodo)?;
                 let n = self.nodi.get_mut(nodo).expect("verificato sopra");
                 n.nome = nome.clone();
                 n.revisione += 1;

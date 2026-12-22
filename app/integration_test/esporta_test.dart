@@ -199,5 +199,10 @@ void main() {
     await tocca(t, 'esporta:elimina');
     expect(senza.existsSync(), isFalse);
     expect(File('${tmp.path}${sep}esportazioni.txt').existsSync(), isFalse);
+
+    // Una sessione nel cestino ha ancora la sua password nel vault, ma non si esporta.
+    final a = Archivio.caricaLocale(percorso: archivio)!..elimina(id: d.sessione);
+    a.salvaLocale(percorso: archivio);
+    expect([for (final v in vociEsportabili(archivio: archivio)) v.nome], ['Q']);
   });
 }
