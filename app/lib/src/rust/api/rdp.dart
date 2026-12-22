@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `appunti`, `consegna`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
+// These functions are ignored because they are not marked as `pub`: `applica`, `appunti`, `consegna`, `da_applicare`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Uscita`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
@@ -34,9 +34,14 @@ abstract class DesktopRdp implements RustOpaqueInterface {
 
   Future<void> chiudi();
 
-  /// Connette (TLS con impronta fissata) e avvia la sessione.
-  static Future<DesktopRdp> connetti({required ParametriRdp p, required int larghezza, required int altezza}) =>
-      RustLib.instance.api.crateApiRdpDesktopRdpConnetti(p: p, larghezza: larghezza, altezza: altezza);
+  /// Connette (TLS con impronta fissata) e avvia la sessione. Misure in pixel fisici, `scala` in
+  /// percentuale: l'ingrandimento di testi e icone dello schermo locale.
+  static Future<DesktopRdp> connetti({
+    required ParametriRdp p,
+    required int larghezza,
+    required int altezza,
+    required int scala,
+  }) => RustLib.instance.api.crateApiRdpDesktopRdpConnetti(p: p, larghezza: larghezza, altezza: altezza, scala: scala);
 
   /// Completa il file. Sincrona, perche' serve anche mentre l'app si chiude.
   void fermaVideo();
@@ -50,6 +55,10 @@ abstract class DesktopRdp implements RustOpaqueInterface {
   void offriAppunti();
 
   void pulsante({required bool destro, required bool premuto});
+
+  /// Chiede al server un'altra risoluzione senza riconnettersi; se non la supporta non cambia nulla.
+  /// Durante un video la richiesta aspetta che finisca.
+  void ridimensiona({required int larghezza, required int altezza, required int scala});
 
   /// Risposta a `appunti_richiesti`; `None` se il testo non c'e' piu'. A scheda bloccata e' un rifiuto:
   /// la richiesta puo' essere partita un attimo prima.

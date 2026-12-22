@@ -93,6 +93,10 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   String _stato = 'Non connesso';
   bool _connessione = false;
 
+  /// Area del desktop in pixel fisici e scala dello schermo in percentuale: la risoluzione da avere.
+  ({int larghezza, int altezza, int scala}) _misura = (larghezza: 1280, altezza: 800, scala: 100);
+  Timer? _attesaMisura;
+
   /// Quando il riquadro diventa attivo la tastiera va al desktop, anche se si e' collegato mentre
   /// era attivo un altro.
   @override
@@ -159,6 +163,12 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   void _videoInterrotto(String motivo) {
     if (!mounted) return;
     widget.registratore?.registrazione.value = null;
+    try {
+      // Finito il video vale la risoluzione chiesta nel frattempo.
+      _remoto?.fermaVideo();
+    } catch (_) {
+      // Il motivo e' gia' noto.
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Registrazione interrotta: $motivo')));
   }
 
@@ -209,6 +219,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       _stato = 'Connessione...';
     });
     try {
+      final chiesta = _misura;
       final d = await DesktopRdp.connetti(
         p: ParametriRdp(
           host: _host.text.trim(),
@@ -221,8 +232,9 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           vault: vault,
           appunti: widget.dati?.appunti ?? 'due versi',
         ),
-        larghezza: 1280,
-        altezza: 800,
+        larghezza: chiesta.larghezza,
+        altezza: chiesta.altezza,
+        scala: chiesta.scala,
       );
       if (_chiusa) d.blocca(si: true);
       final appunti = AppuntiCondivisi(
@@ -268,6 +280,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         widget.connessa?.value = true;
         _stato = 'Connesso a ${_host.text}';
       });
+      if (_misura != chiesta) _chiediMisura();
       if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _focus.requestFocus();
       _aggiornaAttiva();
       return null;
@@ -278,6 +291,24 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
       if (mounted) setState(() => _connessione = false);
     }
   }
+
+  /// L'area e' cambiata: il server lo sa quando ci si ferma. Una finestra ridotta a icona non conta.
+  void _aggiornaMisura(Size area, double densita) {
+    final fisica = area * densita;
+    if (!fisica.isFinite || fisica.shortestSide < 50) return;
+    final nuova = (
+      larghezza: fisica.width.floor().clamp(0, 8192),
+      altezza: fisica.height.floor().clamp(0, 8192),
+      scala: (densita * 100).round(),
+    );
+    if (nuova == _misura) return;
+    _misura = nuova;
+    _attesaMisura?.cancel();
+    _attesaMisura = Timer(const Duration(milliseconds: 300), _chiediMisura);
+  }
+
+  void _chiediMisura() =>
+      _remoto?.ridimensiona(larghezza: _misura.larghezza, altezza: _misura.altezza, scala: _misura.scala);
 
   /// Forma del puntatore remoto: freccia locale, nascosto o immagine disegnata sopra il desktop.
   void _aggiornaPuntatore(PuntatoreRdp p) {
@@ -356,6 +387,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   void dispose() {
     widget.chiusa?.removeListener(_applicaBlocco);
     _finestra.dispose();
+    _attesaMisura?.cancel();
     _flusso?.cancel();
     // Chiudendo la sessione Rust completa anche il video.
     _remoto?.chiudi();
@@ -377,9 +409,28 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     );
   }
 
-  Widget _desktop() {
+  Widget _desktop(Size area, double densita) {
     final img = _immagine;
     if (img == null) return const Center(child: CircularProgressIndicator());
+    // Alla misura del riquadro (larghezza pari, quindi fino a due pixel in meno) ogni pixel remoto
+    // ne occupa uno dello schermo; altrimenti il desktop si scala.
+    final fisica = area * densita;
+    final esatta = (fisica.width - img.width).abs() < 2 && (fisica.height - img.height).abs() < 2;
+    if (!esatta) return Center(child: _immagineRemota(img, FilterQuality.medium));
+    return Align(
+      alignment: Alignment.topLeft,
+      child: OverflowBox(
+        alignment: Alignment.topLeft,
+        minWidth: 0,
+        minHeight: 0,
+        maxWidth: img.width / densita,
+        maxHeight: img.height / densita,
+        child: _immagineRemota(img, FilterQuality.none),
+      ),
+    );
+  }
+
+  Widget _immagineRemota(ui.Image img, FilterQuality qualita) {
     // FittedBox scala il desktop; il Listener riceve le coordinate gia' nello spazio remoto.
     return FittedBox(
       child: SizedBox(
@@ -408,7 +459,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
             child: Stack(
               clipBehavior: Clip.hardEdge,
               children: [
-                RawImage(key: const Key('rdp-immagine'), image: img),
+                RawImage(key: const Key('rdp-immagine'), image: img, filterQuality: qualita),
                 if (_forma != null && _mouse != null)
                   Positioned(
                     left: _mouse!.dx - _puntoAttivo.dx,
@@ -427,6 +478,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
 
   @override
   Widget build(BuildContext context) {
+    final densita = MediaQuery.devicePixelRatioOf(context);
     return Scaffold(
       appBar: testataPagina(
         context,
@@ -445,50 +497,60 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
           ],
         ],
       ),
-      body: _remoto == null && widget.dati != null
-          ? Align(
-              alignment: Alignment.topRight,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextButton(
-                    key: const Key('altre-credenziali'),
-                    onPressed: _connessione ? null : () => _avviaDaAlbero(altre: true),
-                    child: const Text('Altre credenziali'),
-                  ),
-                  TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
-                ],
-              ),
-            )
-          : _remoto == null
-          ? Padding(
-              padding: const EdgeInsets.all(8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.end,
-                children: [
-                  _campo(_host, 'host', larghezza: 200),
-                  _campo(_porta, 'porta', larghezza: 70),
-                  _campo(_impronta, 'impronta certificato', larghezza: 420),
-                  _campo(_utente, 'utente', larghezza: 120),
-                  _campo(_password, 'password', segreto: true),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Checkbox(value: _nla, onChanged: (v) => setState(() => _nla = v ?? false)),
-                      const Text('NLA'),
-                    ],
-                  ),
-                  FilledButton(
-                    key: const Key('connetti-rdp'),
-                    onPressed: _connessione ? null : _connetti,
-                    child: const Text('Connetti'),
-                  ),
-                ],
-              ),
-            )
-          : Focus(focusNode: _focus, onKeyEvent: _tasto, child: _desktop()),
+      body: LayoutBuilder(
+        key: const Key('rdp-area'),
+        builder: (context, vincoli) {
+          _aggiornaMisura(vincoli.biggest, densita);
+          return _corpo(vincoli.biggest, densita);
+        },
+      ),
     );
+  }
+
+  Widget _corpo(Size area, double densita) {
+    return _remoto == null && widget.dati != null
+        ? Align(
+            alignment: Alignment.topRight,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextButton(
+                  key: const Key('altre-credenziali'),
+                  onPressed: _connessione ? null : () => _avviaDaAlbero(altre: true),
+                  child: const Text('Altre credenziali'),
+                ),
+                TextButton(onPressed: _connessione ? null : _avviaDaAlbero, child: const Text('Connetti')),
+              ],
+            ),
+          )
+        : _remoto == null
+        ? Padding(
+            padding: const EdgeInsets.all(8),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                _campo(_host, 'host', larghezza: 200),
+                _campo(_porta, 'porta', larghezza: 70),
+                _campo(_impronta, 'impronta certificato', larghezza: 420),
+                _campo(_utente, 'utente', larghezza: 120),
+                _campo(_password, 'password', segreto: true),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(value: _nla, onChanged: (v) => setState(() => _nla = v ?? false)),
+                    const Text('NLA'),
+                  ],
+                ),
+                FilledButton(
+                  key: const Key('connetti-rdp'),
+                  onPressed: _connessione ? null : _connetti,
+                  child: const Text('Connetti'),
+                ),
+              ],
+            ),
+          )
+        : Focus(focusNode: _focus, onKeyEvent: _tasto, child: _desktop(area, densita));
   }
 }

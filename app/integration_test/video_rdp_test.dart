@@ -55,6 +55,7 @@ void main() {
           ),
           larghezza: 1280,
           altezza: 800,
+          scala: 100,
         );
         await d.chiudi();
       } catch (e) {
@@ -65,25 +66,58 @@ void main() {
 
       final registratore = ComandiRegistrazione();
       final chiusa = ValueNotifier(false);
+      final misura = ValueNotifier(const Size(1000, 700));
+      Size remoto() {
+        final img = t.widget<RawImage>(find.byKey(const Key('rdp-immagine'))).image!;
+        return Size(img.width.toDouble(), img.height.toDouble());
+      }
+
       await t.pumpWidget(
         MaterialApp(
-          home: PaginaDesktopRdp(registratore: registratore, chiusa: chiusa),
+          // Lo spazio del desktop ha i pixel chiesti anche se la finestra di prova e' piu' piccola.
+          home: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: 0,
+            minHeight: 0,
+            maxWidth: double.infinity,
+            maxHeight: double.infinity,
+            child: ValueListenableBuilder(
+              valueListenable: misura,
+              builder: (_, m, pagina) => SizedBox(
+                width: m.width / t.view.devicePixelRatio,
+                height: m.height / t.view.devicePixelRatio + kToolbarHeight,
+                child: pagina,
+              ),
+              child: PaginaDesktopRdp(registratore: registratore, chiusa: chiusa),
+            ),
+          ),
         ),
       );
       await t.enterText(find.byKey(const Key('rdp:impronta certificato')), impronta);
       await t.tap(find.byKey(const Key('connetti-rdp')));
       await attendi(t, () => find.byKey(const Key('rdp-immagine')).evaluate().isNotEmpty, 'primo fotogramma');
 
+      // Il desktop nasce alla misura del riquadro e la segue senza riconnettersi.
+      expect(remoto(), const Size(1000, 700));
+      misura.value = const Size(1280, 800);
+      await attendi(t, () => remoto() == misura.value, 'risoluzione nuova', secondi: 120);
+
       // Primo video durante l'accesso, mentre lo schermo cambia; si ferma a mano.
       const primo = '$cartella/a-mano.mp4';
       await registratore.registra!(primo);
       expect(registratore.registrazione.value, primo);
+      // Il video ha una sola risoluzione: il cambio aspetta la fine.
+      misura.value = const Size(1100, 700);
       await t.pump(const Duration(seconds: 1));
       for (var i = 0; i < 80; i++) {
         await t.pump(const Duration(milliseconds: 100));
       }
       expect(registratore.fermaRegistrazione!(), isTrue);
       expect(registratore.registrazione.value, isNull);
+      expect(remoto(), const Size(1280, 800));
+      await attendi(t, () => remoto() == misura.value, 'risoluzione rinviata', secondi: 60);
+      misura.value = const Size(1280, 800);
+      await attendi(t, () => remoto() == misura.value, 'risoluzione di prima', secondi: 60);
 
       // Secondo video a schermo probabilmente fermo: il file nasce comunque con l'immagine attuale e
       // lo completa la disconnessione.

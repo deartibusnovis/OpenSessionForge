@@ -8,8 +8,8 @@ use anyhow::{anyhow, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER};
 use osf_rdp::{
-    Appunti, CredenzialiRdp, DestinazioneRdp, EventoRdp, Ingresso, Puntatore, Schermata,
-    SessioneRdp,
+    Appunti, CredenzialiRdp, DestinazioneRdp, Dimensioni, EventoRdp, Ingresso, Puntatore,
+    Schermata, SessioneRdp,
 };
 #[cfg(any(windows, test))]
 use osf_video::Codificatore;
@@ -96,6 +96,8 @@ struct Uscita {
     video: Option<RegistrazioneVideo>,
     /// Dimensioni dell'ultimo fotogramma: il video nasce con quelle.
     dimensioni: Option<(usize, usize)>,
+    /// Risoluzione chiesta durante un video, che ne ha una sola: vale appena il video finisce.
+    rinviata: Option<Dimensioni>,
     finita: bool,
 }
 
@@ -224,6 +226,16 @@ fn ferma(uscita: &Mutex<Uscita>) -> Result<()> {
     }
 }
 
+/// La risoluzione da chiedere adesso; con un video in corso la mette da parte.
+fn da_applicare(uscita: &Mutex<Uscita>, d: Dimensioni) -> Option<Dimensioni> {
+    let mut u = uscita.lock().expect("mutex");
+    if u.video.is_some() {
+        u.rinviata = Some(d);
+        return None;
+    }
+    Some(d)
+}
+
 #[cfg(any(windows, test))]
 fn avvia_video<C: Codificatore>(uscita: &Arc<Mutex<Uscita>>, file: String) -> Result<()> {
     // Resti di una registrazione interrotta da sola: il motivo e' gia' stato mostrato.
@@ -268,8 +280,14 @@ pub struct DesktopRdp {
 }
 
 impl DesktopRdp {
-    /// Connette (TLS con impronta fissata) e avvia la sessione.
-    pub fn connetti(p: ParametriRdp, larghezza: u16, altezza: u16) -> Result<DesktopRdp> {
+    /// Connette (TLS con impronta fissata) e avvia la sessione. Misure in pixel fisici, `scala` in
+    /// percentuale: l'ingrandimento di testi e icone dello schermo locale.
+    pub fn connetti(
+        p: ParametriRdp,
+        larghezza: u16,
+        altezza: u16,
+        scala: u16,
+    ) -> Result<DesktopRdp> {
         let password = match p.vault {
             Some(v) => v.password("RDP", &p.host, p.porta)?.esponi().to_owned(),
             None => p.password,
@@ -293,10 +311,9 @@ impl DesktopRdp {
         };
         let uscita = Arc::new(Mutex::new(Uscita::default()));
         let u = uscita.clone();
-        let sessione = osf_rdp::avvia(&dest, &cred, larghezza, altezza, appunti, move |e| {
-            evento(&u, e)
-        })
-        .map_err(|e| anyhow!("{e}"))?;
+        let dimensioni = Dimensioni::nuove(larghezza, altezza, scala);
+        let sessione = osf_rdp::avvia(&dest, &cred, dimensioni, appunti, move |e| evento(&u, e))
+            .map_err(|e| anyhow!("{e}"))?;
         Ok(DesktopRdp {
             sessione: Mutex::new(Some(sessione)),
             bloccato: AtomicBool::new(false),
@@ -315,6 +332,22 @@ impl DesktopRdp {
         }
         u.sink = Some(sink);
         Ok(())
+    }
+
+    /// Chiede al server un'altra risoluzione senza riconnettersi; se non la supporta non cambia nulla.
+    /// Durante un video la richiesta aspetta che finisca.
+    #[frb(sync)]
+    pub fn ridimensiona(&self, larghezza: u16, altezza: u16, scala: u16) {
+        let d = Dimensioni::nuove(larghezza, altezza, scala);
+        if let Some(d) = da_applicare(&self.uscita, d) {
+            self.applica(d);
+        }
+    }
+
+    fn applica(&self, d: Dimensioni) {
+        if let Some(s) = self.sessione.lock().expect("mutex").as_ref() {
+            s.ridimensiona(d);
+        }
     }
 
     /// Con `si` tastiera, mouse e appunti non arrivano piu' al desktop remoto; immagini e video continuano.
@@ -437,7 +470,12 @@ impl DesktopRdp {
     /// Completa il file. Sincrona, perche' serve anche mentre l'app si chiude.
     #[frb(sync)]
     pub fn ferma_video(&self) -> Result<()> {
-        ferma(&self.uscita)
+        let esito = ferma(&self.uscita);
+        let rinviata = self.uscita.lock().expect("mutex").rinviata.take();
+        if let Some(d) = rinviata {
+            self.applica(d);
+        }
+        esito
     }
 
     pub fn chiudi(&self) -> Result<()> {
@@ -501,6 +539,22 @@ mod tests {
         let ultimo = u.lock().unwrap().in_attesa.pop().unwrap();
         assert!(ultimo.chiuso && ultimo.video_interrotto.is_none());
         assert!(avvia_video::<Finto>(&u, nome()).is_err(), "sessione finita");
+    }
+
+    #[test]
+    fn la_risoluzione_non_cambia_durante_un_video() {
+        let file = std::env::temp_dir().join(format!("osf-bridge-misura-{}", std::process::id()));
+        let u = Arc::new(Mutex::new(Uscita::default()));
+        let d = |l| Dimensioni::nuove(l, 600, 100);
+        assert_eq!(da_applicare(&u, d(800)), Some(d(800)));
+        evento(&u, immagine(1));
+        avvia_video::<Finto>(&u, file.to_string_lossy().into_owned()).unwrap();
+        evento(&u, immagine(2));
+        assert_eq!(da_applicare(&u, d(900)), None);
+        assert_eq!(da_applicare(&u, d(1000)), None);
+        ferma(&u).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(u.lock().unwrap().rinviata.take(), Some(d(1000)), "l'ultima");
     }
 
     #[test]

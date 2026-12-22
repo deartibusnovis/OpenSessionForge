@@ -7,7 +7,7 @@ description = "OpenSessionForge: RDP dietro un'interfaccia propria (spike R06, I
 publish = false
 
 [dependencies]
-ironrdp = { version = "0.19", features = ["connector", "session", "graphics", "input", "cliprdr"] }
+ironrdp = { version = "0.19", features = ["connector", "session", "graphics", "input", "cliprdr", "displaycontrol", "dvc"] }
 ironrdp-blocking = "0.14"
 ironrdp-core = "0.3"
 ironrdp-pdu = "0.12"

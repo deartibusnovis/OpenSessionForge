@@ -1,3 +1,9 @@
+## 0.1.20 · 2026-12-22
+
+- Il desktop RDP ha la risoluzione del suo riquadro, non più 1280×800 ingrandito. La segue quando ridimensioni la finestra, sposti un divisore o passi a schermo intero, senza riconnettersi.
+- La scala di Windows (125%, 150%...) arriva al server: testi e icone restano leggibili sugli schermi ad alta densità.
+- Durante una registrazione video la risoluzione resta ferma e si adegua alla fine. Se il server non permette il cambio, l'immagine si scala come prima.
+
 ## 0.1.19 · 2026-12-22
 
 - Host, utente e descrizione compaiono in cima alle proprietà della sessione con la loro origine: da Xshell, dal profilo o «modificato a mano». In questo caso vedi anche il valore sostituito e puoi ripristinarlo.

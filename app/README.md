@@ -143,8 +143,19 @@ schede resta unica, e quelle visibili hanno il bordo blu.
 - L'ultima disposizione con almeno due sessioni si salva in `ui.json` (percorsi e proporzioni, nessun segreto).
   «Riapri ultima disposizione» la ricostruisce, usa le schede già aperte e collega le altre; l'avvio non apre nulla da solo.
 
-Limiti: il desktop RDP è fisso a 1280×800 e viene solo scalato. Di R11 manca la scelta fra divisori della griglia
-indipendenti per riga o per colonna (oggi per riga).
+Limite: di R11 manca la scelta fra divisori della griglia indipendenti per riga o per colonna (oggi per riga).
+
+## Risoluzione del desktop RDP (0.1.20)
+
+- Il desktop si apre con i pixel del suo riquadro e li segue a sessione aperta, 0,3 secondi dopo che ci si ferma
+  (canale Display Control, MS-RDPEDISP). La larghezza è sempre pari; ogni lato sta fra 200 e 8192 pixel.
+- Con la risoluzione giusta ogni pixel remoto ne occupa uno dello schermo, quindi il testo è nitido.
+- La scala dello schermo locale arriva al server alla connessione e a ogni cambio; xrdp la ignora.
+- Una scheda nascosta o una finestra ridotta a icona conserva la risoluzione.
+- Durante un video la richiesta aspetta la fine della registrazione. Un video avviato mentre il cambio è ancora in
+  corso può interrompersi per la risoluzione cambiata: basta riavviarlo.
+- Un server senza Display Control, o con il ridimensionamento spento, tiene la risoluzione iniziale e l'immagine si
+  scala.
 
 ## Colori e gruppi (0.1.15)
 

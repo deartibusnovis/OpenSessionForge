@@ -8,6 +8,7 @@
 
 mod appunti;
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -17,13 +18,18 @@ use std::time::{Duration, Instant};
 
 use ironrdp::cliprdr::CliprdrClient;
 use ironrdp::cliprdr::pdu::ClipboardFormatId;
-use ironrdp::connector::{self, ConnectionResult, Credentials};
+use ironrdp::connector::connection_activation::{ConnectionActivationFactory, ConnectionActivationState};
+use ironrdp::connector::{self, ConnectionResult, Credentials, Sequence as _};
+use ironrdp::displaycontrol::client::DisplayControlClient;
+use ironrdp::dvc::DrdynvcClient;
 use ironrdp::input::{Database, MouseButton, MousePosition, Operation, Scancode, WheelRotations};
 use ironrdp::pdu::gcc::{ConnectionType, KeyboardType};
 use ironrdp::pdu::rdp::capability_sets::MajorPlatformType;
 use ironrdp::session::image::DecodedImage;
-use ironrdp::session::{ActiveStageBuilder, ActiveStageOutput};
+use ironrdp::session::{ActiveStage, ActiveStageBuilder, ActiveStageOutput};
+use ironrdp_pdu::Action;
 use ironrdp_pdu::rdp::client_info::{PerformanceFlags, TimezoneInfo};
+use ironrdp_pdu::rdp::headers::{ShareControlPdu, ShareDataPdu};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
@@ -83,6 +89,26 @@ pub struct Schermata {
     pub rgba: Vec<u8>,
 }
 
+/// Dimensioni del desktop remoto in pixel, gia' nei limiti del protocollo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Dimensioni {
+    larghezza: u16,
+    altezza: u16,
+    scala: u16,
+}
+
+impl Dimensioni {
+    /// Riporta i valori nei limiti di MS-RDPEDISP: lati fra 200 e 8192, larghezza pari.
+    /// `scala` e' l'ingrandimento di testi e icone in percentuale, fra 100 e 500.
+    pub fn nuove(larghezza: u16, altezza: u16, scala: u16) -> Self {
+        Self {
+            larghezza: larghezza.clamp(200, 8192) & !1,
+            altezza: altezza.clamp(200, 8192),
+            scala: scala.clamp(100, 500),
+        }
+    }
+}
+
 /// Forma del puntatore remoto, da disegnare sul client al posto del cursore locale.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Puntatore {
@@ -114,7 +140,7 @@ pub fn cattura(
     altezza: u16,
     assestamento: Duration,
 ) -> Result<Schermata, ErroreRdp> {
-    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza, Appunti::Spenti)?;
+    let (risultato, mut framed) = connetti(dest, cred, Dimensioni::nuove(larghezza, altezza, 100), Appunti::Spenti)?;
     let (mut attivo, mut immagine) = fase_attiva(risultato);
 
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
@@ -156,12 +182,16 @@ pub fn cattura(
     })
 }
 
-fn fase_attiva(risultato: ConnectionResult) -> (ironrdp::session::ActiveStage, DecodedImage) {
-    let immagine = DecodedImage::new(
+fn immagine_vuota(d: connector::DesktopSize) -> DecodedImage {
+    DecodedImage::new(
         ironrdp_graphics::image_processing::PixelFormat::RgbA32,
-        risultato.desktop_size.width,
-        risultato.desktop_size.height,
-    );
+        d.width,
+        d.height,
+    )
+}
+
+fn fase_attiva(risultato: ConnectionResult) -> (ActiveStage, DecodedImage) {
+    let immagine = immagine_vuota(risultato.desktop_size);
     let attivo = ActiveStageBuilder {
         static_channels: risultato.static_channels,
         user_channel_id: risultato.user_channel_id,
@@ -213,6 +243,7 @@ enum Comando {
     OffriAppunti,
     RispondiAppunti(Option<Testo>),
     Fotogramma,
+    Ridimensiona(Dimensioni),
     Chiudi,
 }
 
@@ -224,6 +255,12 @@ pub struct SessioneRdp {
 
 /// Intervallo minimo tra due fotogrammi consegnati (circa 15 al secondo).
 const INTERVALLO_FOTOGRAMMI: Duration = Duration::from_millis(66);
+
+/// Attesa massima fra una richiesta di risoluzione e la successiva, se il server non risponde.
+const ATTESA_RISOLUZIONE: Duration = Duration::from_secs(3);
+
+/// Tempo concesso al server per riattivare la sessione dopo averla sospesa.
+const ATTESA_RIATTIVAZIONE: Duration = Duration::from_secs(10);
 
 /// Evento consegnato dalla sessione.
 pub enum EventoRdp {
@@ -243,12 +280,11 @@ pub enum EventoRdp {
 pub fn avvia(
     dest: &DestinazioneRdp,
     cred: &CredenzialiRdp,
-    larghezza: u16,
-    altezza: u16,
+    dimensioni: Dimensioni,
     appunti: Appunti,
     mut su_evento: impl FnMut(EventoRdp) -> bool + Send + 'static,
 ) -> Result<SessioneRdp, ErroreRdp> {
-    let (risultato, mut framed) = connetti(dest, cred, larghezza, altezza, appunti)?;
+    let (risultato, mut framed) = connetti(dest, cred, dimensioni, appunti)?;
     framed
         .get_inner_mut()
         .0
@@ -258,7 +294,7 @@ pub fn avvia(
     let filo = thread::Builder::new()
         .name("osf-rdp".into())
         .spawn(move || {
-            let esito = ciclo(risultato, framed, ricevi, &mut su_evento);
+            let esito = ciclo(risultato, framed, dimensioni, ricevi, &mut su_evento);
             su_evento(EventoRdp::Fine(esito.clone().err()));
             esito
         })
@@ -297,6 +333,12 @@ impl SessioneRdp {
     /// Chiede di riconsegnare il desktop intero anche se non cambia (inizio di una registrazione).
     pub fn richiedi_fotogramma(&self) {
         let _ = self.comandi.send(Comando::Fotogramma);
+    }
+
+    /// Chiede al server un'altra risoluzione, senza riconnettersi. Vale l'ultima richiesta; un server
+    /// che non la supporta la ignora, e i fotogrammi continuano con le dimensioni di prima.
+    pub fn ridimensiona(&self, dimensioni: Dimensioni) {
+        let _ = self.comandi.send(Comando::Ridimensiona(dimensioni));
     }
 
     /// Chiude la sessione e attende la fine del thread; restituisce l'eventuale errore di sessione.
@@ -364,16 +406,20 @@ fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
 fn ciclo(
     risultato: ConnectionResult,
     mut framed: Incorniciato,
+    mut attuali: Dimensioni,
     comandi: mpsc::Receiver<Comando>,
     su_evento: &mut impl FnMut(EventoRdp) -> bool,
 ) -> Result<(), ErroreRdp> {
     let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
+    let riattivazione = risultato.activation_factory.clone();
     let (mut attivo, mut immagine) = fase_attiva(risultato);
+    let mut volute = None;
+    let mut richiesta: Option<Instant> = None;
     let mut stato_input = Database::new();
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
     loop {
-        let mut uscite = Vec::new();
+        let mut uscite = VecDeque::new();
         match framed.read_pdu() {
             Ok((azione, dati)) => uscite.extend(
                 attivo
@@ -410,12 +456,13 @@ fn ciclo(
                 Ok(Comando::RispondiAppunti(testo)) => {
                     if let Some(c) = attivo.get_svc_processor_mut::<CliprdrClient>() {
                         let m = c.submit_format_data(appunti::risposta(testo)).map_err(|e| p(&e))?;
-                        uscite.push(ActiveStageOutput::ResponseFrame(
+                        uscite.push_back(ActiveStageOutput::ResponseFrame(
                             attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
                         ));
                     }
                 }
                 Ok(Comando::Fotogramma) => cambiato = true,
+                Ok(Comando::Ridimensiona(d)) => volute = Some(d),
                 Ok(Comando::Chiudi) | Err(mpsc::TryRecvError::Disconnected) => {
                     for u in attivo.graceful_shutdown().map_err(|e| p(&e))? {
                         if let ActiveStageOutput::ResponseFrame(f) = u {
@@ -449,14 +496,34 @@ fn ciclo(
                 }
             }
             .map_err(|e| p(&e))?;
-            uscite.push(ActiveStageOutput::ResponseFrame(
+            uscite.push_back(ActiveStageOutput::ResponseFrame(
                 attivo.process_svc_processor_messages(m).map_err(|e| p(&e))?,
             ));
         }
-        for u in uscite {
+        if let Some(d) = volute
+            && richiesta.is_none_or(|q| q.elapsed() > ATTESA_RISOLUZIONE)
+        {
+            if d == attuali {
+                volute = None;
+            } else if let Some(f) =
+                // `None` finche' il server non apre il canale: la richiesta resta in attesa.
+                attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
+            {
+                uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
+                (volute, attuali, richiesta) = (None, d, Some(Instant::now()));
+            }
+        }
+        while let Some(u) = uscite.pop_front() {
             match u {
                 ActiveStageOutput::ResponseFrame(f) => framed.write_all(&f).map_err(|e| p(&e))?,
                 ActiveStageOutput::GraphicsUpdate(_) => cambiato = true,
+                ActiveStageOutput::DeactivateAll => {
+                    let (nuova, altre) = riattiva(&riattivazione, &mut attivo, &mut framed)?;
+                    immagine = nuova;
+                    uscite.extend(altre);
+                    cambiato = false;
+                    richiesta = None;
+                }
                 ActiveStageOutput::Terminate(_) => return Ok(()),
                 ActiveStageOutput::PointerDefault => {
                     if !su_evento(EventoRdp::Puntatore(Puntatore::Predefinito)) {
@@ -498,8 +565,128 @@ fn ciclo(
     }
 }
 
+/// Il server ha sospeso la sessione, di solito per cambiare risoluzione: rinegozia le capacita'
+/// (MS-RDPBCGR 1.3.1.3). Restituisce l'immagine vuota con le nuove dimensioni e cio' che resta da
+/// inviare: le risposte ai canali arrivati nel frattempo e la richiesta di ridisegnare tutto.
+fn riattiva(
+    sequenze: &ConnectionActivationFactory,
+    attivo: &mut ActiveStage,
+    framed: &mut Incorniciato,
+) -> Result<(DecodedImage, Vec<ActiveStageOutput>), ErroreRdp> {
+    let p = |e: &dyn fmt::Display| ErroreRdp::Protocollo(e.to_string());
+    let mut sequenza = sequenze.create();
+    let mut uscite = Vec::new();
+    // I canali non disegnano: l'immagine serve solo alla firma di `process`.
+    let mut nessuna = immagine_vuota(connector::DesktopSize { width: 1, height: 1 });
+    let mut risposta = ironrdp_core::WriteBuf::new();
+    let scadenza = Instant::now() + ATTESA_RIATTIVAZIONE;
+    loop {
+        if let ConnectionActivationState::Finalized {
+            desktop_size,
+            share_id,
+            static_channel_chunk_size,
+            enable_server_pointer,
+            pointer_software_rendering,
+            refresh_rect_support,
+            suppress_output_support,
+            ..
+        } = sequenza.connection_activation_state()
+        {
+            if !attivo.reactivate(
+                sequenza.io_channel_id(),
+                sequenza.user_channel_id(),
+                share_id,
+                enable_server_pointer,
+                pointer_software_rendering,
+                static_channel_chunk_size,
+            ) {
+                return Err(ErroreRdp::Protocollo("riattivazione con canali non validi".into()));
+            }
+            // La grafica arrivata durante la sequenza e' andata persa.
+            let (l, a) = (desktop_size.width, desktop_size.height);
+            uscite.extend(
+                attivo
+                    .request_full_redraw(l, a, refresh_rect_support, suppress_output_support)
+                    .map_err(|e| p(&e))?
+                    .into_iter()
+                    .map(ActiveStageOutput::ResponseFrame),
+            );
+            return Ok((immagine_vuota(desktop_size), uscite));
+        }
+        risposta.clear();
+        let scritto = match sequenza.next_pdu_hint() {
+            Some(attesa) => match framed.read_by_hint(attesa) {
+                Ok(dati) => match durante_la_riattivazione(&dati, sequenza.io_channel_id()) {
+                    Arrivo::Sequenza => sequenza.step(&dati, framed.last_read_at(), &mut risposta),
+                    Arrivo::Canale => {
+                        uscite.extend(
+                            attivo
+                                .process(&mut nessuna, Action::X224, &dati, framed.last_read_at())
+                                .map_err(|e| p(&e))?,
+                        );
+                        continue;
+                    }
+                    Arrivo::DaCapo => {
+                        sequenza = sequenze.create();
+                        continue;
+                    }
+                    Arrivo::Superato => continue,
+                },
+                Err(e)
+                    if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut)
+                        && Instant::now() < scadenza =>
+                {
+                    continue;
+                }
+                Err(e) => return Err(ErroreRdp::Connessione(e.to_string())),
+            },
+            None => sequenza.step_no_input(&mut risposta),
+        }
+        .map_err(|e| ErroreRdp::Protocollo(catena(&e)))?;
+        if let Some(n) = scritto.size() {
+            framed
+                .write_all(&risposta[..n])
+                .map_err(|e| ErroreRdp::Connessione(e.to_string()))?;
+        }
+    }
+}
+
+/// Cosa fare di un messaggio del server arrivato durante la riattivazione.
+enum Arrivo {
+    /// Fa parte della sequenza (o e' un errore, che la sequenza sa spiegare).
+    Sequenza,
+    /// Dati di un canale, ad esempio gli appunti.
+    Canale,
+    /// Il server ha sospeso di nuovo la sessione.
+    DaCapo,
+    /// Grafica o puntatore della risoluzione precedente: xrdp li manda anche a sequenza in corso.
+    Superato,
+}
+
+fn durante_la_riattivazione(dati: &[u8], canale_io: u16) -> Arrivo {
+    let Ok(ctx) = ironrdp_pdu::mcs::decode_send_data_indication(dati) else {
+        return Arrivo::Sequenza;
+    };
+    if ctx.channel_id != canale_io {
+        return Arrivo::Canale;
+    }
+    match ironrdp_pdu::rdp::headers::decode_share_control(ctx).map(|c| c.pdu) {
+        Ok(ShareControlPdu::ServerDeactivateAll(_)) => Arrivo::DaCapo,
+        Ok(ShareControlPdu::Data(d)) => match d.share_data_pdu {
+            ShareDataPdu::Synchronize(_)
+            | ShareDataPdu::Control(_)
+            | ShareDataPdu::FontMap(_)
+            | ShareDataPdu::MonitorLayout(_)
+            | ShareDataPdu::StatusInfoPdu(_)
+            | ShareDataPdu::ServerSetErrorInfo(_) => Arrivo::Sequenza,
+            _ => Arrivo::Superato,
+        },
+        _ => Arrivo::Sequenza,
+    }
+}
+
 /// Stato degli appunti, se la sessione li condivide.
-fn appunti(attivo: &mut ironrdp::session::ActiveStage) -> Option<&mut Canale> {
+fn appunti(attivo: &mut ActiveStage) -> Option<&mut Canale> {
     attivo
         .get_svc_processor_mut::<CliprdrClient>()?
         .downcast_backend_mut::<Canale>()
@@ -535,8 +722,7 @@ impl Write for Timeout {
 fn connetti(
     dest: &DestinazioneRdp,
     cred: &CredenzialiRdp,
-    larghezza: u16,
-    altezza: u16,
+    dimensioni: Dimensioni,
     appunti: Appunti,
 ) -> Result<(ConnectionResult, Incorniciato), ErroreRdp> {
     let c = |e: &dyn fmt::Display| ErroreRdp::Connessione(e.to_string());
@@ -551,7 +737,11 @@ fn connetti(
     let locale = tcp.local_addr().map_err(|e| c(&e))?;
 
     let mut framed = ironrdp_blocking::Framed::new(tcp);
-    let mut connettore = connector::ClientConnector::new(configurazione(dest, cred, larghezza, altezza), locale);
+    let mut connettore = connector::ClientConnector::new(configurazione(dest, cred, dimensioni), locale);
+    // Canale con cui si cambia risoluzione a sessione aperta (MS-RDPEDISP).
+    connettore.attach_static_channel(
+        DrdynvcClient::new().with_dynamic_channel(DisplayControlClient::new(|_| Ok(Vec::new()))),
+    );
     if appunti != Appunti::Spenti {
         connettore.attach_static_channel(appunti::canale(appunti));
     }
@@ -701,7 +891,7 @@ impl ServerCertVerifier for Impronta {
 }
 
 #[expect(deprecated, reason = "un letterale di Config deve nominare anche il campo deprecato")]
-fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, larghezza: u16, altezza: u16) -> connector::Config {
+fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, dimensioni: Dimensioni) -> connector::Config {
     connector::Config {
         credentials: Credentials::UsernamePassword {
             username: cred.utente.clone(),
@@ -719,12 +909,13 @@ fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, larghezza: u16,
         ime_file_name: String::new(),
         dig_product_id: String::new(),
         desktop_size: connector::DesktopSize {
-            width: larghezza,
-            height: altezza,
+            width: dimensioni.larghezza,
+            height: dimensioni.altezza,
         },
         monitor_layout: None,
         bitmap: None,
-        client_build: 0,
+        // Con una build fino alla 419 xrdp non cambia risoluzione a sessione aperta.
+        client_build: 19041,
         client_name: "opensessionforge".to_owned(),
         client_dir: "C:\\Windows\\System32\\mstscax.dll".to_owned(),
         #[cfg(windows)]
@@ -750,7 +941,7 @@ fn configurazione(dest: &DestinazioneRdp, cred: &CredenzialiRdp, larghezza: u16,
         support_dyn_vc_gfx_protocol: false,
         rdp_version: ironrdp::pdu::gcc::RdpVersion::V5_PLUS,
         performance_flags: PerformanceFlags::default(),
-        desktop_scale_factor: 0,
+        desktop_scale_factor: dimensioni.scala.into(),
         desktop_physical_size: None,
         desktop_orientation: None,
         device_scale_factor: None,
@@ -776,6 +967,34 @@ mod test {
         assert_eq!(
             impronta(b"abc"),
             "SHA256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn dimensioni_nei_limiti_del_protocollo() {
+        assert_eq!(
+            Dimensioni::nuove(1367, 769, 125),
+            Dimensioni {
+                larghezza: 1366,
+                altezza: 769,
+                scala: 125
+            }
+        );
+        assert_eq!(
+            Dimensioni::nuove(0, 0, 0),
+            Dimensioni {
+                larghezza: 200,
+                altezza: 200,
+                scala: 100
+            }
+        );
+        assert_eq!(
+            Dimensioni::nuove(9999, 9999, 999),
+            Dimensioni {
+                larghezza: 8192,
+                altezza: 8192,
+                scala: 500
+            }
         );
     }
 
