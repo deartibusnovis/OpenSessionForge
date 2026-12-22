@@ -142,7 +142,7 @@ fn letta<'a>(letti: &'a [PassiLetti], nome: &str) -> &'a PassiLetti {
 #[test]
 fn login_prompts_senza_segreti() {
     let letti = leggi_cartella(&lab("LoginPrompts")).unwrap();
-    assert_eq!(letti.len(), 10);
+    assert_eq!(letti.len(), 11);
     assert!(
         !format!("{letti:?}").contains(MARCA),
         "risposta marcata uscita dall'import"
@@ -164,6 +164,8 @@ fn login_prompts_senza_segreti() {
     );
     let cieca = letta(&letti, "lin-cieca");
     assert!(cieca.lista.is_none() && cieca.note[0].contains("non importati"));
+    let vuota = letta(&letti, "lin-vuota");
+    assert!(vuota.lista.is_none() && vuota.note[0].contains("riga 2: risposta segreta vuota"));
     for nome in ["lin-senza", "srv-rdp"] {
         let l = letta(&letti, nome);
         assert!(l.lista.is_none() && l.note.is_empty(), "{nome}");
