@@ -47,6 +47,8 @@ void main() {
     profiloManca: manca,
     profiloSessioni: 3,
     sessione: 'sessione-a',
+    utenteProprio: false,
+    profiloPassword: profilo,
   );
 
   /// Avvia l'accesso; `esiti` sono le risposte simulate del server, nell'ordine.

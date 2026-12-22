@@ -13,6 +13,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::dati::{self, Campo, DatiPropri};
 use crate::passi::{ErrorePassi, ListaPassi};
 use crate::xsh::Sezione;
 
@@ -115,6 +116,9 @@ pub struct Nodo {
     /// per intero quella ereditata. Fuori da `proprieta` perche' il valore ha un altro tipo.
     #[serde(default, skip_serializing_if = "Impostazione::eredita")]
     pub passi: Impostazione<ListaPassi>,
+    /// Host, utente e descrizione scritti nell'app, al posto di quelli importati.
+    #[serde(default, skip_serializing_if = "DatiPropri::vuoti")]
+    pub propri: DatiPropri,
     /// Contenuto originale del file sorgente, conservato integralmente.
     pub originale: Vec<Sezione>,
 }
@@ -137,6 +141,7 @@ impl Nodo {
             revisione: 1,
             proprieta: BTreeMap::new(),
             passi: Impostazione::Eredita,
+            propri: DatiPropri::default(),
             originale: Vec::new(),
         }
     }
@@ -183,6 +188,8 @@ pub enum Errore {
     },
     /// Due nodi hanno un passo con lo stesso identificatore: condividerebbero il segreto.
     PassoDuplicato(String),
+    /// Valore rifiutato, con il motivo da mostrare all'utente.
+    NonValido(String),
 }
 
 impl fmt::Display for Errore {
@@ -208,6 +215,20 @@ pub enum Modifica {
     Sposta {
         nodo: Id,
         destinazione: Id,
+    },
+    Rinomina {
+        nodo: Id,
+        nome: String,
+    },
+    CambiaProtocollo {
+        nodo: Id,
+        protocollo: Protocollo,
+    },
+    /// `None` = torna al valore importato.
+    ImpostaDato {
+        nodo: Id,
+        campo: Campo,
+        valore: Option<String>,
     },
 }
 
@@ -414,6 +435,19 @@ impl Albero {
                         .genitore
                         .clone()
                         .ok_or_else(|| Errore::RadiceNonSpostabile(nodo.clone()))?,
+                }),
+                Modifica::Rinomina { nodo, .. } => Ok(Modifica::Rinomina {
+                    nodo: nodo.clone(),
+                    nome: self.nodo(nodo)?.nome.clone(),
+                }),
+                Modifica::CambiaProtocollo { nodo, .. } => Ok(Modifica::CambiaProtocollo {
+                    nodo: nodo.clone(),
+                    protocollo: self.protocollo(nodo)?.clone(),
+                }),
+                Modifica::ImpostaDato { nodo, campo, .. } => Ok(Modifica::ImpostaDato {
+                    nodo: nodo.clone(),
+                    campo: *campo,
+                    valore: self.nodo(nodo)?.propri.valore(*campo).map(str::to_owned),
                 }),
             })
             .collect()
@@ -626,6 +660,87 @@ impl Albero {
                     dopo: destinazione.clone(),
                 }])
             }
+            Modifica::Rinomina { nodo, nome } => {
+                dati::controlla_nome(nome).map_err(Errore::NonValido)?;
+                let genitore = &self.nodo(nodo)?.genitore;
+                let occupato = self
+                    .nodi
+                    .values()
+                    .any(|n| n.id != *nodo && n.genitore == *genitore && n.nome.to_lowercase() == nome.to_lowercase());
+                if occupato {
+                    return Err(Errore::NonValido(format!(
+                        "Qui c'è già un elemento che si chiama «{nome}»."
+                    )));
+                }
+                let n = self.nodi.get_mut(nodo).expect("verificato sopra");
+                n.nome = nome.clone();
+                n.revisione += 1;
+                Ok(Vec::new())
+            }
+            Modifica::CambiaProtocollo { nodo, protocollo } => {
+                self.protocollo(nodo)?;
+                let n = self.nodi.get_mut(nodo).expect("verificato sopra");
+                let tipo = Tipo::Sessione(protocollo.clone());
+                // Un valore che il protocollo nuovo non ammette non si butta via in silenzio.
+                if !accetta_passi(&tipo) && !n.passi.eredita() {
+                    return Err(Errore::NonValido(
+                        "La sessione ha passi propri dopo il login, che valgono solo per SSH: togli prima quelli."
+                            .into(),
+                    ));
+                }
+                if n.proprieta.keys().any(|p| !p.applicabile(&tipo)) {
+                    return Err(Errore::NonValido(
+                        "La sessione ha un gateway proprio, che vale solo per RDP: togli prima quello.".into(),
+                    ));
+                }
+                n.tipo = tipo;
+                n.revisione += 1;
+                Ok(Vec::new())
+            }
+            Modifica::ImpostaDato { nodo, campo, valore } => {
+                if let Some(v) = valore {
+                    dati::controlla(*campo, v).map_err(Errore::NonValido)?;
+                }
+                self.protocollo(nodo)?;
+                let n = self.nodi.get_mut(nodo).expect("verificato sopra");
+                n.propri.imposta(*campo, valore.clone());
+                n.revisione += 1;
+                Ok(Vec::new())
+            }
+        }
+    }
+
+    /// Modifiche per passare a `nuovo`. Una porta che era quella standard del protocollo di prima
+    /// diventa quella standard del nuovo, ereditata se arriva gia' cosi' dalle cartelle.
+    pub fn cambio_protocollo(&self, id: &str, nuovo: Protocollo) -> Result<Vec<Modifica>, Errore> {
+        let prima = Tipo::Sessione(self.protocollo(id)?.clone());
+        let dopo = Tipo::Sessione(nuovo.clone());
+        let mut m = vec![Modifica::CambiaProtocollo {
+            nodo: id.to_owned(),
+            protocollo: nuovo,
+        }];
+        let standard = Proprieta::Porta.predefinito(&prima);
+        if standard.is_some() && self.risolvi(id, Proprieta::Porta)?.valore != standard {
+            return Ok(m);
+        }
+        let porta = |impostazione| Modifica::Imposta {
+            nodo: id.to_owned(),
+            proprieta: Proprieta::Porta,
+            impostazione,
+        };
+        m.push(porta(Impostazione::Eredita));
+        if let Some(p) = Proprieta::Porta.predefinito(&dopo)
+            && self.con(&m)?.risolvi(id, Proprieta::Porta)?.valore != Some(p.clone())
+        {
+            m[1] = porta(Impostazione::Fissa(p));
+        }
+        Ok(m)
+    }
+
+    fn protocollo(&self, id: &str) -> Result<&Protocollo, Errore> {
+        match &self.nodo(id)?.tipo {
+            Tipo::Sessione(p) => Ok(p),
+            Tipo::Cartella => Err(Errore::NonValido("Una cartella non ha questo dato.".into())),
         }
     }
 

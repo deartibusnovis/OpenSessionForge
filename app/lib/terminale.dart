@@ -259,6 +259,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
   }
 
+  /// Dati con cui si e' aperta la connessione.
+  DatiConnessione? _collegata;
+
   /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
   Future<void> _avviaDaAlbero({bool altre = false}) async {
     final d = widget.rileggi?.call() ?? widget.dati!;
@@ -305,10 +308,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
         _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
         final errore = await _connetti(
-          vault: c.dalVault ? riferimento(d, widget.archivio) : null,
+          vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.metodo == 'chiave') : null,
           passi: passi?.connessione(c),
         );
         connessa = errore == null;
+        if (connessa) _collegata = d;
         _password.clear();
         _passphrase.clear();
         return errore;
@@ -335,7 +339,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   Future<void> _rieseguiPassi() async {
     final t = _remoto;
-    final d = widget.rileggi?.call() ?? widget.dati;
+    // Host e porta sono quelli a cui si e' collegati, anche se nel frattempo la sessione e' cambiata.
+    final d = _collegata ?? widget.dati;
     if (t == null || d == null) return;
     try {
       final passi = await preparaPassi(context, d, archivio: widget.archivio, alLogin: false);
