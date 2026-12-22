@@ -2443,19 +2443,25 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
-  Widget _riepilogo() {
+  /// Le righe del riepilogo della selezione, usate anche in cima alle proprieta'. Si ricalcolano
+  /// solo se cambiano la selezione, l'albero o i profili: leggono i profili dal disco.
+  List<RigaRiepilogo> _righeSelezione() {
     final (a, v) = (_archivio, _selezionata);
-    // Si ricalcola solo se cambiano la selezione, l'albero o i profili: legge i profili dal disco.
     if (_righeDi != (v, _voci, _noti)) {
       _righeDi = (v, _voci, _noti);
       _righe = a == null || v == null ? const [] : righeRiepilogo(a, _voci, v, widget.percorsoArchivio);
     }
+    return _righe;
+  }
+
+  Widget _riepilogo() {
+    final v = _selezionata;
     return KeyedSubtree(
       key: const Key('riepilogo'),
       // Cambiando elemento si abbandona la modifica aperta.
       child: Riepilogo(
         key: ValueKey(v?.id),
-        righe: _righe,
+        righe: _righeSelezione(),
         onProprieta: (p) => v == null ? null : _modifica(v, p),
         onDato: (campo, valore) => v == null ? null : _modificaDato(v, campo, valore),
       ),
@@ -2833,6 +2839,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ],
           ),
         ),
+        for (final r in _righeSelezione())
+          if (conOriginale(r)) _rigaDato(v, r),
         for (final p in v.proprieta)
           if (!proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
         if (_archivio case final a?) SezionePassi(archivio: a, voce: v, onModifica: () => _modificaPassi(a, v)),
@@ -2840,6 +2848,68 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         for (final p in v.proprieta)
           if (proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
       ],
+    );
+  }
+
+  /// Host, utente e descrizione in cima alle proprieta': da dove arriva il valore e, se e' stato
+  /// modificato a mano, quale sostituisce. Si modificano dal riepilogo sotto l'albero.
+  Widget _rigaDato(VoceAlbero v, RigaRiepilogo r) {
+    final d = r.dato!;
+    final (String etichetta, Color colore, Color sfondo) = switch (d) {
+      _ when d.proprio => ('modificato a mano', Osf.sovrascritto, Osf.rialzato),
+      _ when d.da == 'Xshell' => ('da Xshell', Osf.attenuato, Osf.rialzato),
+      _ => ('dal ${d.da}', Osf.accento, Osf.bluSfondo),
+    };
+    return Container(
+      key: Key('dato:${d.campo}'),
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Osf.bordo)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(d.campo, style: const TextStyle(fontSize: 11.5, color: Osf.tenue)),
+                const SizedBox(height: 2),
+                Text(
+                  r.valore.isEmpty ? 'vuoto' : r.valore,
+                  key: Key('dato-valore:${d.campo}'),
+                  style: TextStyle(
+                    fontFamily: Osf.mono,
+                    fontSize: 12.5,
+                    color: r.valore.isEmpty ? Osf.tenue : Osf.testo,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Etichetta(etichetta, key: Key('dato-origine:${d.campo}'), colore: colore, sfondo: sfondo),
+                if (d.proprio)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      'al posto di ${d.sotto.isEmpty ? 'un valore vuoto' : '«${d.sotto}»'}, ${provenienza(d)}',
+                      key: Key('dato-sotto:${d.campo}'),
+                      style: const TextStyle(fontSize: 11.5, color: Osf.attenuato),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (d.proprio)
+            IconButton(
+              key: Key('dato-ripristina:${d.campo}'),
+              iconSize: 16,
+              icon: const Icon(Icons.undo),
+              tooltip: ripristino(d),
+              onPressed: () {
+                final errore = _modificaDato(v, d.campo, null);
+                if (errore != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(errore)));
+              },
+            ),
+        ],
+      ),
     );
   }
 

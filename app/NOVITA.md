@@ -1,3 +1,9 @@
+## 0.1.19 · 2026-12-22
+
+- Host, utente e descrizione compaiono in cima alle proprietà della sessione con la loro origine: da Xshell, dal profilo o «modificato a mano». In questo caso vedi anche il valore sostituito e puoi ripristinarlo.
+- Nel riepilogo sotto l'albero un pallino segna i valori modificati a mano.
+- La finestra della password dice con quale utente entri, separato dal nome del profilo. Se il profilo non ha un utente, dice che usa quello del file di Xshell.
+
 ## 0.1.18 · 2026-12-22
 
 - Blocca sessione (Ctrl+Maiusc+L, tasto destro sulla scheda o lucchetto nel riquadro): il contenuto si copre e tastiera, mouse e incolla non arrivano al server. La sessione resta collegata e i comandi in corso continuano.

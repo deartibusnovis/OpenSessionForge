@@ -109,6 +109,16 @@ Future<bool> accedi(
 bool _bastaIlSegreto(DatiConnessione d) =>
     d.utente.isNotEmpty && d.profiloManca.isEmpty && (d.profilo.isNotEmpty || d.metodo != 'chiave');
 
+/// Cosa manca al profilo. Un campo Utente gia' compilato farebbe sembrare sbagliato «manca l'utente»:
+/// si dice da dove arriva quel nome.
+String _avvisoProfilo(DatiConnessione d) {
+  const utente = "l'utente";
+  if (d.utente.isEmpty || !d.profiloManca.startsWith(utente)) return 'Nel profilo manca ${d.profiloManca}.';
+  final altro = d.profiloManca.substring(utente.length).replaceFirst(' e ', '');
+  return 'Il profilo «${d.profilo}» non ha un utente: uso «${d.utente}», dal file di Xshell.'
+      '${altro.isEmpty ? '' : ' Manca anche $altro.'}';
+}
+
 /// Vero se l'errore dipende dalle credenziali (o dalla chiave) e non dalla rete.
 bool accessoRifiutato(Object e) {
   final t = '${e is AnyhowException ? e.message : e}';
@@ -280,7 +290,7 @@ Future<Credenziali?> chiediCredenziali(
         key: ValueKey(ridotta),
         chiave: ridotta ? 'credenziali-segreto' : 'credenziali',
         larghezza: 460,
-        altezza: ridotta ? 290 : 590,
+        altezza: ridotta ? 310 : 590,
         larghezzaMin: 360,
         altezzaMin: ridotta ? 220 : 260,
         titolo: Text('${d.protocollo} ${d.nome} · ${d.host}:${d.porta}'),
@@ -289,12 +299,25 @@ Future<Credenziali?> chiediCredenziali(
             mainAxisSize: MainAxisSize.min,
             children: campiSpaziati([
               const SizedBox(height: 4),
-              if (d.profilo.isNotEmpty)
+              if (ridotta || d.profilo.isNotEmpty)
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(
-                    ridotta ? 'Profilo: ${d.profilo} · ${d.utente}' : 'Profilo: ${d.profilo}',
-                    key: const Key('cred:profilo'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Con chi si entra: puo' non essere l'utente del profilo.
+                      if (ridotta)
+                        Text(
+                          'Utente: ${d.utente}${d.utenteProprio ? ' (modificato a mano)' : ''}',
+                          key: const Key('cred:con-utente'),
+                        ),
+                      if (d.profilo.isNotEmpty)
+                        Text(
+                          'Profilo: ${d.profilo}',
+                          key: const Key('cred:profilo'),
+                          style: ridotta ? const TextStyle(color: Osf.attenuato, fontSize: 12) : null,
+                        ),
+                    ],
                   ),
                 ),
               if (motivo != null)
@@ -310,7 +333,7 @@ Future<Credenziali?> chiediCredenziali(
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Nel profilo manca ${d.profiloManca}.',
+                    _avvisoProfilo(d),
                     key: const Key('cred:da-compilare'),
                     style: const TextStyle(color: Osf.sovrascritto, fontSize: 12),
                   ),
