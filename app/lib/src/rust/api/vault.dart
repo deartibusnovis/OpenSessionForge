@@ -77,7 +77,7 @@ enum EsitoVault {
 
 /// Un server a cui si puo' inviare una password.
 class HostVault {
-  /// "SSH" o "RDP".
+  /// "SSH" o "RDP". Una sessione SFTP vale come SSH: e' lo stesso server, con lo stesso accesso.
   final String protocollo;
   final String host;
   final int porta;

@@ -235,3 +235,39 @@ fn archivio_versione_4_solo_con_gli_appunti_impostati() {
     assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 1"));
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn archivio_versione_8_solo_con_una_sessione_sftp() {
+    let tmp = std::env::temp_dir().join(format!("osf-sftp-{}", std::process::id()));
+    let file = tmp.join("archivio.json");
+    let mut a = lab();
+    salva(&file, &a, "x").unwrap();
+    let v1 = fs::read_to_string(&file).unwrap();
+    // SSH e SFTP hanno la stessa porta: quella propria di B resta, quella ereditata di A anche.
+    for s in [A, B] {
+        let m = a.cambio_protocollo(&id(&a, s), Protocollo::Sftp).unwrap();
+        a.applica(&m).unwrap();
+    }
+    assert_eq!((porta(&a, A), porta(&a, B)), (22, 2222));
+    // Il gateway vale solo per RDP, i passi dopo il login solo per SSH.
+    let gateway = Modifica::Imposta {
+        nodo: id(&a, A),
+        proprieta: Proprieta::Gateway,
+        impostazione: Impostazione::Fissa(Valore::Testo("gw.example.invalid".into())),
+    };
+    assert!(a.applica(&[gateway]).is_err());
+    salva(&file, &a, "x").unwrap();
+    let v8 = fs::read_to_string(&file).unwrap();
+    assert!(v8.contains("\"versione\": 8"));
+    assert_eq!(fs::read_to_string(percorso_copia(&file, 1)).unwrap(), v1);
+    assert_eq!(carica(&file).unwrap().albero, a);
+
+    // Una sessione importata quando l'app non conosceva SFTP ora si apre.
+    let prima = v8
+        .replace("\"versione\": 8", "\"versione\": 1")
+        .replace("\"Sessione\": \"Sftp\"", "\"Sessione\": {\"Altro\": \"SFTP\"}");
+    assert!(prima.contains("Altro"));
+    fs::write(&file, prima).unwrap();
+    assert_eq!(carica(&file).unwrap().albero, a);
+    fs::remove_dir_all(&tmp).unwrap();
+}

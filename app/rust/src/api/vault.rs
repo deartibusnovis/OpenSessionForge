@@ -48,7 +48,7 @@ pub enum EsitoVault {
 /// Un server a cui si puo' inviare una password.
 #[derive(Clone)]
 pub struct HostVault {
-    /// "SSH" o "RDP".
+    /// "SSH" o "RDP". Una sessione SFTP vale come SSH: e' lo stesso server, con lo stesso accesso.
     pub protocollo: String,
     pub host: String,
     pub porta: u16,
@@ -104,7 +104,7 @@ pub(super) fn testo(e: ErroreVault) -> anyhow::Error {
 impl HostVault {
     pub(super) fn destinazione(&self) -> Result<Destinazione> {
         let p = match self.protocollo.as_str() {
-            "SSH" => Protocollo::Ssh,
+            "SSH" | "SFTP" => Protocollo::Ssh,
             "RDP" => Protocollo::Rdp,
             altro => bail!("protocollo {altro} non supportato dal vault"),
         };

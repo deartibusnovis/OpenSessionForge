@@ -12,6 +12,11 @@ import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
 
+extension AccessoSsh on DatiConnessione {
+  /// Si entra con SSH: vale anche per i file (SFTP), con gli stessi metodi, chiavi e host approvati.
+  bool get suSsh => protocollo == 'SSH' || protocollo == 'SFTP';
+}
+
 /// Credenziali per una connessione, digitate o prese dal vault.
 class Credenziali {
   const Credenziali({
@@ -52,7 +57,7 @@ Future<bool> accedi(
   required bool altre,
   required Future<Object?> Function(Credenziali) prova,
 }) async {
-  final ssh = d.protocollo == 'SSH';
+  final ssh = d.suSsh;
   final completo = !altre && d.profilo.isNotEmpty && d.profiloManca.isEmpty;
   final aChiave = ssh && d.metodo == 'chiave';
   final chiaveValida = aChiave && avvisoChiave(percorso: d.chiave) == null;
@@ -132,14 +137,14 @@ bool accessoRifiutato(Object e) {
 /// Restituisce il messaggio da mostrare.
 Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Credenziali c, String? archivio) async {
   try {
-    if (c.metodo == 'chiave' && c.chiave.isNotEmpty && d.protocollo == 'SSH') {
+    if (c.metodo == 'chiave' && c.chiave.isNotEmpty && d.suSsh) {
       ricordaChiave(archivio: archivio, percorso: c.chiave);
     }
     if (c.salvaNelProfilo) {
       compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
       profiliCambiati.value++;
     }
-    final passphrase = d.protocollo == 'SSH' && c.metodo == 'chiave';
+    final passphrase = d.suSsh && c.metodo == 'chiave';
     final segreto = passphrase ? c.passphrase : c.password;
     if (c.ricorda && segreto.isNotEmpty) {
       return await salvaSegreto(
@@ -235,7 +240,7 @@ Future<Credenziali?> chiediCredenziali(
   Credenziali? precedenti,
   String? motivo,
 }) {
-  final note = d.protocollo == 'SSH' ? chiaviProposte(archivio) : const <ChiaveNota>[];
+  final note = d.suSsh ? chiaviProposte(archivio) : const <ChiaveNota>[];
   var ridotta = soloSegreto;
   var salvaNelProfilo = precedenti?.salvaNelProfilo ?? false;
   // Voce di Dashlane appena usata senza riuscirci.
@@ -250,7 +255,7 @@ Future<Credenziali?> chiediCredenziali(
   final chiave = TextEditingController(text: precedenti?.chiave ?? d.chiave);
   final passphrase = TextEditingController();
   var metodo = precedenti?.metodo ?? d.metodo;
-  bool conChiave() => metodo == 'chiave' && d.protocollo == 'SSH';
+  bool conChiave() => metodo == 'chiave' && d.suSsh;
   // Il segreto si ritrova solo se la prossima volta utente, metodo e chiave saranno questi.
   // Un utente scritto nella sessione vince anche su quello appena salvato nel profilo.
   bool altroUtente() => d.utenteProprio && utente.text.trim() != d.utente;
@@ -258,7 +263,7 @@ Future<Credenziali?> chiediCredenziali(
       (salvaNelProfilo && !altroUtente()) ||
       (_bastaIlSegreto(d) &&
           utente.text.trim() == d.utente &&
-          (d.protocollo != 'SSH' || metodo == d.metodo) &&
+          (!d.suSsh || metodo == d.metodo) &&
           (!conChiave() || chiave.text.trim() == d.chiave));
   // Un problema gia' visibile (chiave del profilo spostata o non valida) si dice subito.
   String? errore;
@@ -373,7 +378,7 @@ Future<Credenziali?> chiediCredenziali(
                   autofocus: d.utente.isEmpty,
                   decoration: const InputDecoration(labelText: 'Utente'),
                 ),
-              if (!ridotta && d.protocollo == 'SSH')
+              if (!ridotta && d.suSsh)
                 DropdownButtonFormField<String>(
                   key: const Key('cred:metodo'),
                   initialValue: metodo,
@@ -388,7 +393,7 @@ Future<Credenziali?> chiediCredenziali(
                     avviso = null;
                   }),
                 ),
-              if (metodo == 'password' || d.protocollo != 'SSH')
+              if (metodo == 'password' || !d.suSsh)
                 CampoTesto(
                   key: const Key('cred:password'),
                   controller: password,
@@ -426,11 +431,11 @@ Future<Credenziali?> chiediCredenziali(
                   controlAffinity: ListTileControlAffinity.leading,
                   title: const Text('Salva nel profilo se la connessione riesce'),
                   subtitle: Text(
-                    '${d.protocollo == 'SSH' ? 'Utente, metodo e percorso della chiave' : 'Solo l\'utente'}. '
+                    '${d.suSsh ? 'Utente, metodo e percorso della chiave' : 'Solo l\'utente'}. '
                     'Vale per ${d.profiloSessioni == 1 ? '1 sessione' : '${d.profiloSessioni} sessioni'}.',
                   ),
                 ),
-              if (metodo != 'interattiva' || d.protocollo != 'SSH')
+              if (metodo != 'interattiva' || !d.suSsh)
                 ListenableBuilder(
                   listenable: Listenable.merge([utente, chiave]),
                   builder: (_, _) => CheckboxListTile(
@@ -455,7 +460,7 @@ Future<Credenziali?> chiediCredenziali(
                   ),
                 ),
               // Solo per la password di questo profilo o sessione, che la prossima volta si ritrova.
-              if (metodo == 'password' || d.protocollo != 'SSH')
+              if (metodo == 'password' || !d.suSsh)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: ListenableBuilder(

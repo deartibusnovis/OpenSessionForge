@@ -510,3 +510,269 @@ async fn r03_metodi_e_interruzioni() {
     };
     assert!(whoami(&lab, porta, &p, &mut r).await.is_err());
 }
+
+/// Una cartella di prova con nomi e contenuti scomodi.
+fn semina(dir: &Path) -> Vec<(String, Vec<u8>)> {
+    let binario: Vec<u8> = (0..3_000_017u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+        .collect();
+    let file = vec![
+        ("binario.bin".to_owned(), binario),
+        ("vuoto".to_owned(), Vec::new()),
+        ("perché €.txt".to_owned(), "più\r\nrighe\n".into()),
+        ("sotto/日本 語/a b.txt".to_owned(), b"x".to_vec()),
+    ];
+    for (n, c) in &file {
+        let p = dir.join(n);
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, c).unwrap();
+    }
+    fs::create_dir_all(dir.join("cartella vuota")).unwrap();
+    file
+}
+
+fn controlla(dir: &Path, file: &[(String, Vec<u8>)]) {
+    for (n, c) in file {
+        assert!(fs::read(dir.join(n)).unwrap() == *c, "{n}");
+    }
+    assert!(dir.join("cartella vuota").is_dir());
+}
+
+/// File provvisori rimasti sotto `dir`.
+fn resti(dir: &Path) -> String {
+    esegui(Command::new("find").arg(dir).args(["-name", ".osf-*"]))
+}
+
+#[tokio::test]
+async fn sftp_copie_conflitti_e_interruzioni() {
+    use osf_ssh::sftp::{Azione, Esito, Guasto};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
+    use tokio_util::sync::CancellationToken;
+
+    if !attivo() {
+        eprintln!("saltato: impostare OSF_SSH_LAB=1");
+        return;
+    }
+    let _turno = TURNO.lock().await;
+    let lab = Lab::prepara();
+    let base = [
+        "PasswordAuthentication=yes",
+        "AuthenticationMethods=password",
+        "MaxSessions=2",
+    ];
+    let p = profilo(vec![Fattore::Password(Segreto::new(lab.password.clone()))]);
+    let attesa = Duration::from_secs(10);
+    let mai = CancellationToken::new();
+
+    // Un server senza SFTP lo dice subito, e la connessione resta usabile.
+    let (_senza, porta) = lab.sshd("/usr/sbin/sshd", &base);
+    let s = connetti(&lab.destinazione(porta), &p, &mut nessuna_risposta())
+        .await
+        .unwrap();
+    assert!(s.apri_sftp(attesa).await.is_err());
+    assert_eq!(s.esegui("echo viva").await.unwrap(), "viva\n");
+    s.chiudi().await;
+
+    let (server, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &[&base[..], &["Subsystem=sftp internal-sftp"]].concat(),
+    );
+    let s = connetti(&lab.destinazione(porta), &p, &mut nessuna_risposta())
+        .await
+        .unwrap();
+    // Accanto a una shell, sulla stessa connessione.
+    let mut shell = s.apri_shell("xterm-256color", 80, 24).await.unwrap();
+    let f = s.apri_sftp(attesa).await.unwrap();
+    assert!(s.apri_sftp(attesa).await.is_err(), "MaxSessions");
+
+    // La cartella remota sta fuori dal laboratorio, che e' di root: qui scrive lab-user.
+    let casa = PathBuf::from(std::ffi::OsStr::from_bytes(&f.assoluto(b".").await.unwrap()));
+    let id = fs::metadata(&casa).unwrap();
+    let remota = casa.join(format!("osf-{}", casuale()));
+    fs::create_dir(&remota).unwrap();
+    chown(&remota, Some(id.uid()), Some(id.gid())).unwrap();
+    let r = |n: &str| [remota.as_os_str().as_bytes(), b"/", n.as_bytes()].concat();
+    let qui = remota.as_os_str().as_bytes().to_vec();
+
+    // Andata e ritorno: contenuti, nomi, cartelle vuote e date.
+    let origine = lab.dir.join("origine");
+    let file = semina(&origine);
+    let vecchio = std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+    fs::File::options()
+        .write(true)
+        .open(origine.join("binario.bin"))
+        .unwrap()
+        .set_modified(vecchio)
+        .unwrap();
+    symlink(&origine, origine.join("giro")).unwrap();
+    esegui(Command::new("mkfifo").arg(origine.join("pipe")));
+    let piano = f
+        .prepara_carico(std::slice::from_ref(&origine), &qui, &mai)
+        .await
+        .unwrap();
+    assert_eq!((piano.file.len(), piano.conflitti().count()), (4, 0));
+    let mut visti = Vec::new();
+    let e = f.esegui(&piano, &[], &mai, &mut |a| visti.push(a)).await;
+    assert_eq!((e.copiati, e.saltati, e.annullata, e.interrotta), (4, 0, false, false));
+    assert_eq!(e.errori.len(), 2, "giro e pipe: {:?}", e.errori);
+    let ultimo = visti.last().unwrap();
+    assert_eq!((ultimo.file, ultimo.byte), (4, ultimo.byte_totali));
+    assert!(visti.is_sorted_by_key(|a| a.byte), "{visti:?}");
+    controlla(&remota.join("origine"), &file);
+    let m = fs::metadata(remota.join("origine/binario.bin")).unwrap();
+    assert_eq!(m.mtime(), 1_000_000_000);
+
+    // Un nome che non e' UTF-8, uno che proverebbe a uscire, un collegamento rotto e uno buono.
+    fs::write(
+        remota.join("origine").join(std::ffi::OsStr::from_bytes(b"l\xe0.txt")),
+        "latin1",
+    )
+    .unwrap();
+    symlink("niente", remota.join("origine/rotto")).unwrap();
+    symlink("perché €.txt", remota.join("origine/buono")).unwrap();
+    let voci = f.elenca(&r("origine")).await.unwrap();
+    let voce = |n: &str| voci.iter().find(|v| v.nome == n.as_bytes()).unwrap();
+    assert!(voce("sotto").cartella && !voce("sotto").normale);
+    assert!(voce("buono").normale && voce("buono").collegamento);
+    assert!(!voce("rotto").normale && !voce("rotto").cartella);
+    assert_eq!(voce("binario.bin").dimensione, 3_000_017);
+
+    let arrivo = lab.dir.join("arrivo");
+    fs::create_dir(&arrivo).unwrap();
+    let piano = f.prepara_scarico(&[r("origine")], &arrivo, &mai).await.unwrap();
+    let e = f.esegui(&piano, &[], &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.errori.len()), (6, 1), "{:?}", e.errori);
+    controlla(&arrivo.join("origine"), &file);
+    assert_eq!(fs::read(arrivo.join("origine/l\u{fffd}.txt")).unwrap(), b"latin1");
+    let m = fs::metadata(arrivo.join("origine/binario.bin")).unwrap();
+    assert_eq!(m.mtime(), 1_000_000_000);
+
+    // Conflitti: i permessi del file sostituito restano, un collegamento resta un collegamento.
+    let nuovi = lab.dir.join("nuovi");
+    fs::create_dir(&nuovi).unwrap();
+    for n in ["a.txt", "b.txt", "c.txt", "a (2).txt", "legame"] {
+        fs::write(nuovi.join(n), format!("nuovo {n}")).unwrap();
+        if n != "a (2).txt" && n != "legame" {
+            fs::write(remota.join(n), "vecchio").unwrap();
+            chown(remota.join(n), Some(id.uid()), Some(id.gid())).unwrap();
+        }
+    }
+    fs::set_permissions(remota.join("b.txt"), fs::Permissions::from_mode(0o640)).unwrap();
+    symlink("c.txt", remota.join("legame")).unwrap();
+    let scelti: Vec<PathBuf> = ["a.txt", "b.txt", "c.txt", "a (2).txt", "legame"]
+        .iter()
+        .map(|n| nuovi.join(n))
+        .collect();
+    let piano = f.prepara_carico(&scelti, &qui, &mai).await.unwrap();
+    let conflitti: Vec<_> = piano.conflitti().map(|(f, _)| f.mostrato.clone()).collect();
+    assert_eq!(conflitti, ["a.txt", "b.txt", "c.txt", "legame"]);
+    let azioni = [
+        Azione::Rinomina,
+        Azione::Sovrascrivi,
+        Azione::Salta,
+        Azione::Sovrascrivi,
+    ];
+    let e = f.esegui(&piano, &azioni, &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.saltati), (4, 1), "{e:?}");
+    let leggi = |n: &str| fs::read_to_string(remota.join(n)).unwrap();
+    assert_eq!(leggi("a.txt"), "vecchio");
+    assert_eq!(leggi("a (3).txt"), "nuovo a.txt");
+    assert_eq!(leggi("a (2).txt"), "nuovo a (2).txt");
+    assert_eq!(leggi("b.txt"), "nuovo b.txt");
+    assert_eq!(fs::metadata(remota.join("b.txt")).unwrap().mode() & 0o7777, 0o640);
+    assert_eq!(leggi("c.txt"), "nuovo legame");
+    assert!(remota.join("legame").is_symlink());
+
+    // Di un altro utente: sostituendolo cambierebbe proprietario, quindi resta com'era.
+    fs::write(remota.join("a.txt"), "di root").unwrap();
+    chown(remota.join("a.txt"), Some(0), Some(0)).unwrap();
+    let piano = f.prepara_carico(&scelti[..1], &qui, &mai).await.unwrap();
+    let e = f.esegui(&piano, &[Azione::Sovrascrivi], &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.errori.len()), (0, 1), "{e:?}");
+    assert_eq!(leggi("a.txt"), "di root");
+    // Senza una scelta un file esistente non si tocca.
+    assert_eq!(f.esegui(&piano, &[], &mai, &mut |_| {}).await.saltati, 1);
+    // Comparso dopo il piano: idem.
+    let piano = f.prepara_scarico(&[r("b.txt")], &arrivo, &mai).await.unwrap();
+    fs::write(arrivo.join("b.txt"), "appena creato").unwrap();
+    let e = f.esegui(&piano, &[], &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.errori.len()), (0, 1), "{e:?}");
+    assert_eq!(fs::read_to_string(arrivo.join("b.txt")).unwrap(), "appena creato");
+    let piano = f.prepara_scarico(&[r("b.txt")], &arrivo, &mai).await.unwrap();
+    let e = f.esegui(&piano, &[Azione::Sovrascrivi], &mai, &mut |_| {}).await;
+    assert_eq!(e.copiati, 1, "{e:?}");
+    assert_eq!(fs::read_to_string(arrivo.join("b.txt")).unwrap(), "nuovo b.txt");
+    assert_eq!(resti(&remota) + &resti(&arrivo), "");
+
+    // Cartella senza permesso di scrittura.
+    let piano = f.prepara_carico(&scelti[..1], b"/etc", &mai).await.unwrap();
+    let e = f.esegui(&piano, &[], &mai, &mut |_| {}).await;
+    assert!(e.errori[0].1.contains("permesso negato"), "{e:?}");
+
+    // Annullata a meta', nei due sensi: il file di prima resta e non rimangono provvisori.
+    let grande = nuovi.join("grande.bin");
+    fs::File::create(&grande).unwrap().set_len(300_000_000).unwrap();
+    fs::write(remota.join("grande.bin"), "vecchio").unwrap();
+    chown(remota.join("grande.bin"), Some(id.uid()), Some(id.gid())).unwrap();
+    let ferma = |e: Esito| assert_eq!((e.copiati, e.annullata, e.interrotta), (0, true, false), "{e:?}");
+    let piano = f
+        .prepara_carico(std::slice::from_ref(&grande), &qui, &mai)
+        .await
+        .unwrap();
+    let annulla = CancellationToken::new();
+    let e = f
+        .esegui(&piano, &[Azione::Sovrascrivi], &annulla, &mut |a| {
+            if a.byte > 20_000_000 {
+                annulla.cancel();
+            }
+        })
+        .await;
+    ferma(e);
+    assert_eq!(leggi("grande.bin"), "vecchio");
+    fs::File::create(remota.join("altro.bin"))
+        .unwrap()
+        .set_len(300_000_000)
+        .unwrap();
+    let piano = f.prepara_scarico(&[r("altro.bin")], &arrivo, &mai).await.unwrap();
+    let annulla = CancellationToken::new();
+    let e = f
+        .esegui(&piano, &[], &annulla, &mut |a| {
+            if a.byte > 20_000_000 {
+                annulla.cancel();
+            }
+        })
+        .await;
+    ferma(e);
+    assert!(!arrivo.join("altro.bin").exists());
+    assert_eq!(resti(&remota) + &resti(&arrivo), "");
+    assert_eq!(
+        f.prepara_scarico(&[r("origine")], &arrivo, &annulla).await.err(),
+        Some(Guasto::Annullata)
+    );
+
+    // Dopo tutto questo la shell accanto risponde ancora, e chiudere i file non la tocca.
+    chiedi(&mut shell, "echo viva-$((6*7))\n", "viva-42").await;
+    f.chiudi().await;
+    tokio::time::timeout(attesa, f.finita()).await.unwrap();
+    chiedi(&mut shell, "echo viva-$((6*7))\n", "viva-42").await;
+
+    // Caduta a meta': lo si sa subito e il file di prima resta.
+    let f = s.apri_sftp(attesa).await.unwrap();
+    let piano = f
+        .prepara_carico(std::slice::from_ref(&grande), &qui, &mai)
+        .await
+        .unwrap();
+    let mut server = Some(server);
+    let e = f
+        .esegui(&piano, &[Azione::Sovrascrivi], &mai, &mut |a| {
+            if a.byte > 20_000_000 && server.take().is_some() {
+                esegui(Command::new("pkill").args(["-9", "-u", UTENTE]));
+            }
+        })
+        .await;
+    assert!(e.interrotta && e.copiati == 0, "{e:?}");
+    assert_eq!(leggi("grande.bin"), "vecchio");
+    tokio::time::timeout(attesa, f.finita()).await.unwrap();
+    fs::remove_dir_all(&remota).unwrap();
+}

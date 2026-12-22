@@ -276,7 +276,7 @@ class ConteggiPropagazione {
 class DatiConnessione {
   final String nome;
 
-  /// "SSH", "RDP" o altro.
+  /// "SSH", "RDP", "SFTP" o altro.
   final String protocollo;
   final String host;
   final int porta;

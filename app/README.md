@@ -32,7 +32,7 @@ copiare. L'altezza si trascina e il pannello si nasconde da Visualizza › Riepi
 Dalla 0.1.11 un clic modifica il valore sul posto: Invio salva, Esc annulla, e un valore non valido resta nel campo
 con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell non cambiano.
 
-- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH e RDP; accesso apre la scelta
+- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH, RDP e SFTP; accesso apre la scelta
   del profilo. Di una cartella si cambia il nome; le sue proprietà si aprono nella finestra con la propagazione.
 - Porta e utente ereditati cambiano solo per quella sessione. La freccia accanto al campo, o il tasto destro, torna al
   valore ereditato o a quello di Xshell; per porta e utente basta anche svuotare il campo.
@@ -53,7 +53,7 @@ La versione dell'app è nel titolo della finestra e in Aiuto › Informazioni, r
 
 ## Aprire le sessioni
 
-Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH o RDP. Al primo collegamento
+Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH, RDP o SFTP. Al primo collegamento
 l'app mostra l'impronta della chiave host (SSH) o del certificato (RDP) e chiede di fidarsi; l'impronta si
 salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere.
 Password e passphrase si chiedono alla connessione, oppure arrivano dal vault (sotto). Per RDP un
@@ -62,6 +62,35 @@ utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è att
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
 della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
+
+## File con SFTP (0.1.29)
+
+Una scheda SFTP ha due pannelli: il PC a sinistra, il server a destra (uno sopra l'altro se il riquadro è stretto). Si apre
+in tre modi:
+
+- da una scheda SSH, con «Apri SFTP» nel tasto destro o nel menu Schede: usa la connessione già autenticata. Se il server
+  non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
+- da una sessione SSH dell'albero, tasto destro › «Apri SFTP»: una connessione sua;
+- da una sessione di tipo SFTP, che si ottiene cambiando Protocollo nel riepilogo. L'archivio passa alla versione 8, che le
+  app precedenti non leggono, e torna alla 7 o meno quando di sessioni SFTP non ce ne sono più.
+
+Profili, chiavi, impronte dell'host e password del vault sono quelli di SSH: per il vault è la stessa destinazione.
+
+- Doppio clic o Invio apre una cartella, Backspace risale, F5 rilegge, Ctrl e Maiusc estendono la selezione, Ctrl+A prende
+  tutto. Il percorso si può scrivere; sul PC, vuoto mostra i dischi.
+- Prima si prepara l'elenco completo, senza scrivere nulla. Per ogni file già presente si sceglie se sovrascrivere, saltare
+  o copiare con un altro nome; si parte da «Salta».
+- Ogni file arriva come `.osf-….parte` accanto alla destinazione e ne prende il posto solo quando è completo. Annullando il
+  provvisorio si toglie; se cade la connessione può restare sul server e si può cancellare.
+- Sovrascrivendo sul server restano proprietario e permessi. Se il proprietario non si può mantenere, il file non si tocca e
+  finisce tra quelli non copiati, con il motivo.
+- I nomi arrivati dal server che Windows non ammette si adattano, e nessun nome può uscire dalla cartella scelta. Dentro una
+  cartella copiata i collegamenti a cartelle e i file speciali si saltano, e l'esito li elenca.
+- A scheda bloccata non parte nulla di nuovo; una copia già avviata finisce. Chiudere la scheda durante una copia chiede
+  conferma.
+
+Una copia alla volta per scheda. Non ancora: rinomina, eliminazione, nuova cartella, trascinamento, ripresa, SCP. Il motore è
+in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 
 ## Profili di autenticazione
 
@@ -248,7 +277,7 @@ quando la diretta si ferma.
 scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra e chiude il vault.
 
 - La connessione resta aperta: i comandi in corso continuano e una registrazione già avviata prosegue. Tastiera, mouse,
-  incolla, appunti RDP e «Invia a» non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
+  incolla, appunti RDP, «Invia a» e nuove copie SFTP non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
   dopo il login ancora da inviare si fermano e si rilanciano a mano.
 - Si sblocca con la password temporanea scelta al momento (almeno 4 caratteri) o con quella principale, che vale sempre.
   Della temporanea resta in memoria solo un'impronta Argon2id: non si salva e sparisce chiudendo l'app. Se si dimentica

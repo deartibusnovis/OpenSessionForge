@@ -142,7 +142,8 @@ class _RiepilogoState extends State<Riepilogo> {
       position: _a(dove),
       initialValue: d.testo,
       items: [
-        for (final p in ['SSH', 'RDP']) PopupMenuItem(key: Key('riepilogo-protocollo:$p'), value: p, child: Text(p)),
+        for (final p in ['SSH', 'RDP', 'SFTP'])
+          PopupMenuItem(key: Key('riepilogo-protocollo:$p'), value: p, child: Text(p)),
       ],
     );
     if (scelto != null && mounted) _salva(d.campo, scelto);

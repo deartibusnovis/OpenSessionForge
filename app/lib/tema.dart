@@ -29,6 +29,7 @@ abstract final class Osf {
   static const cartella = Color(0xFFE3B341);
   static const ssh = Color(0xFF7CB7FF);
   static const rdp = Color(0xFFC39BFF);
+  static const sftp = Color(0xFF5FD3BC);
   static const sovrascritto = Color(0xFFF0883E);
   static const verde = Color(0xFF3FB950);
   static const verdeSfondo = Color(0xFF10291A);
@@ -40,9 +41,17 @@ abstract final class Osf {
 }
 
 /// Colore dell'icona per protocollo.
-Color coloreProtocollo(String protocollo) => protocollo == 'RDP' ? Osf.rdp : Osf.ssh;
+Color coloreProtocollo(String protocollo) => switch (protocollo) {
+  'RDP' => Osf.rdp,
+  'SFTP' => Osf.sftp,
+  _ => Osf.ssh,
+};
 
-IconData iconaProtocollo(String protocollo) => protocollo == 'RDP' ? Icons.desktop_windows_outlined : Icons.terminal;
+IconData iconaProtocollo(String protocollo) => switch (protocollo) {
+  'RDP' => Icons.desktop_windows_outlined,
+  'SFTP' => Icons.drive_file_move_outlined,
+  _ => Icons.terminal,
+};
 
 ThemeData temaOsf() {
   final schema = ColorScheme.fromSeed(seedColor: Osf.primario, brightness: Brightness.dark).copyWith(

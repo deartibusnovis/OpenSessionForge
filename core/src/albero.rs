@@ -72,8 +72,7 @@ impl Proprieta {
 
     fn predefinito(self, tipo: &Tipo) -> Option<Valore> {
         match (self, tipo) {
-            (Self::Porta, Tipo::Sessione(Protocollo::Ssh)) => Some(Valore::Intero(22)),
-            (Self::Porta, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Intero(3389)),
+            (Self::Porta, Tipo::Sessione(p)) => p.porta().map(Valore::Intero),
             (Self::Appunti, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Testo(APPUNTI_DUE_VERSI.into())),
             _ => None,
         }
@@ -117,7 +116,39 @@ impl<T> Impostazione<T> {
 pub enum Protocollo {
     Ssh,
     Rdp,
+    /// File su una connessione SSH: stessa porta, stessi profili e stessa approvazione degli host.
+    Sftp,
     Altro(String),
+}
+
+impl Protocollo {
+    /// Dal nome usato da Xshell e dall'app: "SSH", "RDP", "SFTP" o altro.
+    pub fn da_nome(nome: &str) -> Self {
+        match nome {
+            "SSH" => Self::Ssh,
+            "RDP" => Self::Rdp,
+            "SFTP" => Self::Sftp,
+            altro => Self::Altro(altro.to_owned()),
+        }
+    }
+
+    pub fn nome(&self) -> &str {
+        match self {
+            Self::Ssh => "SSH",
+            Self::Rdp => "RDP",
+            Self::Sftp => "SFTP",
+            Self::Altro(a) => a,
+        }
+    }
+
+    /// Porta standard, se il protocollo e' tra quelli supportati.
+    pub fn porta(&self) -> Option<i64> {
+        match self {
+            Self::Ssh | Self::Sftp => Some(22),
+            Self::Rdp => Some(3389),
+            Self::Altro(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

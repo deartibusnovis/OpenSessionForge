@@ -1,3 +1,11 @@
+## 0.1.29 · 2026-12-22
+
+- Nuovo tipo di sessione SFTP, accanto a SSH e RDP: a sinistra i file del PC, a destra quelli del server. Si copiano file e cartelle nei due sensi, con avanzamento, tempo mancante e «Annulla».
+- «Apri SFTP» nel tasto destro su una scheda SSH apre i file di quel server sulla connessione già aperta, senza un altro accesso. C'è anche nell'albero, sulle sessioni SSH. Per fare di una sessione una SFTP, cambia Protocollo nel riepilogo: profilo, chiavi e password salvate restano quelli di SSH.
+- Se un file esiste già scegli tu, per ognuno o per tutti: sovrascrivere, saltare o copiare con un altro nome. Ogni file arriva con un nome provvisorio e prende il posto di quello vecchio solo quando è completo.
+- A scheda bloccata i file sono coperti e non parte nessuna copia nuova; quella già avviata finisce.
+- Mancano ancora rinomina, eliminazione, nuova cartella, trascinamento e ripresa di una copia interrotta. Con almeno una sessione SFTP l'archivio passa a un formato che le versioni precedenti non aprono.
+
 ## 0.1.28 · 2026-12-22
 
 - La password di un profilo o di una sessione si può leggere da Dashlane: «Leggi la password da Dashlane...» nella finestra di connessione, o la nuvola nell'elenco dei profili. OSF ricorda solo quale voce usare, cifrata nel vault, e rilegge la password a ogni connessione.

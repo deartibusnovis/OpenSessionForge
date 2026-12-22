@@ -6,6 +6,8 @@
 //! interrompe con [`ErroreSsh::FattoreMancante`] senza tentativi a vuoto.
 //! La chiave dell'host va sempre confermata con un'impronta SHA256 attesa.
 
+pub mod sftp;
+
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
@@ -226,6 +228,32 @@ impl Sessione {
                 }
             }
             Ok((lettura, scrittura))
+        };
+        tokio::time::timeout(attesa, conferma)
+            .await
+            .unwrap_or_else(|_| Err(ErroreSsh::Connessione("timeout".into())))
+    }
+
+    /// Apre un canale SFTP su questa connessione, anche se ha gia' delle shell. Come per
+    /// [`Self::apri_altra_shell`] il server puo' rifiutarlo: si aspetta la conferma, al massimo per `attesa`.
+    pub async fn apri_sftp(&self, attesa: Duration) -> Result<sftp::Sftp, ErroreSsh> {
+        let c = |e: russh::Error| ErroreSsh::Comando(e.to_string());
+        let conferma = async {
+            let mut canale = self.handle.channel_open_session().await.map_err(c)?;
+            canale.request_subsystem(true, "sftp").await.map_err(c)?;
+            loop {
+                match canale.wait().await {
+                    Some(ChannelMsg::Success) => break,
+                    None | Some(ChannelMsg::Failure | ChannelMsg::Close) => {
+                        let _ = canale.close().await;
+                        return Err(ErroreSsh::Comando("il server non offre SFTP".into()));
+                    }
+                    Some(_) => {}
+                }
+            }
+            sftp::Sftp::nuovo(canale.into_stream())
+                .await
+                .map_err(ErroreSsh::Comando)
         };
         tokio::time::timeout(attesa, conferma)
             .await

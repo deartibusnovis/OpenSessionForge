@@ -30,7 +30,8 @@ void chiudiVault() {
 RiferimentoVault riferimento(DatiConnessione d, String? archivio, {required bool passphrase}) =>
     RiferimentoVault(archivio: archivio, profilo: passphrase ? d.profilo : d.profiloPassword, sessione: d.sessione);
 
-HostVault hostDi(DatiConnessione d) => HostVault(protocollo: d.protocollo, host: d.host, porta: d.porta);
+HostVault hostDi(DatiConnessione d) =>
+    HostVault(protocollo: d.suSsh ? 'SSH' : d.protocollo, host: d.host, porta: d.porta);
 
 /// Come procedere quando serve un segreto.
 enum UsoVault { usa, digita, annulla }
@@ -112,7 +113,7 @@ Future<List<HostVault>?> hostDaApprovare(BuildContext context, DatiConnessione d
   final approvati = [hostDi(d)];
   if (rif.profilo.isNotEmpty) {
     bool stesso(HostVault h) =>
-        h.protocollo == d.protocollo && h.host == d.host.trim().toLowerCase() && h.porta == d.porta;
+        h.protocollo == hostDi(d).protocollo && h.host == d.host.trim().toLowerCase() && h.porta == d.porta;
     final gia = [
       for (final v in vociVault(archivio: archivio))
         if (v.ambito == 'profilo' && v.nome == rif.profilo && !v.passphrase) ...v.approvati.map(testoHost),

@@ -40,6 +40,7 @@ import 'package:osf_app/schermo_intero.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
 import 'package:osf_app/sessione.dart';
+import 'package:osf_app/sftp.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:osf_app/vault.dart';
@@ -235,7 +236,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Restituisce la chiave della scheda, `null` se non si e' aperta.
   /// La scheda va in `area`; se manca, in quella della sessione o, senza, in quella che si vede.
   /// Con `copiaDi` una sessione SSH usa la connessione di quella scheda, se si puo'.
-  String? _apri(VoceAlbero v, {bool altre = false, bool senzaPassi = false, _Area? area, ComandiTerminale? copiaDi}) {
+  /// Con `file` di una sessione SSH si aprono i file (SFTP) invece del terminale.
+  String? _apri(
+    VoceAlbero v, {
+    bool altre = false,
+    bool senzaPassi = false,
+    bool file = false,
+    _Area? area,
+    ComandiTerminale? copiaDi,
+  }) {
     final a = _archivio;
     if (a == null || v.cartella) return null;
     final DatiConnessione d;
@@ -262,8 +271,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     final id = 'scheda-${_contatore++}';
-    final comandi = d.protocollo == 'SSH' ? ComandiTerminale() : null;
-    final registratore = comandi ?? (d.protocollo == 'RDP' ? ComandiRegistrazione() : null);
+    final fileDiSsh = file && d.protocollo == 'SSH';
+    final protocollo = fileDiSsh ? 'SFTP' : d.protocollo;
+    final comandi = protocollo == 'SSH' ? ComandiTerminale() : null;
+    final inCopia = ValueNotifier(false);
+    final registratore = comandi ?? (const {'RDP', 'SFTP'}.contains(protocollo) ? ComandiRegistrazione() : null);
     final connessa = ValueNotifier(false);
     final chiusa = ValueNotifier(false);
     // Menu e pallino di registrazione seguono lo stato della scheda.
@@ -288,7 +300,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     comandi
       ?..digitato = ((d) => _ripeti(id, d))
       ..notaIncolla = () => _diretta.riceve(id) ? 'In diretta: va a ${_schedeInDiretta.length} sessioni.' : null;
-    final Widget corpo = switch (d.protocollo) {
+    inCopia.addListener(aggiornaMenu);
+    final Widget corpo = switch (protocollo) {
       'SSH' => PaginaTerminale(
         dati: d,
         archivio: widget.percorsoArchivio,
@@ -315,15 +328,28 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         chiusa: chiusa,
         registratore: registratore,
       ),
+      'SFTP' => PaginaSftp(
+        dati: d,
+        archivio: widget.percorsoArchivio,
+        rileggi: rileggi,
+        altre: altre,
+        copiaDi: copiaDi,
+        connessa: connessa,
+        chiusa: chiusa,
+        inCopia: inCopia,
+        comandi: registratore,
+      ),
       _ => Center(child: Text('Protocollo ${d.protocollo} non ancora supportato')),
     };
     // Stessa sessione aperta piu' volte: titoli (e chiavi) distinti, "nome (2)", "nome (3)"...
-    final titolo = _titoloLibero(d.nome);
+    final titolo = _titoloLibero(fileDiSsh ? '${d.nome} · SFTP' : d.nome);
     final assegnata = _aspettoDi(v, 'area');
     final dove = area ?? (assegnata == null ? _area : _areaDiNome(assegnata));
     if (dove != _area) _vaiAArea(dove);
     setState(() {
-      _schede.add(_Scheda(id, titolo, d.protocollo, corpo, v.percorso, registratore, connessa, chiusa));
+      _schede.add(
+        _Scheda(id, titolo, protocollo, corpo, v.percorso, registratore, connessa, chiusa, inCopia, fileDiSsh),
+      );
       _affiancaGruppi();
       _recenti
         ..remove(v.percorso)
@@ -633,7 +659,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Perche' una scheda non puo' ricevere un testo inviato a piu' sessioni; `null` = puo'.
   String? _nonRiceve(_Scheda s) {
     final c = s.comandi;
-    if (c == null) return 'desktop ${s.protocollo}';
+    if (c == null) return s.protocollo == 'SFTP' ? 'file SFTP' : 'desktop ${s.protocollo}';
     if (!s.connessa.value) return 'non collegata';
     if (s.chiusa.value) return 'bloccata';
     // Il testo finirebbe tra le risposte dei passi, per esempio in una richiesta di password.
@@ -798,6 +824,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           value: _Apertura.altre,
           child: Text('Connetti con altre credenziali...'),
         ),
+        if (v.protocollo == 'SSH')
+          const PopupMenuItem(key: Key('menu:sftp'), value: _Apertura.file, child: Text('Apri SFTP')),
         if (_haPassi(v))
           const PopupMenuItem(
             key: Key('menu:senza-passi'),
@@ -809,7 +837,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
     if (scelta == null || !mounted) return;
     if (scelta is! _Apertura) return _cambiaDaMenu(v, scelta);
-    _apri(v, altre: scelta == _Apertura.altre, senzaPassi: scelta == _Apertura.senzaPassi);
+    _apri(
+      v,
+      altre: scelta == _Apertura.altre,
+      senzaPassi: scelta == _Apertura.senzaPassi,
+      file: scelta == _Apertura.file,
+    );
   }
 
   bool _haPassi(VoceAlbero v) {
@@ -887,6 +920,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         : () {
             _vaiAScheda(_schede.indexOf(s!));
             s.registratore?.riconnetti?.call();
+          },
+  );
+
+  /// I file del server di una scheda SSH, sulla sua connessione se e' collegata.
+  VoceMenu _voceSftp(_Scheda? s) => VoceMenu(
+    'Apri SFTP',
+    id: 'sftp',
+    azione: s?.comandi == null || s!.bloccata
+        ? null
+        : () {
+            final voce = _voceDi(s);
+            if (voce == null) return _mostraErrore('Sessione non più presente nell\'albero: non si può aprire SFTP.');
+            _apri(voce, area: _area, file: true, copiaDi: s.comandi);
           },
   );
 
@@ -1069,8 +1115,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Menu del tasto destro su una scheda.
   Future<void> _menuScheda(_Scheda s, Offset dove) => _mostraVoci(s, dove, [
     if (_riconnettibile(s)) _voceRiconnetti(s),
-    _voceRegistra(s),
-    if (s.protocollo == 'SSH') _voceRiesegui(s),
+    if (s.protocollo != 'SFTP') _voceRegistra(s),
+    if (s.protocollo == 'SSH') ...[_voceSftp(s), _voceRiesegui(s)],
     _voceBlocca(s),
     VoceMenu(
       'Invia a...',
@@ -1146,7 +1192,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _chiudiScheda(int i) {
     final chiusa = _schede[i];
     // Bloccata e collegata: un clic distratto fermerebbe un lavoro che chi è lì non può vedere.
-    if (chiusa.bloccata && chiusa.connessa.value) {
+    // E una copia di file a meta' andrebbe persa.
+    if (chiusa.connessa.value && (chiusa.bloccata || chiusa.inCopia.value)) {
       _chiudiSchede([chiusa]);
       return;
     }
@@ -1178,6 +1225,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma.
   Future<void> _chiudiSchede(List<_Scheda> daChiudere) async {
     final attive = daChiudere.where((s) => s.connessa.value).length;
+    final copie = daChiudere.any((s) => s.inCopia.value);
     if (attive > 0) {
       final ok = await showDialog<bool>(
         context: context,
@@ -1188,9 +1236,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           altezzaMin: 180,
           titolo: Text('Chiudere ${daChiudere.length == 1 ? '1 scheda' : '${daChiudere.length} schede'}?'),
           contenuto: Text(
-            attive == 1
-                ? 'Una connessione è attiva e verrà chiusa.'
-                : '$attive connessioni sono attive e verranno chiuse.',
+            '${attive == 1 ? 'Una connessione è attiva e verrà chiusa.' : '$attive connessioni sono attive e verranno chiuse.'}'
+            '${copie ? ' C\'è una copia di file in corso: si ferma dov\'è.' : ''}',
           ),
           azioni: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
@@ -1275,7 +1322,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _area.ultimiAspetti = [
       for (final r in _vista.riquadri)
         for (final s in _schede)
-          if (s.chiave == r.scheda) {'nome': ?s.nome, 'colore': ?s.colore, 'gruppo': ?s.gruppo},
+          if (s.chiave == r.scheda)
+            {'nome': ?s.nome, 'colore': ?s.colore, 'gruppo': ?s.gruppo, if (s.fileDiSsh) 'sftp': true},
     ];
     _salvaUi();
   }
@@ -1342,10 +1390,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final chiavi = <String, List<String>>{};
       final sessioni = Disposizione.sessioni(salvata);
       for (final (i, p) in sessioni.indexed) {
-        final aperta = libere.where((s) => s.percorso == p).firstOrNull;
+        // Terminale e file della stessa sessione hanno lo stesso percorso.
+        final file = aspetti.length == sessioni.length && aspetti[i]['sftp'] == true;
+        final aperta = libere.where((s) => s.percorso == p && s.fileDiSsh == file).firstOrNull;
         libere.remove(aperta);
         final voce = _voci.where((v) => v.percorso == p && !v.cartella).firstOrNull;
-        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce, area: _area));
+        final chiave = aperta?.chiave ?? (voce == null ? null : _apri(voce, area: _area, file: file));
         if (chiave == null) {
           mancanti.add(p);
         } else {
@@ -1448,7 +1498,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraErrore('Sessione non più presente nell\'albero: non si può duplicare.');
       return;
     }
-    _copiaAspetto(da, _apri(voce, area: _area, copiaDi: nuova ? null : da.comandi));
+    _copiaAspetto(da, _apri(voce, area: _area, file: da.fileDiSsh, copiaDi: nuova ? null : da.comandi));
   }
 
   /// Le voci per duplicare una scheda; per SSH anche con una connessione indipendente.
@@ -1735,6 +1785,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         figli: [
           _voceRiconnetti(scheda),
           _voceRegistra(scheda),
+          _voceSftp(scheda),
           _voceRiesegui(scheda),
           _voceBlocca(scheda),
           VoceMenu(
@@ -3311,7 +3362,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 }
 
 /// Come aprire una sessione dal menu del tasto destro.
-enum _Apertura { normale, altre, senzaPassi }
+enum _Apertura { normale, altre, senzaPassi, file }
 
 class _Guide {
   const _Guide(this.antenati, this.ultimo, this.figli);
@@ -3611,12 +3662,20 @@ class _Scheda {
     this.registratore,
     this.connessa,
     this.chiusa,
+    this.inCopia,
+    this.fileDiSsh,
   );
 
   final ValueNotifier<bool> connessa;
 
   /// La scheda o l'app sono bloccate: lo ascolta la pagina, che ferma l'input.
   final ValueNotifier<bool> chiusa;
+
+  /// Sta copiando file (SFTP): chiudendola si ferma a metà.
+  final ValueNotifier<bool> inCopia;
+
+  /// Mostra i file di una sessione che nell'albero è SSH.
+  final bool fileDiSsh;
 
   /// Si è collegata almeno una volta: c'è qualcosa da coprire, anche se la connessione è caduta.
   bool haContenuto = false;

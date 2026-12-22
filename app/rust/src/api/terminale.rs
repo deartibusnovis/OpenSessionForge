@@ -15,6 +15,7 @@ use osf_ssh::{
 use tokio::sync::{Mutex, Notify};
 
 use crate::api::passi::{sequenza, PassiConnessione};
+use crate::api::sftp::Sftp;
 use crate::api::vault::RiferimentoVault;
 use crate::esecuzione::{Effetti, Esecuzione, Sequenza};
 use crate::frb_generated::StreamSink;
@@ -134,6 +135,57 @@ impl Risponditore for NessunaRisposta {
     }
 }
 
+/// Connette e autentica, senza aprire nulla. Restituisce anche host e porta.
+pub(crate) async fn autentica(
+    p: ParametriSsh,
+    rispondi: impl Fn(String, Vec<DomandaSsh>) -> DartFnFuture<Option<Vec<String>>>
+        + Send
+        + Sync
+        + 'static,
+) -> Result<(Sessione, (String, u16))> {
+    let mut password = p.password.filter(|s| !s.is_empty()).map(Segreto::new);
+    let mut passphrase = p.passphrase.filter(|s| !s.is_empty()).map(Segreto::new);
+    if let Some(v) = p.vault {
+        if p.chiave.as_ref().is_some_and(|c| !c.is_empty()) {
+            passphrase = Some(Segreto::new(v.passphrase()?.esponi()));
+        } else {
+            let (host, porta) = (p.host.clone(), p.porta);
+            // Un vault esterno risponde in qualche secondo: non deve fermare le altre schede.
+            let letta =
+                tokio::task::spawn_blocking(move || v.password("SSH", &host, porta)).await??;
+            password = Some(Segreto::new(letta.esponi()));
+        }
+    }
+    let mut fattori = Vec::new();
+    if let Some(c) = p.chiave.filter(|c| !c.is_empty()) {
+        fattori.push(Fattore::Chiave {
+            privata: PathBuf::from(c),
+            passphrase,
+        });
+    }
+    if let Some(pw) = password {
+        fattori.push(Fattore::Password(pw));
+    }
+    if p.interattiva {
+        fattori.push(Fattore::TastieraInterattiva);
+    }
+    let destinazione = (p.host.clone(), p.porta);
+    let dest = Destinazione {
+        host: p.host,
+        porta: p.porta,
+        impronta_host: p.impronta_host,
+        timeout: Duration::from_secs(15),
+    };
+    let profilo = Profilo {
+        utente: p.utente,
+        fattori,
+    };
+    let sessione = osf_ssh::connetti(&dest, &profilo, &mut RispostaDart(rispondi))
+        .await
+        .map_err(|e| anyhow!("{e}"))?;
+    Ok((sessione, destinazione))
+}
+
 #[frb(opaque)]
 pub struct Terminale {
     /// La connessione autenticata; le schede duplicate ne usano una sola.
@@ -150,7 +202,7 @@ pub struct Terminale {
 }
 
 /// Lascia la connessione: la chiude davvero solo l'ultima scheda che la usa.
-async fn lascia(sessione: Arc<Sessione>) {
+pub(crate) async fn lascia(sessione: Arc<Sessione>) {
     if let Some(s) = Arc::into_inner(sessione) {
         s.chiudi().await;
     }
@@ -186,7 +238,7 @@ fn ferma_se(bloccato: &AtomicBool, e: &mut Esecuzione) -> Effetti {
 impl Terminale {
     /// Connette, autentica e apre una shell `xterm-256color`.
     pub async fn connetti(
-        p: ParametriSsh,
+        mut p: ParametriSsh,
         colonne: u32,
         righe: u32,
         rispondi: impl Fn(String, Vec<DomandaSsh>) -> DartFnFuture<Option<Vec<String>>>
@@ -195,50 +247,11 @@ impl Terminale {
             + 'static,
     ) -> Result<Terminale> {
         // Prima della connessione: una lista non valida non deve lasciare una shell a meta'.
-        let passi = match p.passi {
+        let passi = match p.passi.take() {
             Some(c) => sequenza(c, &p.host, p.porta)?,
             None => None,
         };
-        let mut password = p.password.filter(|s| !s.is_empty()).map(Segreto::new);
-        let mut passphrase = p.passphrase.filter(|s| !s.is_empty()).map(Segreto::new);
-        if let Some(v) = p.vault {
-            if p.chiave.as_ref().is_some_and(|c| !c.is_empty()) {
-                passphrase = Some(Segreto::new(v.passphrase()?.esponi()));
-            } else {
-                let (host, porta) = (p.host.clone(), p.porta);
-                // Un vault esterno risponde in qualche secondo: non deve fermare le altre schede.
-                let letta =
-                    tokio::task::spawn_blocking(move || v.password("SSH", &host, porta)).await??;
-                password = Some(Segreto::new(letta.esponi()));
-            }
-        }
-        let mut fattori = Vec::new();
-        if let Some(c) = p.chiave.filter(|c| !c.is_empty()) {
-            fattori.push(Fattore::Chiave {
-                privata: PathBuf::from(c),
-                passphrase,
-            });
-        }
-        if let Some(pw) = password {
-            fattori.push(Fattore::Password(pw));
-        }
-        if p.interattiva {
-            fattori.push(Fattore::TastieraInterattiva);
-        }
-        let destinazione = (p.host.clone(), p.porta);
-        let dest = Destinazione {
-            host: p.host,
-            porta: p.porta,
-            impronta_host: p.impronta_host,
-            timeout: Duration::from_secs(15),
-        };
-        let profilo = Profilo {
-            utente: p.utente,
-            fattori,
-        };
-        let sessione = osf_ssh::connetti(&dest, &profilo, &mut RispostaDart(rispondi))
-            .await
-            .map_err(|e| anyhow!("{e}"))?;
+        let (sessione, destinazione) = autentica(p, rispondi).await?;
         let (lettura, scrittura) = sessione
             .apri_shell("xterm-256color", colonne, righe)
             .await
@@ -289,6 +302,15 @@ impl Terminale {
                 Err(anyhow!("{e}"))
             }
         }
+    }
+
+    /// Apre i file (SFTP) sulla stessa connessione, senza un nuovo accesso. Errori come [`Self::duplica`].
+    pub async fn apri_sftp(&self) -> Result<Sftp> {
+        if self.bloccato() {
+            return Err(anyhow!("la sessione e' bloccata"));
+        }
+        let sessione = self.sessione.lock().await.clone();
+        Sftp::su(sessione.ok_or_else(|| anyhow!("connessione chiusa"))?).await
     }
 
     fn nuovo(
