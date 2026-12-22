@@ -3,11 +3,11 @@
 
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/desktop_rdp.dart';
+import 'package:osf_app/incolla.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
@@ -16,6 +16,9 @@ import 'package:osf_app/src/rust/frb_generated.dart';
 import 'copia_da_fuori.dart';
 
 const cartella = String.fromEnvironment('OSF_VIDEO_DIR');
+
+/// Scritto dal desktop remoto quando l'accesso e' finito (tool/prova_video_rdp.ps1).
+const diario = String.fromEnvironment('OSF_APPUNTI_DIARIO');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -87,13 +90,15 @@ void main() {
 
       // Appunti con Windows vero: il testo copiato qui da clip.exe arriva al desktop remoto, che ne
       // copia un altro (processo avviato all'accesso da tool/prova_video_rdp.ps1), e quello torna qui.
+      // Il primo accesso di un utente nuovo e' lento: l'attesa del desktop non fa parte della prova.
+      await attendi(t, () => File(diario).existsSync(), 'accesso al desktop remoto', secondi: 300);
       t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await copiaDaFuori('appunti dal pc');
       await t.tap(find.byKey(const Key('rdp-immagine')));
       String? copiato;
-      for (var i = 0; i < 900 && copiato != 'appunti dal server'; i++) {
+      for (var i = 0; i < 600 && copiato != 'appunti dal server'; i++) {
         await t.pump(const Duration(milliseconds: 100));
-        copiato = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+        copiato = await leggiAppunti();
       }
       expect(copiato, 'appunti dal server', reason: 'app ${t.binding.lifecycleState}, focus su $primaryFocus');
 
@@ -106,6 +111,6 @@ void main() {
       await t.pumpWidget(const SizedBox());
     },
     skip: cartella.isEmpty || !Platform.isWindows,
-    timeout: const Timeout(Duration(minutes: 6)),
+    timeout: const Timeout(Duration(minutes: 10)),
   );
 }
