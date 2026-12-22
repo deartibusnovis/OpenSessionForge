@@ -1,6 +1,8 @@
 # OpenSessionForge · Piano di lavoro
 
-Le fasi descrivono risultati attesi. Fase 1 in corso: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
+Le fasi descrivono risultati attesi.
+
+Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04). Della fase 1 restano aperti Dashlane, RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
 
 | Fase | Attività | Condizione per avanzare |
 |---|---|---|

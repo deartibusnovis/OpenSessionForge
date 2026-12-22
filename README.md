@@ -1,6 +1,6 @@
 # OpenSessionForge
 
-Gestore open source di connessioni remote per Windows, Android e iOS. Progetto in fase di specifica, con primo prototipo previsto per la versione 0.1.0. Nessun client è ancora disponibile.
+Gestore open source di connessioni remote per Windows, Android e iOS. Il client Windows è un prototipo in uso di prova dalla versione 0.1.0: importa le sessioni di Xshell e apre SSH e RDP. Android e iOS non sono ancora disponibili.
 
 ## Obiettivo
 
@@ -21,6 +21,8 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 `ssh/` contiene l'autenticazione SSH a fattori sopra russh (spike R03), vedi [ssh/README.md](ssh/README.md).
 
 `rdp/` contiene la connessione RDP sopra IronRDP con certificato a impronta fissata (spike R06, fase A), vedi [rdp/README.md](rdp/README.md).
+
+`vault/` contiene il vault locale cifrato delle credenziali (R04), non ancora collegato all'app, vedi [vault/README.md](vault/README.md).
 
 `app/` contiene il guscio Flutter collegato al core con flutter_rust_bridge (spike). Vedi [app/README.md](app/README.md).
 
