@@ -24,6 +24,8 @@ rivela quindi che c'è un collegamento, non quale voce sia. Le app fino alla 0.1
 - Voci alterate, tolte, scambiate o riportate a una versione precedente vengono rifiutate.
 - Se un'altra istanza ha modificato il file, la scrittura si ferma con `ModificatoAltrove`.
 - La scrittura è atomica: se fallisce restano validi sia il file sia lo stato in memoria.
+- `Rapido` riapre il vault con una firma ripetibile (Windows Hello, R15). La chiave cifrata sta solo in memoria e non vale più se
+  cambia la password principale. Il formato del file non cambia.
 
 ## Limiti
 

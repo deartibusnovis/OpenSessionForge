@@ -20,7 +20,7 @@ Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0
 
 Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio. Formato, regole e limiti sono in [vault/README.md](vault/README.md).
 
-- Apertura con password principale; Windows Hello arriverà come sblocco rapido, dopo almeno uno sblocco con password a ogni avvio.
+- Apertura con password principale; dalla 0.1.30 Windows Hello lo riapre, dopo almeno uno sblocco con password a ogni avvio. Hello firma un valore casuale e dalla firma si ricava la chiave che cifra quella del vault, solo in memoria (`vault/src/rapido.rs`). Chi firma sta dietro un'interfaccia piccola (`app/rust/src/hello.rs`), da sostituire su Linux con TPM o FIDO2.
 - Ogni segreto appartiene a un profilo o a una sessione tramite identificatore stabile. Il profilo riceve l'identificatore in `profili.json` al primo segreto salvato e lo conserva se cambia nome.
 - L'app chiede il segreto indicando la destinazione. Se protocollo, host o porta non sono approvati il vault rifiuta e l'app chiede conferma.
 - Il segreto passa dal vault al protocollo dentro Rust; l'interfaccia maneggia solo riferimenti, tranne quando l'utente lo digita.

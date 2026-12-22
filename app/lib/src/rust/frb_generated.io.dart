@@ -7,6 +7,7 @@ import 'api/aggiornamento.dart';
 import 'api/albero.dart';
 import 'api/blocco.dart';
 import 'api/esterni.dart';
+import 'api/hello.dart';
 import 'api/passi.dart';
 import 'api/rdp.dart';
 import 'api/sftp.dart';

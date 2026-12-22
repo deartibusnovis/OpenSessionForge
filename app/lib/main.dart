@@ -196,6 +196,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int _vaultDopo = 0;
   int _usiVault = 0;
+
+  /// La scelta su Windows Hello come sta nel file.
+  bool _helloSalvato = false;
   final _orologio = creaOrologio();
   final _inattivita = Inattivita();
   final _diretta = Diretta();
@@ -2058,6 +2061,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ..addListener(_cambiatoBloccoApp);
     _controlloBlocco = Timer.periodic(const Duration(seconds: 1), (_) => _bloccaScadute(_orologio.adesso()));
     vaultCambiato.addListener(_aggiornaVault);
+    helloAttivo.addListener(_cambiatoHello);
     profiliCambiati.addListener(_rileggi);
     ascoltaBloccoDiSistema();
     // La x della finestra: prima di uscire si chiudono i file delle registrazioni.
@@ -2101,6 +2105,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ..onAttivita = null
       ..removeListener(_cambiatoBloccoApp);
     vaultCambiato.removeListener(_aggiornaVault);
+    helloAttivo.removeListener(_cambiatoHello);
     profiliCambiati.removeListener(_rileggi);
     _cicloVita.dispose();
     _nessunaScheda.dispose();
@@ -2116,6 +2121,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return File('${archivio.parent.path}${Platform.pathSeparator}ui.json');
   }
 
+  /// Mentre il file si legge non si riscrive.
+  void _cambiatoHello() {
+    if (helloAttivo.value == _helloSalvato) return;
+    _helloSalvato = helloAttivo.value;
+    _salvaUi();
+  }
+
   void _caricaUi() {
     try {
       final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
@@ -2128,6 +2140,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
+      helloAttivo.value = _helloSalvato = dati['hello'] as bool? ?? false;
       _vaultDopo = minutiBlocco.contains(dati['vaultDopo']) ? dati['vaultDopo'] as int : 0;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
       _avvisaVersioni = dati['avvisaVersioni'] as bool? ?? true;
@@ -2198,6 +2211,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'incollaDestro': _incollaDestro,
           'bloccoDopo': _bloccoDopo,
           'vaultDopo': _vaultDopo,
+          'hello': helloAttivo.value,
           'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'altezzaComponi': _altezzaComponi.round(),

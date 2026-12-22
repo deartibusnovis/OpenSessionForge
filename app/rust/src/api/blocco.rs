@@ -204,7 +204,7 @@ pub fn sblocca(
                 if riapri_vault {
                     apri_vault(v);
                 }
-                return Ok(aperte(chiavi, |_| true));
+                return Ok(apri_tutte(chiavi));
             }
             Ok(Prova::Errata) => principale_provata = true,
             Ok(Prova::Attendi(_)) => {}
@@ -230,6 +230,11 @@ fn aperte(chiavi: Vec<String>, va_bene: impl Fn(&Arc<Serratura>) -> bool) -> Esi
         .filter(|c| serrature.get(c).is_some_and(&va_bene) && serrature.remove(c).is_some())
         .collect();
     EsitoSblocco { aperte, attesa: 0 }
+}
+
+/// Toglie tutti questi blocchi: chi chiama ha gia' verificato la password principale o Hello.
+pub(super) fn apri_tutte(chiavi: Vec<String>) -> EsitoSblocco {
+    aperte(chiavi, |_| true)
 }
 
 fn non_riuscito(chiavi: Vec<String>) -> EsitoSblocco {

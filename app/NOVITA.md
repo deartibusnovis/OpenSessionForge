@@ -1,3 +1,10 @@
+## 0.1.30 · 2026-12-22
+
+- Windows Hello riapre il vault con volto, impronta o PIN. Spunta «Poi riapri con Windows Hello» quando scrivi la password principale: Hello chiede subito una conferma, poi basta lui finché non chiudi l'app. A ogni avvio la password principale serve ancora una volta.
+- Vale anche per i blocchi di app, aree, gruppi e schede: accanto alla password c'è «Windows Hello», che apre tutto come la password principale.
+- Se annulli Hello, o se il PIN di Windows è stato azzerato, si usa la password principale. Dopo averla cambiata Hello si prepara da capo.
+- La chiave protetta da Hello sta solo in memoria: il file del vault non cambia. Hello non protegge da un programma malevolo già attivo con il tuo utente.
+
 ## 0.1.29 · 2026-12-22
 
 - Nuovo tipo di sessione SFTP, accanto a SSH e RDP: a sinistra i file del PC, a destra quelli del server. Si copiano file e cartelle nei due sensi, con avanzamento, tempo mancante e «Annulla».

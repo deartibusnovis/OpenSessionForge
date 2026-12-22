@@ -16,6 +16,7 @@
 mod blocco;
 mod cifra;
 mod disco;
+mod rapido;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -29,6 +30,7 @@ pub use blocco::{TEMPORANEA_MINIMA, Temporanea, Tentativi};
 use cifra::Chiave;
 pub use cifra::Kdf;
 use disco::FileVault;
+pub use rapido::{Rapido, Sfida};
 
 /// Versione piu' recente del formato: la 2 aggiunge i collegamenti a un vault esterno. Senza
 /// collegamenti si scrive ancora la 1, cosi' si puo' tornare a una versione precedente dell'app.
@@ -184,6 +186,8 @@ pub enum ErroreVault {
     NelVaultEsterno,
     /// Il file e' cambiato dopo l'ultima lettura (altra istanza dell'app): bloccare e risbloccare.
     ModificatoAltrove,
+    /// La riapertura rapida non vale piu': la password principale e' cambiata, o la firma e' un'altra.
+    RapidoScaduto,
     Crittografia,
 }
 
@@ -210,6 +214,7 @@ impl fmt::Display for ErroreVault {
             Self::HostNonApprovato(d) => write!(f, "password non approvata per {}:{}", d.host, d.porta),
             Self::NelVaultEsterno => write!(f, "la password sta in un vault esterno"),
             Self::ModificatoAltrove => write!(f, "il vault e' stato modificato da un'altra finestra dell'app"),
+            Self::RapidoScaduto => write!(f, "serve la password principale"),
             Self::Crittografia => write!(f, "errore del modulo di cifratura"),
         }
     }

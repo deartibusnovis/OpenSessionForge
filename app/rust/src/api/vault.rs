@@ -236,7 +236,10 @@ pub fn cambia_principale_vault(
             .ok_or(ErroreVault::Chiuso)?;
         USI.fetch_add(1, Ordering::Relaxed);
         v.cambia_principale(&vecchia, &nuova)
-    })
+    })?;
+    // La chiave del vault e' nuova: quella protetta da Hello non serve piu'.
+    super::hello::dimentica_hello();
+    Ok(())
 }
 
 /// Dice se il segreto si puo' usare, senza decifrarlo. Con `passphrase` cerca quella della chiave

@@ -9,6 +9,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart';
+import 'package:osf_app/src/rust/api/hello.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
@@ -247,29 +248,48 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
     });
   }
 
+  /// Hello vale come la password principale, senza le attese dopo gli errori: ha un limite suo.
+  Future<void> _usaHello() => _esegui(
+    () => sbloccaConHello(archivio: widget.archivio, chiavi: [widget.chiave], riapriVault: widget.riapriVault),
+    seNo: null,
+  );
+
   Future<void> _prova() async {
     if (_inCorso || _attesa > 0 || _password.text.isEmpty) return;
     // Gli errori fatti da un'altra scheda dello stesso gruppo contano anche qui.
     final attesa = attesaSblocco(chiavi: [widget.chiave]);
     if (attesa > 0) return setState(() => _attendi(attesa));
-    setState(() {
-      _inCorso = true;
-      _errore = null;
-    });
     final password = _password.text;
     _password.clear();
-    try {
-      final e = await sblocca(
+    await _esegui(
+      () => sblocca(
         archivio: widget.archivio,
         chiavi: [widget.chiave],
         password: password,
         riapriVault: widget.riapriVault,
-      );
+      ),
+      seNo: 'Password errata.',
+    );
+  }
+
+  Future<void> _esegui(Future<EsitoSblocco> Function() azione, {required String? seNo}) async {
+    if (_inCorso) return;
+    setState(() {
+      _inCorso = true;
+      _errore = null;
+    });
+    try {
+      final e = await azione();
       if (!mounted) return;
-      if (e.aperte.isNotEmpty) return widget.onSbloccato();
+      if (e.aperte.isNotEmpty) {
+        widget.onSbloccato();
+        // Con la principale il vault si e' riaperto: Hello potra' farlo la prossima volta.
+        if (widget.riapriVault) await preparaSeAttivo(widget.archivio);
+        return;
+      }
       setState(() {
-        _errore = 'Password errata.';
-        _attendi(e.attesa);
+        _errore = seNo;
+        if (seNo != null) _attendi(e.attesa);
       });
     } catch (e) {
       if (mounted) setState(() => _errore = testoErrore(e));
@@ -333,6 +353,14 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
                   onPressed: _inCorso || _attesa > 0 ? null : _prova,
                   child: Text(_inCorso ? 'Attendi...' : 'Sblocca'),
                 ),
+                if (_conVault && helloPronto(archivio: widget.archivio)) ...[
+                  const SizedBox(height: 4),
+                  TextButton(
+                    key: Key('sblocca-hello:${widget.chiave}'),
+                    onPressed: _inCorso ? null : _usaHello,
+                    child: const Text('Windows Hello'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -425,6 +453,13 @@ Future<List<String>> chiediSbloccoInsieme(
           throw ['Password errata.', if (e.attesa > 0) 'Riprova tra ${(e.attesa / 1000).ceil()} s.'].join(' ');
         }
       },
+      conHello: _esisteVault(archivio) && helloPronto(archivio: archivio)
+          ? () async {
+              final e = await sbloccaConHello(archivio: archivio, chiavi: chiavi, riapriVault: false);
+              aperte = e.aperte;
+              return aperte.isNotEmpty;
+            }
+          : null,
     ),
   );
   return aperte;

@@ -116,6 +116,10 @@ impl FileVault {
         Ok(())
     }
 
+    pub fn chiave(&self) -> &Sigillato {
+        &self.chiave
+    }
+
     pub fn contesto_voce(&self, id: &str) -> Vec<u8> {
         contesto(&self.id, "voce", id)
     }
@@ -155,7 +159,7 @@ fn sigilla_indice(id: &str, chiave: &Chiave, indice: &Indice) -> Result<Sigillat
     chiave.sigilla(&json, &contesto(id, "indice", ""))
 }
 
-fn contesto(vault: &str, ruolo: &str, voce: &str) -> Vec<u8> {
+pub(crate) fn contesto(vault: &str, ruolo: &str, voce: &str) -> Vec<u8> {
     format!("osf-vault/{CONTESTO}/{vault}/{ruolo}/{voce}").into_bytes()
 }
 

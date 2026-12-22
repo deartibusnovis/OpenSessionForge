@@ -127,7 +127,21 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
   non scorre, perché leggono le risposte al loro turno. Di serie è spento.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
-- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Manca ancora Windows Hello (R15).
+- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Windows Hello qui sotto.
+
+### Windows Hello (0.1.30)
+
+- «Poi riapri con Windows Hello», nella finestra della password principale, compare se Hello è configurato. La scelta si
+  ricorda; di serie è spenta. Dopo la password Hello chiede una conferma (due la prima volta in assoluto, quando crea la
+  chiave) e da lì riapre il vault fino alla chiusura dell'app. A ogni avvio serve di nuovo la password principale.
+- Hello firma un valore casuale con una chiave dell'utente di Windows, nel TPM se c'è. Dalla firma si ricava la chiave che
+  cifra quella del vault, tenuta solo in memoria. Senza la firma non c'è niente da aggirare; il formato di `vault.osf` non cambia.
+- Vale come la password principale anche sui blocchi. Annullando, o con il PIN azzerato, resta la password.
+- La chiave di Windows (`OpenSessionForge-vault`) è una per utente e resta anche togliendo l'app: da sola non apre nulla.
+- Limite: un programma dello stesso utente può far comparire una richiesta di Hello con la stessa chiave. Per usarla dovrebbe
+  anche leggere la memoria dell'app.
+- Le prove automatiche usano una firma finta, che esiste solo nelle build di debug. Hello vero si prova a mano;
+  `tools/prova-hello.ps1` controlla se un PC è adatto.
 - Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
 
 ## Password da Dashlane (0.1.28)

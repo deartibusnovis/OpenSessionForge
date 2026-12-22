@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use osf_vault::{Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Segreto, Vault};
+use osf_vault::{Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Rapido, Segreto, Vault};
 use serde_json::Value;
 
 const MARCATO: &str = "SEGRETO-SINTETICO-perch\u{e9}";
@@ -415,4 +415,49 @@ fn collegamento_esterno_solo_verso_host_approvati() {
     assert_eq!(v.password(&p1, &a).unwrap().esponi(), MARCATO);
     assert_eq!(c.json()["versione"], 1);
     riapri(&c, "un'altra principale").unwrap();
+}
+
+#[test]
+fn riapertura_rapida() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    let sfida = Rapido::nuova_sfida().unwrap();
+    let r = v.rapido(sfida, b"firma-sintetica").unwrap();
+    assert_eq!(r.sfida(), &sfida);
+    assert_eq!(format!("{r:?}"), "Rapido(***)");
+
+    // Riapre anche dopo altre modifiche, e su disco non e' cambiato il formato.
+    v.salva_password(profilo("id-del-p2"), &s(MARCATO), [ssh("host-b.example.invalid")])
+        .unwrap();
+    v.blocca();
+    assert!(matches!(v.rapido(sfida, b"firma-sintetica"), Err(ErroreVault::Chiuso)));
+    let aperto = r.apri(b"firma-sintetica").unwrap();
+    let p = aperto
+        .password(&profilo("id-del-p2"), &ssh("host-b.example.invalid"))
+        .unwrap();
+    assert_eq!(p.esponi(), MARCATO);
+    assert_eq!(c.json()["versione"], 1);
+
+    // Un'altra firma non apre.
+    for altra in [&b"firma-sintetica2"[..], b""] {
+        assert!(matches!(r.apri(altra), Err(ErroreVault::RapidoScaduto)));
+    }
+
+    // Un indice alterato si riconosce come con la password principale.
+    let buono = c.json();
+    let mut alterato = buono.clone();
+    alterato["voci"] = serde_json::json!({});
+    c.scrivi(&alterato);
+    assert!(matches!(r.apri(b"firma-sintetica"), Err(ErroreVault::Alterato)));
+    c.scrivi(&buono);
+
+    // Dopo il cambio della password principale serve quella nuova, anche con la firma giusta.
+    let mut v = r.apri(b"firma-sintetica").unwrap();
+    v.cambia_principale(&s(PRINCIPALE), &s("un'altra principale")).unwrap();
+    assert!(matches!(r.apri(b"firma-sintetica"), Err(ErroreVault::RapidoScaduto)));
+
+    // Un altro vault nello stesso percorso non si apre.
+    fs::remove_file(c.file()).unwrap();
+    con_password(&c);
+    assert!(matches!(r.apri(b"firma-sintetica"), Err(ErroreVault::RapidoScaduto)));
 }

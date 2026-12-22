@@ -6,11 +6,31 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/hello.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 
 /// Cambia a ogni apertura, chiusura o creazione del vault: lo ascoltano barra e menu.
 final vaultCambiato = ValueNotifier(0);
+
+/// Scelta dell'utente: dopo la password principale, Windows Hello riapre il vault fino alla chiusura
+/// dell'app. La salva `main.dart`.
+final helloAttivo = ValueNotifier(false);
+
+/// Dopo un accesso con la password principale prepara Hello, se l'utente l'ha scelto: compare la sua
+/// richiesta. Il vault resta aperto comunque; restituisce il problema da mostrare, se c'e'.
+Future<String?> preparaSeAttivo(String? archivio) async {
+  try {
+    if (!helloAttivo.value) {
+      dimenticaHello();
+    } else if (statoVault(archivio: archivio).aperto && !helloPronto(archivio: archivio)) {
+      await preparaHello(archivio: archivio);
+    }
+    return null;
+  } catch (e) {
+    return 'Windows Hello non riaprirà il vault: ${testoErrore(e)}';
+  }
+}
 
 /// Dal runner Windows arriva `bloccato` quando si blocca la sessione di Windows (Win+L).
 const _sistema = MethodChannel('osf/sistema');
@@ -163,6 +183,9 @@ class FinestraPrincipale extends StatefulWidget {
     required this.esegui,
     this.altezza = 300,
     this.conDigita = false,
+    this.conHello,
+    this.sceltaHello = false,
+    this.errore,
   });
 
   final String chiave;
@@ -179,13 +202,22 @@ class FinestraPrincipale extends StatefulWidget {
   final double altezza;
   final bool conDigita;
 
+  /// Al posto della password: vero se riesce, falso se l'utente annulla Hello.
+  final Future<bool> Function()? conHello;
+
+  /// Mostra la casella per usare Hello le prossime volte.
+  final bool sceltaHello;
+
+  /// Problema da mostrare già all'apertura.
+  final String? errore;
+
   @override
   State<FinestraPrincipale> createState() => _FinestraPrincipaleState();
 }
 
 class _FinestraPrincipaleState extends State<FinestraPrincipale> {
   late final _campi = [for (final _ in widget.campi) TextEditingController()];
-  String? _errore;
+  late String? _errore = widget.errore;
   bool _inCorso = false;
 
   @override
@@ -208,10 +240,27 @@ class _FinestraPrincipaleState extends State<FinestraPrincipale> {
       _inCorso = true;
       _errore = null;
     });
-    try {
+    await _prova(() async {
       await widget.esegui(valori);
+      return true;
+    });
+  }
+
+  Future<void> _usaHello() async {
+    setState(() {
+      _inCorso = true;
+      _errore = null;
+    });
+    await _prova(widget.conHello!);
+  }
+
+  Future<void> _prova(Future<bool> Function() azione) async {
+    try {
+      final riuscita = await azione();
       vaultCambiato.value++;
-      if (mounted) Navigator.pop(context, UsoVault.usa);
+      if (!mounted) return;
+      if (riuscita) return Navigator.pop(context, UsoVault.usa);
+      setState(() => _inCorso = false);
     } catch (e) {
       if (!mounted) return;
       _campi.first.clear();
@@ -246,6 +295,20 @@ class _FinestraPrincipaleState extends State<FinestraPrincipale> {
                 decoration: InputDecoration(labelText: etichetta),
                 onSubmitted: (_) => _conferma(),
               ),
+            if (widget.sceltaHello)
+              ValueListenableBuilder(
+                valueListenable: helloAttivo,
+                builder: (_, attivo, _) => CheckboxListTile(
+                  key: const Key('vault:hello-scelta'),
+                  value: attivo,
+                  onChanged: _inCorso ? null : (v) => helloAttivo.value = v ?? false,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Poi riapri con Windows Hello'),
+                  subtitle: const Text('Vale fino alla chiusura dell\'app. Hello chiede subito una conferma.'),
+                ),
+              ),
             // Dopo i campi: se comparisse prima, i campi verrebbero ricreati perdendo la tastiera.
             if (_errore case final e?) _nota(e, key: const Key('vault:errore'), colore: Osf.errore),
           ]),
@@ -257,6 +320,12 @@ class _FinestraPrincipaleState extends State<FinestraPrincipale> {
           onPressed: _inCorso ? null : () => Navigator.pop(context, UsoVault.annulla),
           child: const Text('Annulla'),
         ),
+        if (widget.conHello != null)
+          TextButton(
+            key: const Key('vault:hello'),
+            onPressed: _inCorso ? null : _usaHello,
+            child: const Text('Windows Hello'),
+          ),
         if (widget.conDigita)
           TextButton(
             key: const Key('vault:digita'),
@@ -288,26 +357,54 @@ Future<UsoVault> chiediSblocco(BuildContext context, String? archivio, {bool con
   }
   if (statoVault(archivio: archivio).aperto) return UsoVault.usa;
   if (!context.mounted) return UsoVault.annulla;
-  final richiesta = mostraFinestra(
-    context,
-    FinestraPrincipale(
-      chiave: 'vault-sblocca',
-      titolo: 'Sblocca il vault',
-      altezza: 250,
-      campi: const [('vault:principale', 'Password principale')],
-      note: const [],
-      conferma: 'Sblocca',
-      conDigita: conDigita,
-      controlla: (v) => v[0].isEmpty ? 'Scrivi la password principale.' : null,
-      esegui: (v) => sbloccaVault(archivio: archivio, principale: v[0]),
-    ),
-  );
+  final richiesta = _sblocco(context, archivio, conDigita: conDigita);
   _sbloccoInCorso = richiesta;
   try {
     return await richiesta;
   } finally {
     _sbloccoInCorso = null;
   }
+}
+
+/// Prima Hello, se puo'; se l'utente annulla, o qualcosa non va, la password principale.
+Future<UsoVault> _sblocco(BuildContext context, String? archivio, {required bool conDigita}) async {
+  String? errore;
+  if (helloPronto(archivio: archivio)) {
+    try {
+      if (await apriConHello(archivio: archivio)) {
+        vaultCambiato.value++;
+        return UsoVault.usa;
+      }
+    } catch (e) {
+      errore = 'Windows Hello: ${testoErrore(e)}';
+    }
+  }
+  final disponibile = await helloDisponibile();
+  if (!context.mounted) return UsoVault.annulla;
+  final messaggi = ScaffoldMessenger.maybeOf(context);
+  String? problema;
+  final esito = await mostraFinestra(
+    context,
+    FinestraPrincipale(
+      chiave: 'vault-sblocca',
+      titolo: 'Sblocca il vault',
+      altezza: disponibile ? 310 : 250,
+      campi: const [('vault:principale', 'Password principale')],
+      note: const [],
+      conferma: 'Sblocca',
+      conDigita: conDigita,
+      conHello: helloPronto(archivio: archivio) ? () => apriConHello(archivio: archivio) : null,
+      sceltaHello: disponibile,
+      errore: errore,
+      controlla: (v) => v[0].isEmpty ? 'Scrivi la password principale.' : null,
+      esegui: (v) async {
+        await sbloccaVault(archivio: archivio, principale: v[0]);
+        problema = await preparaSeAttivo(archivio);
+      },
+    ),
+  );
+  if (problema case final p?) messaggi?.showSnackBar(SnackBar(content: Text(p)));
+  return esito;
 }
 
 String? _controllaNuova(String nuova, String ripetuta) {
@@ -355,7 +452,10 @@ Future<void> chiediCambio(BuildContext context, String? archivio) async {
       note: const [_avvisoPersa],
       conferma: 'Cambia',
       controlla: (v) => _controllaNuova(v[1], v[2]),
-      esegui: (v) => cambiaPrincipaleVault(archivio: archivio, vecchia: v[0], nuova: v[1]),
+      esegui: (v) async {
+        await cambiaPrincipaleVault(archivio: archivio, vecchia: v[0], nuova: v[1]);
+        await preparaSeAttivo(archivio);
+      },
     ),
   );
   if (esito == UsoVault.usa && context.mounted) {

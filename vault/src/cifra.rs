@@ -156,7 +156,7 @@ pub(crate) fn id_casuale() -> Result<String, ErroreVault> {
     Ok(casuali::<16>()?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn casuali<const N: usize>() -> Result<[u8; N], ErroreVault> {
+pub(crate) fn casuali<const N: usize>() -> Result<[u8; N], ErroreVault> {
     let mut b = [0; N];
     getrandom::fill(&mut b).map_err(|_| ErroreVault::Crittografia)?;
     Ok(b)

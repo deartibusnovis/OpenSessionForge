@@ -2,6 +2,7 @@ pub mod aggiornamento;
 pub mod albero;
 pub mod blocco;
 pub mod esterni;
+pub mod hello;
 pub mod passi;
 pub mod rdp;
 pub mod sftp;
