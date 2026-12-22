@@ -41,20 +41,38 @@ pub struct Esame {
     pub centro_finale: [u8; 3],
 }
 
-/// Da RGBA (dall'alto in basso) a BGRX, l'ordine che vuole il codificatore. Le dimensioni si
-/// riducono al pari: H.264 non accetta lati dispari.
+/// Da RGBA a NV12 (BT.709, 16-235), il formato nativo del codificatore: un piano di luminosita' e
+/// uno di colore a meta' risoluzione. Farlo qui evita il convertitore di Windows, che porta il video
+/// a fotogrammi fissi e codifica anche lo schermo fermo. I lati si riducono al pari, come vuole H.264.
 pub fn converti(rgba: &[u8], larghezza: usize, altezza: usize) -> Result<Vec<u8>, ErroreVideo> {
     let (w, h) = (larghezza & !1, altezza & !1);
     if w == 0 || h == 0 || rgba.len() != larghezza * altezza * 4 {
         return Err(ErroreVideo::Dimensioni);
     }
-    let mut out = Vec::with_capacity(w * h * 4);
-    for riga in rgba.chunks_exact(larghezza * 4).take(h) {
-        for p in riga[..w * 4].as_chunks::<4>().0 {
-            out.extend_from_slice(&[p[2], p[1], p[0], 255]);
+    let mut out = vec![0u8; w * h * 3 / 2];
+    let (luci, colori) = out.split_at_mut(w * h);
+    let coppie = rgba.chunks_exact(larghezza * 8);
+    for ((righe, y), uv) in coppie.zip(luci.chunks_exact_mut(w * 2)).zip(colori.chunks_exact_mut(w)) {
+        let (sopra, sotto) = righe.split_at(larghezza * 4);
+        let (y0, y1) = y.split_at_mut(w);
+        let quadrati = sopra.as_chunks::<8>().0.iter().zip(sotto.as_chunks::<8>().0);
+        let uscite = y0.as_chunks_mut::<2>().0.iter_mut().zip(y1.as_chunks_mut::<2>().0);
+        for (((a, b), (ya, yb)), c) in quadrati.zip(uscite).zip(uv.as_chunks_mut::<2>().0) {
+            *ya = [luce(a[0], a[1], a[2]), luce(a[4], a[5], a[6])];
+            *yb = [luce(b[0], b[1], b[2]), luce(b[4], b[5], b[6])];
+            let somma = |i: usize| i32::from(a[i]) + i32::from(a[i + 4]) + i32::from(b[i]) + i32::from(b[i + 4]);
+            let (r, g, bl) = (somma(0), somma(1), somma(2));
+            // Coefficienti per 65536, divisi per i quattro pixel sommati.
+            c[0] = (((-6_596 * r - 22_189 * g + 28_785 * bl + (1 << 17)) >> 18) + 128) as u8;
+            c[1] = (((28_785 * r - 26_145 * g - 2_640 * bl + (1 << 17)) >> 18) + 128) as u8;
         }
     }
     Ok(out)
+}
+
+fn luce(r: u8, g: u8, b: u8) -> u8 {
+    let (r, g, b) = (i32::from(r), i32::from(g), i32::from(b));
+    (((11_966 * r + 40_254 * g + 4_064 * b + (1 << 15)) >> 16) + 16) as u8
 }
 
 #[cfg(test)]
@@ -62,16 +80,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn converte_e_riduce_al_pari() {
-        // 3x3 con il colore uguale alla posizione: resta il quadrato 2x2 in alto a sinistra.
-        let rgba: Vec<u8> = (0..9u8).flat_map(|i| [i, 100 + i, 200 + i, 0]).collect();
-        let v = converti(&rgba, 3, 3).unwrap();
-        let attesi: Vec<u8> = [0u8, 1, 3, 4]
-            .iter()
-            .flat_map(|i| [200 + i, 100 + i, *i, 255])
-            .collect();
-        assert_eq!(v, attesi);
-        assert_eq!(converti(&rgba, 4, 3), Err(ErroreVideo::Dimensioni));
+    fn converte_i_colori_e_riduce_al_pari() {
+        let pieno = |c: [u8; 3]| converti(&[c[0], c[1], c[2], 0].repeat(15), 5, 3).unwrap();
+        // Valori di riferimento BT.709 a intervallo limitato; 5x3 diventa 4x2.
+        for (rgb, y, u, v) in [
+            ([0, 0, 0], 16, 128, 128),
+            ([255, 255, 255], 235, 128, 128),
+            ([255, 0, 0], 63, 102, 240),
+            ([0, 255, 0], 173, 42, 26),
+            ([0, 0, 255], 32, 240, 118),
+        ] {
+            let attesi = [vec![y; 8], vec![u, v, u, v]].concat();
+            assert_eq!(pieno(rgb), attesi, "{rgb:?}");
+        }
+        assert_eq!(converti(&[0; 60], 4, 3), Err(ErroreVideo::Dimensioni));
         assert_eq!(converti(&[0; 4], 1, 1), Err(ErroreVideo::Dimensioni));
     }
 }

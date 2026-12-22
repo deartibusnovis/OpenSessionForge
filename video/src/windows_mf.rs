@@ -1,4 +1,4 @@
-//! Codifica con Media Foundation: Sink Writer con uscita H.264 e ingresso RGB32.
+//! Codifica con Media Foundation: Sink Writer con uscita H.264 e ingresso NV12.
 
 use std::path::Path;
 use std::time::Duration;
@@ -9,7 +9,7 @@ use windows::core::{Error, GUID, HSTRING};
 
 use crate::{ErroreVideo, Esame, converti};
 
-/// Media medio di riferimento per 1280x800: testo leggibile senza file enormi.
+/// Bit rate medio di riferimento per 1280x800: testo leggibile senza file enormi.
 const BIT_AL_SECONDO: u32 = 2_000_000;
 /// Unita' di Media Foundation: 100 ns.
 const AL_MS: i64 = 10_000;
@@ -62,6 +62,8 @@ fn tipo_video(formato: &GUID, w: u32, h: u32) -> Result<IMFMediaType, ErroreVide
         t.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
         t.SetUINT64(&MF_MT_FRAME_SIZE, coppia(w, h))?;
         t.SetUINT64(&MF_MT_FRAME_RATE, coppia(15, 1))?;
+        t.SetUINT32(&MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT709.0 as u32)?;
+        t.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235.0 as u32)?;
         t.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, coppia(1, 1))?;
         Ok(t)
     }
@@ -88,13 +90,16 @@ impl Registratore {
         // SAFETY: chiamate COM su oggetti validi creati qui; i puntatori passati vivono per tutta
         // la chiamata.
         let (scrittore, flusso) = unsafe {
-            let s = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, None)?;
+            let mut attributi = None;
+            MFCreateAttributes(&mut attributi, 1)?;
+            let attributi = attributi.ok_or_else(|| ErroreVideo::Sistema("attributi".into()))?;
+            // Niente convertitori: i tempi dei fotogrammi restano quelli dati qui.
+            attributi.SetUINT32(&MF_READWRITE_DISABLE_CONVERTERS, 1)?;
+            let s = MFCreateSinkWriterFromURL(&HSTRING::from(file), None, &attributi)?;
             let uscita = tipo_video(&MFVideoFormat_H264, w, h)?;
             uscita.SetUINT32(&MF_MT_AVG_BITRATE, BIT_AL_SECONDO)?;
             let flusso = s.AddStream(&uscita)?;
-            let ingresso = tipo_video(&MFVideoFormat_RGB32, w, h)?;
-            // Positivo = righe dall'alto in basso, come arrivano dal desktop remoto.
-            ingresso.SetUINT32(&MF_MT_DEFAULT_STRIDE, w * 4)?;
+            let ingresso = tipo_video(&MFVideoFormat_NV12, w, h)?;
             s.SetInputMediaType(flusso, &ingresso, None)?;
             s.BeginWriting()?;
             (s, flusso)
@@ -130,16 +135,16 @@ impl Registratore {
         Ok(())
     }
 
-    fn scrivi(&self, bgrx: &[u8], inizio: Duration, fine: Duration) -> Result<(), ErroreVideo> {
+    fn scrivi(&self, nv12: &[u8], inizio: Duration, fine: Duration) -> Result<(), ErroreVideo> {
         let (da, a) = (inizio.as_millis() as i64, fine.as_millis() as i64);
-        // SAFETY: il buffer e' di `bgrx.len()` byte, bloccato mentre ci si copia dentro.
+        // SAFETY: il buffer e' di `nv12.len()` byte, bloccato mentre ci si copia dentro.
         unsafe {
-            let buffer = MFCreateMemoryBuffer(bgrx.len() as u32)?;
+            let buffer = MFCreateMemoryBuffer(nv12.len() as u32)?;
             let mut p = std::ptr::null_mut();
             buffer.Lock(&mut p, None, None)?;
-            std::ptr::copy_nonoverlapping(bgrx.as_ptr(), p, bgrx.len());
+            std::ptr::copy_nonoverlapping(nv12.as_ptr(), p, nv12.len());
             buffer.Unlock()?;
-            buffer.SetCurrentLength(bgrx.len() as u32)?;
+            buffer.SetCurrentLength(nv12.len() as u32)?;
             let campione = MFCreateSample()?;
             campione.AddBuffer(&buffer)?;
             campione.SetSampleTime(da * AL_MS)?;

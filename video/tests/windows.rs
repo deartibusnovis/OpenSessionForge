@@ -39,10 +39,23 @@ fn file(nome: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("osf-video-{nome}-{}.mp4", std::process::id()))
 }
 
+/// Tempo di processore usato finora da tutti i thread, codificatore compreso.
+fn cpu() -> Duration {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let mut t = [FILETIME::default(); 4];
+    let [a, b, kernel, utente] = &mut t;
+    // SAFETY: puntatori a variabili locali valide per tutta la chiamata.
+    unsafe { GetProcessTimes(GetCurrentProcess(), a, b, kernel, utente).unwrap() };
+    let ns = |f: &FILETIME| ((u64::from(f.dwHighDateTime) << 32) | u64::from(f.dwLowDateTime)) * 100;
+    Duration::from_nanos(ns(kernel) + ns(utente))
+}
+
 #[test]
 fn durata_e_colori_con_immagine_ferma() {
     // Tre immagini in un minuto: il video deve durare un minuto e finire con l'ultimo colore.
     let f = file("fermo");
+    let (inizio, cpu0) = (Instant::now(), cpu());
     let mut r = Registratore::avvia(&f, W, H).unwrap();
     r.fotogramma(&desktop(0, [200, 30, 30]), Duration::ZERO).unwrap();
     r.fotogramma(&desktop(1, [30, 200, 30]), Duration::from_secs(2))
@@ -50,8 +63,14 @@ fn durata_e_colori_con_immagine_ferma() {
     r.fotogramma(&desktop(2, [30, 30, 200]), Duration::from_secs(45))
         .unwrap();
     r.chiudi(Duration::from_secs(60)).unwrap();
+    let (tempo, uso) = (inizio.elapsed(), cpu() - cpu0);
     let e = esamina(&f).unwrap();
-    println!("fermo 60 s: {e:?}, {} KB", std::fs::metadata(&f).unwrap().len() / 1024);
+    println!(
+        "fermo 60 s: {} ms, CPU {} ms, {} KB, {e:?}",
+        tempo.as_millis(),
+        uso.as_millis(),
+        std::fs::metadata(&f).unwrap().len() / 1024,
+    );
     std::fs::remove_file(&f).unwrap();
     assert_eq!((e.larghezza, e.altezza), (W as u32, H as u32));
     assert!(e.durata_ms.abs_diff(60_000) < 500, "{e:?}");
@@ -69,7 +88,7 @@ fn misure_con_schermo_in_movimento() {
     let immagini: Vec<_> = (0..10).map(|p| desktop(p, [200, 30, 30])).collect();
     let mut r = Registratore::avvia(&f, W, H).unwrap();
     let mut peggiore = Duration::ZERO;
-    let inizio = Instant::now();
+    let (inizio, cpu0) = (Instant::now(), cpu());
     for i in 0..quanti {
         let t = Instant::now();
         // 10 fotogrammi al secondo, tutti diversi dal precedente.
@@ -78,12 +97,13 @@ fn misure_con_schermo_in_movimento() {
         peggiore = peggiore.max(t.elapsed());
     }
     r.chiudi(Duration::from_millis(u64::from(quanti) * 100)).unwrap();
-    let totale = inizio.elapsed();
+    let (totale, uso) = (inizio.elapsed(), cpu() - cpu0);
     let e = esamina(&f).unwrap();
     println!(
-        "mosso {} s a 10 fps: {:.1} ms a fotogramma, peggiore {} ms, {} KB, {e:?}",
+        "mosso {} s a 10 fps: {:.1} ms a fotogramma, CPU {:.1} ms, peggiore {} ms, {} KB, {e:?}",
         quanti / 10,
         totale.as_secs_f64() * 1000.0 / f64::from(quanti),
+        uso.as_secs_f64() * 1000.0 / f64::from(quanti),
         peggiore.as_millis(),
         std::fs::metadata(&f).unwrap().len() / 1024,
     );
