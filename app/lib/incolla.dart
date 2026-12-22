@@ -34,6 +34,7 @@ Future<void> incollaDagliAppunti(
   BuildContext context, {
   required void Function(String testo) invia,
   VoidCallback? chiesto,
+  String? nota,
 }) async {
   final String testo;
   try {
@@ -47,7 +48,7 @@ Future<void> incollaDagliAppunti(
   }
   if (testo.isEmpty || !context.mounted) return;
   if (testo.contains('\r')) {
-    final si = await confermaIncolla(context, testo);
+    final si = await confermaIncolla(context, testo, nota: nota);
     if (!context.mounted) return;
     chiesto?.call();
     if (!si) return;
@@ -56,7 +57,7 @@ Future<void> incollaDagliAppunti(
 }
 
 /// Mostra il testo prima di mandarlo al server. Vero se si conferma.
-Future<bool> confermaIncolla(BuildContext context, String testo) async {
+Future<bool> confermaIncolla(BuildContext context, String testo, {String? nota}) async {
   final righe = _righe(testo);
   final si = await showDialog<bool>(
     context: context,
@@ -69,6 +70,11 @@ Future<bool> confermaIncolla(BuildContext context, String testo) async {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('Ogni a capo vale come Invio e può eseguire un comando sul server.'),
+          if (nota != null)
+            Text(
+              nota,
+              style: const TextStyle(color: Osf.errore, fontWeight: FontWeight.w600),
+            ),
           const SizedBox(height: 8),
           Expanded(child: AnteprimaTesto(testo, chiaveTesto: const Key('incolla:testo'))),
         ],

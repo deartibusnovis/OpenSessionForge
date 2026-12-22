@@ -261,6 +261,10 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     return false;
   }
 
+  /// Arrow key that stands for a wheel step when the program does not read the
+  /// mouse. Separate from [keyInput] so that an embedder can tell them apart.
+  bool wheelKeyInput(TerminalKey key) => keyInput(key);
+
   /// Similary to [keyInput], but takes a character as input instead of a
   /// [TerminalKey].
   ///

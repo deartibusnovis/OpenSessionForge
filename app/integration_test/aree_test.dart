@@ -156,13 +156,24 @@ void main() {
     // «Invia a» si ferma all'area che si vede; qui nessuna e' collegata, quindi nessuna riceve.
     await menu(t, ['Schede', 'invia']);
     await tocca(t, 'invia:tutte');
+    expect(find.text('Nessuna sessione riceve'), findsOneWidget);
+    final escluse = t.widget<Text>(find.byKey(const Key('invia:escluse'))).data!;
+    expect(escluse, startsWith('Escluse 3: '));
     for (final nome in schede(t)) {
-      expect(find.byKey(Key('riceve:$nome')), findsOneWidget);
+      expect(escluse, contains('$nome (non collegata)'));
     }
-    expect(find.text('Nessuna sessione riceve · escluse: 3'), findsOneWidget);
     expect(find.text('Invia a · area Casa'), findsOneWidget);
-    await t.tap(find.text('Annulla'));
-    await attendi(t);
+
+    // Il testo resta chiudendo e riaprendo il riquadro, e non finisce su disco.
+    await t.enterText(find.byKey(const Key('invia:testo')), 'testo-in-corso');
+    await tocca(t, 'componi:chiudi');
+    expect(find.byKey(const Key('componi')), findsNothing);
+    await menu(t, ['Visualizza', 'componi']);
+    expect(find.text('testo-in-corso'), findsOneWidget);
+    await tocca(t, 'componi:chiudi');
+    for (final f in Directory(File(archivio).parent.path).listSync(recursive: true).whereType<File>()) {
+      expect(String.fromCharCodes(f.readAsBytesSync()), isNot(contains('testo-in-corso')), reason: f.path);
+    }
 
     // Rinominata, l'area resta collegata alla cartella; collegata, non si elimina.
     await destro(t, 'area:Lavoro', 'area-menu:rinomina');

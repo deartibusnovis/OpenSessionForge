@@ -7,5 +7,7 @@ Copia di [xterm 4.0.0](https://pub.dev/packages/xterm) (licenza MIT, vedi `LICEN
    («Could not set client, view ID is null») e i tasti non arrivano al terminale.
 2. `lib/src/ui/gesture/gesture_handler.dart`: il tasto centrale non passa più per quello destro
    (ora il destro incolla) e al rilascio il server lo riceve come centrale.
+3. `Terminal.wheelKeyInput`, usato da `lib/src/ui/scroll_handler.dart`: la rotella che simula le frecce si distingue dai
+   tasti, così la digitazione in diretta non la ripete sulle altre sessioni.
 
 Da proporre a monte o sostituire con un fork mantenuto prima della fase 2.

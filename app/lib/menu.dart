@@ -10,7 +10,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.21';
+const versioneApp = '0.1.23';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -70,7 +70,7 @@ const scZoomNormale = SingleActivator(LogicalKeyboardKey.digit0, control: true);
 
 /// Una voce di menu; senza `azione` e' disattivata, con `figli` apre un sottomenu.
 class VoceMenu {
-  const VoceMenu(this.testo, {this.id, this.azione, this.scorciatoia, this.spunta, this.figli});
+  const VoceMenu(this.testo, {this.id, this.azione, this.scorciatoia, this.spunta, this.figli, this.voce});
   final String testo;
   final String? id;
   final VoidCallback? azione;
@@ -79,6 +79,9 @@ class VoceMenu {
   /// Acceso o spento, per le voci che si commutano.
   final bool? spunta;
   final List<VoceMenu>? figli;
+
+  /// Voce gia' pronta, solo per i menu del tasto destro.
+  final PopupMenuEntry<VoceMenu>? voce;
 }
 
 class BarraMenu extends StatelessWidget {

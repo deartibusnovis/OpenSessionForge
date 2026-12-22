@@ -149,9 +149,9 @@ void main() {
     }
     // «Invia a» la mostra tra chi resta fuori.
     await menu(['invia']);
-    expect(find.text('bloccata'), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('invia:escluse'))).data, contains('(bloccata)'));
     expect(find.text('Attendi...'), findsNothing);
-    await t.tap(find.text('Annulla'));
+    await t.tap(find.byKey(const Key('componi:chiudi')));
     await t.pumpAndSettle();
 
     // Anche chi scavalca la copertura si ferma prima del server.
