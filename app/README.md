@@ -56,6 +56,16 @@ i tasti vanno tutti al desktop remoto. «Chiudi tutte» e
 «Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
 
+## Registrazione dell'output (0.1.5)
+
+Schede › Registra output, o il tasto destro su una scheda SSH collegata: si sceglie il file (proposti nome,
+data e ora) e un pallino rosso segna la scheda finché registra. Il file è testo UTF-8 senza colori: contiene
+ciò che il server manda da quel momento, a partire dalla riga del prompt; i tasti non si registrano, quindi
+una password chiesta con eco spento non ci entra. Le righe si scrivono appena complete. Si ferma da sola quando
+la scheda si chiude o la connessione cade. I programmi a schermo intero (vim, top) lasciano solo un segnaposto.
+Il file è in chiaro e può contenere dati sensibili. Di R14 mancano ancora: avvio automatico ed ereditato,
+ricerca, conservazione e cifratura dei log. RDP non si registra.
+
 ## Propagazione (0.1.4)
 
 Modificando una proprietà di una cartella, l'anteprima chiede fin dove applicarla: solo la cartella, anche le

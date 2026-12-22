@@ -27,6 +27,7 @@ jobs:
           flutter-version: 3.50.3
           channel: stable
       # Un file alla volta: ogni prova avvia la propria istanza dell'app.
+      - run: flutter test test
       - run: flutter test integration_test/r02_test.dart -d windows
       - run: flutter test integration_test/profili_test.dart -d windows
       - run: flutter test integration_test/cartella_test.dart -d windows
