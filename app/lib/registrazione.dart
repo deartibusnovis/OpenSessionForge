@@ -6,11 +6,25 @@
 // spezzate dalla shell), cosi' il file riporta il comando com'era all'invio.
 // I programmi a schermo intero (vim, top) usano lo schermo alternativo: resta solo un segnaposto.
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:xterm/src/utils/unicode_v11.dart'; // ignore: implementation_imports
+
+/// Registrazione di una scheda richiamabile dai menu; la collega la pagina quando nasce.
+class ComandiRegistrazione {
+  /// Avvia la registrazione nel file dato; lancia un errore se non parte. `null` se non disponibile.
+  FutureOr<void> Function(String percorso)? registra;
+
+  /// Completa il file; falso se non ci e' riuscita (il motivo lo mostra la pagina).
+  bool Function()? fermaRegistrazione;
+
+  /// File in cui si sta registrando, `null` se ferma.
+  final registrazione = ValueNotifier<String?>(null);
+}
 
 const segnapostoSchermoIntero = '[programma a schermo intero non registrato]';
 
@@ -272,9 +286,9 @@ class Registrazione {
 }
 
 /// Nome proposto: sessione, data e ora, senza caratteri che Windows non accetta.
-String nomeRegistrazione(String sessione, DateTime ora) {
+String nomeRegistrazione(String sessione, DateTime ora, {String estensione = 'log'}) {
   String due(int n) => '$n'.padLeft(2, '0');
   final nome = sessione.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_');
   return '${nome}_${ora.year}-${due(ora.month)}-${due(ora.day)}'
-      '_${due(ora.hour)}-${due(ora.minute)}-${due(ora.second)}.log';
+      '_${due(ora.hour)}-${due(ora.minute)}-${due(ora.second)}.$estensione';
 }

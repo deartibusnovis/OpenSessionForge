@@ -155,7 +155,17 @@ ciò che il server manda da quel momento, a partire dalla riga del prompt; i tas
 una password chiesta con eco spento non ci entra. Le righe si scrivono appena complete. Si ferma da sola quando
 la scheda si chiude o la connessione cade. I programmi a schermo intero (vim, top) lasciano solo un segnaposto.
 Il file è in chiaro e può contenere dati sensibili. Di R14 mancano ancora: avvio automatico ed ereditato,
-ricerca, conservazione e cifratura dei log. RDP non si registra.
+ricerca, conservazione e cifratura dei log.
+
+## Registrazione video RDP (0.1.12)
+
+Su Windows, Schede › Registra video, o il tasto destro su una scheda RDP collegata, registra il desktop remoto
+in un file MP4 (H.264 di Windows, crate `video/`), con lo stesso pallino rosso. Il video contiene solo quella
+scheda, ma mostra tutto ciò che ci passa. Un fotogramma si scrive solo quando l'immagine cambia, al massimo 10 al
+secondo: circa 4 MB l'ora a schermo fermo, fino a 290 MB l'ora se cambia sempre. Si ferma a mano, alla
+disconnessione, chiudendo la scheda o uscendo dall'app; un errore del disco ferma il video, non la sessione.
+Limiti: il puntatore del mouse non si vede, non c'è audio, e se l'app si chiude di colpo il file resta incompleto.
+`tool/prova_video_rdp.ps1` lo verifica sulla CI contro un desktop Windows vero con NLA.
 
 ## Copia e incolla nel terminale (0.1.9)
 

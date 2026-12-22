@@ -30,7 +30,7 @@ class PredefinitiSsh {
 }
 
 /// Comandi del terminale richiamabili dai menu; li collega la pagina quando nasce.
-class ComandiTerminale {
+class ComandiTerminale extends ComandiRegistrazione {
   VoidCallback? copia;
   VoidCallback? incolla;
   VoidCallback? selezionaTutto;
@@ -38,18 +38,11 @@ class ComandiTerminale {
   /// Punti da aggiungere al carattere; 0 = dimensione normale.
   void Function(int punti)? zoom;
 
-  /// Avvia la registrazione dell'output nel file dato; lancia un errore se non si puo' scrivere.
-  void Function(String percorso)? registra;
-  VoidCallback? fermaRegistrazione;
-
   /// Riesegue dal primo i passi dopo il login (R10).
   VoidCallback? rieseguiPassi;
 
   /// Vero mentre i passi sono in esecuzione.
   final passi = ValueNotifier(false);
-
-  /// File in cui si sta registrando, `null` se ferma.
-  final registrazione = ValueNotifier<String?>(null);
 }
 
 class PaginaTerminale extends StatefulWidget {
@@ -159,16 +152,19 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   }
 
   /// Chiude il file con le ultime righe. `avvisa` e' falso mentre la scheda viene smontata.
-  void _fermaRegistrazione({bool avvisa = true}) {
+  bool _fermaRegistrazione({bool avvisa = true}) {
     final r = _registrazione;
-    if (r == null) return;
+    if (r == null) return true;
+    var riuscita = true;
     _registrazione = null;
     try {
       r.chiudi();
     } catch (e) {
+      riuscita = false;
       if (avvisa) _erroreRegistrazione(e);
     }
     if (avvisa) widget.comandi?.registrazione.value = null;
+    return riuscita;
   }
 
   /// Testo arrivato dal server: allo schermo e, se attiva, alla registrazione.

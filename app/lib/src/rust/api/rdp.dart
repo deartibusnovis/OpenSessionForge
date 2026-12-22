@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `consegna`, `fotogramma`, `invia`, `puntatore`
+// These functions are ignored because they are not marked as `pub`: `consegna`, `evento`, `ferma`, `fotogramma`, `invia`, `puntatore`, `vuoto`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Uscita`
 // These functions are ignored (category: IgnoreBecauseOwnerTyShouldIgnore): `default`
 
@@ -18,13 +18,22 @@ import 'vault.dart';
 Future<String> sondaImprontaRdp({required String host, required int porta, required bool nla}) =>
     RustLib.instance.api.crateApiRdpSondaImprontaRdp(host: host, porta: porta, nla: nla);
 
+/// Vero se su questo sistema il desktop remoto si puo' registrare in video.
+bool videoDisponibile() => RustLib.instance.api.crateApiRdpVideoDisponibile();
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<DesktopRdp>>
 abstract class DesktopRdp implements RustOpaqueInterface {
+  /// Registra il desktop remoto in un file MP4, dall'immagine attuale in poi.
+  Future<void> avviaVideo({required String file});
+
   Future<void> chiudi();
 
   /// Connette (TLS con impronta fissata) e avvia la sessione.
   static Future<DesktopRdp> connetti({required ParametriRdp p, required int larghezza, required int altezza}) =>
       RustLib.instance.api.crateApiRdpDesktopRdpConnetti(p: p, larghezza: larghezza, altezza: altezza);
+
+  /// Completa il file. Sincrona, perche' serve anche mentre l'app si chiude.
+  void fermaVideo();
 
   /// Flusso dei fotogrammi; va chiamato una sola volta.
   Stream<FotogrammaRdp> fotogrammi();
@@ -57,6 +66,9 @@ class FotogrammaRdp {
   /// Se presente, l'evento cambia solo la forma del puntatore (`rgba` del desktop vuoto).
   final PuntatoreRdp? puntatore;
 
+  /// La registrazione video si e' fermata da sola: il motivo. Da solo non porta immagini.
+  final String? videoInterrotto;
+
   const FotogrammaRdp({
     required this.larghezza,
     required this.altezza,
@@ -64,11 +76,18 @@ class FotogrammaRdp {
     required this.chiuso,
     this.errore,
     this.puntatore,
+    this.videoInterrotto,
   });
 
   @override
   int get hashCode =>
-      larghezza.hashCode ^ altezza.hashCode ^ rgba.hashCode ^ chiuso.hashCode ^ errore.hashCode ^ puntatore.hashCode;
+      larghezza.hashCode ^
+      altezza.hashCode ^
+      rgba.hashCode ^
+      chiuso.hashCode ^
+      errore.hashCode ^
+      puntatore.hashCode ^
+      videoInterrotto.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -80,7 +99,8 @@ class FotogrammaRdp {
           rgba == other.rgba &&
           chiuso == other.chiuso &&
           errore == other.errore &&
-          puntatore == other.puntatore;
+          puntatore == other.puntatore &&
+          videoInterrotto == other.videoInterrotto;
 }
 
 /// Parametri di connessione inseriti nella schermata di prova.

@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/scancode.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -21,12 +22,21 @@ class PredefinitiRdp {
   static const impronta = String.fromEnvironment('OSF_RDP_IMPRONTA');
   static const utente = String.fromEnvironment('OSF_RDP_UTENTE', defaultValue: 'lab-user');
   static const password = String.fromEnvironment('OSF_RDP_PASSWORD');
+  static const nla = bool.fromEnvironment('OSF_RDP_NLA');
 }
 
 class PaginaDesktopRdp extends StatefulWidget {
   /// Senza `dati` e' la pagina di prova con il modulo; con `dati` apre la sessione dell'albero
   /// con NLA (certificato al primo uso, credenziali chieste alla connessione).
-  const PaginaDesktopRdp({super.key, this.dati, this.archivio, this.rileggi, this.altre = false, this.connessa});
+  const PaginaDesktopRdp({
+    super.key,
+    this.dati,
+    this.archivio,
+    this.rileggi,
+    this.altre = false,
+    this.connessa,
+    this.registratore,
+  });
 
   final DatiConnessione? dati;
   final String? archivio;
@@ -41,6 +51,9 @@ class PaginaDesktopRdp extends StatefulWidget {
   /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
   final ValueNotifier<bool>? connessa;
 
+  /// Registrazione video, collegata solo dove il sistema la permette.
+  final ComandiRegistrazione? registratore;
+
   @override
   State<PaginaDesktopRdp> createState() => _PaginaDesktopRdpState();
 }
@@ -52,7 +65,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   final _utente = TextEditingController(text: PredefinitiRdp.utente);
   final _password = TextEditingController(text: PredefinitiRdp.password);
   final _focus = FocusNode(debugLabel: 'desktop-rdp');
-  late bool _nla = widget.dati != null;
+  late bool _nla = widget.dati != null || PredefinitiRdp.nla;
   String? _dominio;
 
   DesktopRdp? _remoto;
@@ -74,7 +87,39 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   void initState() {
     super.initState();
+    if (videoDisponibile()) {
+      widget.registratore
+        ?..registra = _registra
+        ..fermaRegistrazione = _fermaRegistrazione;
+    }
     if (widget.dati != null) WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre));
+  }
+
+  Future<void> _registra(String percorso) async {
+    final d = _remoto;
+    if (d == null) throw StateError('sessione non collegata');
+    await d.avviaVideo(file: percorso);
+    // Nel frattempo la sessione puo' essere finita o la scheda chiusa: il file lo completa Rust.
+    if (mounted && _remoto == d) widget.registratore?.registrazione.value = percorso;
+  }
+
+  bool _fermaRegistrazione() {
+    final r = widget.registratore?.registrazione;
+    if (r?.value == null) return true;
+    r!.value = null;
+    try {
+      _remoto?.fermaVideo();
+      return true;
+    } catch (e) {
+      _videoInterrotto(testoErrore(e));
+      return false;
+    }
+  }
+
+  void _videoInterrotto(String motivo) {
+    if (!mounted) return;
+    widget.registratore?.registrazione.value = null;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Registrazione interrotta: $motivo')));
   }
 
   /// Sessione dall'albero: certificato (noto o confermato), credenziali, connessione con NLA.
@@ -139,7 +184,12 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
         altezza: 800,
       );
       _flusso = d.fotogrammi().listen((f) {
+        if (f.videoInterrotto case final motivo?) {
+          _videoInterrotto(motivo);
+          if (!f.chiuso) return;
+        }
         if (f.chiuso) {
+          widget.registratore?.registrazione.value = null;
           setState(() {
             _stato = f.errore == null ? 'Disconnesso' : 'Disconnesso: ${f.errore}';
             _remoto = null;
@@ -245,6 +295,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   @override
   void dispose() {
     _flusso?.cancel();
+    // Chiudendo la sessione Rust completa anche il video.
     _remoto?.chiudi();
     _immagine?.dispose();
     _forma?.dispose();
