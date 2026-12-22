@@ -110,6 +110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConteggiImport dco_decode_conteggi_import(dynamic raw);
 
   @protected
+  ConteggiPropagazione dco_decode_conteggi_propagazione(dynamic raw);
+
+  @protected
   DatiConnessione dco_decode_dati_connessione(dynamic raw);
 
   @protected
@@ -292,6 +295,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ConteggiImport sse_decode_conteggi_import(SseDeserializer deserializer);
+
+  @protected
+  ConteggiPropagazione sse_decode_conteggi_propagazione(SseDeserializer deserializer);
 
   @protected
   DatiConnessione sse_decode_dati_connessione(SseDeserializer deserializer);
@@ -496,6 +502,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_conteggi_import(ConteggiImport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_conteggi_propagazione(ConteggiPropagazione self, SseSerializer serializer);
 
   @protected
   void sse_encode_dati_connessione(DatiConnessione self, SseSerializer serializer);

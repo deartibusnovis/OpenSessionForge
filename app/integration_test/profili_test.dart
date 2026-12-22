@@ -115,8 +115,8 @@ void main() {
       metodo: 'chiave',
       chiave: '/chiavi/lab.example.invalid',
     );
-    a.applica(percorso: 'Azienda/Linux/Produzione', proprieta: 'profilo', valore: 'Senza utente');
-    a.applica(percorso: 'Azienda/Linux/Produzione/host-b', proprieta: 'profilo', valore: null);
+    a.applica(percorso: 'Azienda/Linux/Produzione', proprieta: 'profilo', valore: 'Senza utente', portata: 'cartella');
+    a.applica(percorso: 'Azienda/Linux/Produzione/host-b', proprieta: 'profilo', valore: null, portata: 'cartella');
     final e = a.connessione(percorso: 'Azienda/Linux/Produzione/host-b', archivio: archivio);
     expect(e.profilo, 'Senza utente');
     expect((e.utente, e.metodo, e.chiave), ('lab-user', 'chiave', '/chiavi/lab.example.invalid'));

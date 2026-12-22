@@ -477,39 +477,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
     if (scelta == null || !mounted) return;
 
-    List<String> variazioni;
+    final portata = await _chiediPortata(a, voce, proprieta, scelta.valore);
+    if (portata == null || !mounted) return;
     try {
-      variazioni = a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
-    } catch (e) {
-      _mostraErrore('$e');
-      return;
-    }
-    if (!mounted) return;
-    final conferma = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => FinestraRidimensionabile(
-        chiave: 'anteprima-variazioni',
-        larghezza: 540,
-        altezza: 360,
-        larghezzaMin: 380,
-        altezzaMin: 240,
-        titolo: Text('Anteprima: ${variazioni.length} variazioni'),
-        contenuto: variazioni.isEmpty
-            ? const Align(alignment: Alignment.topLeft, child: Text('Nessun valore effettivo cambia.'))
-            : ListView(children: [for (final v in variazioni) Text(v)]),
-        azioni: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('applica'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Applica'),
-          ),
-        ],
-      ),
-    );
-    if (conferma != true) return;
-    try {
-      a.applica(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore);
+      a.applica(percorso: voce.percorso, proprieta: proprieta, valore: scelta.valore, portata: portata);
       a.salvaLocale(percorso: widget.percorsoArchivio);
     } catch (e) {
       _mostraErrore('$e');
@@ -518,6 +489,116 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     setState(() {
       _voci = a.voci();
       _selezionata = _voci.firstWhere((v) => v.percorso == voce.percorso);
+    });
+  }
+
+  /// Anteprima delle variazioni. Su una cartella chiede anche fin dove propagare: chi non ha un
+  /// valore proprio eredita già, propagare toglie i valori propri sotto. `null` = annullato.
+  Future<String?> _chiediPortata(Archivio a, VoceAlbero voce, String proprieta, String? valore) async {
+    List<String> calcola(String portata) =>
+        a.anteprima(percorso: voce.percorso, proprieta: proprieta, valore: valore, portata: portata);
+    var portata = 'cartella';
+    List<String> variazioni;
+    ConteggiPropagazione? conteggi;
+    try {
+      variazioni = calcola(portata);
+      if (voce.cartella) conteggi = a.conteggiPropagazione(percorso: voce.percorso, proprieta: proprieta);
+    } catch (e) {
+      _mostraErrore('$e');
+      return null;
+    }
+    String quanti(int n, String uno, String molti) => switch (n) {
+      0 => 'nessuna ha un valore proprio',
+      1 => '1 $uno torna a ereditare',
+      _ => '$n $molti tornano a ereditare',
+    };
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, aggiorna) => FinestraRidimensionabile(
+          chiave: conteggi == null ? 'anteprima-variazioni' : 'anteprima-propagazione',
+          larghezza: 560,
+          altezza: conteggi == null ? 360 : 520,
+          larghezzaMin: 380,
+          altezzaMin: conteggi == null ? 240 : 400,
+          titolo: Text('Anteprima: ${variazioni.length} variazioni'),
+          contenuto: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (conteggi case final c?) ...[
+                const Text('Chi non ha un valore proprio segue già la cartella. Applica a:'),
+                RadioGroup<String>(
+                  groupValue: portata,
+                  onChanged: (v) {
+                    if (v == null) return;
+                    aggiorna(() {
+                      portata = v;
+                      variazioni = calcola(v);
+                    });
+                  },
+                  child: Column(
+                    children: [
+                      for (final (valore, titolo, nota) in [
+                        ('cartella', 'Solo questa cartella', 'i valori propri sotto restano com\'erano'),
+                        (
+                          'sottocartelle',
+                          'Anche le sottocartelle',
+                          quanti(c.sottocartelle, 'sottocartella', 'sottocartelle'),
+                        ),
+                        (
+                          'sessioni',
+                          'Anche le sessioni di questa cartella',
+                          quanti(c.sessioni, 'sessione', 'sessioni'),
+                        ),
+                        ('ramo', 'Sottocartelle e sessioni, tutto il ramo', quanti(c.ramo, 'voce', 'voci')),
+                      ])
+                        RadioListTile<String>(
+                          key: Key('portata:$valore'),
+                          value: valore,
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(titolo),
+                          subtitle: Text(nota),
+                        ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 12),
+              ],
+              Expanded(
+                child: variazioni.isEmpty
+                    ? const Align(alignment: Alignment.topLeft, child: Text('Nessun valore effettivo cambia.'))
+                    : ListView(children: [for (final v in variazioni) Text(v)]),
+              ),
+            ],
+          ),
+          azioni: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+            FilledButton(
+              key: const Key('applica'),
+              onPressed: () => Navigator.pop(ctx, portata),
+              child: const Text('Applica'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Annulla l'ultima modifica alle proprietà, propagazione compresa.
+  void _annullaModifica(Archivio a) {
+    try {
+      a.annulla();
+      a.salvaLocale(percorso: widget.percorsoArchivio);
+    } catch (e) {
+      _mostraErrore('$e');
+      return;
+    }
+    final sel = _selezionata?.percorso;
+    setState(() {
+      _voci = a.voci();
+      _selezionata = _voci.where((v) => v.percorso == sel).firstOrNull;
     });
   }
 
@@ -878,6 +959,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             sinistra: false,
           ),
           Expanded(child: _dettaglio()),
+          if (_archivio case final a?)
+            if (a.annullabile() case final cosa?)
+              Tooltip(
+                message: 'Annulla: $cosa',
+                child: TextButton.icon(
+                  key: const Key('annulla-modifica'),
+                  onPressed: () => _annullaModifica(a),
+                  icon: const Icon(Icons.undo, size: 16),
+                  label: Text('Annulla: $cosa', overflow: TextOverflow.ellipsis),
+                ),
+              ),
         ],
       ),
     );

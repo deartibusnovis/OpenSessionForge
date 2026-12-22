@@ -47,6 +47,14 @@ non compare mai una stringa cifrata (vale anche per i profili già importati da 
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
 
+## Propagazione (0.1.4)
+
+Modificando una proprietà di una cartella, l'anteprima chiede fin dove applicarla: solo la cartella, anche le
+sottocartelle (a ogni livello), anche le sessioni direttamente dentro, oppure tutto il ramo. Chi non ha un
+valore proprio eredita già: propagare toglie i valori propri sotto, e accanto a ogni scelta c'è quanti sono.
+«Annulla» in fondo al pannello proprietà ripristina l'ultima modifica, propagazione compresa, finché l'app
+resta aperta.
+
 ## Connessione (0.1.3)
 
 - Profilo completo con chiave senza passphrase, o metodo interattivo: connessione diretta, senza finestra.

@@ -3,7 +3,7 @@
 
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
-use osf_core::albero::{host_completo, Variazione};
+use osf_core::albero::{host_completo, Portata, Variazione};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte};
@@ -45,6 +45,15 @@ pub struct Archivio {
     rapporto: Vec<String>,
     conteggi: (u32, u32, u32),
     sorgente: String,
+    /// Ultima modifica annullabile: descrizione e modifiche inverse. Solo in memoria.
+    annullabile: Option<(String, Vec<Modifica>)>,
+}
+
+/// Elementi sotto una cartella con un valore proprio, per ogni portata della propagazione.
+pub struct ConteggiPropagazione {
+    pub sottocartelle: u32,
+    pub sessioni: u32,
+    pub ramo: u32,
 }
 
 fn percorso_archivio(percorso: Option<String>) -> Result<std::path::PathBuf> {
@@ -262,6 +271,7 @@ impl Archivio {
             rapporto,
             conteggi,
             sorgente: percorso,
+            annullabile: None,
         })
     }
 
@@ -278,6 +288,7 @@ impl Archivio {
             rapporto: Vec::new(),
             conteggi: (0, 0, 0),
             sorgente: a.sorgente,
+            annullabile: None,
         }))
     }
 
@@ -436,6 +447,8 @@ impl Archivio {
             .map_err(|e| anyhow!("{e}"))?;
         if let Some(v) = vecchio.filter(|v| *v != nome) {
             if profili::rinomina_nell_albero(&mut self.albero, &v, &nome) > 0 {
+                // Annullare riporterebbe nell'albero il nome vecchio del profilo.
+                self.annullabile = None;
                 self.salva_locale(archivio)?;
             }
         }
@@ -550,6 +563,7 @@ impl Archivio {
     }
 
     /// Variazioni che produrrebbe l'impostazione, senza applicarla.
+    /// `portata`: "cartella", "sottocartelle", "sessioni" o "ramo" (vedi `Portata`).
     /// `valore`: `None` = eredita, `Some("")` = disattiva, altrimenti il valore.
     #[frb(sync)]
     pub fn anteprima(
@@ -557,9 +571,10 @@ impl Archivio {
         percorso: String,
         proprieta: String,
         valore: Option<String>,
+        portata: String,
     ) -> Result<Vec<String>> {
-        let m = self.modifica(&percorso, &proprieta, valore)?;
-        self.descrivi(&self.albero.anteprima(&[m])?)
+        let m = self.modifiche(&percorso, &proprieta, valore, &portata)?;
+        self.descrivi(&self.albero.anteprima(&m)?)
     }
 
     /// Applica l'impostazione in un'unica transazione.
@@ -569,15 +584,80 @@ impl Archivio {
         percorso: String,
         proprieta: String,
         valore: Option<String>,
+        portata: String,
     ) -> Result<Vec<String>> {
-        let m = self.modifica(&percorso, &proprieta, valore)?;
+        let m = self.modifiche(&percorso, &proprieta, valore, &portata)?;
+        let inverse = self.albero.inverse(&m)?;
         let prima = self.albero.clone();
-        let v = self.albero.applica(&[m])?;
+        let v = self.albero.applica(&m)?;
+        self.annullabile = Some((format!("{proprieta} su {percorso}"), inverse));
         // Le descrizioni usano i percorsi di prima, come l'anteprima.
         let corrente = std::mem::replace(&mut self.albero, prima);
         let testo = self.descrivi(&v);
         self.albero = corrente;
         testo
+    }
+
+    /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
+    #[frb(sync)]
+    pub fn conteggi_propagazione(
+        &self,
+        percorso: String,
+        proprieta: String,
+    ) -> Result<ConteggiPropagazione> {
+        let conta = |portata: &str| -> Result<u32> {
+            Ok(self
+                .modifiche(&percorso, &proprieta, None, portata)?
+                .len() as u32
+                - 1)
+        };
+        Ok(ConteggiPropagazione {
+            sottocartelle: conta("sottocartelle")?,
+            sessioni: conta("sessioni")?,
+            ramo: conta("ramo")?,
+        })
+    }
+
+    /// Descrizione dell'ultima modifica annullabile.
+    #[frb(sync)]
+    pub fn annullabile(&self) -> Option<String> {
+        self.annullabile.as_ref().map(|(d, _)| d.clone())
+    }
+
+    /// Annulla l'ultima modifica, propagazione compresa.
+    #[frb(sync)]
+    pub fn annulla(&mut self) -> Result<()> {
+        let (_, inverse) = self.annullabile.clone().context("niente da annullare")?;
+        self.albero.applica(&inverse)?;
+        self.annullabile = None;
+        Ok(())
+    }
+
+    /// La modifica richiesta seguita dai valori propri da togliere sotto, secondo la portata.
+    fn modifiche(
+        &self,
+        percorso: &str,
+        proprieta: &str,
+        valore: Option<String>,
+        portata: &str,
+    ) -> Result<Vec<Modifica>> {
+        let portata = match portata {
+            "cartella" => Portata::Cartella,
+            "sottocartelle" => Portata::Sottocartelle,
+            "sessioni" => Portata::Sessioni,
+            "ramo" => Portata::Ramo,
+            altro => bail!("portata sconosciuta: {altro}"),
+        };
+        let m = self.modifica(percorso, proprieta, valore)?;
+        let mut tutte = Vec::new();
+        if let Modifica::Imposta {
+            nodo, proprieta, ..
+        } = &m
+        {
+            tutte = self.albero.propaga(nodo, *proprieta, portata);
+        }
+        tutte.insert(0, m);
+        Ok(tutte)
     }
 
     fn modifica(

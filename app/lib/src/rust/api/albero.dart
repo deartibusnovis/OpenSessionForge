@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `file_impronte`, `file_profili`, `modifica`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
+// These functions are ignored because they are not marked as `pub`: `carica_profili`, `descrivi`, `file_impronte`, `file_profili`, `modifica`, `modifiche`, `nome_proprieta`, `origine`, `percorso_archivio`, `testo`
 
 /// Percorso dell'archivio locale che verra' usato (`None` = predefinito).
 String percorsoArchivioLocale({String? percorso}) =>
@@ -68,12 +68,24 @@ String? cartellaXshellPredefinita() => RustLib.instance.api.crateApiAlberoCartel
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Archivio>>
 abstract class Archivio implements RustOpaqueInterface {
+  /// Annulla l'ultima modifica, propagazione compresa.
+  void annulla();
+
+  /// Descrizione dell'ultima modifica annullabile.
+  String? annullabile();
+
   /// Variazioni che produrrebbe l'impostazione, senza applicarla.
+  /// `portata`: "cartella", "sottocartelle", "sessioni" o "ramo" (vedi `Portata`).
   /// `valore`: `None` = eredita, `Some("")` = disattiva, altrimenti il valore.
-  List<String> anteprima({required String percorso, required String proprieta, String? valore});
+  List<String> anteprima({
+    required String percorso,
+    required String proprieta,
+    String? valore,
+    required String portata,
+  });
 
   /// Applica l'impostazione in un'unica transazione.
-  List<String> applica({required String percorso, required String proprieta, String? valore});
+  List<String> applica({required String percorso, required String proprieta, String? valore, required String portata});
 
   /// Carica l'archivio locale; `None` se non esiste ancora.
   static Archivio? caricaLocale({String? percorso}) =>
@@ -84,6 +96,9 @@ abstract class Archivio implements RustOpaqueInterface {
   DatiConnessione connessione({required String percorso, String? archivio});
 
   ConteggiImport conteggi();
+
+  /// Quanti elementi sotto la cartella tornerebbero a ereditare, per ogni portata.
+  ConteggiPropagazione conteggiPropagazione({required String percorso, required String proprieta});
 
   /// Elimina un profilo non usato da nessuna sessione.
   void eliminaProfilo({String? archivio, required String nome});
@@ -161,6 +176,27 @@ class ConteggiImport {
           importate == other.importate &&
           parziali == other.parziali &&
           escluse == other.escluse;
+}
+
+/// Elementi sotto una cartella con un valore proprio, per ogni portata della propagazione.
+class ConteggiPropagazione {
+  final int sottocartelle;
+  final int sessioni;
+  final int ramo;
+
+  const ConteggiPropagazione({required this.sottocartelle, required this.sessioni, required this.ramo});
+
+  @override
+  int get hashCode => sottocartelle.hashCode ^ sessioni.hashCode ^ ramo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConteggiPropagazione &&
+          runtimeType == other.runtimeType &&
+          sottocartelle == other.sottocartelle &&
+          sessioni == other.sessioni &&
+          ramo == other.ramo;
 }
 
 /// Dati per aprire una sessione dall'albero (valori ereditati compresi).
