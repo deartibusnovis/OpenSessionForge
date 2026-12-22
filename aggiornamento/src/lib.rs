@@ -24,12 +24,10 @@ pub use rete::{ErroreRete, scarica};
 
 /// Chiavi pubbliche accettate, come (identificativo, base64). Due voci insieme permettono di
 /// cambiare chiave: prima esce una versione che le conosce entrambe, poi si firma con la nuova.
-///
-/// Vuoto finche' la chiave di pubblicazione non esiste: in quel caso il controllo resta spento.
-pub const CHIAVI: &[(&str, &str)] = &[];
+pub const CHIAVI: &[(&str, &str)] = &[("2026-12", "QZNsWlJJlSDL6UvE5S5My+Ewo8MzmRGdYPWhnNlJS0A=")];
 
-/// Repo pubblico da cui si scaricano le versioni. Vuoto finche' il repo pubblico non esiste.
-pub const REPO: &str = "";
+/// Repo pubblico da cui si scaricano le versioni.
+pub const REPO: &str = "flashbackpa/OpenSessionForge-releases";
 
 /// Piattaforma di questa build, come compare nei pacchetti del catalogo.
 pub const PIATTAFORMA: &str = if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
