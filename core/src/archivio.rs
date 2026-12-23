@@ -15,14 +15,14 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::albero::{Albero, Errore, Id, Nodo, Proprieta, Protocollo, Tipo};
-use crate::cestino::Eliminato;
+use crate::cestino::{Luogo, Tolto};
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
 /// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede, la 6 l'area di lavoro
 /// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08), la 9 il cestino, la 10 l'accesso degli
-/// agenti AI (R17). Ogni numero e' di una sola aggiunta:
+/// agenti AI (R17), la 11 le voci archiviate. Ogni numero e' di una sola aggiunta:
 /// un'app che non la conosce rifiuta il file.
-pub const VERSIONE: u32 = 10;
+pub const VERSIONE: u32 = 11;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -37,9 +37,9 @@ struct FileArchivio {
     sorgente: String,
     /// Nodi ordinati dalla radice verso le foglie.
     nodi: Vec<Nodo>,
-    /// Cartelle e sessioni eliminate che si possono ripristinare.
+    /// Cartelle e sessioni eliminate o archiviate (campo `luogo`), che si possono ripristinare.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    cestino: Vec<Eliminato>,
+    cestino: Vec<Tolto>,
     /// Percorsi importati da Xshell ed eliminati per sempre.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     tolti: BTreeMap<Id, String>,
@@ -122,19 +122,21 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         }
         livello = prossimo;
     }
-    let cestino: Vec<Eliminato> = albero
-        .eliminati()
-        .map(|e| Eliminato {
-            nodo: senza_segreti(&e.nodo),
-            ..e.clone()
+    let cestino: Vec<Tolto> = albero
+        .fuori()
+        .map(|t| Tolto {
+            nodo: senza_segreti(&t.nodo),
+            ..t.clone()
         })
         .collect();
-    let tolti = albero.tolti().clone();
+    let tolti = albero.cancellati().clone();
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
     let nel_cestino = |p: Proprieta| cestino.iter().any(|e| !e.nodo.impostazione(p).eredita());
-    let versione = if usa(Proprieta::AccessoAi) || nel_cestino(Proprieta::AccessoAi) {
+    let versione = if cestino.iter().any(|t| t.luogo == Luogo::Archiviati) {
+        11
+    } else if usa(Proprieta::AccessoAi) || nel_cestino(Proprieta::AccessoAi) {
         10
     } else if !cestino.is_empty() || !tolti.is_empty() {
         9
@@ -209,12 +211,12 @@ pub fn carica(percorso: &Path) -> Result<Archivio, ErroreArchivio> {
         }
         albero.aggiungi(senza_segreti(&n)).map_err(ErroreArchivio::Albero)?;
     }
-    let cestino = file.cestino.into_iter().map(|e| Eliminato {
-        nodo: senza_segreti(&e.nodo),
-        ..e
+    let cestino = file.cestino.into_iter().map(|t| Tolto {
+        nodo: senza_segreti(&t.nodo),
+        ..t
     });
     albero
-        .carica_cestino(cestino.collect(), file.tolti)
+        .carica_fuori(cestino.collect(), file.tolti)
         .map_err(ErroreArchivio::Albero)?;
     albero.verifica_passi().map_err(ErroreArchivio::Albero)?;
     Ok(Archivio {

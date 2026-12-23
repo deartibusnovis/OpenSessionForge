@@ -113,7 +113,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
   String? _errore;
   bool _sostituisci = false;
 
-  /// Identificatori delle sessioni eliminate da riportare.
+  /// Identificatori delle sessioni archiviate o eliminate da riportare.
   final Set<String> _riprendi = {};
 
   @override
@@ -233,7 +233,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
                   'Sostituisci tutto l\'archivio',
                   'Si perdono le modifiche fatte nell\'app (proprietà e passi)'
                       '${confronto.assenti.isEmpty ? '' : ' e ${confronto.assenti.length} sessioni assenti da questa cartella'}. '
-                      '${confronto.eliminate.isEmpty ? '' : 'Tornano anche le ${confronto.eliminate.length} eliminate. '}'
+                      '${confronto.messeVia.isEmpty ? '' : 'Tornano anche le ${confronto.messeVia.length} archiviate o eliminate. '}'
                       'Prima si salva una copia.',
                 ),
               ])
@@ -249,7 +249,7 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
             ],
           ),
         ),
-        if (!_sostituisci && confronto.eliminate.isNotEmpty) ..._eliminate(confronto.eliminate),
+        if (!_sostituisci && confronto.messeVia.isNotEmpty) ..._messeVia(confronto.messeVia),
       ],
       const SizedBox(height: 4),
       const Text(
@@ -263,8 +263,8 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
     ];
   }
 
-  /// Le sessioni eliminate nell'app che la cartella contiene ancora: tornano solo quelle spuntate.
-  List<Widget> _eliminate(List<SessioneEliminata> eliminate) {
+  /// Le sessioni archiviate o eliminate nell'app che la cartella contiene ancora: tornano solo quelle spuntate.
+  List<Widget> _messeVia(List<SessioneMessaVia> voci) {
     Widget casella(String chiave, String titolo, String? nota, bool? valore, void Function(bool) cambia) =>
         CheckboxListTile(
           key: Key(chiave),
@@ -278,25 +278,27 @@ class _ImportaSessioniState extends State<_ImportaSessioni> {
           subtitle: nota == null ? null : Text(nota),
           onChanged: (v) => setState(() => cambia(v ?? false)),
         );
-    final tutte = {for (final e in eliminate) e.id};
+    final tutte = {for (final e in voci) e.id};
     return [
       const Padding(
         padding: EdgeInsets.only(top: 6),
-        child: Text('Eliminate nell\'app: non tornano da sole. Spunta quelle da riportare.'),
+        child: Text('Archiviate o eliminate nell\'app: non tornano da sole. Spunta quelle da riportare.'),
       ),
-      if (eliminate.length > 1)
+      if (voci.length > 1)
         casella(
           'riprendi-tutte',
-          'Tutte le ${eliminate.length}',
+          'Tutte le ${voci.length}',
           null,
           _riprendi.isEmpty ? false : (_riprendi.length == tutte.length ? true : null),
           (v) => v ? _riprendi.addAll(tutte) : _riprendi.clear(),
         ),
-      for (final e in eliminate)
+      for (final e in voci)
         casella(
           'riprendi:${e.percorso}',
           e.percorso,
-          e.nelCestino ? 'Torna dal Cestino, com\'era nell\'app' : 'Torna come in Xshell',
+          e.archiviata
+              ? 'Torna dall\'archivio, com\'era nell\'app'
+              : (e.nelCestino ? 'Torna dal Cestino, com\'era nell\'app' : 'Torna come in Xshell'),
           _riprendi.contains(e.id),
           (v) => v ? _riprendi.add(e.id) : _riprendi.remove(e.id),
         ),

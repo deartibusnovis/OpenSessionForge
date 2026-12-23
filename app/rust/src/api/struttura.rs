@@ -1,4 +1,4 @@
-//! Creare, duplicare, spostare, eliminare e ripristinare cartelle e sessioni. Le voci si indicano per
+//! Creare, duplicare, spostare, archiviare, eliminare e ripristinare cartelle e sessioni. Le voci si indicano per
 //! identificatore: due con lo stesso percorso (possibili in archivi vecchi) non si confondono.
 //! Nulla si salva da solo, tranne lo svuotamento del cestino.
 
@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{bail, Context, Result};
 use flutter_rust_bridge::frb;
-use osf_core::cestino::NuovaSessione;
+use osf_core::cestino::{Luogo, NuovaSessione};
 use osf_core::{Albero, Impostazione, Modifica, Protocollo, Tipo};
 
 use super::albero::Archivio;
@@ -19,16 +19,25 @@ pub(super) enum Annullo {
     Modifiche(Vec<Modifica>),
     /// Cio' che si era creato o ripristinato va nel cestino.
     Elimina(String),
-    Ripristina(String),
+    /// Cio' che si era ripristinato torna tra gli archiviati.
+    Archivia(String),
+    Ripristina(String, Luogo),
+    CambiaLuogo {
+        id: String,
+        da: Luogo,
+        a: Luogo,
+    },
 }
 
-/// Una cartella o una sessione eliminata, con cio' che conteneva.
-pub struct VoceCestino {
+/// Una cartella o una sessione archiviata o eliminata, con cio' che conteneva.
+pub struct VoceTolta {
     pub id: String,
+    pub nome: String,
+    /// Dove tornerebbe. Segue la cartella d'origine se intanto ha cambiato nome.
     pub percorso: String,
     pub cartella: bool,
-    /// Sessioni che tornerebbero ripristinandola.
-    pub sessioni: u32,
+    /// Percorsi delle sessioni che tornerebbero ripristinandola.
+    pub sessioni: Vec<String>,
     /// Secondi dal 1970.
     pub quando: i64,
 }
@@ -132,31 +141,76 @@ impl Archivio {
         self.albero.elimina(&id, adesso())?;
         self.annullabile = Some((
             format!("eliminazione di {percorso}"),
-            Annullo::Ripristina(id),
+            Annullo::Ripristina(id, Luogo::Cestino),
+        ));
+        Ok(())
+    }
+
+    /// Mette da parte una sessione, o una cartella con tutto il contenuto. Le password restano nel vault.
+    #[frb(sync)]
+    pub fn archivia(&mut self, id: String) -> Result<()> {
+        let percorso = self.albero.percorso(&id)?;
+        self.albero.archivia(&id, adesso())?;
+        self.annullabile = Some((
+            format!("archiviazione di {percorso}"),
+            Annullo::Ripristina(id, Luogo::Archiviati),
+        ));
+        Ok(())
+    }
+
+    /// Sposta nel cestino cio' che era archiviato.
+    #[frb(sync)]
+    pub fn elimina_archiviata(&mut self, id: String) -> Result<()> {
+        let (da, a) = (Luogo::Archiviati, Luogo::Cestino);
+        self.albero.cambia_luogo(&id, da, a, adesso())?;
+        self.annullabile = Some((
+            "eliminazione dall'archivio".into(),
+            Annullo::CambiaLuogo { id, da: a, a: da },
         ));
         Ok(())
     }
 
     /// Le eliminazioni che si possono annullare, dalla piu' recente.
     #[frb(sync)]
-    pub fn cestino(&self) -> Vec<VoceCestino> {
-        let mut voci: BTreeMap<&str, VoceCestino> = BTreeMap::new();
-        for e in self.albero.eliminati() {
-            let voce = voci.entry(&e.con).or_insert_with(|| VoceCestino {
-                id: e.con.clone(),
-                percorso: e.percorso.clone(),
+    pub fn cestino(&self) -> Vec<VoceTolta> {
+        self.tolte(Luogo::Cestino)
+    }
+
+    /// Le voci archiviate, dalla piu' recente.
+    #[frb(sync)]
+    pub fn archiviate(&self) -> Vec<VoceTolta> {
+        self.tolte(Luogo::Archiviati)
+    }
+
+    fn tolte(&self, luogo: Luogo) -> Vec<VoceTolta> {
+        let mut voci: BTreeMap<&str, VoceTolta> = BTreeMap::new();
+        for t in self.albero.fuori_in(luogo) {
+            let voce = voci.entry(&t.con).or_insert_with(|| VoceTolta {
+                id: t.con.clone(),
+                nome: t.nodo.nome.clone(),
+                percorso: t.percorso.clone(),
                 cartella: false,
-                sessioni: 0,
-                quando: e.quando,
+                sessioni: Vec::new(),
+                quando: t.quando,
             });
-            if e.nodo.id == e.con {
-                voce.percorso = e.percorso.clone();
-                voce.cartella = e.nodo.tipo == Tipo::Cartella;
+            if t.nodo.id == t.con {
+                let sopra = t.nodo.genitore.as_deref();
+                voce.nome = t.nodo.nome.clone();
+                voce.percorso = match sopra.and_then(|g| self.albero.percorso(g).ok()) {
+                    Some(g) => format!("{g}/{}", t.nodo.nome),
+                    None => t.percorso.clone(),
+                };
+                voce.cartella = t.nodo.tipo == Tipo::Cartella;
             }
-            voce.sessioni += u32::from(e.nodo.tipo != Tipo::Cartella);
-            voce.quando = voce.quando.max(e.quando);
+            if t.nodo.tipo != Tipo::Cartella {
+                voce.sessioni.push(t.percorso.clone());
+            }
+            voce.quando = voce.quando.max(t.quando);
         }
         let mut voci: Vec<_> = voci.into_values().collect();
+        for v in &mut voci {
+            v.sessioni.sort();
+        }
         voci.sort_by(|a, b| (b.quando, &a.percorso).cmp(&(a.quando, &b.percorso)));
         voci
     }
@@ -165,15 +219,29 @@ impl Archivio {
     /// il nome era stato ripreso.
     #[frb(sync)]
     pub fn ripristina(&mut self, id: String) -> Result<String> {
-        let prima = self.albero.eliminati().find(|e| e.con == id);
-        let uno = prima.context("non è più nel cestino")?.nodo.id.clone();
-        self.albero.ripristina(&id)?;
-        // La cartella eliminata puo' essere gia' tornata prima, con una sua sessione.
+        self.riporta(id, Luogo::Cestino)
+    }
+
+    /// Come [`Archivio::ripristina`], per una voce archiviata.
+    #[frb(sync)]
+    pub fn ripristina_archiviata(&mut self, id: String) -> Result<String> {
+        self.riporta(id, Luogo::Archiviati)
+    }
+
+    fn riporta(&mut self, id: String, luogo: Luogo) -> Result<String> {
+        let prima = self.albero.fuori_in(luogo).find(|t| t.con == id);
+        let uno = prima.context("questa voce non c'è più")?.nodo.id.clone();
+        self.albero.ripristina(&id, luogo)?;
+        // La cartella tolta puo' essere gia' tornata prima, con una sua sessione.
         let percorso = self
             .albero
             .percorso(&id)
             .or_else(|_| self.albero.percorso(&uno))?;
-        self.annullabile = Some((format!("ripristino di {percorso}"), Annullo::Elimina(id)));
+        let indietro = match luogo {
+            Luogo::Cestino => Annullo::Elimina(id),
+            Luogo::Archiviati => Annullo::Archivia(id),
+        };
+        self.annullabile = Some((format!("ripristino di {percorso}"), indietro));
         Ok(percorso)
     }
 
@@ -187,7 +255,7 @@ impl Archivio {
                 bail!("Apri prima il vault: contiene le password da togliere.");
             }
             let mut ambiti = Vec::new();
-            for e in self.albero.eliminati() {
+            for e in self.albero.fuori_in(Luogo::Cestino) {
                 ambiti.push(Ambito::Sessione(e.nodo.id.clone()));
                 if let Impostazione::Fissa(l) = &e.nodo.passi {
                     ambiti.extend(l.passi.iter().map(|p| Ambito::Passo(p.id.clone())));
@@ -214,7 +282,11 @@ impl Archivio {
         match a {
             Annullo::Modifiche(m) => self.albero.applica(m).map(|_| ())?,
             Annullo::Elimina(id) => self.albero.elimina(id, adesso())?,
-            Annullo::Ripristina(id) => self.albero.ripristina(id)?,
+            Annullo::Archivia(id) => self.albero.archivia(id, adesso())?,
+            Annullo::Ripristina(id, luogo) => self.albero.ripristina(id, *luogo)?,
+            Annullo::CambiaLuogo { id, da, a } => {
+                self.albero.cambia_luogo(id, *da, *a, adesso())?
+            }
         }
         Ok(())
     }
@@ -248,11 +320,11 @@ mod prove {
             )
             .unwrap()
         };
-        let (tolta, resta) = (crea("tolta"), crea("resta"));
+        let (tolta, resta, via) = (crea("tolta"), crea("resta"), crea("via"));
         a.salva_locale(file.clone()).unwrap();
         let principale = "una frase di prova".to_owned();
         crea_vault(file.clone(), principale.clone()).unwrap();
-        for s in [&tolta, &resta] {
+        for s in [&tolta, &resta, &via] {
             let rif = RiferimentoVault {
                 archivio: file.clone(),
                 profilo: String::new(),
@@ -265,18 +337,64 @@ mod prove {
             voci.into_iter().map(|v| v.nome).collect()
         };
         a.elimina(tolta.clone()).unwrap();
+        a.archivia(via.clone()).unwrap();
         a.salva_locale(file.clone()).unwrap();
-        assert_eq!(nomi(), ["Lab/resta", "Lab/tolta (nel cestino)"]);
+        let archiviata = "Lab/via (archiviata)";
+        assert_eq!(nomi(), ["Lab/resta", "Lab/tolta (nel cestino)", archiviata]);
 
         blocca_vault();
         assert!(a.svuota_cestino(file.clone()).is_err());
         assert_eq!(a.cestino().len(), 1, "a vault chiuso non si perde nulla");
         sblocca_vault(file.clone(), principale).unwrap();
         a.svuota_cestino(file.clone()).unwrap();
-        assert_eq!(nomi(), ["Lab/resta"]);
+        assert_eq!(nomi(), ["Lab/resta", archiviata]);
         assert!(a.cestino().is_empty() && a.annullabile().is_none());
+        // Un'archiviata perde la password solo passando dal cestino.
+        a.elimina_archiviata(via).unwrap();
+        a.svuota_cestino(file.clone()).unwrap();
+        assert_eq!(nomi(), ["Lab/resta"]);
         blocca_vault();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn archiviare_ripristinare_ed_eliminare() {
+        let mut a = Archivio::vuoto();
+        let c = a.crea_cartella(None, "C".into()).unwrap();
+        let sotto = a.crea_cartella(Some(c.clone()), "Sotto".into()).unwrap();
+        a.crea_sessione(
+            sotto.clone(),
+            "s".into(),
+            "SSH".into(),
+            "srv.example.invalid".into(),
+            "22".into(),
+            String::new(),
+        )
+        .unwrap();
+        a.archivia(sotto.clone()).unwrap();
+        a.modifica_dato(
+            "C".into(),
+            "nome".into(),
+            Some("Nuova".into()),
+            Some("/inesistente/a.json".into()),
+        )
+        .unwrap();
+        let v = a.archiviate().remove(0);
+        assert_eq!((&*v.nome, &*v.percorso), ("Sotto", "Nuova/Sotto"));
+        assert!(v.cartella && a.cestino().is_empty());
+        assert_eq!(v.sessioni, ["C/Sotto/s"]);
+
+        assert_eq!(
+            a.ripristina_archiviata(sotto.clone()).unwrap(),
+            "Nuova/Sotto"
+        );
+        a.annulla().unwrap();
+        assert_eq!(a.archiviate().len(), 1);
+        a.elimina_archiviata(sotto.clone()).unwrap();
+        assert_eq!((a.archiviate().len(), a.cestino().len()), (0, 1));
+        a.annulla().unwrap();
+        assert_eq!((a.archiviate().len(), a.cestino().len()), (1, 0));
+        assert!(a.ripristina(sotto).is_err(), "non e' nel cestino");
     }
 
     #[test]
@@ -310,7 +428,7 @@ mod prove {
         a.annulla().unwrap();
         assert_eq!(percorsi(&a), prima);
         a.elimina(c.clone()).unwrap();
-        assert_eq!((a.cestino().len(), a.cestino()[0].sessioni), (2, 1));
+        assert_eq!((a.cestino().len(), a.cestino()[0].sessioni.len()), (2, 1));
         assert_eq!(a.ripristina(c).unwrap(), "C");
         assert_eq!(percorsi(&a), prima);
         assert!(a.annulla().is_ok());

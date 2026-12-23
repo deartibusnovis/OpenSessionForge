@@ -426,16 +426,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SegretoPasso> dco_decode_list_segreto_passo(dynamic raw);
 
   @protected
-  List<SessioneEliminata> dco_decode_list_sessione_eliminata(dynamic raw);
+  List<SessioneMessaVia> dco_decode_list_sessione_messa_via(dynamic raw);
 
   @protected
   List<ValoreRisolto> dco_decode_list_valore_risolto(dynamic raw);
 
   @protected
   List<VoceAlbero> dco_decode_list_voce_albero(dynamic raw);
-
-  @protected
-  List<VoceCestino> dco_decode_list_voce_cestino(dynamic raw);
 
   @protected
   List<VoceDashlane> dco_decode_list_voce_dashlane(dynamic raw);
@@ -445,6 +442,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VoceFile> dco_decode_list_voce_file(dynamic raw);
+
+  @protected
+  List<VoceTolta> dco_decode_list_voce_tolta(dynamic raw);
 
   @protected
   List<VoceVault> dco_decode_list_voce_vault(dynamic raw);
@@ -549,7 +549,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SegretoPasso dco_decode_segreto_passo(dynamic raw);
 
   @protected
-  SessioneEliminata dco_decode_sessione_eliminata(dynamic raw);
+  SessioneMessaVia dco_decode_sessione_messa_via(dynamic raw);
 
   @protected
   StatoDashlane dco_decode_stato_dashlane(dynamic raw);
@@ -594,9 +594,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VoceAlbero dco_decode_voce_albero(dynamic raw);
 
   @protected
-  VoceCestino dco_decode_voce_cestino(dynamic raw);
-
-  @protected
   VoceDashlane dco_decode_voce_dashlane(dynamic raw);
 
   @protected
@@ -604,6 +601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VoceFile dco_decode_voce_file(dynamic raw);
+
+  @protected
+  VoceTolta dco_decode_voce_tolta(dynamic raw);
 
   @protected
   VoceVault dco_decode_voce_vault(dynamic raw);
@@ -982,16 +982,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SegretoPasso> sse_decode_list_segreto_passo(SseDeserializer deserializer);
 
   @protected
-  List<SessioneEliminata> sse_decode_list_sessione_eliminata(SseDeserializer deserializer);
+  List<SessioneMessaVia> sse_decode_list_sessione_messa_via(SseDeserializer deserializer);
 
   @protected
   List<ValoreRisolto> sse_decode_list_valore_risolto(SseDeserializer deserializer);
 
   @protected
   List<VoceAlbero> sse_decode_list_voce_albero(SseDeserializer deserializer);
-
-  @protected
-  List<VoceCestino> sse_decode_list_voce_cestino(SseDeserializer deserializer);
 
   @protected
   List<VoceDashlane> sse_decode_list_voce_dashlane(SseDeserializer deserializer);
@@ -1001,6 +998,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VoceFile> sse_decode_list_voce_file(SseDeserializer deserializer);
+
+  @protected
+  List<VoceTolta> sse_decode_list_voce_tolta(SseDeserializer deserializer);
 
   @protected
   List<VoceVault> sse_decode_list_voce_vault(SseDeserializer deserializer);
@@ -1105,7 +1105,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SegretoPasso sse_decode_segreto_passo(SseDeserializer deserializer);
 
   @protected
-  SessioneEliminata sse_decode_sessione_eliminata(SseDeserializer deserializer);
+  SessioneMessaVia sse_decode_sessione_messa_via(SseDeserializer deserializer);
 
   @protected
   StatoDashlane sse_decode_stato_dashlane(SseDeserializer deserializer);
@@ -1150,9 +1150,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VoceAlbero sse_decode_voce_albero(SseDeserializer deserializer);
 
   @protected
-  VoceCestino sse_decode_voce_cestino(SseDeserializer deserializer);
-
-  @protected
   VoceDashlane sse_decode_voce_dashlane(SseDeserializer deserializer);
 
   @protected
@@ -1160,6 +1157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   VoceFile sse_decode_voce_file(SseDeserializer deserializer);
+
+  @protected
+  VoceTolta sse_decode_voce_tolta(SseDeserializer deserializer);
 
   @protected
   VoceVault sse_decode_voce_vault(SseDeserializer deserializer);
@@ -1612,16 +1612,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_segreto_passo(List<SegretoPasso> self, SseSerializer serializer);
 
   @protected
-  void sse_encode_list_sessione_eliminata(List<SessioneEliminata> self, SseSerializer serializer);
+  void sse_encode_list_sessione_messa_via(List<SessioneMessaVia> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_valore_risolto(List<ValoreRisolto> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_voce_albero(List<VoceAlbero> self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_list_voce_cestino(List<VoceCestino> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_voce_dashlane(List<VoceDashlane> self, SseSerializer serializer);
@@ -1631,6 +1628,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_voce_file(List<VoceFile> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_voce_tolta(List<VoceTolta> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_voce_vault(List<VoceVault> self, SseSerializer serializer);
@@ -1735,7 +1735,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_segreto_passo(SegretoPasso self, SseSerializer serializer);
 
   @protected
-  void sse_encode_sessione_eliminata(SessioneEliminata self, SseSerializer serializer);
+  void sse_encode_sessione_messa_via(SessioneMessaVia self, SseSerializer serializer);
 
   @protected
   void sse_encode_stato_dashlane(StatoDashlane self, SseSerializer serializer);
@@ -1780,9 +1780,6 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_voce_albero(VoceAlbero self, SseSerializer serializer);
 
   @protected
-  void sse_encode_voce_cestino(VoceCestino self, SseSerializer serializer);
-
-  @protected
   void sse_encode_voce_dashlane(VoceDashlane self, SseSerializer serializer);
 
   @protected
@@ -1790,6 +1787,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_voce_file(VoceFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_voce_tolta(VoceTolta self, SseSerializer serializer);
 
   @protected
   void sse_encode_voce_vault(VoceVault self, SseSerializer serializer);

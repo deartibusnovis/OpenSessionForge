@@ -25,7 +25,7 @@ pub struct VoceEsportabile {
 }
 
 /// Le password custodite nel vault di profili e sessioni esistenti. Restano fuori passphrase,
-/// risposte dei passi, sessioni nel cestino e cio' che sta gia' in Dashlane. Richiede il vault aperto.
+/// risposte dei passi, sessioni archiviate o nel cestino e cio' che sta gia' in Dashlane. Richiede il vault aperto.
 #[frb(sync)]
 pub fn voci_esportabili(archivio: Option<String>) -> Result<Vec<VoceEsportabile>> {
     let profili = carica_profili(archivio.clone())?;
@@ -37,7 +37,7 @@ pub fn voci_esportabili(archivio: Option<String>) -> Result<Vec<VoceEsportabile>
         }
         let utente = match v.ambito.as_str() {
             "profilo" => profili.voci.get(&v.nome).map(|p| p.utente.clone()),
-            // Una sessione nel cestino non si trova per percorso.
+            // Una sessione archiviata o nel cestino non si trova per percorso.
             "sessione" => match albero
                 .as_ref()
                 .and_then(|a| a.connessione(v.nome.clone(), archivio.clone()).ok())

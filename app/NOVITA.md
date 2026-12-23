@@ -1,3 +1,10 @@
+## 0.1.47 · 2026-12-23
+
+- Archivio per le sessioni che non usi ma vuoi tenere: tasto destro su una sessione o una cartella › «Archivia». Spariscono dall'elenco con tutto il contenuto, e per qualche secondo «Annulla» le riporta. Le password restano nel vault e una scheda aperta resta collegata.
+- Schede › Archivio le elenca con la cartella d'origine e la data, e le cerca anche dentro le cartelle archiviate. «Ripristina» le riporta dov'erano, anche se la cartella ha cambiato nome o non c'è più. «Elimina» le sposta nel Cestino: da lì spariscono per sempre solo quando lo svuoti.
+- Reimportando da Xshell, le sessioni archiviate non tornano da sole: sono nell'elenco da cui scegli, come quelle eliminate.
+- Dopo la prima archiviazione le versioni precedenti non aprono più l'archivio delle sessioni. Prima l'app ne salva una copia.
+
 ## 0.1.46 · 2026-12-23
 
 - Schede SFTP: tasto destro sui file del server con Rinomina, Copia, Incolla ed Elimina. Da tastiera F2, Ctrl+C, Ctrl+V e Canc.

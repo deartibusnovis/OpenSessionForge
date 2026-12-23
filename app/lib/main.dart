@@ -901,6 +901,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         _voceStruttura(_Struttura.nuovaSessione),
         _voceStruttura(_Struttura.nuovaCartella),
         _voceStruttura(_Struttura.rinomina),
+        _voceStruttura(_Struttura.archivia),
         _voceStruttura(_Struttura.elimina),
         const PopupMenuDivider(),
         ..._vociAspetto(v),
@@ -1033,6 +1034,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
+  /// Non chiede conferma: si torna indietro con «Annulla» o da Schede › Archivio.
+  void _archivia(VoceAlbero v) {
+    if (_cambiaAlbero((a) => a.archivia(id: v.id)) case final errore?) return _mostraErrore(errore);
+    _mostraAnnullabile('«${v.nome}» è in archivio. Si ripristina da Schede › Archivio.', () {
+      if (_cambiaAlbero((a) => a.ripristinaArchiviata(id: v.id)) case final errore?) _mostraErrore(errore);
+    });
+  }
+
+  Future<void> _apriArchivio() async {
+    final a = _archivio;
+    if (a == null) return;
+    await mostraArchivio(context, archivio: a, percorsoArchivio: widget.percorsoArchivio, cambiato: _rileggi);
+  }
+
   Future<void> _apriCestino() async {
     final a = _archivio;
     if (a == null) return;
@@ -1059,6 +1074,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         );
       case _Struttura.sposta:
         await _spostaSessione(a, v);
+      case _Struttura.archivia:
+        _archivia(v);
       case _Struttura.elimina:
         await _elimina(v);
     }
@@ -2060,6 +2077,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           };
     final cosa = a?.annullabile();
     final eliminate = a?.cestino().length ?? 0;
+    final archiviate = a?.archiviate().length ?? 0;
     final recenti = [for (final p in _recenti) ..._voci.where((v) => v.percorso == p)];
     return [
       VoceMenu(
@@ -2263,6 +2281,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             azione: scheda == null || _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
           ),
           VoceMenu('Chiudi tutte', azione: _schede.isEmpty ? null : () => _chiudiSchede([..._schede])),
+          VoceMenu(
+            archiviate == 0 ? 'Archivio' : 'Archivio ($archiviate)...',
+            id: 'archivio',
+            azione: archiviate == 0 ? null : _apriArchivio,
+          ),
         ],
       ),
       VoceMenu(
@@ -3018,6 +3041,26 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testo)));
   }
 
+  /// Avviso di un'operazione fatta senza conferma, con «Annulla» per qualche secondo.
+  void _mostraAnnullabile(String testo, VoidCallback annulla) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(testo),
+          duration: const Duration(seconds: 6),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Annulla',
+            textColor: Osf.focus,
+            onPressed: () {
+              if (mounted) annulla();
+            },
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3374,22 +3417,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
 
     metti(const []);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: const Text('Recenti svuotati.'),
-          duration: const Duration(seconds: 6),
-          persist: false,
-          action: SnackBarAction(
-            label: 'Annulla',
-            // Quelle aperte nel frattempo restano in cima.
-            onPressed: () {
-              if (mounted) metti({..._recenti, ...prima});
-            },
-          ),
-        ),
-      );
+    // Quelle aperte nel frattempo restano in cima.
+    _mostraAnnullabile('Recenti svuotati.', () => metti({..._recenti, ...prima}));
   }
 
   /// Ultime sessioni aperte, in cima all'albero: clic seleziona, doppio clic o ▶ riapre.
@@ -4390,6 +4419,7 @@ enum _Struttura {
   duplica('Duplica'),
   rinomina('Rinomina...'),
   sposta('Sposta in...'),
+  archivia('Archivia'),
   elimina('Elimina...');
 
   const _Struttura(this.testo);
