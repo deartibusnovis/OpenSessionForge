@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:osf_app/blocco.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
 
 const s = Duration(seconds: 1);
 const m = Duration(minutes: 1);
@@ -43,5 +44,30 @@ void main() {
     expect(i.scaduteInsieme(['a', 'b'], m * 5, m * 17), isTrue);
     expect(i.scaduteInsieme(['a'], m * 5, m * 15), isTrue);
     expect(i.scaduteInsieme(['a', 'nuova'], m * 5, m * 17), isFalse, reason: 'mai vista: conta da adesso');
+  });
+
+  test('il tempo di blocco: scheda, sessione, cartella, Opzioni', () {
+    VoceAlbero sessione(String origine, {String? valore, bool locale = false}) => VoceAlbero(
+      id: 'id-1',
+      percorso: 'Lab/uno',
+      nome: 'uno',
+      livello: 1,
+      cartella: false,
+      protocollo: 'SSH',
+      proprieta: [ValoreRisolto(nome: proprietaBlocco, valore: valore, origine: origine, locale: locale)],
+    );
+    String tempo(VoceAlbero? voce, {int? scheda}) {
+      final t = tempoBlocco(scheda: scheda, voce: voce, predefinito: 15);
+      return '${testoTempo(t.minuti)}, ${testoFonte(t)}';
+    }
+
+    final propria = sessione('Lab/uno', valore: '1', locale: true);
+    expect(tempo(propria, scheda: 5), '5 minuti, solo questa scheda');
+    expect(tempo(propria, scheda: 0), 'mai, solo questa scheda');
+    expect(tempo(propria), '1 minuto, della sessione');
+    expect(tempo(sessione('Lab', valore: '5')), '5 minuti, da Lab');
+    expect(tempo(sessione('Lab')), 'mai, da Lab', reason: '«Mai» scelto sulla cartella vince su Opzioni');
+    expect(tempo(sessione('predefinito')), '15 minuti, da Opzioni');
+    expect(tempo(null), '15 minuti, da Opzioni');
   });
 }

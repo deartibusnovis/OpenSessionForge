@@ -33,6 +33,9 @@ typedef Opzioni = ({
   /// Minuti di inattività prima di bloccare l'app, 0 = mai.
   int bloccoDopo,
 
+  /// Lo stesso per le sessioni senza un tempo loro o della cartella, 0 = mai.
+  int sessioniDopo,
+
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int vaultDopo,
   Caratteri caratteri,
@@ -145,6 +148,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     bool? incollaDestro,
     bool? avvisaVersioni,
     int? bloccoDopo,
+    int? sessioniDopo,
     int? vaultDopo,
     Caratteri? caratteri,
   }) => (
@@ -154,6 +158,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     incollaDestro: incollaDestro ?? scelta.incollaDestro,
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
     bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
+    sessioniDopo: sessioniDopo ?? scelta.sessioniDopo,
     vaultDopo: vaultDopo ?? scelta.vaultDopo,
     caratteri: caratteri ?? scelta.caratteri,
   );
@@ -221,6 +226,22 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
                   for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
                 ],
                 onChanged: vault ? (v) => aggiorna(() => scelta = con(bloccoDopo: v)) : null,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<int>(
+                key: const Key('opzione:sessioni-dopo'),
+                initialValue: scelta.sessioniDopo,
+                decoration: InputDecoration(
+                  labelText: 'Blocca le sessioni per inattività',
+                  helperText: vault
+                      ? 'Per le sessioni senza un tempo loro o della cartella.'
+                      : 'Serve un vault: crealo in Strumenti › Vault.',
+                ),
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text('Mai')),
+                  for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
+                ],
+                onChanged: vault ? (v) => aggiorna(() => scelta = con(sessioniDopo: v)) : null,
               ),
               const SizedBox(height: 16),
               DropdownButtonFormField<int>(

@@ -302,27 +302,37 @@ class EtichettaGruppo extends StatelessWidget {
   }
 }
 
-/// Voce «Colore» di un menu del tasto destro: la freccia a destra apre lì accanto i colori, e un
-/// clic su uno chiude tutto e lo restituisce con `valore`.
-class VoceColore<T> extends PopupMenuEntry<T> {
-  const VoceColore({
+/// Riga di una [VoceTendina]; senza `valore` non si può scegliere.
+class RigaTendina<T> {
+  const RigaTendina(this.chiave, this.testo, {this.valore, this.scelta = false, this.segno, this.stacco = false});
+  final String chiave;
+  final String testo;
+  final T? valore;
+  final bool scelta;
+  final Widget? segno;
+
+  /// Una linea la separa dalle righe sopra.
+  final bool stacco;
+}
+
+/// Voce di un menu del tasto destro con la freccia a destra: apre lì accanto le sue righe, e un clic
+/// su una chiude tutto e restituisce il suo valore.
+class VoceTendina<T> extends PopupMenuEntry<T> {
+  const VoceTendina({
     super.key,
-    required this.eredita,
-    required this.attuale,
-    required this.effettivo,
-    required this.valore,
+    required this.testo,
+    required this.righe,
+    this.segno,
+    this.larghezza = 260,
     this.height = kMinInteractiveDimension,
   });
 
-  /// Cosa vale senza una scelta propria.
-  final String eredita;
+  final String testo;
+  final List<RigaTendina<T>> righe;
 
-  /// Scelta propria: `null` = eredita, `''` = nessuno.
-  final String? attuale;
-
-  /// Colore che si vede adesso.
-  final String? effettivo;
-  final T Function(SceltaAspetto scelta) valore;
+  /// Cosa vale adesso, a destra del testo.
+  final Widget? segno;
+  final double larghezza;
 
   @override
   final double height;
@@ -331,13 +341,38 @@ class VoceColore<T> extends PopupMenuEntry<T> {
   bool represents(T? value) => false;
 
   @override
-  State<VoceColore<T>> createState() => _VoceColoreState<T>();
+  State<VoceTendina<T>> createState() => _VoceTendinaState<T>();
 }
 
-class _VoceColoreState<T> extends State<VoceColore<T>> {
-  static const _larghezza = 260.0;
+/// Voce «Colore»: `attuale` è la scelta propria (`null` = eredita, `''` = nessuno), `effettivo` ciò
+/// che si vede adesso.
+VoceTendina<T> voceColore<T>({
+  Key? key,
+  required String eredita,
+  required String? attuale,
+  required String? effettivo,
+  required T Function(SceltaAspetto scelta) valore,
+  required double height,
+}) {
+  RigaTendina<T> riga(String chiave, String? colore, Widget segno, String testo) =>
+      RigaTendina('colore:$chiave', testo, valore: valore((valore: colore)), scelta: colore == attuale, segno: segno);
+  return VoceTendina(
+    key: key,
+    testo: 'Colore',
+    height: height,
+    segno: effettivo == null ? null : Campione(effettivo, lato: 12),
+    righe: [
+      riga('eredita', null, const Icon(Icons.subdirectory_arrow_right, size: 16), eredita),
+      riga('nessuno', '', const Campione(null), 'Nessun colore'),
+      for (final c in tinte.keys) riga(c, c, Campione(c), '${c[0].toUpperCase()}${c.substring(1)}'),
+    ],
+  );
+}
+
+class _VoceTendinaState<T> extends State<VoceTendina<T>> {
+  double get _larghezza => widget.larghezza;
   final _menu = MenuController();
-  final _fuoco = FocusNode(debugLabel: 'voce colore');
+  final _fuoco = FocusNode(debugLabel: 'voce con tendina');
   Offset _scarto = Offset.zero;
 
   @override
@@ -355,15 +390,15 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
     _menu.open();
   }
 
-  Widget _colore(String chiave, String? valore, Widget segno, String testo) => MenuItemButton(
-    key: Key('colore:$chiave'),
-    autofocus: valore == widget.attuale,
-    leadingIcon: SizedBox(width: 18, child: Center(child: segno)),
-    trailingIcon: valore == widget.attuale ? const Icon(Icons.check, size: 16, color: Osf.accento) : null,
-    onPressed: () => Navigator.pop(context, widget.valore((valore: valore))),
+  Widget _riga(RigaTendina<T> r) => MenuItemButton(
+    key: Key(r.chiave),
+    autofocus: r.scelta,
+    leadingIcon: SizedBox(width: 18, child: Center(child: r.segno)),
+    trailingIcon: r.scelta ? const Icon(Icons.check, size: 16, color: Osf.accento) : null,
+    onPressed: r.valore == null ? null : () => Navigator.pop(context, r.valore),
     child: SizedBox(
       width: _larghezza - 90,
-      child: Text(testo, overflow: TextOverflow.ellipsis),
+      child: Text(r.testo, overflow: TextOverflow.ellipsis),
     ),
   );
 
@@ -372,20 +407,18 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
     controller: _menu,
     childFocusNode: _fuoco,
     alignmentOffset: _scarto,
-    style: const MenuStyle(
+    style: MenuStyle(
       alignment: AlignmentDirectional.topEnd,
       minimumSize: WidgetStatePropertyAll(Size(_larghezza, 0)),
       maximumSize: WidgetStatePropertyAll(Size(_larghezza, double.infinity)),
-      side: WidgetStatePropertyAll(BorderSide(color: Osf.bordoMenu)),
+      side: const WidgetStatePropertyAll(BorderSide(color: Osf.bordoMenu)),
     ),
     onOpen: () => setState(() {}),
     onClose: () {
       if (mounted) setState(() {});
     },
     menuChildren: [
-      _colore('eredita', null, const Icon(Icons.subdirectory_arrow_right, size: 16), widget.eredita),
-      _colore('nessuno', '', const Campione(null), 'Nessun colore'),
-      for (final c in tinte.keys) _colore(c, c, Campione(c), '${c[0].toUpperCase()}${c.substring(1)}'),
+      for (final r in widget.righe) ...[if (r.stacco) const Divider(height: 9), _riga(r)],
     ],
     child: CallbackShortcuts(
       bindings: {const SingleActivator(LogicalKeyboardKey.arrowRight): _apri},
@@ -398,8 +431,8 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
           padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
           child: Row(
             children: [
-              Expanded(child: Text('Colore', style: stileCarattere(caratteri.value.menu))),
-              if (widget.effettivo != null) Campione(widget.effettivo, lato: 12),
+              Expanded(child: Text(widget.testo, style: stileCarattere(caratteri.value.menu))),
+              ?widget.segno,
               const SizedBox(width: 8),
               const Icon(Icons.arrow_right, size: 20, color: Osf.attenuato),
             ],

@@ -33,20 +33,39 @@ String testoValore(ValoreRisolto p) {
     };
   }
   if (p.nome != proprietaBlocco) return p.valore ?? '—';
-  final m = int.tryParse(p.valore ?? '');
-  return m == null ? 'mai' : testoMinuti(m);
+  if (p.origine == 'predefinito') return 'come in Opzioni';
+  return testoTempo(int.tryParse(p.valore ?? '') ?? 0);
 }
 
-/// Minuti di inattività di una sessione, `null` = mai.
-int? minutiDi(VoceAlbero v) => int.tryParse(_bloccoDi(v)?.valore ?? '');
+/// Come [testoMinuti], con 0 = mai.
+String testoTempo(int m) => m == 0 ? 'mai' : testoMinuti(m);
 
-/// Cartella da cui una sessione eredita i minuti, `null` se il valore è suo.
-String? cartellaMinuti(VoceAlbero v) => switch (_bloccoDi(v)) {
-  final p? when !p.locale => p.origine,
-  _ => null,
+/// Chi decide dopo quanto si blocca una scheda, dal più forte.
+enum FonteBlocco { scheda, sessione, cartella, opzioni }
+
+/// Minuti di inattività, 0 = mai, e da dove vengono.
+typedef TempoBlocco = ({int minuti, FonteBlocco fonte, String? cartella});
+
+/// Il tempo di una scheda: il suo, poi quello della sessione, della cartella e infine di Opzioni.
+TempoBlocco tempoBlocco({int? scheda, VoceAlbero? voce, required int predefinito}) {
+  if (scheda != null) return (minuti: scheda, fonte: FonteBlocco.scheda, cartella: null);
+  final p = voce?.proprieta.where((p) => p.nome == proprietaBlocco).firstOrNull;
+  if (p == null || p.origine == 'predefinito') {
+    return (minuti: predefinito, fonte: FonteBlocco.opzioni, cartella: null);
+  }
+  return (
+    minuti: int.tryParse(p.valore ?? '') ?? 0,
+    fonte: p.locale ? FonteBlocco.sessione : FonteBlocco.cartella,
+    cartella: p.locale ? null : p.origine,
+  );
+}
+
+String testoFonte(TempoBlocco t) => switch (t.fonte) {
+  FonteBlocco.scheda => 'solo questa scheda',
+  FonteBlocco.sessione => 'della sessione',
+  FonteBlocco.cartella => 'da ${t.cartella}',
+  FonteBlocco.opzioni => 'da Opzioni',
 };
-
-ValoreRisolto? _bloccoDi(VoceAlbero v) => v.proprieta.where((p) => p.nome == proprietaBlocco).firstOrNull;
 
 /// Tempo trascorso che non torna indietro e comprende la sospensione del PC: tra orologio di sistema
 /// e cronometro vale quello che e' avanzato di più.
