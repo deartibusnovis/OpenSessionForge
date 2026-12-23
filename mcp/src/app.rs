@@ -108,7 +108,7 @@ fn rifiuta(testo: &str) -> Risposta {
 }
 
 const NON_COLLEGATA: &str = "Finestra non trovata o non collegata: guarda list_sessions. Il consenso lo dà l'utente \
-nell'app, con il tasto destro sulla scheda.";
+nell'app: tasto destro sulla scheda, «Collega agente AI (sola lettura)».";
 
 impl Server {
     /// `file` conserva scelte e abbinamenti; `cartella` e' quella che legge anche il ponte.
