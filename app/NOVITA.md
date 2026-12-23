@@ -1,3 +1,7 @@
+## 0.1.40 · 2026-12-23
+
+- Una sessione scollegata si vede subito: scheda, barra del titolo, bordo e contenuto del terminale diventano grigi, e sulla scheda compare una catena spezzata. Vale anche se la connessione è caduta mentre era bloccata. Il testo resta leggibile e si può copiare; i colori tornano quando la sessione è di nuovo collegata.
+
 ## 0.1.39 · 2026-12-23
 
 - Blocco per inattività: le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune. Finché lavori in una restano aperte tutte, e quando ti fermi si bloccano insieme. Una sessione con un tempo suo conta da sola.

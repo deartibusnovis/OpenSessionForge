@@ -36,6 +36,11 @@ abstract final class Osf {
   static const verdeSfondo = Color(0xFF10291A);
   static const bluSfondo = Color(0xFF13243A);
 
+  /// Sfondo di una sessione scollegata: quello che diventa `centro` dentro `Spento`.
+  static const spento = Color(0xFF222222);
+  static const spentoAttivo = Color(0xFF333333);
+  static const grigio = Color(0xFF9E9E9E);
+
   static const ui = 'Inter';
   static const mono = 'JetBrains Mono';
   static const raggio = 6.0;

@@ -2144,7 +2144,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final attiva = i == _attiva;
       final visibile = visibili.contains(sc.chiave);
       final tinta = tinte[_coloreDi(sc)];
-      final colore = attiva ? Osf.focus : (visibile ? Osf.focus.withValues(alpha: 0.45) : Colors.transparent);
+      final spenta = sc.spenta;
+      final segno = spenta ? Osf.grigio : Osf.focus;
+      final colore = attiva ? segno : (visibile ? segno.withValues(alpha: 0.45) : Colors.transparent);
       return Material(
         key: Key('scheda:${sc.titolo}'),
         color: tinta == null
@@ -2218,13 +2220,33 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                                 color: Osf.accento,
                               ),
                             ),
-                          Icon(iconaProtocollo(sc.protocollo), size: 15, color: coloreProtocollo(sc.protocollo)),
+                          if (spenta)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: Tooltip(
+                                message: 'Non collegata',
+                                child: Icon(
+                                  Icons.link_off,
+                                  key: Key('scollegata:${sc.titolo}'),
+                                  size: 13,
+                                  color: Osf.grigio,
+                                ),
+                              ),
+                            ),
+                          Icon(
+                            iconaProtocollo(sc.protocollo),
+                            size: 15,
+                            color: spenta ? Osf.grigio : coloreProtocollo(sc.protocollo),
+                          ),
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
                               sc.titolo,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13, color: attiva ? Osf.testo : Osf.attenuato),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: spenta ? Osf.grigio : (attiva ? Osf.testo : Osf.attenuato),
+                              ),
                             ),
                           ),
                         ],
@@ -3418,6 +3440,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   titolo: sc.titolo,
                   nome: sc.nome,
                   colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
+                  spenta: sc.spenta,
                   corpo: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -4144,6 +4167,10 @@ class _Scheda {
 
   /// Si è collegata almeno una volta: c'è qualcosa da coprire, anche se la connessione è caduta.
   bool haContenuto = false;
+
+  /// Da mostrare in grigio: caduta, chiusa o mai riuscita. Il primo collegamento in corso non conta;
+  /// un nuovo tentativo sì, finché non riesce.
+  bool get spenta => !connessa.value && (haContenuto || !(registratore?.inAvvio.value ?? false));
 
   /// Bloccata con una password (R15), e se ne ha una temporanea.
   bool bloccata = false;

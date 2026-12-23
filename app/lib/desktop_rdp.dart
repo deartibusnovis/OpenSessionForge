@@ -497,6 +497,7 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
   Widget build(BuildContext context) {
     final densita = MediaQuery.devicePixelRatioOf(context);
     return Scaffold(
+      backgroundColor: TestataRiquadro.sfondo(context),
       appBar: testataPagina(
         context,
         titolo: Text(
