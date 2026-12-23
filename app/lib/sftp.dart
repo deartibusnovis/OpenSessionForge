@@ -841,7 +841,7 @@ class _PannelloFileState extends State<PannelloFile> {
               TextButton.icon(
                 key: Key('${widget.nome}:copia'),
                 onPressed: scelte.isEmpty ? null : widget.onCopia,
-                icon: Icon(widget.nome == 'PC' ? Icons.upload : Icons.download, size: 16),
+                icon: Icon(widget.nome == 'PC' ? Icons.download : Icons.upload, size: 16),
                 label: Text(widget.copia),
               ),
             ],
