@@ -65,7 +65,7 @@ void main() {
     expect(tempo(propria, scheda: 5), '5 minuti, solo questa scheda');
     expect(tempo(propria, scheda: 0), 'mai, solo questa scheda');
     expect(tempo(propria), '1 minuto, della sessione');
-    expect(tempo(sessione('Lab', valore: '5')), '5 minuti, da Lab');
+    expect(tempo(sessione('Azienda/Lab', valore: '5')), '5 minuti, da Lab');
     expect(tempo(sessione('Lab')), 'mai, da Lab', reason: '«Mai» scelto sulla cartella vince su Opzioni');
     expect(tempo(sessione('predefinito')), '15 minuti, da Opzioni');
     expect(tempo(null), '15 minuti, da Opzioni');

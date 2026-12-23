@@ -410,7 +410,7 @@ void main() {
     await passano(60);
     expect((bloccata(), bloccataDue()), (false, false), reason: 'di serie mai');
     await menu(['Strumenti', 'Opzioni...']);
-    await t.ensureVisible(k('opzione:sessioni-dopo'));
+    await t.tap(k('opzioni:scheda:sicurezza'));
     await t.pumpAndSettle();
     await t.tap(k('opzione:sessioni-dopo'));
     await t.pumpAndSettle();

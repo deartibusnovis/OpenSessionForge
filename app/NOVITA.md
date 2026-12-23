@@ -1,3 +1,14 @@
+## 0.1.45 · 2026-12-23
+
+- Tasto destro su una scheda › «Blocco per inattività»: scegli al volo 1, 5, 15 minuti o Mai solo per quella scheda. Vince su sessione e cartella finché la scheda resta aperta. Il menu mostra anche il tempo della sessione e da dove arriva, per esempio «5 minuti, da Home».
+- «Salva sulla sessione», nello stesso menu, rende fisso il tempo scelto: è lo stesso valore che vedi in Proprietà.
+- Opzioni › Blocco e sicurezza › «Blocca le sessioni»: il tempo per le sessioni che non ne hanno uno loro né della cartella. Di serie è «Mai». Queste sessioni hanno il cronometro in comune.
+
+## 0.1.44 · 2026-12-23
+
+- Opzioni è più bassa e larga, divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti. I campi stanno affiancati e non serve scorrere. «Salva» vale per tutte le schede insieme.
+- Ogni carattere sta su una riga con la sua dimensione e l'anteprima. Le scelte già salvate restano.
+
 ## 0.1.42 · 2026-12-23
 
 - Schede SFTP: invertite le frecce sui pulsanti. «Copia sul server» ora punta in basso, «Copia sul PC» in alto. La copia funziona come prima.

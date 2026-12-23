@@ -63,7 +63,8 @@ TempoBlocco tempoBlocco({int? scheda, VoceAlbero? voce, required int predefinito
 String testoFonte(TempoBlocco t) => switch (t.fonte) {
   FonteBlocco.scheda => 'solo questa scheda',
   FonteBlocco.sessione => 'della sessione',
-  FonteBlocco.cartella => 'da ${t.cartella}',
+  // Solo il nome della cartella: il percorso intero non sta nel menu.
+  FonteBlocco.cartella => 'da ${t.cartella!.split('/').last}',
   FonteBlocco.opzioni => 'da Opzioni',
 };
 
