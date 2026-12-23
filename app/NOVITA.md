@@ -1,3 +1,10 @@
+## 0.1.41 · 2026-12-23
+
+- Agenti AI: un programma come Claude Code ora può anche eseguire comandi, dove glielo permetti. Tasto destro sulla scheda › «Lascia scrivere l'agente AI...»: vale solo per quella scheda e finisce quando la chiudi. Tutto il resto resta in sola lettura.
+- Scegli se confermare ogni comando, come consigliato, o solo quelli a rischio: cancellazioni, riavvii, servizi, pacchetti, permessi, dischi, scritture su file, script. L'app non può riconoscere tutto, per esempio un alias: sui server che contano conferma ogni comando.
+- L'agente non scrive se la scheda è bloccata, se hai una riga a metà o se il server chiede una password: quella la digiti sempre tu.
+- I comandi dell'agente sono evidenziati nel terminale, il segno «AI · scrive» diventa arancione, e ogni invio o rifiuto finisce nel registro in Strumenti › Agenti AI.
+
 ## 0.1.40 · 2026-12-23
 
 - Una sessione scollegata si vede subito: scheda, barra del titolo, bordo e contenuto del terminale diventano grigi, e sulla scheda compare una catena spezzata. Vale anche se la connessione è caduta mentre era bloccata. Il testo resta leggibile e si può copiare; i colori tornano quando la sessione è di nuovo collegata.

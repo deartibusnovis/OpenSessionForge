@@ -1,4 +1,5 @@
-// Agenti AI (R17) con un server SSH vero: schermo e scrollback arrivano, le password no.
+// Agenti AI (R17) con un server SSH vero: schermo e scrollback arrivano, le password no, e si scrive
+// solo dove e quando l'utente vuole.
 // Si attiva con i --dart-define OSF_SSH_* e OSF_MCP_PONTE (vedi tool/prova_terminale.sh).
 
 import 'dart:io';
@@ -230,6 +231,129 @@ void main() {
     expect(await leggi('read_scrollback'), isNot(contains('tutto-schermo\n')));
     term.textInput('q');
     await attendi(() => !term.isUsingAltBuffer, 'schermo normale');
+
+    // Scrivere: collegata non basta, serve il permesso per questa scheda.
+    Future<({String testo, bool errore})> esegui(String comando, {String? conferma, int secondi = 8}) => client.chiama(
+      t,
+      'run_command',
+      con: {'window_id': id, 'command': comando, 'timeout_seconds': secondi},
+      intanto: conferma == null
+          ? null
+          : () async {
+              await attendi(() => k('ai:comando').evaluate().isNotEmpty, 'conferma');
+              expect(t.widget<SelectableText>(k('ai:comando')).data, comando);
+              await t.tap(k('ai:invia'), warnIfMissed: false);
+              await t.pump(const Duration(milliseconds: 100));
+              expect(k('ai:comando'), findsOneWidget, reason: 'un clic già partito non conferma');
+              await t.pump(const Duration(seconds: 1));
+              await tocca(conferma);
+            },
+    );
+    var e = await esegui('echo no');
+    expect(e.errore, isTrue);
+    expect(e.testo, contains('sola lettura'));
+
+    await menuScheda('uno', 'ai-invio');
+    await tocca('ai:permetti');
+    expect(find.descendant(of: k('ai:uno'), matching: find.text('AI · scrive')), findsOneWidget);
+
+    // Conferma ogni comando.
+    e = await esegui('echo fatto-\$((40+2))', conferma: 'ai:invia');
+    expect(e.errore, isFalse, reason: e.testo);
+    expect(e.testo, contains('fatto-42'));
+    expect(e.testo, isNot(contains('still_running')));
+    e = await esegui('echo mai-\$((40+3))', conferma: 'ai:non-inviare');
+    expect(e.errore, isTrue);
+    expect(term.buffer.getText(), isNot(contains('mai-')));
+
+    // Solo a rischio.
+    await menuScheda('uno', 'ai-invio');
+    await menuScheda('uno', 'ai-invio');
+    await tocca('ai:invio:rischio');
+    await tocca('ai:permetti');
+    await t.pump(const Duration(seconds: 5));
+    e = await esegui('cd /tmp && pwd');
+    expect(e.testo, contains('\n/tmp\n'));
+    expect(e.testo, isNot(contains('still_running')));
+    e = await esegui('rmdir /tmp/osf-non-esiste', conferma: 'ai:invia');
+    expect(e.testo, contains('osf-non-esiste'));
+
+    // Un comando lungo: si aspetta, si cerca un testo, si ferma.
+    e = await esegui('sleep 3; echo sveglia-\$((1+4)); sleep 60', secondi: 1);
+    expect(e.testo, contains('still_running: true'));
+    e = await client.chiama(t, 'wait_for', con: {'window_id': id, 'text': 'sveglia-5', 'timeout_seconds': 8});
+    expect(e.testo, contains('sveglia-5'));
+    e = await client.chiama(
+      t,
+      'send_keys',
+      con: {
+        'window_id': id,
+        'keys': ['ctrl_c'],
+      },
+    );
+    expect(e.errore, isFalse, reason: e.testo);
+
+    // Una freccia richiama un comando: il prossimo non deve attaccarsi.
+    await client.chiama(
+      t,
+      'send_keys',
+      con: {
+        'window_id': id,
+        'keys': ['up'],
+      },
+    );
+    e = await esegui('uptime');
+    expect(e.testo, contains('ctrl_c'));
+    await client.chiama(
+      t,
+      'send_keys',
+      con: {
+        'window_id': id,
+        'keys': ['ctrl_c'],
+      },
+    );
+
+    // L'utente sta scrivendo.
+    term.textInput('ls ');
+    await t.pump(const Duration(milliseconds: 200));
+    e = await esegui('uptime');
+    expect(e.testo, contains('riga a metà'));
+    term.textInput('\x15');
+    await t.pump(const Duration(milliseconds: 200));
+
+    // Il server vuole una password: la digita l'utente, e l'agente non la vede né la può cercare.
+    e = await esegui("read -s -p 'Password: ' x; echo; echo \"[\$x]\"");
+    expect(e.testo, contains('still_running: true'));
+    e = await esegui('indovina');
+    expect(e.testo, contains('deve digitarlo'));
+    await digita(term, 'SEGRETO-MARCATO');
+    await attendiTesto(term, '[SEGRETO-MARCATO]');
+    e = await client.chiama(
+      t,
+      'wait_for',
+      con: {'window_id': id, 'text': 'SEGRETO-MARCATO', 'cursor': cursore, 'timeout_seconds': 1},
+    );
+    expect(e.testo, contains('still_running: true'));
+    expect(e.testo, isNot(contains('SEGRETO-MARCATO')));
+
+    // Tutto nel registro, con chi e cosa; i permessi finiscono con la scheda scollegata.
+    await tocca('menu:Strumenti');
+    await tocca('menu:agenti-ai');
+    await t.dragUntilVisible(k('ai:registro'), k('ai:elenco'), const Offset(0, -80));
+    await calma();
+    await tocca('ai:registro');
+    expect(find.text('rmdir /tmp/osf-non-esiste'), findsOneWidget);
+    expect(find.textContaining('client-di-prova · confermato e inviato'), findsWidgets);
+    await t.tap(find.widgetWithText(FilledButton, 'Chiudi').last);
+    await calma();
+    await t.tap(find.widgetWithText(FilledButton, 'Chiudi'));
+    await calma();
+    await tocca('ai:uno');
+    e = await esegui('uptime');
+    expect(e.testo, contains('non collegata'));
+    await menuScheda('uno', 'ai');
+    e = await esegui('uptime');
+    expect(e.testo, contains('sola lettura'));
 
     // Scheda bloccata: non si legge finché non si sblocca.
     await menuScheda('uno', 'blocca-sessione');

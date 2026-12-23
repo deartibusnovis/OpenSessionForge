@@ -17,7 +17,8 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 ## Agenti AI (R17)
 
 - Tappa 1, sola lettura: dalla 0.1.36.
-- Tappa 2, da approvare prima di cominciare: invio di comandi con conferma, apertura e chiusura di sessioni, log di audit, comandi da confermare sempre.
+- Tappa 2, invio di comandi: dalla 0.1.41. Consenso per scheda, conferma di tutto o dei soli comandi a rischio, registro.
+- Da decidere: apertura e chiusura di sessioni da parte dell'agente, invio permesso per cartella, elenco dei comandi a rischio modificabile ed ereditabile.
 
 ## Installer Windows e firma del codice
 

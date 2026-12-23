@@ -65,7 +65,15 @@ Il crate `mcp/` (`osf-mcp`) espone le sessioni come server [MCP](https://modelco
 - Consenso: proprietà ereditabile «accesso AI» (R02), consenso globale con la password principale, scelta della singola finestra. L'interfaccia lo ricalcola a ogni richiesta; il server controlla abbinamento e blocco (R15) prima e dopo ogni lettura.
 - Filtro dei segreti, prima che il testo lasci l'app: password e passphrase dell'accesso, risposte senza eco e segreti dei passi arrivano da Rust; ciò che si digita senza eco si riconosce confrontando i tasti con lo schermo. Di ogni segreto si tengono solo lunghezza e impronta con chiave casuale. Limiti in [mcp/README.md](mcp/README.md#limiti).
 
-**Tappa 2, da approvare:** `open_session`, `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Ogni invio passerà da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi verrà scritto nel log di audit.
+**Tappa 2, invio di comandi (0.1.41):**
+
+- Strumenti: `run_command` (una riga, poi l'attesa del prompt), `send_keys` (tasti con un nome, niente testo libero), `wait_for` (testo esatto o prompt).
+- Consenso solo per scheda e solo in memoria. Il consenso globale e quello dell'albero valgono per la lettura; dove l'albero dice «sola lettura» o «mai» la scheda non può permettere di scrivere.
+- Il percorso di un invio sta in `mcp/src/app.rs`: consenso, blocco e impedimenti; giudizio di `rischio.rs`; conferma dell'utente se serve; di nuovo i controlli; riga nel registro, senza la quale non parte nulla; scrittura. Un client che annulla o sparisce chiude la richiesta di conferma.
+- L'app scrive sul canale SSH senza passare dalla tastiera del terminale: niente diretta verso altre schede, e il testo dell'agente non si confonde con ciò che digita l'utente. Non scrive con una riga a metà, con i passi dopo il login in corso o quando il server chiede un segreto (`app/lib/mcp_invio.dart`).
+- La fine di un comando si riconosce dal ritorno del prompt, cifre a parte. In dubbio la risposta dice `still_running`.
+
+**Da decidere:** apertura e chiusura di sessioni, invio per cartella, elenco dei comandi a rischio modificabile.
 
 ## Passaggio delle sessioni a mobile (R18)
 

@@ -376,10 +376,11 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 Protegge da chi passa davanti al PC, non da chi può usare altri programmi con lo stesso utente di Windows: per quello c'è
 Win+L. A sola sessione bloccata l'albero resta usabile e può aprire altre sessioni: per chiudere tutto c'è «Blocca app».
 
-## Agenti AI, sola lettura (0.1.36)
+## Agenti AI (0.1.36, invio dalla 0.1.41)
 
 Un client MCP sullo stesso PC, come Claude Code o Claude Desktop, legge schermo e scrollback delle finestre SSH collegate.
-Non scrive, non apre e non chiude sessioni. Protocollo, filtro dei segreti e limiti: [mcp/README.md](../mcp/README.md).
+Scrive solo nelle schede dove lo si permette, e non apre né chiude sessioni. Protocollo, filtro dei segreti, comandi a
+rischio e limiti: [mcp/README.md](../mcp/README.md).
 
 - Strumenti › «Agenti AI...» accende l'accesso, spento di serie, e mostra il comando per Claude Code e la configurazione
   per Claude Desktop. Da lì si revocano i client e si scollega tutto.
@@ -390,7 +391,15 @@ Non scrive, non apre e non chiude sessioni. Protocollo, filtro dei segreti e lim
   ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
 - «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
   segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
-- Schede o app bloccate non si leggono. Delle finestre non collegate l'agente sa solo quante sono.
+- «Lascia scrivere l'agente AI...», dal tasto destro sulla scheda, permette i comandi: tutti da confermare, oppure solo quelli
+  a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» impostato nell'albero, anche
+  su «sola lettura», la voce è spenta.
+- La conferma mostra comando, scheda, programma e motivo. Dura 45 secondi, senza risposta vale come un no.
+- L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
+  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI · scrive».
+- Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB
+  ricomincia e tiene il file precedente.
+- Schede o app bloccate non si leggono e non si scrivono. Delle finestre non collegate l'agente sa solo quante sono.
 - `osf-mcp.exe` sta accanto all'app; i client usano la copia in `%LOCALAPPDATA%\OpenSessionForge\strumenti`, rinnovata a ogni
   avvio con l'accesso acceso, così un client aperto non ferma gli aggiornamenti.
 - Con due copie dell'app aperte risponde l'ultima avviata o accesa.

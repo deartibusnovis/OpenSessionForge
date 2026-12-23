@@ -1,4 +1,4 @@
-// Agenti AI collegati all'app (R17), in sola lettura: consensi, abbinamento, elenco e revoca.
+// Agenti AI collegati all'app (R17): consensi, abbinamento, conferma dei comandi, elenco, registro e revoca.
 // Il server sta in Rust; qui ci sono gli schermi e le finestre di dialogo.
 
 import 'dart:async';
@@ -55,6 +55,7 @@ TestoMcp leggiPerAgente(
   LetturaMcp cosa, {
   required String nome,
   required String stato,
+  bool inCorso = false,
 }) {
   final l = cosa.schermo ? leggiSchermo(t) : leggiRighe(t, da: cosa.da, massimo: cosa.massimo);
   return TestoMcp(
@@ -69,6 +70,7 @@ TestoMcp leggiPerAgente(
     colonne: t.viewWidth,
     altezza: t.viewHeight,
     schermoIntero: t.isUsingAltBuffer,
+    inCorso: inCorso,
   );
 }
 
@@ -93,7 +95,9 @@ class AgentiAi extends ChangeNotifier {
     required String? archivio,
     required Future<bool> Function(String nome) abbina,
     required List<FinestraMcp> Function() finestre,
-    required TestoMcp? Function(String chiave, LetturaMcp cosa) leggi,
+    required Future<TestoMcp?> Function(String chiave, LetturaMcp cosa) leggi,
+    required Future<bool> Function(String chiave, ConfermaMcp cosa) conferma,
+    required Future<EsitoMcp> Function(String chiave, ScritturaMcp cosa) scrivi,
   }) async {
     _corrente = this;
     _archivio = archivio;
@@ -121,7 +125,28 @@ class AgentiAi extends ChangeNotifier {
           }
         },
         finestre: () => prova(finestre, const []),
-        leggi: (chiave, cosa) => prova(() => leggi(chiave, cosa), null),
+        leggi: (chiave, cosa) async {
+          try {
+            return _smontato ? null : await leggi(chiave, cosa);
+          } catch (_) {
+            return null;
+          }
+        },
+        conferma: (chiave, cosa) async {
+          try {
+            return !_smontato && await conferma(chiave, cosa);
+          } catch (_) {
+            return false;
+          }
+        },
+        chiudiConferma: () async => _ConfermaState.chiudiAperta(),
+        invia: (chiave, cosa) async {
+          try {
+            return _smontato ? const EsitoMcp(errore: 'L\'app si sta chiudendo.') : await scrivi(chiave, cosa);
+          } catch (_) {
+            return const EsitoMcp(errore: 'Invio non riuscito: leggi lo schermo prima di riprovare.');
+          }
+        },
       );
       aggiorna();
       // Dopo un aggiornamento anche la copia del ponte va rinnovata.
@@ -170,33 +195,45 @@ class AgentiAi extends ChangeNotifier {
 
 /// «AI collegata» su una scheda o un riquadro; un clic scollega subito.
 class SegnoAgente extends StatelessWidget {
-  const SegnoAgente({super.key, required this.onScollega, this.esteso = false});
+  const SegnoAgente({super.key, required this.onScollega, this.esteso = false, this.invio = InvioMcp.no});
 
   final VoidCallback onScollega;
 
   /// Con la scritta intera, dove c'è posto.
   final bool esteso;
 
+  /// Se può scrivere il segno cambia colore e testo.
+  final InvioMcp invio;
+
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: 'AI collegata: può leggere schermo e scrollback. Clic per scollegare',
-    child: InkWell(
-      onTap: onScollega,
-      borderRadius: BorderRadius.circular(4),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        decoration: BoxDecoration(
-          color: Osf.bluSfondo,
-          border: Border.all(color: Osf.accento),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(
-          esteso ? 'AI collegata' : 'AI',
-          style: const TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: Osf.accento),
+  Widget build(BuildContext context) {
+    final scrive = invio != InvioMcp.no;
+    final colore = scrive ? Osf.sovrascritto : Osf.accento;
+    final cosa = switch (invio) {
+      InvioMcp.no => 'può leggere schermo e scrollback',
+      InvioMcp.conferma => 'legge, e scrive ciò che confermi',
+      InvioMcp.rischio => 'legge e scrive; confermi solo i comandi a rischio',
+    };
+    return Tooltip(
+      message: 'AI collegata: $cosa. Clic per scollegare',
+      child: InkWell(
+        onTap: onScollega,
+        borderRadius: BorderRadius.circular(4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: scrive ? colore.withValues(alpha: 0.15) : Osf.bluSfondo,
+            border: Border.all(color: colore),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Text(
+            '${esteso ? 'AI collegata' : 'AI'}${scrive ? ' · scrive' : ''}',
+            style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: colore),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Quanto resta aperta la richiesta di abbinamento, come in `osf-mcp`.
@@ -214,7 +251,8 @@ class _Abbinamento extends StatefulWidget {
   State<_Abbinamento> createState() => _AbbinamentoState();
 }
 
-class _AbbinamentoState extends State<_Abbinamento> {
+/// Una domanda che arriva da sé, a cui si risponde sì o no entro un tempo.
+mixin _Domanda<W extends StatefulWidget> on State<W> {
   /// Compare mentre si sta facendo altro: un clic già partito non deve accettare.
   bool _pronto = false;
   late final Timer _attesa = Timer(const Duration(seconds: 1), () => setState(() => _pronto = true));
@@ -240,7 +278,9 @@ class _AbbinamentoState extends State<_Abbinamento> {
     // Sopra può esserci un'altra finestra: si chiude questa, non quella.
     rotta.isCurrent ? Navigator.pop(context, si) : Navigator.of(context).removeRoute(rotta, si);
   }
+}
 
+class _AbbinamentoState extends State<_Abbinamento> with _Domanda {
   @override
   Widget build(BuildContext context) => PopScope(
     // Esc premuto in vim non deve rispondere qui.
@@ -266,7 +306,7 @@ class _AbbinamentoState extends State<_Abbinamento> {
               'Accetta solo se l\'hai avviato tu adesso: il nome lo dichiara il programma e l\'app non può verificarlo.',
             ),
             const Text(
-              'Leggerà soltanto le finestre che colleghi. Non può scrivere né aprire sessioni.',
+              'Leggerà soltanto le finestre che colleghi, e scriverà solo in quelle dove glielo permetti. Non può aprire sessioni.',
               style: TextStyle(color: Osf.attenuato, fontSize: 12.5),
             ),
           ],
@@ -283,6 +323,233 @@ class _AbbinamentoState extends State<_Abbinamento> {
     ),
   );
 }
+
+/// Chiede se un comando può partire. Senza risposta si chiude da sé e vale come un no.
+Future<bool> confermaComando(
+  BuildContext context,
+  ConfermaMcp cosa, {
+  required String finestra,
+  required String sessione,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _Conferma(cosa, finestra: finestra, sessione: sessione),
+    ) ??
+    false;
+
+class _Conferma extends StatefulWidget {
+  const _Conferma(this.cosa, {required this.finestra, required this.sessione});
+  final ConfermaMcp cosa;
+  final String finestra;
+  final String sessione;
+
+  @override
+  State<_Conferma> createState() => _ConfermaState();
+}
+
+class _ConfermaState extends State<_Conferma> with _Domanda {
+  /// Rust ne apre una alla volta.
+  static _ConfermaState? _aperta;
+
+  /// L'agente non aspetta più: la domanda non ha più senso.
+  static void chiudiAperta() => _aperta?._chiudi(false);
+
+  @override
+  void initState() {
+    super.initState();
+    _aperta = this;
+  }
+
+  @override
+  void dispose() {
+    if (_aperta == this) _aperta = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    child: FinestraRidimensionabile(
+      chiave: 'ai-conferma',
+      larghezza: 560,
+      altezza: 330,
+      larghezzaMin: 400,
+      altezzaMin: 260,
+      titolo: Text('L\'agente AI vuole scrivere in ${widget.finestra}'),
+      contenuto: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 10,
+          children: [
+            Text(
+              '${widget.cosa.client.isEmpty ? 'Programma senza nome' : widget.cosa.client} · ${widget.sessione}',
+              style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              color: Osf.centro,
+              child: SelectableText(
+                widget.cosa.azione,
+                key: const Key('ai:comando'),
+                style: const TextStyle(fontFamily: Osf.mono, fontSize: 13),
+              ),
+            ),
+            if (widget.cosa.motivo case final m?)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
+                children: [
+                  const Icon(Icons.warning_amber_rounded, size: 18, color: Osf.sovrascritto),
+                  Expanded(
+                    child: Text(
+                      'Da controllare: $m.',
+                      key: const Key('ai:motivo'),
+                      style: const TextStyle(color: Osf.sovrascritto),
+                    ),
+                  ),
+                ],
+              ),
+            const Text(
+              'Senza risposta entro 45 secondi non parte nulla.',
+              style: TextStyle(color: Osf.attenuato, fontSize: 12.5),
+            ),
+          ],
+        ),
+      ),
+      azioni: [
+        TextButton(key: const Key('ai:non-inviare'), onPressed: () => _chiudi(false), child: const Text('Non inviare')),
+        FilledButton(
+          key: const Key('ai:invia'),
+          onPressed: _pronto ? () => _chiudi(true) : null,
+          child: const Text('Invia'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Chiede come un agente può scrivere in una finestra; `null` se si rinuncia.
+Future<InvioMcp?> scegliInvio(BuildContext context, String finestra) {
+  var scelta = InvioMcp.conferma;
+  return showDialog<InvioMcp>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, aggiorna) {
+        Widget voce(InvioMcp v, String titolo, String nota) => ListTile(
+          key: Key('ai:invio:${v.name}'),
+          selected: v == scelta,
+          leading: Icon(v == scelta ? Icons.radio_button_checked : Icons.radio_button_off, size: 18),
+          title: Text(titolo),
+          subtitle: Text(nota),
+          onTap: () => aggiorna(() => scelta = v),
+        );
+        return FinestraRidimensionabile(
+          chiave: 'ai-invio',
+          larghezza: 560,
+          altezza: 420,
+          larghezzaMin: 400,
+          altezzaMin: 300,
+          titolo: Text('Lascia scrivere l\'agente AI in $finestra'),
+          contenuto: Material(
+            type: MaterialType.transparency,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  voce(InvioMcp.conferma, 'Confermo ogni comando', 'Nulla parte senza il tuo clic. Consigliato.'),
+                  voce(
+                    InvioMcp.rischio,
+                    'Confermo solo quelli a rischio',
+                    'Cancellazioni, riavvii, servizi, pacchetti, permessi, dischi, scritture su file, script. '
+                        'Gli altri partono da soli.',
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text(
+                      'L\'app non può riconoscere tutto: un alias o uno script dal nome innocuo può fare danni. '
+                      'I comandi partono con il tuo utente su quel server.\n\n'
+                      'Vale per tutti i client abbinati, solo in questa scheda e finché non la chiudi. '
+                      'Ogni invio finisce nel registro.',
+                      style: TextStyle(color: Osf.attenuato, fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          azioni: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+            FilledButton(
+              key: const Key('ai:permetti'),
+              onPressed: () => Navigator.pop(ctx, scelta),
+              child: const Text('Permetti'),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+String _quando(int ms) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  String due(int n) => '$n'.padLeft(2, '0');
+  return '${due(d.day)}/${due(d.month)} ${due(d.hour)}:${due(d.minute)}';
+}
+
+/// Gli ultimi comandi degli agenti, dal più recente.
+Future<void> mostraRegistro(BuildContext context) => showDialog<void>(
+  context: context,
+  builder: (ctx) => FinestraRidimensionabile(
+    chiave: 'ai-registro',
+    larghezza: 760,
+    altezza: 520,
+    larghezzaMin: 460,
+    altezzaMin: 260,
+    titolo: const Text('Registro degli agenti AI'),
+    contenuto: FutureBuilder(
+      future: registroMcp(massimo: 500),
+      builder: (_, s) {
+        if (s.hasError) return Text('Registro non leggibile: ${testoErrore(s.error!)}');
+        final eventi = s.data;
+        if (eventi == null) return const SizedBox();
+        if (eventi.isEmpty) return const Text('Nessun comando, per ora.', key: Key('ai:registro-vuoto'));
+        return SelectionArea(
+          child: ListView.separated(
+            key: const Key('ai:registro-elenco'),
+            itemCount: eventi.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (_, i) {
+              final e = eventi[i];
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(e.azione, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12.5)),
+                    Text(
+                      '${_quando(e.quando)} · ${e.finestra} (${e.sessione}) · ${e.client} · ${e.esito}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: e.esito.endsWith('inviato') && !e.esito.startsWith('non')
+                            ? Osf.attenuato
+                            : Osf.sovrascritto,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    ),
+    azioni: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Chiudi'))],
+  ),
+);
 
 /// Strumenti › Agenti AI. `collegate` sono le finestre leggibili adesso.
 Future<void> mostraAgenti(
@@ -412,12 +679,6 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
     ),
   );
 
-  static String _quando(int ms) {
-    final d = DateTime.fromMillisecondsSinceEpoch(ms);
-    String due(int n) => '$n'.padLeft(2, '0');
-    return '${due(d.day)}/${due(d.month)} ${due(d.hour)}:${due(d.minute)}';
-  }
-
   List<Widget> _contenuto() {
     final vault = statoVault(archivio: _agenti.archivio).esiste;
     final collegate = widget.collegate();
@@ -428,7 +689,7 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
         onChanged: _inCorso ? null : (si) => _prova(() => _agenti.attiva(si)),
         title: const Text('Accetta agenti AI'),
         subtitle: const Text(
-          'Programmi su questo PC, come Claude Code, leggono le finestre SSH che colleghi. Solo lettura.',
+          'Programmi su questo PC, come Claude Code, leggono le finestre SSH che colleghi. Scrivono solo dove lo permetti.',
         ),
       ),
       if (_errore case final e?) _nota(e, key: const Key('ai:errore'), colore: Osf.errore),
@@ -472,6 +733,22 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
           title: const Text('Tutte le sessioni SSH'),
           subtitle: Text(
             vault ? 'Anche quelle che apri dopo. Chiede la password principale.' : 'Prima serve un vault.',
+          ),
+        ),
+        _titolo('COMANDI'),
+        _nota(
+          'Per far scrivere un agente: tasto destro sulla scheda › Lascia scrivere l\'agente AI. Vale solo per quella '
+          'scheda. Nel terminale i suoi comandi sono evidenziati.',
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: TextButton(
+              key: const Key('ai:registro'),
+              onPressed: () => mostraRegistro(context),
+              child: const Text('Apri il registro'),
+            ),
           ),
         ),
         _titolo('COSA NON SI LEGGE'),
