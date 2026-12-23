@@ -16,6 +16,7 @@ import 'package:osf_app/appunti_rdp.dart';
 import 'package:osf_app/src/rust/api/aggiornamento.dart' show appAvviata;
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart' show bloccaConPrincipale, dimenticaBlocco;
+import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/anteprima.dart';
@@ -33,6 +34,7 @@ import 'package:osf_app/importa.dart';
 import 'package:osf_app/invia.dart';
 import 'package:osf_app/licenze.dart';
 import 'package:osf_app/login_prompts.dart';
+import 'package:osf_app/mcp.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/profili.dart';
@@ -224,6 +226,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final _inattivita = Inattivita();
   final _diretta = Diretta();
   final _composizione = Composizione();
+  final _agenti = AgentiAi();
   bool _mostraComponi = false;
 
   /// Riquadro ridotto dalla diretta, da rimostrare quando finisce.
@@ -1343,6 +1346,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (s.protocollo != 'SFTP') _voceRegistra(s),
     if (s.protocollo == 'SSH') ...[_voceSftp(s), _voceRiesegui(s)],
     _voceBlocca(s),
+    if (s.comandi != null) _voceAgente(s),
     VoceMenu(
       'Invia a...',
       id: 'invia',
@@ -1361,6 +1365,64 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
     VoceMenu('Chiudi tutte', azione: () => _chiudiSchede([..._schede])),
   ]);
+
+  /// Un agente AI può leggere questa scheda adesso, blocco a parte (R17).
+  bool _collegataAi(_Scheda s) =>
+      _agenti.attivo && s.comandi != null && aiPuoLeggere(consensoDi(_voceDi(s)), scheda: s.ai, tutte: _agenti.tutte);
+
+  VoceMenu _voceAgente(_Scheda s) {
+    if (_collegataAi(s)) {
+      return VoceMenu('Scollega agente AI', id: 'ai', azione: () => _scollegaAi(s));
+    }
+    final mai = consensoDi(_voceDi(s)) == ConsensoAi.mai;
+    return VoceMenu(
+      mai ? 'Agente AI: mai per questa sessione' : 'Collega agente AI (sola lettura)',
+      id: 'ai',
+      azione: mai ? null : () => _collegaAi(s),
+    );
+  }
+
+  Future<void> _collegaAi(_Scheda s) async {
+    // Da spento la scelta varrebbe più tardi, senza che si veda: prima si accende.
+    if (!_agenti.attivo) await _apriAgenti();
+    if (!mounted || !_agenti.attivo || !_tutte.contains(s)) return;
+    setState(() => s.ai = true);
+    if (_collegataAi(s)) {
+      _mostraErrore('${s.titolo}: gli agenti AI abbinati leggono lo schermo e anche lo scrollback che c\'è già.');
+    }
+  }
+
+  void _scollegaAi(_Scheda s) => setState(() => s.ai = false);
+
+  Future<void> _apriAgenti() => mostraAgenti(
+    context,
+    _agenti,
+    collegate: () => [for (final s in _tutte.where(_collegataAi)) s.titolo],
+    onScollegaTutto: () {
+      for (final s in _tutte) {
+        s.ai = null;
+      }
+      _agenti.scollegaTutto();
+    },
+  );
+
+  List<FinestraMcp> _finestreAi() => [
+    for (final s in _tutte)
+      if (s.comandi case final c?)
+        FinestraMcp(
+          chiave: s.chiave,
+          nome: s.titolo,
+          sessione: s.percorso,
+          stato: c.stato?.call() ?? '',
+          leggibile: _collegataAi(s),
+        ),
+  ];
+
+  TestoMcp? _leggiAi(String chiave, LetturaMcp cosa) {
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    if (s == null || !_collegataAi(s) || s.bloccata || widget.blocco.bloccata) return null;
+    return s.comandi?.leggi?.call(cosa, s.titolo);
+  }
 
   /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
   void _clicScheda(_Scheda s, Offset dove) {
@@ -2016,6 +2078,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           _menuVault(),
           VoceMenu('Blocca app', scorciatoia: scBloccaApp, azione: _bloccaApp),
+          VoceMenu('Agenti AI...', id: 'agenti-ai', azione: _apriAgenti),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
           VoceMenu('Desktop RDP di prova', azione: () => _apriPagina(const PaginaDesktopRdp())),
           VoceMenu('Opzioni...', azione: _opzioni),
@@ -2139,6 +2202,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: _segnoDiretta(Key('in-diretta:${sc.titolo}')),
+                            ),
+                          if (_collegataAi(sc))
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: SegnoAgente(key: Key('ai:${sc.titolo}'), onScollega: () => _scollegaAi(sc)),
                             ),
                           if (sc.bloccata)
                             Padding(
@@ -2289,6 +2357,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           _mostraComponi = true;
         });
       });
+    _agenti.addListener(() {
+      if (mounted) setState(() {});
+    });
     _composizione.fuoco.addListener(() {
       if (mounted && _diretta.attiva) setState(() {});
     });
@@ -2337,6 +2408,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final annullato = await appAvviata();
       if (annullato != null && mounted) _mostraErrore('Aggiornamento annullato: $annullato.');
     });
+    _agenti
+        .avvia(
+          archivio: widget.percorsoArchivio,
+          abbina: (nome) async => mounted && !widget.blocco.bloccata && await chiediAbbinamento(context, nome),
+          finestre: _finestreAi,
+          leggi: _leggiAi,
+        )
+        .catchError((Object e) {
+          if (mounted) _mostraErrore('Agenti AI: ${testoErrore(e)}');
+        });
   }
 
   @override
@@ -2352,6 +2433,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _cicloVita.dispose();
     _nessunaScheda.dispose();
     _diretta.dispose();
+    _agenti.dispose();
     _composizione.dispose();
     _versioni?.dispose();
     _controlloDcli?.cancel();
@@ -2556,6 +2638,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ? await _scegliMinuti(voce)
         : proprieta == 'appunti'
         ? switch (await scegliAppunti(context, voce.percorso, attuale)) {
+            final s? => _Scelta(s.valore),
+            null => null,
+          }
+        : proprieta == proprietaAi
+        ? switch (await scegliAccessoAi(context, voce.percorso, attuale)) {
             final s? => _Scelta(s.valore),
             null => null,
           }
@@ -3331,8 +3418,35 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   titolo: sc.titolo,
                   nome: sc.nome,
                   colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
-                  corpo: FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
+                  corpo: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
+                      // Senza intestazione il segno sta sopra il terminale.
+                      if (_intero == SchermoIntero.sessione && _collegataAi(sc))
+                        Positioned(
+                          top: 6,
+                          right: 20,
+                          child: SegnoAgente(
+                            key: Key('intero-ai:${sc.titolo}'),
+                            esteso: true,
+                            onScollega: () => _scollegaAi(sc),
+                          ),
+                        ),
+                    ],
+                  ),
                   azioni: [
+                    if (_collegataAi(sc))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Center(
+                          child: SegnoAgente(
+                            key: Key('riquadro-ai:${sc.titolo}'),
+                            esteso: true,
+                            onScollega: () => _scollegaAi(sc),
+                          ),
+                        ),
+                      ),
                     if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
                     if (sc.haContenuto && !sc.bloccata)
                       pulsanteRiquadro(
@@ -4034,6 +4148,9 @@ class _Scheda {
   /// Bloccata con una password (R15), e se ne ha una temporanea.
   bool bloccata = false;
   bool conTemporanea = false;
+
+  /// Agente AI (R17) collegato o scollegato solo qui; `null` = come dicono albero e consenso globale.
+  bool? ai;
 
   /// La connessione e' caduta mentre la sua area era nascosta.
   bool caduta = false;

@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use osf_core::albero::AI_SOLA_LETTURA;
 use osf_core::archivio::{carica, percorso_copia, salva};
 use osf_core::dati::Campo;
 use osf_core::import::importa_cartella;
@@ -202,6 +203,38 @@ fn archivio_versione_7_solo_con_il_blocco_per_inattivita() {
     assert_eq!(minuti(A), Some(Valore::Intero(5)));
     assert_eq!(minuti(B), None);
     assert_eq!(minuti("Azienda/Windows/srv-rdp"), None);
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+/// «Mai» e' una scelta: un'app che non la conosce non deve poterla perdere, nemmeno dal cestino.
+#[test]
+fn archivio_versione_10_solo_con_l_accesso_degli_agenti() {
+    let tmp = std::env::temp_dir().join(format!("osf-agenti-{}", std::process::id()));
+    let file = tmp.join("archivio.json");
+    let mut a = lab();
+    let accesso = |a: &Albero, dove: &str, i| Modifica::Imposta {
+        nodo: id(a, dove),
+        proprieta: Proprieta::AccessoAi,
+        impostazione: i,
+    };
+    let letture = Valore::Testo(AI_SOLA_LETTURA.into());
+    let m = [
+        accesso(&a, "Azienda", Impostazione::Fissa(letture.clone())),
+        accesso(&a, B, Impostazione::Disattiva),
+    ];
+    a.applica(&m).unwrap();
+    salva(&file, &a, "x").unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 10"));
+    let letto = carica(&file).unwrap().albero;
+    let valore = |dove: &str| {
+        letto
+            .risolvi(&id(&letto, dove), Proprieta::AccessoAi)
+            .ok()
+            .and_then(|r| r.valore)
+    };
+    assert_eq!(valore(A), Some(letture));
+    assert_eq!(valore(B), None);
+    assert_eq!(valore("Azienda/Windows/srv-rdp"), None, "solo SSH");
     fs::remove_dir_all(&tmp).unwrap();
 }
 

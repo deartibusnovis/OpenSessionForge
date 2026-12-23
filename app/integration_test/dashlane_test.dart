@@ -14,6 +14,7 @@ import 'package:osf_app/profili.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/esterni.dart';
+import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
@@ -143,6 +144,7 @@ void main() {
         ),
         colonne: 80,
         righe: 24,
+        segreti: SegretiNascosti.nuovo(),
         rispondi: (_, _) async => null,
       );
       fail('connessione riuscita verso un host inesistente');

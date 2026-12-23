@@ -42,8 +42,12 @@ pub enum Proprieta {
     Area,
     /// Minuti senza tastiera ne' mouse dopo cui la sessione si blocca (R15).
     BloccoInattivita,
+    /// Cosa puo' fare un agente AI nelle finestre della sessione (R17), solo SSH: [`AI_SOLA_LETTURA`].
+    /// Disattivata = mai, nemmeno con il consenso globale.
+    AccessoAi,
 }
 
+pub const AI_SOLA_LETTURA: &str = "sola lettura";
 pub const APPUNTI_DUE_VERSI: &str = "due versi";
 pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 
@@ -51,7 +55,7 @@ pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 10] = [
+    pub const TUTTE: [Proprieta; 11] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
@@ -62,11 +66,13 @@ impl Proprieta {
         Self::Gruppo,
         Self::Area,
         Self::BloccoInattivita,
+        Self::AccessoAi,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
         match (self, tipo) {
             (Self::Gateway | Self::Appunti, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
+            (Self::AccessoAi, Tipo::Sessione(p)) => *p == Protocollo::Ssh,
             _ => true,
         }
     }

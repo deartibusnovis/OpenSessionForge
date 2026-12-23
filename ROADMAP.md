@@ -14,6 +14,11 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 | 5 · Qualifica | Audit indipendente, test di durata e importazione su copie locali delle sessioni | Rendiconto completo, nessuna perdita silenziosa e nessun rilievo critico o alto aperto |
 | 6 · Migrazione facoltativa | Uso parallelo con Xshell per un periodo proposto di 60 giorni | Tutti i requisiti necessari superati, nessun blocco irrisolto e decisione esplicita del responsabile |
 
+## Agenti AI (R17)
+
+- Tappa 1, sola lettura: dalla 0.1.36.
+- Tappa 2, da approvare prima di cominciare: invio di comandi con conferma, apertura e chiusura di sessioni, log di audit, comandi da confermare sempre.
+
 ## Installer Windows e firma del codice
 
 Installer (R20) dalla 0.1.34, con Inno Setup: installazione, aggiornamento e rimozione si provano in CI. **La firma manca ancora**, quindi SmartScreen, browser e antivirus possono segnalare o bloccare zip e installer.

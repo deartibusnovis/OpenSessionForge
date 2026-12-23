@@ -376,6 +376,25 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 Protegge da chi passa davanti al PC, non da chi può usare altri programmi con lo stesso utente di Windows: per quello c'è
 Win+L. A sola sessione bloccata l'albero resta usabile e può aprire altre sessioni: per chiudere tutto c'è «Blocca app».
 
+## Agenti AI, sola lettura (0.1.36)
+
+Un client MCP sullo stesso PC, come Claude Code o Claude Desktop, legge schermo e scrollback delle finestre SSH collegate.
+Non scrive, non apre e non chiude sessioni. Protocollo, filtro dei segreti e limiti: [mcp/README.md](../mcp/README.md).
+
+- Strumenti › «Agenti AI...» accende l'accesso, spento di serie, e mostra il comando per Claude Code e la configurazione
+  per Claude Desktop. Da lì si revocano i client e si scollega tutto.
+- Il primo collegamento apre una richiesta con il nome che il programma dichiara. Dura 45 secondi e senza risposta vale come
+  un no; dopo un rifiuto le altre si respingono da sole per un minuto.
+- Una finestra si collega dal tasto destro sulla scheda, una cartella o una sessione con la proprietà «accesso AI» (sola
+  lettura o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
+  ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
+- «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
+  segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
+- Schede o app bloccate non si leggono. Delle finestre non collegate l'agente sa solo quante sono.
+- `osf-mcp.exe` sta accanto all'app; i client usano la copia in `%LOCALAPPDATA%\OpenSessionForge\strumenti`, rinnovata a ogni
+  avvio con l'accesso acceso, così un client aperto non ferma gli aggiornamenti.
+- Con due copie dell'app aperte risponde l'ultima avviata o accesa.
+
 ## Menu, scorciatoie e opzioni (0.1.4)
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
@@ -525,7 +544,7 @@ pwsh tool/installer.ps1                         # installer Windows dalla cartel
 Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ presi dalla cartella
 dei ridistribuibili di Visual Studio, `LICENSE`, `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`) e le licenze
 dei componenti: `OFL-*.txt` per i font, `LICENZE-RUST.txt` per le librerie Rust. Quest'ultimo elenco si rigenera
-con `python tools/genera_licenze.py`, dalla radice, quando cambia `app/rust/Cargo.lock`: la CI lo controlla. La versione viene da `pubspec.yaml`.
+con `python tools/genera_licenze.py`, dalla radice, quando cambia un `Cargo.lock` di quelli nello zip (`app/rust`, `aggiornamento`, `mcp`): la CI lo controlla. La versione viene da `pubspec.yaml`.
 
 ### Installer Windows (0.1.34)
 

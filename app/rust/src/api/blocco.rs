@@ -90,6 +90,11 @@ pub(super) fn con_principale<T>(f: impl FnOnce() -> Result<T, ErroreVault>) -> R
     }
 }
 
+/// Vero se la scheda (o l'app) con quella chiave e' bloccata.
+pub(crate) fn bloccata(chiave: &str) -> bool {
+    prendi(&SERRATURE).contains_key(chiave)
+}
+
 /// Caratteri minimi della password temporanea.
 #[frb(sync)]
 pub fn minimo_temporanea() -> u32 {

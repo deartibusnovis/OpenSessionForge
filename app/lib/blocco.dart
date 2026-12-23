@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/mcp.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart';
@@ -24,6 +25,13 @@ String testoMinuti(int m) => m == 1 ? '1 minuto' : '$m minuti';
 
 /// Valore di una proprietà come si legge nel pannello.
 String testoValore(ValoreRisolto p) {
+  if (p.nome == proprietaAi && p.valore == null) {
+    return switch (p.origine) {
+      'non applicabile' => '—',
+      'predefinito' => 'non impostato',
+      _ => 'mai',
+    };
+  }
   if (p.nome != proprietaBlocco) return p.valore ?? '—';
   final m = int.tryParse(p.valore ?? '');
   return m == null ? 'mai' : testoMinuti(m);

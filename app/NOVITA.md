@@ -16,6 +16,15 @@
 - Se l'agente è spento o la chiave non è caricata l'app lo dice e si ferma: non ripiega sulla password.
 - Dopo aver salvato un profilo con l'agente, le versioni precedenti non aprono più il file dei profili.
 
+## 0.1.36 · 2026-12-23
+
+- Agenti AI: un programma come Claude Code o Claude Desktop può leggere le finestre SSH che scegli tu, al posto di una connessione sua. Solo lettura: non scrive e non apre sessioni. Si accende da Strumenti › Agenti AI, dove trovi il comando da copiare; al primo collegamento l'app chiede se accettare il programma.
+- Il consenso si dà per finestra (tasto destro sulla scheda), per cartella o sessione (Proprietà › accesso AI) o per tutte le sessioni SSH, con la password principale. «Mai» su una cartella vince su tutto.
+- Una finestra collegata mostra «AI collegata»: un clic e la lettura finisce. «Scollega tutto» spegne l'accesso.
+- L'agente non riceve le password con cui entri, le risposte dei passi dopo il login e ciò che digiti dove il server non lo mostra. Le finestre bloccate non si leggono. Il resto dello schermo arriva com'è: prima di collegare una finestra guarda cosa c'è nello scrollback.
+- Se usi «accesso AI» su una cartella o una sessione, l'archivio passa a un formato che le versioni precedenti non aprono.
+- Corretto: dopo `clear`, cambiare la larghezza del terminale poteva far ricomparire righe vecchie al posto di quelle nuove.
+
 ## 0.1.35 · 2026-12-23
 
 - La X per chiudere è anche nella barra del titolo di ogni sessione, accanto a schermo intero e riduci. Fa le stesse cose della X sulla scheda: se la sessione è bloccata e collegata, o sta copiando file, chiede conferma.

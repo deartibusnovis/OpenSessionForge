@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'mcp.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -39,13 +40,24 @@ abstract class Terminale implements RustOpaqueInterface {
     required ParametriSsh p,
     required int colonne,
     required int righe,
+    required SegretiNascosti segreti,
     required FutureOr<List<String>?> Function(String, List<DomandaSsh>) rispondi,
-  }) =>
-      RustLib.instance.api.crateApiTerminaleTerminaleConnetti(p: p, colonne: colonne, righe: righe, rispondi: rispondi);
+  }) => RustLib.instance.api.crateApiTerminaleTerminaleConnetti(
+    p: p,
+    colonne: colonne,
+    righe: righe,
+    segreti: segreti,
+    rispondi: rispondi,
+  );
 
   /// Apre un'altra shell sulla stessa connessione, senza un nuovo accesso. Errore se la scheda e'
   /// bloccata, se la connessione e' caduta o se il server non accetta piu' shell.
-  Future<Terminale> duplica({required int colonne, required int righe, PassiConnessione? passi});
+  Future<Terminale> duplica({
+    required int colonne,
+    required int righe,
+    PassiConnessione? passi,
+    required SegretiNascosti segreti,
+  });
 
   /// Riesegue dal primo passo la lista attuale della sessione. Errore se una e' in corso.
   Future<void> eseguiPassi({required PassiConnessione passi});

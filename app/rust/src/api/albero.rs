@@ -6,7 +6,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::albero::{
-    host_completo, Portata, Variazione, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
+    host_completo, Portata, Variazione, AI_SOLA_LETTURA, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
 };
 use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
@@ -971,6 +971,7 @@ impl Archivio {
             "gruppo" => Proprieta::Gruppo,
             "area" => Proprieta::Area,
             "blocco per inattività" => Proprieta::BloccoInattivita,
+            "accesso AI" => Proprieta::AccessoAi,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -995,6 +996,9 @@ impl Archivio {
                 }
                 Proprieta::Appunti if v != APPUNTI_DUE_VERSI && v != APPUNTI_VERSO_SERVER => {
                     bail!("appunti: {v} non e' tra le scelte")
+                }
+                Proprieta::AccessoAi if v != AI_SOLA_LETTURA => {
+                    bail!("accesso AI: {v} non e' tra le scelte")
                 }
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
@@ -1077,6 +1081,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Gruppo => "gruppo",
         Proprieta::Area => "area",
         Proprieta::BloccoInattivita => "blocco per inattività",
+        Proprieta::AccessoAi => "accesso AI",
     }
 }
 
