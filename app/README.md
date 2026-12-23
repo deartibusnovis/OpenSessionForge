@@ -400,10 +400,10 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 Protegge da chi passa davanti al PC, non da chi può usare altri programmi con lo stesso utente di Windows: per quello c'è
 Win+L. A sola sessione bloccata l'albero resta usabile e può aprire altre sessioni: per chiudere tutto c'è «Blocca app».
 
-## Agenti AI (0.1.36, invio dalla 0.1.41)
+## Agenti AI (0.1.36, invio dalla 0.1.41, apertura dalla 0.1.49)
 
 Un client MCP sullo stesso PC, come Claude Code o Claude Desktop, legge schermo e scrollback delle finestre SSH collegate.
-Scrive solo nelle schede dove lo si permette, e non apre né chiude sessioni. Protocollo, filtro dei segreti, comandi a
+Scrive e apre sessioni solo dove lo si permette, e non ne chiude. Protocollo, filtro dei segreti, comandi a
 rischio e limiti: [mcp/README.md](../mcp/README.md).
 
 - Strumenti › «Agenti AI...» accende l'accesso, spento di serie, e mostra il comando per Claude Code e la configurazione
@@ -411,18 +411,26 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Il primo collegamento apre una richiesta con il nome che il programma dichiara. Dura 45 secondi e senza risposta vale come
   un no; dopo un rifiuto le altre si respingono da sole per un minuto.
 - Una finestra si collega dal tasto destro sulla scheda, una cartella o una sessione con la proprietà «accesso AI» (sola
-  lettura o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
+  lettura, può aprirle o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
   ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
 - «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
   segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
 - «Lascia scrivere l'agente AI...», dal tasto destro sulla scheda, permette i comandi: tutti da confermare, oppure solo quelli
-  a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» impostato nell'albero, anche
-  su «sola lettura», la voce è spenta.
+  a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» su «sola lettura» o «mai»
+  nell'albero la voce è spenta.
+- Con «accesso AI» su «può aprirle» un agente vede i percorsi delle sessioni SSH e le apre senza conferma, al massimo 5 al
+  minuto. La scheda resta in secondo piano e non prende la tastiera. Se serve l'utente (vault chiuso, credenziali non salvate
+  o rifiutate, host nuovo o da approvare, domande del server) l'accesso si ferma senza finestre (`ServeUtente` in
+  `lib/vault.dart`) e lo stato lo dice. «Riconnetti» rifà l'accesso normale.
+- Cosa si può scrivere nelle schede aperte da un agente si sceglie nella finestra Agenti AI. Di serie tutto, con conferma dei
+  comandi a rischio. Vale per le aperture successive; la singola scheda si cambia dal suo menu.
 - La conferma mostra comando, scheda, programma e motivo. Dura 45 secondi, senza risposta vale come un no.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
   password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI · scrive».
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB
   ricomincia e tiene il file precedente.
+- Dalla 0.1.49 un programma che si dichiara `local-agent-mode-...` compare come «Claude Desktop». Il file del registro tiene
+  il nome dichiarato, e la richiesta di abbinamento lo mostra sotto. È solo un'etichetta: l'app non può verificarlo.
 - Schede o app bloccate non si leggono e non si scrivono. Delle finestre non collegate l'agente sa solo quante sono.
 - `osf-mcp.exe` sta accanto all'app; i client usano la copia in `%LOCALAPPDATA%\OpenSessionForge\strumenti`, rinnovata a ogni
   avvio con l'accesso acceso, così un client aperto non ferma gli aggiornamenti.

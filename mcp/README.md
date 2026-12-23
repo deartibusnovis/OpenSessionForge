@@ -1,7 +1,7 @@
 # osf-mcp · sessioni per agenti AI (R17)
 
 Un client [MCP](https://modelcontextprotocol.io/specification) sullo stesso PC usa le finestre SSH aperte in OpenSessionForge,
-solo quelle che l'utente collega. Scrive solo dove l'utente lo permette; non apre e non chiude sessioni.
+solo quelle che l'utente collega. Scrive e apre sessioni solo dove l'utente lo permette; non ne chiude.
 
 ```
 client MCP ──stdio── osf-mcp ──named pipe / socket Unix── app
@@ -27,9 +27,10 @@ Alla prima richiesta l'app chiede conferma. Poi si collega una finestra dal tast
 | Nome | Argomenti | Risposta |
 |---|---|---|
 | `list_sessions` | nessuno | Finestre collegate con id, nome, sessione e stato. Delle altre solo quante sono |
+| `list_openable_sessions` | `search`, parole da cercare nel percorso | Percorsi delle sessioni SSH che si possono aprire, al massimo 500 |
+| `open_session` | `session`, il percorso | La finestra aperta, con stato e permessi, anche se l'accesso non è riuscito |
 | `read_screen` | `window_id` | Ciò che si vede adesso, anche con un programma a tutto schermo |
 | `read_scrollback` | `window_id`, `cursor`, `max_lines` (1-2000, 200 se manca) | Senza cursore le ultime righe, con `start` dalla più vecchia, con un cursore ricevuto il seguito |
-
 | `run_command` | `window_id`, `command` (una riga), `timeout_seconds` (1-50, 20 se manca) | L'output, quando torna il prompt; `still_running` se non è tornato |
 | `send_keys` | `window_id`, `keys` (nomi come `ctrl_c`, `q`, `up`) | Ciò che è cambiato |
 | `wait_for` | `window_id`, `text` o niente per il prompt, `cursor`, `timeout_seconds` | Ciò che è arrivato |
@@ -37,9 +38,20 @@ Alla prima richiesta l'app chiede conferma. Poi si collega una finestra dal tast
 La prima riga letta può ripetere l'ultima di prima: è quella del cursore, che intanto può essere cresciuta. Cambiando la larghezza
 del terminale il cursore scade: la risposta lo dice e riparte dalle ultime righe.
 
+## Quando può aprire una sessione
+
+Solo dove l'albero dice «accesso AI: può aprirle», e senza conferma, per scelta dell'utente. Perciò:
+
+- una sessione vietata e una che non esiste danno la stessa risposta; host, porta e utente non compaiono nell'elenco;
+- l'apertura va nel registro prima di partire, e senza registro non parte;
+- al massimo 5 al minuto, riuscite o no: un agente che riprova farebbe bloccare un utente sul server;
+- l'app non apre finestre di domanda: se serve l'utente l'accesso si ferma e `state` dice perché;
+- i passi dopo il login della sessione partono come quando la apre l'utente.
+
 ## Quando può scrivere
 
-L'utente lo permette scheda per scheda e sceglie se confermare tutto o solo ciò che sembra a rischio. In entrambi i casi:
+L'utente lo permette scheda per scheda, o con una scelta che vale per le schede aperte da un agente (di serie: conferma dei soli
+comandi a rischio). Sceglie se confermare tutto o solo ciò che sembra a rischio. In entrambi i casi:
 
 - il comando sta su una riga, senza caratteri di controllo o invisibili: ciò che si conferma è ciò che parte;
 - non parte con la scheda o l'app bloccata, con una riga lasciata a metà, durante i passi dopo il login o se il server chiede un

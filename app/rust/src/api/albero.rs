@@ -6,7 +6,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::albero::{
-    host_completo, Portata, Variazione, AI_SOLA_LETTURA, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
+    host_completo, Portata, Variazione, AI_APERTURA, AI_SOLA_LETTURA, APPUNTI_DUE_VERSI,
+    APPUNTI_VERSO_SERVER,
 };
 use osf_core::cestino::Luogo;
 use osf_core::dati::{self, Campo};
@@ -1009,7 +1010,7 @@ impl Archivio {
                 Proprieta::Appunti if v != APPUNTI_DUE_VERSI && v != APPUNTI_VERSO_SERVER => {
                     bail!("appunti: {v} non e' tra le scelte")
                 }
-                Proprieta::AccessoAi if v != AI_SOLA_LETTURA => {
+                Proprieta::AccessoAi if v != AI_SOLA_LETTURA && v != AI_APERTURA => {
                     bail!("accesso AI: {v} non e' tra le scelte")
                 }
                 _ => Impostazione::Fissa(Valore::Testo(v)),

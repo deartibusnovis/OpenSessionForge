@@ -692,11 +692,13 @@ class PassiPreparati {
 
 /// Prima di connettersi: sblocca il vault se serve, fa approvare l'host e chiede le risposte che
 /// mancano. Con `alLogin` la password del profilo la gestisce l'accesso stesso. `null` = annullato.
+/// Con `daSola` non chiede nulla: lancia [ServeUtente].
 Future<PassiPreparati?> preparaPassi(
   BuildContext context,
   DatiConnessione d, {
   required String? archivio,
   required bool alLogin,
+  bool daSola = false,
 }) async {
   final host = hostDi(d);
   PassiSessione leggi() => passiSessione(archivio: archivio, sessione: d.sessione, host: host);
@@ -712,6 +714,9 @@ Future<PassiPreparati?> preparaPassi(
   final conPassword = alLogin && d.metodo == 'password';
   Iterable<SegretoPasso> daVedere() => stato.segreti.where((s) => !(conPassword && s.dalProfilo));
 
+  if (daSola && daVedere().any((s) => s.esito != EsitoVault.pronto)) {
+    throw const ServeUtente('i passi dopo il login hanno bisogno di una risposta o del vault aperto');
+  }
   if (daVedere().any((s) => s.esito == EsitoVault.chiuso)) {
     final uso = await chiediSblocco(context, archivio, conDigita: true);
     if (uso == UsoVault.annulla) return null;

@@ -42,12 +42,15 @@ pub enum Proprieta {
     Area,
     /// Minuti senza tastiera ne' mouse dopo cui la sessione si blocca (R15).
     BloccoInattivita,
-    /// Cosa puo' fare un agente AI nelle finestre della sessione (R17), solo SSH: [`AI_SOLA_LETTURA`].
+    /// Cosa puo' fare un agente AI nelle finestre della sessione (R17), solo SSH: [`AI_SOLA_LETTURA`] o
+    /// [`AI_APERTURA`].
     /// Disattivata = mai, nemmeno con il consenso globale.
     AccessoAi,
 }
 
 pub const AI_SOLA_LETTURA: &str = "sola lettura";
+/// Come la sola lettura, e un agente puo' anche aprire la sessione da se'.
+pub const AI_APERTURA: &str = "può aprirle";
 pub const APPUNTI_DUE_VERSI: &str = "due versi";
 pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 

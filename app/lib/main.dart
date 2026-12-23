@@ -270,6 +270,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// La scheda va in `area`; se manca, in quella della sessione o, senza, in quella che si vede.
   /// Con `copiaDi` una sessione SSH usa la connessione di quella scheda, se si puo'.
   /// Con `file` di una sessione SSH si aprono i file (SFTP) invece del terminale.
+  /// Con `daAgente` la apre un agente AI: resta in secondo piano e non chiede nulla all'utente.
   String? _apri(
     VoceAlbero v, {
     bool altre = false,
@@ -277,6 +278,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     bool file = false,
     _Area? area,
     ComandiTerminale? copiaDi,
+    bool daAgente = false,
   }) {
     final a = _archivio;
     if (a == null || v.cartella) return null;
@@ -342,6 +344,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         altre: altre,
         senzaPassi: senzaPassi,
         copiaDi: copiaDi,
+        daSola: daAgente,
         comandi: comandi,
         copiaSelezione: () => _copiaSelezione,
         incollaDestro: () => _incollaDestro,
@@ -378,11 +381,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final titolo = _titoloLibero(fileDiSsh ? '${d.nome} · SFTP' : d.nome);
     final assegnata = _aspettoDi(v, 'area');
     final dove = area ?? (assegnata == null ? _area : _areaDiNome(assegnata));
+    final nuova = _Scheda(
+      id,
+      titolo,
+      protocollo,
+      corpo,
+      v.percorso,
+      registratore,
+      connessa,
+      chiusa,
+      inCopia,
+      fileDiSsh,
+    );
+    if (daAgente) {
+      // L'utente può star scrivendo altrove: né vista né tastiera si spostano.
+      setState(() {
+        nuova.invioAi = _agenti.aperte;
+        dove.schede.add(nuova);
+        dove.vista.attivo.scheda ??= id;
+        _affiancaGruppi();
+      });
+      _salvaUi();
+      return id;
+    }
     if (dove != _area) _vaiAArea(dove);
     setState(() {
-      _schede.add(
-        _Scheda(id, titolo, protocollo, corpo, v.percorso, registratore, connessa, chiusa, inCopia, fileDiSsh),
-      );
+      _schede.add(nuova);
       _affiancaGruppi();
       _recenti
         ..remove(v.percorso)
@@ -1499,8 +1523,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Cosa può scrivere un agente in questa scheda adesso. La scheda non va oltre ciò che dice l'albero:
   /// dove c'è «sola lettura» o «mai» non si scrive.
-  InvioMcp _invioAi(_Scheda s) =>
-      _collegataAi(s) && consensoDi(_voceDi(s)) == ConsensoAi.nonDetto ? s.invioAi : InvioMcp.no;
+  InvioMcp _invioAi(_Scheda s) => _collegataAi(s) && consensoDi(_voceDi(s)).siScrive ? s.invioAi : InvioMcp.no;
 
   VoceMenu _voceInvioAi(_Scheda s) {
     if (_invioAi(s) != InvioMcp.no) {
@@ -1510,7 +1533,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         azione: () => setState(() => s.invioAi = InvioMcp.no),
       );
     }
-    final si = consensoDi(_voceDi(s)) == ConsensoAi.nonDetto;
+    final si = consensoDi(_voceDi(s)).siScrive;
     return VoceMenu(
       si ? 'Lascia scrivere l\'agente AI...' : 'Agente AI: qui non può scrivere',
       id: 'ai-invio',
@@ -1581,6 +1604,35 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final t = await s!.comandi?.leggi?.call(cosa, s.titolo, puo);
     // Dopo un'attesa il consenso può essere finito.
     return puo() ? t : null;
+  }
+
+  Iterable<VoceAlbero> get _apribiliAi =>
+      _voci.where((v) => !v.cartella && v.protocollo == 'SSH' && consensoDi(v) == ConsensoAi.aperture);
+
+  /// Un agente AI apre una sessione. Si risponde quando è collegata, quando l'accesso si ferma o a tempo
+  /// scaduto: lo stato della scheda dice com'è andata.
+  Future<AperturaMcp> _apriPerAi(String percorso, Duration attesa) async {
+    final v = _apribiliAi.where((v) => v.percorso == percorso).firstOrNull;
+    if (!mounted || widget.blocco.bloccata || !_agenti.attivo || v == null) {
+      return const AperturaMcp(errore: 'Questa sessione non si può più aprire.');
+    }
+    final chiave = _apri(v, daAgente: true);
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    if (s == null) {
+      return const AperturaMcp(errore: 'La sessione non si apre: l\'app ha mostrato il motivo all\'utente.');
+    }
+    _mostraErrore('Un agente AI ha aperto ${s.titolo}');
+    // Tutto il tentativo può durare meno di un fotogramma: si segue il segnale, non si guarda ogni tanto.
+    final finita = Completer<void>();
+    void guarda() {
+      if (!finita.isCompleted && !s.registratore!.inAvvio.value) finita.complete();
+    }
+
+    s.registratore!.inAvvio.addListener(guarda);
+    await finita.future.timeout(attesa, onTimeout: () {});
+    s.registratore!.inAvvio.removeListener(guarda);
+    if (!mounted || !_tutte.contains(s)) return const AperturaMcp(errore: 'La scheda si è chiusa.');
+    return AperturaMcp(chiave: s.chiave);
   }
 
   /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
@@ -1903,6 +1955,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (!mounted || _tutte.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     if (_schedaAttiva case final s?) {
       s.fuoco.requestFocus();
+      // Aperta da un agente AI: il terminale non ha ancora avuto la tastiera.
+      if (s.fuoco.focusedChild == null) s.comandi?.tastiera?.call();
     } else {
       // Riquadro vuoto: i tasti non devono finire nella sessione di prima.
       _nessunaScheda.requestFocus();
@@ -2624,6 +2678,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           leggi: _leggiAi,
           conferma: _confermaAi,
           scrivi: _scriviAi,
+          apribili: () => [for (final v in _apribiliAi) v.percorso],
+          apri: _apriPerAi,
         )
         .catchError((Object e) {
           if (mounted) _mostraErrore('Agenti AI: ${testoErrore(e)}');
