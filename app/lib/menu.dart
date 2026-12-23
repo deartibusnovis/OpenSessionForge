@@ -11,7 +11,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.41';
+const versioneApp = '0.1.45';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -32,6 +32,9 @@ typedef Opzioni = ({
 
   /// Minuti di inattività prima di bloccare l'app, 0 = mai.
   int bloccoDopo,
+
+  /// Lo stesso per le sessioni senza un tempo loro o della cartella, 0 = mai.
+  int sessioniDopo,
 
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int vaultDopo,
@@ -145,6 +148,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     bool? incollaDestro,
     bool? avvisaVersioni,
     int? bloccoDopo,
+    int? sessioniDopo,
     int? vaultDopo,
     Caratteri? caratteri,
   }) => (
@@ -154,118 +158,216 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     incollaDestro: incollaDestro ?? scelta.incollaDestro,
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
     bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
+    sessioniDopo: sessioniDopo ?? scelta.sessioniDopo,
     vaultDopo: vaultDopo ?? scelta.vaultDopo,
     caratteri: caratteri ?? scelta.caratteri,
   );
   return showDialog<Opzioni>(
     context: context,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, aggiorna) => FinestraRidimensionabile(
-        chiave: 'opzioni',
-        larghezza: 460,
-        altezza: 660,
-        larghezzaMin: 340,
-        altezzaMin: 200,
-        titolo: const Text('Opzioni'),
-        contenuto: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CheckboxListTile(
-                key: const Key('opzione:chiudi-con-ultima'),
-                value: scelta.chiudiConUltima,
-                onChanged: (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Chiudi l\'app quando si chiude l\'ultima scheda'),
-                subtitle: const Text('Vale per la x e per la scheda che si chiude da sola a fine sessione.'),
+      builder: (ctx, aggiorna) {
+        Widget spunta(String chiave, bool valore, ValueChanged<bool?> cambia, String titolo, String nota) =>
+            CheckboxListTile(
+              key: Key('opzione:$chiave'),
+              value: valore,
+              onChanged: cambia,
+              controlAffinity: ListTileControlAffinity.leading,
+              contentPadding: EdgeInsets.zero,
+              title: Text(titolo),
+              subtitle: Text(nota),
+            );
+        const testoCampo = TextStyle(fontFamily: Osf.ui, fontSize: 13, color: Osf.testo);
+        // Senza vault manca la password che riapre: la scelta resta spenta e dice che cosa fare.
+        Widget minuti(String chiave, int valore, ValueChanged<int?> cambia, String titolo, String nota, String manca) =>
+            DropdownButtonFormField<int>(
+              key: Key('opzione:$chiave'),
+              initialValue: valore,
+              isExpanded: true,
+              style: testoCampo,
+              decoration: InputDecoration(labelText: titolo, helperText: vault ? nota : manca, helperMaxLines: 4),
+              items: [
+                const DropdownMenuItem(value: 0, child: Text('Mai')),
+                for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
+              ],
+              onChanged: vault ? cambia : null,
+            );
+        // Una voce per tipologia: per aggiungerne una basta un elemento qui.
+        final schede = <(String, String, Widget)>[
+          (
+            'schede',
+            'Schede',
+            Affiancati([
+              spunta(
+                'chiudi-con-ultima',
+                scelta.chiudiConUltima,
+                (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
+                'Chiudi l\'app con l\'ultima scheda',
+                'Vale per la x e per la scheda che si chiude da sola a fine sessione.',
               ),
-              CheckboxListTile(
-                key: const Key('opzione:copia-selezione'),
-                value: scelta.copiaSelezione,
-                onChanged: (v) => aggiorna(() => scelta = con(copiaSelezione: v)),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Copia subito il testo selezionato nel terminale'),
-                subtitle: const Text('Al rilascio del mouse, anche con doppio clic (parola) e triplo clic (riga).'),
-              ),
-              CheckboxListTile(
-                key: const Key('opzione:incolla-destro'),
-                value: scelta.incollaDestro,
-                onChanged: (v) => aggiorna(() => scelta = con(incollaDestro: v)),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Incolla con il tasto destro nel terminale'),
-                subtitle: const Text('Se il testo contiene degli a capo lo mostra e chiede conferma.'),
-              ),
-              const SizedBox(height: 16),
               DropdownButtonFormField<DoppioClic>(
                 key: const Key('opzione:doppio-clic'),
                 initialValue: scelta.doppioClic,
+                isExpanded: true,
+                style: testoCampo,
                 decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
                 items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
                 onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
               ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<int>(
-                key: const Key('opzione:blocco-dopo'),
-                initialValue: scelta.bloccoDopo,
-                decoration: InputDecoration(
-                  labelText: 'Blocca l\'app per inattività',
-                  helperText: vault
-                      ? 'Si riapre con la password principale. Le sessioni restano collegate.'
-                      : 'Serve una password principale: crea prima il vault, in Strumenti › Vault.',
-                ),
-                items: [
-                  const DropdownMenuItem(value: 0, child: Text('Mai')),
-                  for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
+            ]),
+          ),
+          (
+            'terminale',
+            'Terminale',
+            Affiancati([
+              spunta(
+                'copia-selezione',
+                scelta.copiaSelezione,
+                (v) => aggiorna(() => scelta = con(copiaSelezione: v)),
+                'Copia subito il testo selezionato',
+                'Al rilascio del mouse, anche con doppio clic (parola) e triplo clic (riga).',
+              ),
+              spunta(
+                'incolla-destro',
+                scelta.incollaDestro,
+                (v) => aggiorna(() => scelta = con(incollaDestro: v)),
+                'Incolla con il tasto destro',
+                'Se il testo contiene degli a capo lo mostra e chiede conferma.',
+              ),
+            ]),
+          ),
+          (
+            'sicurezza',
+            'Blocco e sicurezza',
+            Affiancati([
+              minuti(
+                'blocco-dopo',
+                scelta.bloccoDopo,
+                (v) => aggiorna(() => scelta = con(bloccoDopo: v)),
+                'Blocca l\'app',
+                'Per inattività. Si riapre con la password principale, le sessioni restano collegate.',
+                'Per inattività. Serve una password principale: crea prima il vault, in Strumenti › Vault.',
+              ),
+              minuti(
+                'sessioni-dopo',
+                scelta.sessioniDopo,
+                (v) => aggiorna(() => scelta = con(sessioniDopo: v)),
+                'Blocca le sessioni',
+                'Per inattività. Vale per le sessioni senza un tempo loro o della cartella.',
+                'Per inattività. Serve un vault: crealo in Strumenti › Vault.',
+              ),
+              minuti(
+                'vault-dopo',
+                scelta.vaultDopo,
+                (v) => aggiorna(() => scelta = con(vaultDopo: v)),
+                'Chiudi il vault',
+                'Dopo l\'ultimo uso, anche mentre lavori: app e sessioni restano aperte.',
+                'Dopo l\'ultimo uso. Serve un vault: crealo in Strumenti › Vault.',
+              ),
+            ]),
+          ),
+          (
+            'caratteri',
+            'Caratteri',
+            SceltaCaratteri(
+              valore: scelta.caratteri,
+              onCambia: (c) => aggiorna(() => scelta = con(caratteri: c)),
+            ),
+          ),
+          (
+            'aggiornamenti',
+            'Aggiornamenti',
+            spunta(
+              'avvisa-versioni',
+              scelta.avvisaVersioni,
+              (v) => aggiorna(() => scelta = con(avvisaVersioni: v)),
+              'Avvisa quando esce una versione nuova',
+              'Controlla su GitHub all\'avvio e ogni ora, senza inviare dati tuoi.',
+            ),
+          ),
+        ];
+        return DefaultTabController(
+          length: schede.length,
+          child: FinestraRidimensionabile(
+            // Chiave nuova con le schede: la misura ricordata prima era quella della finestra alta.
+            chiave: 'opzioni-schede',
+            larghezza: 760,
+            altezza: 390,
+            larghezzaMin: 340,
+            altezzaMin: 240,
+            titolo: const Text('Opzioni'),
+            contenuto: ListTileTheme.merge(
+              titleTextStyle: testoCampo,
+              subtitleTextStyle: const TextStyle(fontFamily: Osf.ui, fontSize: 12, color: Osf.attenuato),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TabBar(
+                    // Finestra stretta: le etichette scorrono.
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 14),
+                    labelColor: Osf.testo,
+                    unselectedLabelColor: Osf.attenuato,
+                    indicatorColor: Osf.focus,
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    dividerColor: Osf.bordo,
+                    labelStyle: const TextStyle(fontFamily: Osf.ui, fontSize: 13, fontWeight: FontWeight.w500),
+                    tabs: [
+                      for (final (chiave, titolo, _) in schede)
+                        Tab(key: Key('opzioni:scheda:$chiave'), height: 36, text: titolo),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        for (final (_, _, corpo) in schede)
+                          SingleChildScrollView(padding: const EdgeInsets.symmetric(vertical: 20), child: corpo),
+                      ],
+                    ),
+                  ),
                 ],
-                onChanged: vault ? (v) => aggiorna(() => scelta = con(bloccoDopo: v)) : null,
               ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<int>(
-                key: const Key('opzione:vault-dopo'),
-                initialValue: scelta.vaultDopo,
-                decoration: InputDecoration(
-                  labelText: 'Chiudi il vault dopo l\'ultimo uso',
-                  helperText: vault
-                      ? 'Anche mentre lavori: app e sessioni restano aperte.'
-                      : 'Serve un vault: crealo in Strumenti › Vault.',
-                ),
-                items: [
-                  const DropdownMenuItem(value: 0, child: Text('Mai')),
-                  for (final m in minutiBlocco) DropdownMenuItem(value: m, child: Text('Dopo ${testoMinuti(m)}')),
-                ],
-                onChanged: vault ? (v) => aggiorna(() => scelta = con(vaultDopo: v)) : null,
-              ),
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                key: const Key('opzione:avvisa-versioni'),
-                value: scelta.avvisaVersioni,
-                onChanged: (v) => aggiorna(() => scelta = con(avvisaVersioni: v)),
-                controlAffinity: ListTileControlAffinity.leading,
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Avvisa quando esce una versione nuova'),
-                subtitle: const Text('Controlla su GitHub all\'avvio e ogni ora, senza inviare dati tuoi.'),
-              ),
-              const Divider(height: 24),
-              SceltaCaratteri(
-                valore: scelta.caratteri,
-                onCambia: (c) => aggiorna(() => scelta = con(caratteri: c)),
+            ),
+            azioni: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
+              FilledButton(
+                key: const Key('opzioni:salva'),
+                onPressed: () => Navigator.pop(ctx, scelta),
+                child: const Text('Salva'),
               ),
             ],
           ),
-        ),
-        azioni: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
-          FilledButton(
-            key: const Key('opzioni:salva'),
-            onPressed: () => Navigator.pop(ctx, scelta),
-            child: const Text('Salva'),
-          ),
-        ],
-      ),
+        );
+      },
     ),
+  );
+}
+
+/// Campi in colonne uguali; se lo spazio non basta vanno uno sotto l'altro.
+class Affiancati extends StatelessWidget {
+  const Affiancati(this.campi, {super.key, this.minimo = 190});
+
+  final List<Widget> campi;
+
+  /// Larghezza sotto la quale una colonna non si legge più bene.
+  final double minimo;
+
+  static const _spazio = 24.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, spazio) {
+      final n = campi.length;
+      if (spazio.maxWidth < minimo * n + _spazio * (n - 1)) {
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: campiSpaziati(campi));
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, c) in campi.indexed) ...[if (i > 0) const SizedBox(width: _spazio), Expanded(child: c)],
+        ],
+      );
+    },
   );
 }
 

@@ -159,7 +159,7 @@ connessione, SSH o SFTP. In RDP non si usa.
   «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
   connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
-- «Chiudi il vault dopo l'ultimo uso» (0.1.27), in Opzioni: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
+- «Chiudi il vault» dopo l'ultimo uso (0.1.27), in Opzioni › Blocco e sicurezza: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
   chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
   non scorre, perché leggono le risposte al loro turno. Di serie è spento.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
@@ -370,6 +370,11 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
   Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.
 - Le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune (0.1.39): finché si lavora in una
   restano aperte tutte, poi si bloccano insieme. Una sessione con un tempo suo conta da sola.
+- Dalla 0.1.45 il tempo si sceglie anche dal tasto destro sulla scheda, «Blocco per inattività», e vale solo lì finché
+  resta aperta; non si salva tra le schede da riaprire, ma una scheda duplicata lo tiene. «Salva sulla sessione» lo
+  scrive nella proprietà. Vince il più vicino: scheda, sessione, cartella, e infine «Blocca le sessioni» in Opzioni, di
+  serie «Mai», con un cronometro in comune (`tempoBlocco` in `lib/blocco.dart`). «Mai» scelto su una cartella vince su
+  Opzioni. Un tempo appena scelto si conta da quel momento; su una scheda bloccata non si cambia.
 - Dopo tre password errate l'attesa raddoppia, da 2 a 60 secondi.
 - Con la tastiera in un desktop RDP la scorciatoia va al server: si usa il lucchetto o il menu.
 
@@ -410,7 +415,7 @@ File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo 
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
 Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
 i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero. «Chiudi tutte» e
-«Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni: «Chiudi l'app quando si chiude l'ultima
+«Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni › Schede: «Chiudi l'app con l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
 
 Dalla 0.1.7 il doppio clic su una scheda chiede se duplicarla o chiuderla; in Opzioni si può fissare una delle
@@ -445,7 +450,7 @@ un riquadro con le novità, che non toglie il focus al terminale:
 - «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sull'avviso lo riapre.
 - «Salta versione» tace fino alla versione successiva (`versioneSaltata` in `ui.json`).
 
-Si spegne in Opzioni. Le build di sviluppo non controllano nulla. Dettagli e pubblicazione: [aggiornamento/](../aggiornamento/README.md).
+Si spegne in Opzioni › Aggiornamenti. Le build di sviluppo non controllano nulla. Dettagli e pubblicazione: [aggiornamento/](../aggiornamento/README.md).
 
 ## Registrazione dell'output (0.1.5)
 
@@ -534,6 +539,10 @@ albero a sinistra, schede delle sessioni al centro, proprietà a destra con l'or
 (locale, da cartella, predefinito). I pannelli laterali si nascondono dalla barra in alto (Albero, Proprietà) o con le doppie frecce,
 si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
 Colori e misure sono fissi.
+
+Dalla 0.1.44 Opzioni è divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti
+(`chiediOpzioni` in `lib/menu.dart`). I campi stanno affiancati e in una finestra stretta vanno uno sotto l'altro. Una
+nuova opzione si aggiunge all'elenco della sua scheda.
 
 Dalla 0.1.38 si scelgono i caratteri (prima parte di R16), in Strumenti › Opzioni: famiglia e dimensione per menu,
 elenco delle sessioni e terminali, per tutta l'app, salvati in `ui.json`. L'altezza delle righe segue la dimensione. Su

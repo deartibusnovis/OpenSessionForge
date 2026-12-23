@@ -129,18 +129,6 @@ class _SceltaCaratteriState extends State<SceltaCaratteri> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text('Caratteri', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-            ),
-            TextButton(
-              key: const Key('caratteri:ripristina'),
-              onPressed: v == caratteriPredefiniti ? null : () => widget.onCambia(caratteriPredefiniti),
-              child: const Text('Ripristina'),
-            ),
-          ],
-        ),
         _riga(
           'menu',
           'Menu',
@@ -169,10 +157,23 @@ class _SceltaCaratteriState extends State<SceltaCaratteri> {
           (c) => widget.onCambia((menu: v.menu, elenco: v.elenco, terminale: c)),
           soloFissi: true,
         ),
-        const Text(
-          'Per i terminali l\'elenco mostra solo i caratteri a larghezza fissa. Ctrl+rotella cambia ancora la '
-          'singola scheda, Ctrl+0 torna alla dimensione scelta qui.',
-          style: TextStyle(color: Osf.tenue, fontSize: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Expanded(
+              child: Text(
+                'Per i terminali l\'elenco mostra solo i caratteri a larghezza fissa. Ctrl+rotella cambia ancora la '
+                'singola scheda, Ctrl+0 torna alla dimensione scelta qui.',
+                style: TextStyle(color: Osf.tenue, fontSize: 12),
+              ),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const Key('caratteri:ripristina'),
+              onPressed: v == caratteriPredefiniti ? null : () => widget.onCambia(caratteriPredefiniti),
+              child: const Text('Ripristina'),
+            ),
+          ],
         ),
       ],
     );
@@ -194,75 +195,86 @@ class _SceltaCaratteriState extends State<SceltaCaratteri> {
     ];
     // Misure intere, piu' quella di partenza (13,5 nei terminali) e quella in uso.
     final dimensioni = {for (var d = limiti.min; d <= limiti.max; d++) d, partenza, c.dimensione}.toList()..sort();
+    final famiglia = DropdownMenu<String>(
+      key: Key('carattere:$chiave'),
+      label: Text(titolo),
+      initialSelection: c.famiglia,
+      expandedInsets: EdgeInsets.zero,
+      menuHeight: 300,
+      enableFilter: true,
+      textStyle: const TextStyle(fontSize: 13),
+      // Alto come il campo della dimensione.
+      inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
+        constraints: const BoxConstraints.tightFor(height: 36),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+        suffixIconConstraints: const BoxConstraints.tightFor(width: 36, height: 36),
+      ),
+      dropdownMenuEntries: [
+        if (!nomi.contains(c.famiglia)) DropdownMenuEntry(value: c.famiglia, label: '${c.famiglia} (non trovato)'),
+        for (final n in nomi) DropdownMenuEntry(value: n, label: n),
+      ],
+      onSelected: (n) {
+        if (n != null) cambia((famiglia: n, dimensione: c.dimensione));
+      },
+    );
+    final dimensione = DropdownButtonFormField<double>(
+      // Il campo tiene il suo valore: con «Ripristina» va ricreato.
+      key: ValueKey('dimensione:$chiave:${c.dimensione}'),
+      initialValue: c.dimensione,
+      menuMaxHeight: 300,
+      isExpanded: true,
+      style: const TextStyle(fontFamily: Osf.ui, fontSize: 13, color: Osf.testo),
+      decoration: const InputDecoration(labelText: 'Dimensione'),
+      items: [for (final d in dimensioni) DropdownMenuItem(value: d, child: Text(testoDimensione(d)))],
+      onChanged: (d) => cambia((famiglia: c.famiglia, dimensione: d!)),
+    );
+    final anteprima = Container(
+      key: Key('anteprima:$chiave'),
+      constraints: const BoxConstraints(minHeight: 36),
+      alignment: Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Osf.centro,
+        border: Border.all(color: Osf.bordo),
+        borderRadius: BorderRadius.circular(Osf.raggio),
+      ),
+      child: Text(
+        prova,
+        maxLines: 1,
+        overflow: TextOverflow.clip,
+        softWrap: false,
+        style: soloFissi ? stileTerminale(c).toTextStyle(color: Osf.testo) : stileCarattere(c),
+      ),
+    );
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 14),
+      child: LayoutBuilder(
+        builder: (_, spazio) {
+          // Larga: tutto su una riga. Stretta: l'anteprima va sotto.
+          final larga = spazio.maxWidth >= 560;
+          final campi = [
+            larga ? SizedBox(width: 230, child: famiglia) : Expanded(child: famiglia),
+            const SizedBox(width: 8),
+            SizedBox(width: 100, child: dimensione),
+          ];
+          if (larga) {
+            return Row(
+              children: [
+                ...campi,
+                const SizedBox(width: 8),
+                Expanded(child: anteprima),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: DropdownMenu<String>(
-                  key: Key('carattere:$chiave'),
-                  label: Text(titolo),
-                  initialSelection: c.famiglia,
-                  expandedInsets: EdgeInsets.zero,
-                  menuHeight: 300,
-                  enableFilter: true,
-                  textStyle: const TextStyle(fontSize: 13),
-                  // Alto come il campo della dimensione.
-                  inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
-                    constraints: const BoxConstraints.tightFor(height: 36),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                    suffixIconConstraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                  ),
-                  dropdownMenuEntries: [
-                    if (!nomi.contains(c.famiglia))
-                      DropdownMenuEntry(value: c.famiglia, label: '${c.famiglia} (non trovato)'),
-                    for (final n in nomi) DropdownMenuEntry(value: n, label: n),
-                  ],
-                  onSelected: (n) {
-                    if (n != null) cambia((famiglia: n, dimensione: c.dimensione));
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 100,
-                child: DropdownButtonFormField<double>(
-                  // Il campo tiene il suo valore: con «Ripristina» va ricreato.
-                  key: ValueKey('dimensione:$chiave:${c.dimensione}'),
-                  initialValue: c.dimensione,
-                  menuMaxHeight: 300,
-                  isExpanded: true,
-                  style: const TextStyle(fontFamily: Osf.ui, fontSize: 13, color: Osf.testo),
-                  decoration: const InputDecoration(labelText: 'Dimensione'),
-                  items: [for (final d in dimensioni) DropdownMenuItem(value: d, child: Text(testoDimensione(d)))],
-                  onChanged: (d) => cambia((famiglia: c.famiglia, dimensione: d!)),
-                ),
-              ),
+              Row(children: campi),
+              const SizedBox(height: 6),
+              anteprima,
             ],
-          ),
-          Container(
-            key: Key('anteprima:$chiave'),
-            width: double.infinity,
-            margin: const EdgeInsets.only(top: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: Osf.centro,
-              border: Border.all(color: Osf.bordo),
-              borderRadius: BorderRadius.circular(Osf.raggio),
-            ),
-            child: Text(
-              prova,
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              softWrap: false,
-              style: soloFissi ? stileTerminale(c).toTextStyle(color: Osf.testo) : stileCarattere(c),
-            ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
