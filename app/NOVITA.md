@@ -1,3 +1,37 @@
+## 0.1.46 · 2026-12-23
+
+- Schede SFTP: tasto destro sui file del server con Rinomina, Copia, Incolla ed Elimina. Da tastiera F2, Ctrl+C, Ctrl+V e Canc.
+- Elimina chiede sempre conferma e dice quanti file e cartelle toglie. Sul server non c'è un cestino. Di un collegamento si toglie solo il collegamento.
+- Incolla copia nella cartella aperta: in un'altra cartella del server, dal server al PC o dal PC al server. Nella stessa cartella la copia prende un altro nome, come «nota (2).txt». Le copie dentro il server passano dal PC, quindi un file grande richiede tempo.
+- Sul pannello del PC il menu ha solo Copia e Incolla.
+
+## 0.1.45 · 2026-12-23
+
+- Tasto destro su una scheda › «Blocco per inattività»: scegli al volo 1, 5, 15 minuti o Mai solo per quella scheda. Vince su sessione e cartella finché la scheda resta aperta. Il menu mostra anche il tempo della sessione e da dove arriva, per esempio «5 minuti, da Home».
+- «Salva sulla sessione», nello stesso menu, rende fisso il tempo scelto: è lo stesso valore che vedi in Proprietà.
+- Opzioni › Blocco e sicurezza › «Blocca le sessioni»: il tempo per le sessioni che non ne hanno uno loro né della cartella. Di serie è «Mai». Queste sessioni hanno il cronometro in comune.
+
+## 0.1.44 · 2026-12-23
+
+- Opzioni è più bassa e larga, divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti. I campi stanno affiancati e non serve scorrere. «Salva» vale per tutte le schede insieme.
+- Ogni carattere sta su una riga con la sua dimensione e l'anteprima. Le scelte già salvate restano.
+
+## 0.1.43 · 2026-12-23
+
+- «Segreti salvati» ora si chiama «Segreti e collegamenti». Per le password lette da Dashlane la riga dice che la password resta lì: nel vault ci sono solo il collegamento alla voce e gli host approvati.
+- Il suggerimento sul cestino dice cosa sparisce: con Dashlane il collegamento e gli host approvati, non la voce.
+
+## 0.1.42 · 2026-12-23
+
+- Schede SFTP: invertite le frecce sui pulsanti. «Copia sul server» ora punta in basso, «Copia sul PC» in alto. La copia funziona come prima.
+
+## 0.1.41 · 2026-12-23
+
+- Agenti AI: un programma come Claude Code ora può anche eseguire comandi, dove glielo permetti. Tasto destro sulla scheda › «Lascia scrivere l'agente AI...»: vale solo per quella scheda e finisce quando la chiudi. Tutto il resto resta in sola lettura.
+- Scegli se confermare ogni comando, come consigliato, o solo quelli a rischio: cancellazioni, riavvii, servizi, pacchetti, permessi, dischi, scritture su file, script. L'app non può riconoscere tutto, per esempio un alias: sui server che contano conferma ogni comando.
+- L'agente non scrive se la scheda è bloccata, se hai una riga a metà o se il server chiede una password: quella la digiti sempre tu.
+- I comandi dell'agente sono evidenziati nel terminale, il segno «AI · scrive» diventa arancione, e ogni invio o rifiuto finisce nel registro in Strumenti › Agenti AI.
+
 ## 0.1.40 · 2026-12-23
 
 - Una sessione scollegata si vede subito: scheda, barra del titolo, bordo e contenuto del terminale diventano grigi, e sulla scheda compare una catena spezzata. Vale anche se la connessione è caduta mentre era bloccata. Il testo resta leggibile e si può copiare; i colori tornano quando la sessione è di nuovo collegata.

@@ -1,15 +1,15 @@
-//! Agenti AI (R17) verso Dart: il server MCP dell'app, in sola lettura, e i segreti da togliere da
-//! cio' che leggono. Consensi per finestra e lettura del testo stanno in Dart, che ha gli schermi;
-//! abbinamenti, revoca e blocco si controllano in `osf-mcp`, prima e dopo ogni lettura.
+//! Agenti AI (R17) verso Dart: il server MCP dell'app e i segreti da togliere da cio' che leggono.
+//! Consensi per finestra, lettura e scrittura stanno in Dart, che ha gli schermi; abbinamenti, revoca,
+//! blocco, comandi da confermare e registro stanno in `osf-mcp`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use anyhow::{anyhow, Context, Result};
 use flutter_rust_bridge::{frb, DartFnFuture};
-use osf_mcp::app::{FinestraApp, Futuro, Interfaccia, Server};
+use osf_mcp::app::{DaConfermare, FinestraApp, Futuro, Interfaccia, Server};
 use osf_mcp::nascosti::{Nascosti, Riga};
-use osf_mcp::Domanda;
+use osf_mcp::{Azione, Domanda, Invio};
 use osf_vault::{Segreto, Vault};
 
 use super::albero::percorso_archivio;
@@ -82,6 +82,61 @@ pub struct FinestraMcp {
     pub sessione: String,
     pub stato: String,
     pub leggibile: bool,
+    pub invio: InvioMcp,
+    /// Perche' adesso non ci si puo' scrivere, consenso a parte.
+    pub impedimento: Option<String>,
+    /// I tasti di un agente hanno lasciato qualcosa sulla riga: un comando vi si attaccherebbe.
+    pub riga_a_meta: bool,
+    pub schermo_intero: bool,
+}
+
+/// Cosa puo' scrivere un agente in una finestra.
+pub enum InvioMcp {
+    No,
+    /// L'utente conferma ogni volta.
+    Conferma,
+    /// L'utente conferma solo cio' che sembra a rischio.
+    Rischio,
+}
+
+/// Cio' che un agente scrive, gia' permesso e nel registro.
+pub struct ScritturaMcp {
+    /// Con l'Invio finale, per un comando.
+    pub testo: String,
+    /// Un comando, di cui si aspetta la fine; altrimenti tasti.
+    pub comando: bool,
+    pub secondi: u32,
+}
+
+/// Uno dei due.
+pub struct EsitoMcp {
+    pub testo: Option<TestoMcp>,
+    /// Per l'agente.
+    pub errore: Option<String>,
+}
+
+/// Un comando su cui decide l'utente.
+pub struct ConfermaMcp {
+    pub client: String,
+    pub azione: String,
+    /// Perche' sembra a rischio; manca se si conferma tutto.
+    pub motivo: Option<String>,
+}
+
+pub struct EventoMcp {
+    /// Millisecondi dal 1970.
+    pub quando: i64,
+    pub client: String,
+    pub finestra: String,
+    pub sessione: String,
+    pub azione: String,
+    pub esito: String,
+}
+
+pub struct AttesaMcp {
+    /// Senza, si aspetta il prompt.
+    pub testo: Option<String>,
+    pub secondi: u32,
 }
 
 /// Cosa leggere di una finestra.
@@ -91,6 +146,8 @@ pub struct LetturaMcp {
     /// Segno restituito dalla lettura precedente, o "start" per partire dalla riga piu' vecchia.
     pub da: Option<String>,
     pub massimo: u32,
+    /// Prima di leggere.
+    pub attesa: Option<AttesaMcp>,
 }
 
 pub struct TestoMcp {
@@ -105,7 +162,29 @@ pub struct TestoMcp {
     pub colonne: u32,
     pub altezza: u32,
     pub schermo_intero: bool,
+    /// Tempo scaduto prima di cio' che si aspettava.
+    pub in_corso: bool,
 }
+
+impl From<TestoMcp> for osf_mcp::Testo {
+    fn from(t: TestoMcp) -> Self {
+        Self {
+            nome: t.nome,
+            stato: t.stato,
+            righe: t.righe,
+            segno: t.segno,
+            restano: t.restano,
+            ripartito: t.ripartito,
+            colonne: t.colonne,
+            altezza: t.altezza,
+            schermo_intero: t.schermo_intero,
+            in_corso: t.in_corso,
+        }
+    }
+}
+
+/// Righe restituite da un'attesa: il resto si legge con il segno.
+const RIGHE_ATTESA: u32 = 400;
 
 pub struct ClientMcp {
     pub id: String,
@@ -125,17 +204,23 @@ pub struct StatoMcp {
 
 /// Le funzioni di Dart viste dal server.
 #[frb(ignore)]
-struct VersoDart<A, F, L> {
+struct VersoDart<A, F, L, C, X, I> {
     abbina: A,
     finestre: F,
     leggi: L,
+    conferma: C,
+    chiudi_conferma: X,
+    invia: I,
 }
 
-impl<A, F, L> Interfaccia for VersoDart<A, F, L>
+impl<A, F, L, C, X, I> Interfaccia for VersoDart<A, F, L, C, X, I>
 where
     A: Fn(String) -> DartFnFuture<bool> + Send + Sync + 'static,
     F: Fn() -> DartFnFuture<Vec<FinestraMcp>> + Send + Sync + 'static,
     L: Fn(String, LetturaMcp) -> DartFnFuture<Option<TestoMcp>> + Send + Sync + 'static,
+    C: Fn(String, ConfermaMcp) -> DartFnFuture<bool> + Send + Sync + 'static,
+    X: Fn() -> DartFnFuture<()> + Send + Sync + 'static,
+    I: Fn(String, ScritturaMcp) -> DartFnFuture<EsitoMcp> + Send + Sync + 'static,
 {
     fn abbina(&self, nome: String) -> Futuro<bool> {
         (self.abbina)(nome)
@@ -152,6 +237,14 @@ where
                     sessione: f.sessione,
                     stato: f.stato,
                     leggibile: f.leggibile,
+                    invio: match f.invio {
+                        InvioMcp::No => Invio::No,
+                        InvioMcp::Conferma => Invio::Conferma,
+                        InvioMcp::Rischio => Invio::Rischio,
+                    },
+                    impedimento: f.impedimento,
+                    riga_a_meta: f.riga_a_meta,
+                    schermo_intero: f.schermo_intero,
                 })
                 .collect()
         })
@@ -159,31 +252,68 @@ where
 
     fn leggi(&self, chiave: String, domanda: Domanda) -> Futuro<Option<osf_mcp::Testo>> {
         let lettura = match domanda {
-            Domanda::Elenco => return Box::pin(async { None }),
             Domanda::Schermo { .. } => LetturaMcp {
                 schermo: true,
                 da: None,
                 massimo: 0,
+                attesa: None,
             },
             Domanda::Righe { da, massimo, .. } => LetturaMcp {
                 schermo: false,
                 da,
                 massimo,
+                attesa: None,
             },
+            Domanda::Attendi {
+                testo, da, secondi, ..
+            } => LetturaMcp {
+                schermo: false,
+                da,
+                massimo: RIGHE_ATTESA,
+                attesa: Some(AttesaMcp { testo, secondi }),
+            },
+            _ => return Box::pin(async { None }),
         };
         let f = (self.leggi)(chiave, lettura);
+        Box::pin(async move { f.await.map(Into::into) })
+    }
+
+    fn conferma(&self, chiave: String, cosa: DaConfermare) -> Futuro<bool> {
+        let cosa = ConfermaMcp {
+            client: cosa.client,
+            azione: cosa.azione,
+            motivo: cosa.motivo,
+        };
+        (self.conferma)(chiave, cosa)
+    }
+
+    fn chiudi_conferma(&self) -> Futuro<()> {
+        (self.chiudi_conferma)()
+    }
+
+    fn invia(
+        &self,
+        chiave: String,
+        azione: Azione,
+        secondi: u32,
+    ) -> Futuro<Result<osf_mcp::Testo, String>> {
+        let comando = matches!(azione, Azione::Comando(_));
+        let testo = match azione {
+            Azione::Comando(c) => c + "\r",
+            Azione::Tasti(t) => t.iter().map(|t| t.sequenza()).collect(),
+        };
+        let cosa = ScritturaMcp {
+            testo,
+            comando,
+            secondi,
+        };
+        let f = (self.invia)(chiave, cosa);
         Box::pin(async move {
-            f.await.map(|t| osf_mcp::Testo {
-                nome: t.nome,
-                stato: t.stato,
-                righe: t.righe,
-                segno: t.segno,
-                restano: t.restano,
-                ripartito: t.ripartito,
-                colonne: t.colonne,
-                altezza: t.altezza,
-                schermo_intero: t.schermo_intero,
-            })
+            let e = f.await;
+            match (e.testo, e.errore) {
+                (Some(t), None) => Ok(t.into()),
+                (_, e) => Err(e.unwrap_or_else(|| "invio non riuscito".into())),
+            }
         })
     }
 
@@ -206,12 +336,16 @@ fn server() -> Result<Arc<Server>> {
 
 /// Prepara il server; ascolta solo se l'utente l'aveva acceso. Scelte e abbinamenti stanno in
 /// `agenti.json` accanto all'archivio. `cartella` sostituisce quella del recapito nelle prove.
+#[allow(clippy::too_many_arguments)]
 pub async fn avvia_mcp(
     archivio: Option<String>,
     cartella: Option<String>,
     abbina: impl Fn(String) -> DartFnFuture<bool> + Send + Sync + 'static,
     finestre: impl Fn() -> DartFnFuture<Vec<FinestraMcp>> + Send + Sync + 'static,
     leggi: impl Fn(String, LetturaMcp) -> DartFnFuture<Option<TestoMcp>> + Send + Sync + 'static,
+    conferma: impl Fn(String, ConfermaMcp) -> DartFnFuture<bool> + Send + Sync + 'static,
+    chiudi_conferma: impl Fn() -> DartFnFuture<()> + Send + Sync + 'static,
+    invia: impl Fn(String, ScritturaMcp) -> DartFnFuture<EsitoMcp> + Send + Sync + 'static,
 ) -> Result<()> {
     let file = percorso_archivio(archivio)?.with_file_name("agenti.json");
     let cartella = cartella
@@ -222,6 +356,9 @@ pub async fn avvia_mcp(
         abbina,
         finestre,
         leggi,
+        conferma,
+        chiudi_conferma,
+        invia,
     };
     let nuovo = Server::nuovo(file, cartella, Box::new(interfaccia))?;
     let vecchio = posto().replace(nuovo.clone());
@@ -288,6 +425,22 @@ pub fn revoca_mcp(id: String) -> Result<()> {
 #[frb(sync)]
 pub fn scollega_tutto_mcp() -> Result<()> {
     Ok(server()?.scollega_tutto()?)
+}
+
+/// Cio' che gli agenti hanno scritto o chiesto di scrivere, dal piu' recente.
+pub fn registro_mcp(massimo: u32) -> Result<Vec<EventoMcp>> {
+    let eventi = server()?.eventi(massimo as usize)?;
+    Ok(eventi
+        .into_iter()
+        .map(|e| EventoMcp {
+            quando: e.quando * 1000,
+            client: e.client,
+            finestra: e.finestra,
+            sessione: e.sessione,
+            azione: e.azione,
+            esito: e.esito,
+        })
+        .collect())
 }
 
 /// Smette di ascoltare alla chiusura dell'app, senza cambiare le scelte.
@@ -369,6 +522,16 @@ mod tests {
             |_| Box::pin(async { false }),
             || Box::pin(async { Vec::new() }),
             |_, _| Box::pin(async { None }),
+            |_, _| Box::pin(async { false }),
+            || Box::pin(async {}),
+            |_, _| {
+                Box::pin(async {
+                    EsitoMcp {
+                        testo: None,
+                        errore: None,
+                    }
+                })
+            },
         ))
         .unwrap();
         assert!(!stato_mcp().attivo, "spento finche' non si accende");

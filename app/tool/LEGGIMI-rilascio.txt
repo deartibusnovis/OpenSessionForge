@@ -14,7 +14,7 @@ Uso
 - Al primo collegamento l'app mostra l'impronta del server: confermala solo se è quella attesa.
 - Le credenziali si chiedono alla connessione. Con «Ricorda nel vault» password e passphrase si salvano
   cifrate in un vault aperto da una password principale: se la dimentichi, i segreti non si recuperano.
-- Strumenti > Agenti AI: un programma come Claude Code puo' leggere le finestre SSH che colleghi, solo lettura.
+- Strumenti > Agenti AI: un programma come Claude Code puo' leggere le finestre SSH che colleghi, e scriverci dove lo permetti.
   Spento finche' non lo accendi.
 - «suffisso DNS» su una cartella completa i nomi host corti delle sessioni che contiene.
 
@@ -31,6 +31,7 @@ Dove sono i dati
 - %APPDATA%\OpenSessionForge\vault.osf       password e passphrase salvate, cifrate
 - %APPDATA%\OpenSessionForge\ui.json          stato dell'interfaccia
 - %APPDATA%\OpenSessionForge\agenti.json      agenti AI abbinati e consensi (del token c'e' solo l'impronta)
+- %APPDATA%\OpenSessionForge\registro-agenti.jsonl   comandi inviati o chiesti dagli agenti AI, in chiaro
 - %LOCALAPPDATA%\OpenSessionForge\mcp         token dei programmi abbinati
 Per disinstallare: Impostazioni di Windows > App, che chiede se tenere i dati. Per la versione portatile basta
 cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.

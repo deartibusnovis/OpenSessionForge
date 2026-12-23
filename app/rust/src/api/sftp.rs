@@ -8,9 +8,9 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{anyhow, Context, Result};
 use flutter_rust_bridge::{frb, DartFnFuture};
-use osf_ssh::sftp::{self, Azione, Guasto, Piano};
+use osf_ssh::sftp::{self, Azione, Esito, Guasto, Piano, PianoElimina};
 use osf_ssh::Sessione;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 use tokio_util::sync::CancellationToken;
 
 use crate::api::terminale::{autentica, lascia, DomandaSsh, ParametriSsh};
@@ -60,7 +60,7 @@ pub enum SceltaConflitto {
     Rinomina,
 }
 
-/// Avanzamento di una copia (struttura piatta). L'ultimo evento ha `finita`.
+/// Avanzamento di una copia o di un'eliminazione, che non conta i byte (struttura piatta). L'ultimo evento ha `finita`.
 #[derive(Default)]
 pub struct EventoCopia {
     pub file: u32,
@@ -69,6 +69,7 @@ pub struct EventoCopia {
     pub byte_totali: i64,
     pub corrente: String,
     pub finita: bool,
+    /// Copiati, o eliminati.
     pub copiati: u32,
     pub saltati: u32,
     pub errori: Vec<ErroreCopia>,
@@ -211,7 +212,17 @@ pub struct Copia {
     annulla: CancellationToken,
 }
 
-/// Ferma una copia, anche mentre si prepara.
+/// Un'eliminazione preparata, da confermare: niente e' ancora stato tolto.
+#[frb(opaque)]
+pub struct Eliminazione {
+    canale: Arc<sftp::Sftp>,
+    bloccato: Arc<AtomicBool>,
+    turno: Arc<Mutex<()>>,
+    piano: PianoElimina,
+    annulla: CancellationToken,
+}
+
+/// Ferma una copia o un'eliminazione, anche mentre si prepara.
 #[frb(opaque)]
 pub struct Freno(CancellationToken);
 
@@ -327,15 +338,56 @@ impl Sftp {
         self.copia(piano, annulla)
     }
 
+    /// Prepara la copia di file e cartelle del server in un'altra cartella del server.
+    pub async fn prepara_duplicato(
+        &self,
+        sorgenti: Vec<Vec<u8>>,
+        destinazione: Vec<u8>,
+        freno: &Freno,
+    ) -> Result<Copia> {
+        self.libero()?;
+        let annulla = freno.0.clone();
+        let piano = self
+            .canale
+            .prepara_duplicato(&sorgenti, &destinazione, &annulla)
+            .await;
+        self.copia(piano, annulla)
+    }
+
+    /// Cambia nome a un file o a una cartella del server, senza mai sostituire altro.
+    pub async fn rinomina(&self, percorso: Vec<u8>, nome: String) -> Result<()> {
+        self.libero()?;
+        let _turno = turno(&self.turno)?;
+        self.canale
+            .rinomina(&percorso, &nome)
+            .await
+            .map_err(|e| anyhow!(e))
+    }
+
+    /// Elenca cio' che si eliminerebbe dal server, contenuto delle cartelle compreso.
+    pub async fn prepara_elimina(
+        &self,
+        sorgenti: Vec<Vec<u8>>,
+        freno: &Freno,
+    ) -> Result<Eliminazione> {
+        self.libero()?;
+        let annulla = freno.0.clone();
+        let piano = self.canale.prepara_elimina(&sorgenti, &annulla).await;
+        Ok(Eliminazione {
+            canale: self.canale.clone(),
+            bloccato: self.bloccato.clone(),
+            turno: self.turno.clone(),
+            piano: piano.map_err(guasto)?,
+            annulla,
+        })
+    }
+
     fn copia(&self, piano: Result<Piano, Guasto>, annulla: CancellationToken) -> Result<Copia> {
         Ok(Copia {
             canale: self.canale.clone(),
             bloccato: self.bloccato.clone(),
             turno: self.turno.clone(),
-            piano: piano.map_err(|g| match g {
-                Guasto::Annullata => anyhow!("annullata"),
-                Guasto::Errore(e) => anyhow!(e),
-            })?,
+            piano: piano.map_err(guasto)?,
             annulla,
         })
     }
@@ -373,6 +425,89 @@ fn libero(bloccato: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
+fn guasto(g: Guasto) -> anyhow::Error {
+    match g {
+        Guasto::Annullata => anyhow!("annullata"),
+        Guasto::Errore(e) => anyhow!(e),
+    }
+}
+
+/// Una sola operazione alla volta tra quelle che cambiano i file.
+fn turno(t: &Arc<Mutex<()>>) -> Result<OwnedMutexGuard<()>> {
+    t.clone()
+        .try_lock_owned()
+        .map_err(|_| anyhow!("c'e' gia' un'operazione in corso"))
+}
+
+fn avanzamento(a: &sftp::Avanzamento) -> EventoCopia {
+    EventoCopia {
+        file: a.file as u32,
+        file_totali: a.file_totali as u32,
+        byte: a.byte as i64,
+        byte_totali: a.byte_totali as i64,
+        corrente: a.corrente.clone(),
+        ..EventoCopia::default()
+    }
+}
+
+fn conclusione(ultimo: EventoCopia, e: Esito) -> EventoCopia {
+    EventoCopia {
+        finita: true,
+        copiati: e.copiati as u32,
+        saltati: e.saltati as u32,
+        errori: e
+            .errori
+            .into_iter()
+            .map(|(percorso, motivo)| ErroreCopia { percorso, motivo })
+            .collect(),
+        annullata: e.annullata,
+        interrotta: e.interrotta,
+        ..ultimo
+    }
+}
+
+impl Eliminazione {
+    #[frb(sync)]
+    pub fn file(&self) -> u32 {
+        self.piano.file() as u32
+    }
+
+    #[frb(sync)]
+    pub fn cartelle(&self) -> u32 {
+        self.piano.cartelle() as u32
+    }
+
+    /// Cartelle che non si riescono a leggere, e che resteranno.
+    #[frb(sync)]
+    pub fn illeggibili(&self) -> u32 {
+        self.piano.illeggibili() as u32
+    }
+
+    /// Elimina davvero: si chiama solo dopo la conferma.
+    pub async fn esegui(&self, sink: StreamSink<EventoCopia>) -> Result<()> {
+        // La scheda puo' essersi bloccata mentre si confermava.
+        libero(&self.bloccato)?;
+        let turno = turno(&self.turno)?;
+        let (canale, piano, annulla) = (
+            self.canale.clone(),
+            self.piano.clone(),
+            self.annulla.clone(),
+        );
+        tokio::spawn(async move {
+            let _turno = turno;
+            let mut ultimo = EventoCopia::default();
+            let e = canale
+                .elimina(piano, &annulla, &mut |a| {
+                    ultimo = avanzamento(&a);
+                    let _ = sink.add(avanzamento(&a));
+                })
+                .await;
+            let _ = sink.add(conclusione(ultimo, e));
+        });
+        Ok(())
+    }
+}
+
 impl Copia {
     #[frb(sync)]
     pub fn conflitti(&self) -> Vec<ConflittoFile> {
@@ -396,11 +531,7 @@ impl Copia {
     ) -> Result<()> {
         // La scheda puo' essersi bloccata mentre si sceglieva.
         libero(&self.bloccato)?;
-        let turno = self
-            .turno
-            .clone()
-            .try_lock_owned()
-            .map_err(|_| anyhow!("c'e' gia' una copia in corso"))?;
+        let turno = turno(&self.turno)?;
         let (canale, piano, annulla) = (
             self.canale.clone(),
             self.piano.clone(),
@@ -419,30 +550,11 @@ impl Copia {
             let mut ultimo = EventoCopia::default();
             let e = canale
                 .esegui(&piano, &azioni, &annulla, &mut |a| {
-                    let ev = |a: &sftp::Avanzamento| EventoCopia {
-                        file: a.file as u32,
-                        file_totali: a.file_totali as u32,
-                        byte: a.byte as i64,
-                        byte_totali: a.byte_totali as i64,
-                        corrente: a.corrente.clone(),
-                        ..EventoCopia::default()
-                    };
-                    ultimo = ev(&a);
-                    let _ = sink.add(ev(&a));
+                    ultimo = avanzamento(&a);
+                    let _ = sink.add(avanzamento(&a));
                 })
                 .await;
-            let errori = e.errori.into_iter();
-            let _ = sink.add(EventoCopia {
-                finita: true,
-                copiati: e.copiati as u32,
-                saltati: e.saltati as u32,
-                errori: errori
-                    .map(|(percorso, motivo)| ErroreCopia { percorso, motivo })
-                    .collect(),
-                annullata: e.annullata,
-                interrotta: e.interrotta,
-                ..ultimo
-            });
+            let _ = sink.add(conclusione(ultimo, e));
         });
         Ok(())
     }

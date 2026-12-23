@@ -11,7 +11,7 @@ import 'passi.dart';
 import 'terminale.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `copia`, `dischi`, `libero`, `libero`, `motivo_locale`, `ordina`, `su`
+// These functions are ignored because they are not marked as `pub`: `avanzamento`, `conclusione`, `copia`, `dischi`, `guasto`, `libero`, `libero`, `motivo_locale`, `ordina`, `su`, `turno`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
 
 /// Cartella personale sul PC, da cui parte il pannello locale.
@@ -27,6 +27,19 @@ abstract class Copia implements RustOpaqueInterface {
 
   /// Avvia la copia. `scelte`: una per conflitto, nello stesso ordine; senza, il file si salta.
   Stream<EventoCopia> esegui({required List<SceltaConflitto> scelte});
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Eliminazione>>
+abstract class Eliminazione implements RustOpaqueInterface {
+  int cartelle();
+
+  /// Elimina davvero: si chiama solo dopo la conferma.
+  Stream<EventoCopia> esegui();
+
+  int file();
+
+  /// Cartelle che non si riescono a leggere, e che resteranno.
+  int illeggibili();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Freno>>
@@ -62,8 +75,21 @@ abstract class Sftp implements RustOpaqueInterface {
   /// Prepara la copia di file e cartelle del PC nella cartella remota.
   Future<Copia> preparaCarico({required List<String> sorgenti, required List<int> destinazione, required Freno freno});
 
+  /// Prepara la copia di file e cartelle del server in un'altra cartella del server.
+  Future<Copia> preparaDuplicato({
+    required List<Uint8List> sorgenti,
+    required List<int> destinazione,
+    required Freno freno,
+  });
+
+  /// Elenca cio' che si eliminerebbe dal server, contenuto delle cartelle compreso.
+  Future<Eliminazione> preparaElimina({required List<Uint8List> sorgenti, required Freno freno});
+
   /// Prepara la copia di file e cartelle del server nella cartella del PC.
   Future<Copia> preparaScarico({required List<Uint8List> sorgenti, required String destinazione, required Freno freno});
+
+  /// Cambia nome a un file o a una cartella del server, senza mai sostituire altro.
+  Future<void> rinomina({required List<int> percorso, required String nome});
 }
 
 /// Contenuto di una cartella: prima le cartelle, poi i file, in ordine alfabetico.
@@ -145,7 +171,7 @@ class ErroreCopia {
       other is ErroreCopia && runtimeType == other.runtimeType && percorso == other.percorso && motivo == other.motivo;
 }
 
-/// Avanzamento di una copia (struttura piatta). L'ultimo evento ha `finita`.
+/// Avanzamento di una copia o di un'eliminazione, che non conta i byte (struttura piatta). L'ultimo evento ha `finita`.
 class EventoCopia {
   final int file;
   final int fileTotali;
@@ -153,6 +179,8 @@ class EventoCopia {
   final PlatformInt64 byteTotali;
   final String corrente;
   final bool finita;
+
+  /// Copiati, o eliminati.
   final int copiati;
   final int saltati;
   final List<ErroreCopia> errori;

@@ -24,5 +24,6 @@ un nome non UTF-8 si copia senza perdite.
 
 Una copia ha due fasi. `prepara_carico` e `prepara_scarico` leggono soltanto e danno un `Piano` con i file già presenti;
 `esegui` scrive, con una scelta per ognuno. Ogni file va in un provvisorio `.osf-….parte` accanto alla destinazione e
-la sostituisce alla fine, con `posix-rename` dove c'è. La prova `sftp_copie_conflitti_e_interruzioni` del laboratorio copre
+la sostituisce alla fine, con `posix-rename` dove c'è. `prepara_duplicato` fa lo stesso tra due cartelle del server, `prepara_elimina` ed `elimina` tolgono solo ciò che è in
+elenco. La prova `sftp_copie_conflitti_e_interruzioni` del laboratorio copre
 copie nei due sensi, conflitti, annullamento e caduta della connessione.

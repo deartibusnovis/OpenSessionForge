@@ -2,7 +2,7 @@
 
 Le fasi descrivono risultati attesi.
 
-Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04), nell'app dalla 0.1.6, e con i passi dopo il login (R10), nell'app dalla 0.1.8. Riquadri divisi e schermo intero (R11) nell'app dalla 0.1.13, nomi, colori e gruppi delle schede (parte di R13) dalla 0.1.15, aree di lavoro dalla 0.1.16, invio a più sessioni dalla 0.1.17, con riquadro per comporre e digitazione in diretta dalla 0.1.22. Desktop RDP alla risoluzione del riquadro dalla 0.1.23. Blocco di sessione e app, a mano o per inattività (parte di R15) dalla 0.1.18, di un'area o di un gruppo di schede dalla 0.1.26; manca la modalità collega. Riapertura del vault con Windows Hello (parte di R15) dalla 0.1.30, provata a mano su Windows. Chiavi SSH custodite da un agente (OpenSSH o Pageant) dalla 0.1.37, da provare a mano su Windows; chiavi su token FIDO2 e PIV ancora da fare. Password lette da Dashlane (R04) su Windows dalla 0.1.28, provate con un account vero in SSH e da provare in RDP. Esportazione in CSV verso Dashlane dalla 0.1.32, da provare con un'importazione vera. Installazione di `dcli` dall'app dalla 0.1.33. Sessioni SFTP con copia nei due sensi (parte di R08) dalla 0.1.29; mancano rinomina, eliminazione, nuova cartella, trascinamento, ripresa e SCP. Creazione, duplicazione, spostamento ed eliminazione di sessioni e cartelle, con Cestino, dalla 0.1.31. Caratteri di menu, elenco e terminali a scelta (parte di R16) dalla 0.1.38. Della fase 1 restano aperti RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
+Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04), nell'app dalla 0.1.6, e con i passi dopo il login (R10), nell'app dalla 0.1.8. Riquadri divisi e schermo intero (R11) nell'app dalla 0.1.13, nomi, colori e gruppi delle schede (parte di R13) dalla 0.1.15, aree di lavoro dalla 0.1.16, invio a più sessioni dalla 0.1.17, con riquadro per comporre e digitazione in diretta dalla 0.1.22. Desktop RDP alla risoluzione del riquadro dalla 0.1.23. Blocco di sessione e app, a mano o per inattività (parte di R15) dalla 0.1.18, di un'area o di un gruppo di schede dalla 0.1.26, con un tempo diverso per scheda e uno predefinito dalla 0.1.45; manca la modalità collega. Riapertura del vault con Windows Hello (parte di R15) dalla 0.1.30, provata a mano su Windows. Chiavi SSH custodite da un agente (OpenSSH o Pageant) dalla 0.1.37, da provare a mano su Windows; chiavi su token FIDO2 e PIV ancora da fare. Password lette da Dashlane (R04) su Windows dalla 0.1.28, provate con un account vero in SSH e da provare in RDP. Esportazione in CSV verso Dashlane dalla 0.1.32, da provare con un'importazione vera. Installazione di `dcli` dall'app dalla 0.1.33. Sessioni SFTP con copia nei due sensi (parte di R08) dalla 0.1.29, rinomina, eliminazione e copia dentro il server dalla 0.1.46; mancano nuova cartella, trascinamento, ripresa e SCP. Creazione, duplicazione, spostamento ed eliminazione di sessioni e cartelle, con Cestino, dalla 0.1.31. Caratteri di menu, elenco e terminali a scelta (parte di R16) dalla 0.1.38. Della fase 1 restano aperti RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
 
 | Fase | Attività | Condizione per avanzare |
 |---|---|---|
@@ -17,7 +17,8 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 ## Agenti AI (R17)
 
 - Tappa 1, sola lettura: dalla 0.1.36.
-- Tappa 2, da approvare prima di cominciare: invio di comandi con conferma, apertura e chiusura di sessioni, log di audit, comandi da confermare sempre.
+- Tappa 2, invio di comandi: dalla 0.1.41. Consenso per scheda, conferma di tutto o dei soli comandi a rischio, registro.
+- Da decidere: apertura e chiusura di sessioni da parte dell'agente, invio permesso per cartella, elenco dei comandi a rischio modificabile ed ereditabile.
 
 ## Installer Windows e firma del codice
 
@@ -59,7 +60,7 @@ Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia l
 
 ## Opzioni come in Xshell
 
-Da fare (R21), non ancora pianificato in una versione. Riferimento: finestra delle opzioni di Xshell 8, una scheda per volta. Stato verificato nel codice il 22 dicembre 2026. «In uso» indica le scelte attive in Xshell, da cui partire per i valori proposti.
+Da fare (R21), non ancora pianificato in una versione. La finestra Opzioni è già a schede dalla 0.1.44: le voci qui sotto entrano lì. Riferimento: finestra delle opzioni di Xshell 8, una scheda per volta. Stato verificato nel codice il 22 dicembre 2026. «In uso» indica le scelte attive in Xshell, da cui partire per i valori proposti.
 
 ### Generali e avvio (scheda «General»)
 

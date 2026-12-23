@@ -162,6 +162,8 @@ void main() {
     // Accesa: l'app si chiude con l'ultima, e la scelta e' salvata.
     await menu(t, ['Strumenti', 'Opzioni...']);
     await t.tap(find.byKey(const Key('opzione:chiudi-con-ultima')));
+    await t.tap(find.byKey(const Key('opzioni:scheda:terminale')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('opzione:copia-selezione')));
     await t.tap(find.byKey(const Key('opzione:incolla-destro')));
     await t.pumpAndSettle();
@@ -252,6 +254,8 @@ void main() {
 
     // Scelti in Opzioni, i caratteri valgono subito, anche nella scheda gia' aperta.
     await menu(t, ['Strumenti', 'Opzioni...']);
+    await t.tap(find.byKey(const Key('opzioni:scheda:caratteri')));
+    await t.pumpAndSettle();
     Future<void> scegli(Finder campo, String testo) async {
       await t.ensureVisible(campo);
       await t.pumpAndSettle();

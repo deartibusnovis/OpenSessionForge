@@ -216,6 +216,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Opzione: minuti di inattività prima di bloccare l'app, 0 = mai.
   int _bloccoDopo = 0;
 
+  /// Lo stesso per le sessioni senza un tempo loro o della cartella.
+  int _sessioniDopo = 0;
+
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int _vaultDopo = 0;
   int _usiVault = 0;
@@ -621,7 +624,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Voce «Colore» del menu di una scheda, con i colori a cascata.
-  PopupMenuEntry<VoceMenu> _voceColore(_Scheda s) => VoceColore(
+  PopupMenuEntry<VoceMenu> _voceColore(_Scheda s) => voceColore(
     key: const Key('scheda-menu:colore'),
     height: altezzaVoceMenu(),
     eredita: 'Come la sessione: ${_aspettoDi(_voceDi(s), 'colore') ?? 'nessun colore'}',
@@ -629,6 +632,83 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     effettivo: _coloreDi(s),
     valore: (scelta) => VoceMenu('Colore', azione: () => _cambiaAspetto(s, scelta, (v) => s.colore = v)),
   );
+
+  /// Voce «Blocco per inattività»: un tempo per la sola scheda, che si può poi salvare sulla sessione.
+  VoceMenu _voceTempo(_Scheda s) {
+    const testo = 'Blocco per inattività';
+    // Da bloccata chi passa di lì potrebbe spegnerlo.
+    if (s.bloccata) return const VoceMenu(testo, id: 'tempo');
+    final voce = _voceDi(s);
+    final attuale = _tempoDi(s);
+    final eredita = tempoBlocco(voce: voce, predefinito: _sessioniDopo);
+    RigaTendina<VoceMenu> riga(int? minuti, String testo) => RigaTendina(
+      'tempo:${minuti ?? 'eredita'}',
+      testo,
+      scelta: s.minuti == minuti,
+      valore: VoceMenu(testo, azione: () => _cambiaTempo(s, minuti)),
+    );
+    return VoceMenu(
+      testo,
+      voce: VoceTendina(
+        key: const Key('scheda-menu:tempo'),
+        testo: testo,
+        height: altezzaVoceMenu(),
+        larghezza: 360,
+        segno: Text(testoTempo(attuale.minuti), style: const TextStyle(color: Osf.tenue, fontSize: 12)),
+        righe: [
+          riga(null, 'Come la sessione: ${testoTempo(eredita.minuti)}, ${testoFonte(eredita)}'),
+          for (final m in minutiBlocco) riga(m, '${testoMinuti(m)}, solo questa scheda'),
+          riga(0, 'Mai, solo questa scheda'),
+          RigaTendina(
+            'tempo:salva',
+            s.minuti == null ? 'Salva sulla sessione' : 'Salva sulla sessione: ${testoTempo(s.minuti!)}',
+            stacco: true,
+            valore: s.minuti == null || voce == null
+                ? null
+                : VoceMenu('Salva sulla sessione', azione: () => _salvaTempo(s)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  TempoBlocco _tempoDi(_Scheda s) => tempoBlocco(scheda: s.minuti, voce: _voceDi(s), predefinito: _sessioniDopo);
+
+  void _cambiaTempo(_Scheda s, int? minuti) {
+    setState(() => s.minuti = minuti);
+    // Il tempo nuovo si conta da adesso, non da quando la scheda era ferma.
+    _inattivita.tocca(s.chiave, _orologio.adesso());
+    if (_tempoDi(s).minuti > 0) {
+      _avvisatoSenzaVault = false;
+      _bloccoAutomaticoPossibile();
+    }
+    _tastieraAllaScheda();
+  }
+
+  /// Il tempo della scheda diventa quello della sessione, come da Proprietà.
+  void _salvaTempo(_Scheda s) {
+    final (a, voce, minuti) = (_archivio, _voceDi(s), s.minuti);
+    if (a == null || voce == null || minuti == null) return;
+    try {
+      a.applica(
+        percorso: voce.percorso,
+        proprieta: proprietaBlocco,
+        valore: minuti == 0 ? '' : '$minuti',
+        portata: 'cartella',
+      );
+      a.salvaLocale(percorso: widget.percorsoArchivio);
+    } catch (e) {
+      _mostraErrore(testoErrore(e));
+      return;
+    }
+    setState(() {
+      s.minuti = null;
+      _rileggiVoci(a);
+    });
+    _inattivita.tocca(s.chiave, _orologio.adesso());
+    _mostraErrore('Blocco per inattività di «${voce.nome}»: ${testoTempo(minuti)}.');
+    _tastieraAllaScheda();
+  }
 
   Future<void> _cambiaGruppo(_Scheda s) async {
     final scelta = await scegliGruppo(
@@ -987,7 +1067,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   List<PopupMenuEntry<Object>> _vociAspetto(VoceAlbero v) {
     final colore = v.proprieta.firstWhere((p) => p.nome == 'colore');
     return [
-      VoceColore(
+      voceColore(
         key: const Key('menu:colore'),
         eredita: 'Eredita dalla cartella sopra',
         height: altezzaVoceMenu(),
@@ -1274,15 +1354,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_bloccoDopo > 0 && _inattivita.scaduta(BloccoApp.chiave, Duration(minutes: _bloccoDopo), ora)) {
       if (_bloccoAutomaticoPossibile()) return _bloccaConPrincipale(() => widget.blocco.conPrincipale(f));
     }
-    // Le schede che ereditano i minuti dalla stessa cartella hanno il cronometro in comune: finché si
-    // lavora in una restano aperte tutte, poi si bloccano insieme.
+    // Le schede che ereditano i minuti dalla stessa cartella, o da Opzioni, hanno il cronometro in
+    // comune: finché si lavora in una restano aperte tutte, poi si bloccano insieme.
     final insieme = <Object, ({int minuti, List<_Scheda> schede})>{};
     for (final s in _tutte.where((s) => !s.bloccata)) {
-      final voce = _voci.where((v) => v.percorso == s.percorso).firstOrNull;
-      final minuti = voce == null ? null : minutiDi(voce);
-      if (minuti == null) continue;
-      final cartella = cartellaMinuti(voce!);
-      (insieme[cartella == null ? s : (cartella,)] ??= (minuti: minuti, schede: [])).schede.add(s);
+      final tempo = _tempoDi(s);
+      if (tempo.minuti == 0) continue;
+      final cronometro = switch (tempo.fonte) {
+        FonteBlocco.scheda || FonteBlocco.sessione => s,
+        FonteBlocco.cartella || FonteBlocco.opzioni => (tempo.fonte, tempo.cartella),
+      };
+      (insieme[cronometro] ??= (minuti: tempo.minuti, schede: [])).schede.add(s);
     }
     final scadute = [
       for (final g in insieme.values)
@@ -1346,7 +1428,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (s.protocollo != 'SFTP') _voceRegistra(s),
     if (s.protocollo == 'SSH') ...[_voceSftp(s), _voceRiesegui(s)],
     _voceBlocca(s),
-    if (s.comandi != null) _voceAgente(s),
+    _voceTempo(s),
+    if (s.comandi != null) ...[_voceAgente(s), _voceInvioAi(s)],
     VoceMenu(
       'Invia a...',
       id: 'invia',
@@ -1392,7 +1475,58 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  void _scollegaAi(_Scheda s) => setState(() => s.ai = false);
+  void _scollegaAi(_Scheda s) => setState(() {
+    s.ai = false;
+    s.invioAi = InvioMcp.no;
+  });
+
+  /// Cosa può scrivere un agente in questa scheda adesso. La scheda non va oltre ciò che dice l'albero:
+  /// dove c'è «sola lettura» o «mai» non si scrive.
+  InvioMcp _invioAi(_Scheda s) =>
+      _collegataAi(s) && consensoDi(_voceDi(s)) == ConsensoAi.nonDetto ? s.invioAi : InvioMcp.no;
+
+  VoceMenu _voceInvioAi(_Scheda s) {
+    if (_invioAi(s) != InvioMcp.no) {
+      return VoceMenu(
+        'Non lasciare più scrivere l\'agente AI',
+        id: 'ai-invio',
+        azione: () => setState(() => s.invioAi = InvioMcp.no),
+      );
+    }
+    final si = consensoDi(_voceDi(s)) == ConsensoAi.nonDetto;
+    return VoceMenu(
+      si ? 'Lascia scrivere l\'agente AI...' : 'Agente AI: qui non può scrivere',
+      id: 'ai-invio',
+      azione: si ? () => _permettiInvioAi(s) : null,
+    );
+  }
+
+  Future<void> _permettiInvioAi(_Scheda s) async {
+    if (!_agenti.attivo) await _apriAgenti();
+    if (!mounted || !_agenti.attivo) return;
+    final scelta = await scegliInvio(context, s.titolo);
+    if (scelta == null || !mounted || !_agenti.attivo || !_tutte.contains(s)) return;
+    setState(() {
+      s.ai = true;
+      s.invioAi = scelta;
+    });
+  }
+
+  Future<bool> _confermaAi(String chiave, ConfermaMcp cosa) async {
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    if (!mounted || s == null || widget.blocco.bloccata || _invioAi(s) == InvioMcp.no) return false;
+    return confermaComando(context, cosa, finestra: s.titolo, sessione: s.percorso);
+  }
+
+  Future<EsitoMcp> _scriviAi(String chiave, ScritturaMcp cosa) async {
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    bool puo() => s != null && _tutte.contains(s) && !s.bloccata && !widget.blocco.bloccata && _collegataAi(s);
+    final scrivi = s?.comandi?.scrivi;
+    if (scrivi == null || !puo() || _invioAi(s!) == InvioMcp.no) {
+      return const EsitoMcp(errore: 'La finestra non permette più di scrivere.');
+    }
+    return scrivi(cosa, s.titolo, puo);
+  }
 
   Future<void> _apriAgenti() => mostraAgenti(
     context,
@@ -1401,6 +1535,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     onScollegaTutto: () {
       for (final s in _tutte) {
         s.ai = null;
+        s.invioAi = InvioMcp.no;
       }
       _agenti.scollegaTutto();
     },
@@ -1415,13 +1550,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           sessione: s.percorso,
           stato: c.stato?.call() ?? '',
           leggibile: _collegataAi(s),
+          invio: _invioAi(s),
+          impedimento: c.scrivibile?.call().impedimento,
+          rigaAMeta: c.scrivibile?.call().rigaAMeta ?? false,
+          schermoIntero: c.scrivibile?.call().schermoIntero ?? false,
         ),
   ];
 
-  TestoMcp? _leggiAi(String chiave, LetturaMcp cosa) {
+  Future<TestoMcp?> _leggiAi(String chiave, LetturaMcp cosa) async {
     final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
-    if (s == null || !_collegataAi(s) || s.bloccata || widget.blocco.bloccata) return null;
-    return s.comandi?.leggi?.call(cosa, s.titolo);
+    bool puo() => s != null && _tutte.contains(s) && !s.bloccata && !widget.blocco.bloccata && _collegataAi(s);
+    if (!puo()) return null;
+    final t = await s!.comandi?.leggi?.call(cosa, s.titolo, puo);
+    // Dopo un'attesa il consenso può essere finito.
+    return puo() ? t : null;
   }
 
   /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
@@ -1756,9 +1898,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (!_composizione.fuoco.hasFocus) _tastieraAllaScheda();
   }
 
-  /// La scheda duplicata ha anche nome, colore e gruppo dati alla sola scheda di partenza.
+  /// La scheda duplicata ha anche nome, colore, gruppo e tempo di blocco dati alla sola scheda di partenza.
   void _copiaAspetto(_Scheda da, String? copia) {
     final s = _schede.where((s) => s.chiave == copia).firstOrNull;
+    s?.minuti = da.minuti;
     if (s == null || (da.nome, da.colore, da.gruppo) == (null, null, null)) return;
     setState(() {
       s
@@ -1809,10 +1952,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       copiaSelezione: _copiaSelezione,
       incollaDestro: _incollaDestro,
       bloccoDopo: _bloccoDopo,
+      sessioniDopo: _sessioniDopo,
       vaultDopo: _vaultDopo,
       caratteri: caratteri.value,
     ), vault: _vault.esiste);
     if (scelta == null || !mounted) return;
+    if (scelta.sessioniDopo != _sessioniDopo) {
+      // Il tempo nuovo si conta da adesso: chi è fermo da un po' non si blocca di colpo.
+      final ora = _orologio.adesso();
+      for (final s in _tutte.where((s) => _tempoDi(s).fonte == FonteBlocco.opzioni)) {
+        _inattivita.tocca(s.chiave, ora);
+      }
+    }
     setState(() {
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
@@ -1820,6 +1971,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = scelta.copiaSelezione;
       _incollaDestro = scelta.incollaDestro;
       _bloccoDopo = scelta.bloccoDopo;
+      _sessioniDopo = scelta.sessioniDopo;
       _vaultDopo = scelta.vaultDopo;
       caratteri.value = scelta.caratteri;
     });
@@ -2208,7 +2360,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           if (_collegataAi(sc))
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
-                              child: SegnoAgente(key: Key('ai:${sc.titolo}'), onScollega: () => _scollegaAi(sc)),
+                              child: SegnoAgente(
+                                key: Key('ai:${sc.titolo}'),
+                                invio: _invioAi(sc),
+                                onScollega: () => _scollegaAi(sc),
+                              ),
                             ),
                           if (sc.bloccata)
                             Padding(
@@ -2380,7 +2536,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         });
       });
     _agenti.addListener(() {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {
+        // Chi riaccende gli agenti non deve ritrovarsi schede in cui possono già scrivere.
+        if (_agenti.attivo) return;
+        for (final s in _tutte) {
+          s.invioAi = InvioMcp.no;
+        }
+      });
     });
     _composizione.fuoco.addListener(() {
       if (mounted && _diretta.attiva) setState(() {});
@@ -2436,6 +2599,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           abbina: (nome) async => mounted && !widget.blocco.bloccata && await chiediAbbinamento(context, nome),
           finestre: _finestreAi,
           leggi: _leggiAi,
+          conferma: _confermaAi,
+          scrivi: _scriviAi,
         )
         .catchError((Object e) {
           if (mounted) _mostraErrore('Agenti AI: ${testoErrore(e)}');
@@ -2488,6 +2653,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
+      _sessioniDopo = minutiBlocco.contains(dati['sessioniDopo']) ? dati['sessioniDopo'] as int : 0;
       helloAttivo.value = _helloSalvato = dati['hello'] as bool? ?? false;
       _vaultDopo = minutiBlocco.contains(dati['vaultDopo']) ? dati['vaultDopo'] as int : 0;
       _doppioClic = DoppioClic.values.asNameMap()[dati['doppioClic']] ?? DoppioClic.chiedi;
@@ -2558,6 +2724,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'bloccoDopo': _bloccoDopo,
+          'sessioniDopo': _sessioniDopo,
           'vaultDopo': _vaultDopo,
           'caratteri': caratteriInJson(caratteri.value),
           'hello': helloAttivo.value,
@@ -3041,7 +3208,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           const VoceMenu('Blocca', id: 'vault-blocca', azione: chiudiVault)
         else
           VoceMenu('Sblocca...', id: 'vault-sblocca', azione: () => chiediSblocco(context, f)),
-        VoceMenu('Segreti salvati...', id: 'vault-voci', azione: v.esiste ? () => mostraVoci(context, f) : null),
+        VoceMenu('Segreti e collegamenti...', id: 'vault-voci', azione: v.esiste ? () => mostraVoci(context, f) : null),
         VoceMenu(
           'Cambia password principale...',
           id: 'vault-cambia',
@@ -3453,6 +3620,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           child: SegnoAgente(
                             key: Key('intero-ai:${sc.titolo}'),
                             esteso: true,
+                            invio: _invioAi(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -3466,6 +3634,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           child: SegnoAgente(
                             key: Key('riquadro-ai:${sc.titolo}'),
                             esteso: true,
+                            invio: _invioAi(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -4179,6 +4348,9 @@ class _Scheda {
   /// Agente AI (R17) collegato o scollegato solo qui; `null` = come dicono albero e consenso globale.
   bool? ai;
 
+  /// Cosa ci può scrivere: si decide solo qui, scheda per scheda, e finisce con lei.
+  InvioMcp invioAi = InvioMcp.no;
+
   /// La connessione e' caduta mentre la sua area era nascosta.
   bool caduta = false;
 
@@ -4201,6 +4373,9 @@ class _Scheda {
   String? nome;
   String? colore;
   String? gruppo;
+
+  /// Minuti di inattività solo di questa scheda, 0 = mai; `null` = come la sessione. Non si ricorda.
+  int? minuti;
   final String protocollo;
   final Widget corpo;
 

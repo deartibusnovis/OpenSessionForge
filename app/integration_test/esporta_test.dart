@@ -170,7 +170,7 @@ void main() {
       expect(f.readAsStringSync(), isNot(contains('SEGRETO')), reason: f.path);
     }
 
-    // Lasciato lì, «Segreti salvati» lo ricorda e lo elimina.
+    // Lasciato lì, «Segreti e collegamenti» lo ricorda e lo elimina.
     await tocca(t, 'esporta:lascia');
     expect(csv.existsSync(), isTrue);
     for (final v in ['Strumenti', 'Vault', 'vault-voci']) {

@@ -58,6 +58,8 @@ pub enum Verso {
     Carica,
     /// Dal server al PC.
     Scarica,
+    /// Da una cartella all'altra del server. I byte passano da qui: SFTP non sa copiare da solo.
+    Duplica,
 }
 
 /// Cosa fare di un file che nella destinazione esiste gia'.
@@ -77,7 +79,10 @@ pub struct Esistente {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilePiano {
+    /// Sul PC; vuoto per una copia dentro il server.
     pub locale: PathBuf,
+    /// Da dove si copia, solo per una copia dentro il server: `remoto` e' la destinazione.
+    pub origine: Vec<u8>,
     pub remoto: Vec<u8>,
     /// Percorso da mostrare, a partire dalla cartella di destinazione.
     pub mostrato: String,
@@ -86,12 +91,50 @@ pub struct FilePiano {
     pub esistente: Option<Esistente>,
 }
 
+#[derive(Debug, Clone)]
+struct CartellaPiano {
+    locale: PathBuf,
+    remoto: Vec<u8>,
+    mostrato: String,
+    /// I permessi della cartella copiata, solo per una copia dentro il server.
+    permessi: Option<u32>,
+}
+
+/// Voce da copiare, cartella di arrivo, nome nuovo, prefisso da mostrare; vero se scelta dall'utente.
+type DaDuplicare = (Voce, Vec<u8>, Vec<u8>, String, bool);
+
+/// Cosa si eliminerebbe dal server. Non ha ancora tolto nulla.
+#[derive(Debug, Clone, Default)]
+pub struct PianoElimina {
+    /// File e collegamenti: di un collegamento si toglie lui, mai cio' a cui porta.
+    file: Vec<(Vec<u8>, String)>,
+    /// Cartelle, dalla piu' esterna: si tolgono al contrario, quando sono vuote.
+    cartelle: Vec<(Vec<u8>, String)>,
+    /// Cio' che non si e' potuto leggere, con il motivo.
+    esclusi: Vec<(Vec<u8>, String, String)>,
+}
+
+impl PianoElimina {
+    pub fn file(&self) -> usize {
+        self.file.len()
+    }
+
+    pub fn cartelle(&self) -> usize {
+        self.cartelle.len()
+    }
+
+    /// Cartelle che non si riescono a leggere: resteranno, con quelle che le contengono.
+    pub fn illeggibili(&self) -> usize {
+        self.esclusi.len()
+    }
+}
+
 /// Cosa farebbe una copia. Non ha ancora scritto nulla.
 #[derive(Debug, Clone)]
 pub struct Piano {
     pub verso: Verso,
     /// Cartelle da creare, dalla piu' esterna.
-    cartelle: Vec<(PathBuf, Vec<u8>, String)>,
+    cartelle: Vec<CartellaPiano>,
     pub file: Vec<FilePiano>,
     /// Cio' che non si copia, con il motivo.
     pub esclusi: Vec<(String, String)>,
@@ -200,6 +243,12 @@ pub fn genitore(percorso: &[u8]) -> Option<Vec<u8>> {
     let p = percorso.strip_suffix(b"/").unwrap_or(percorso);
     let i = p.iter().rposition(|b| *b == b'/')?;
     Some(if i == 0 { b"/".to_vec() } else { p[..i].to_vec() })
+}
+
+/// Vero se `percorso` e' `cartella` o sta sotto. Entrambi assoluti e senza collegamenti.
+fn dentro(percorso: &[u8], cartella: &[u8]) -> bool {
+    let c = cartella.strip_suffix(b"/").unwrap_or(cartella);
+    percorso.strip_prefix(c).is_some_and(|r| r.is_empty() || r[0] == b'/')
 }
 
 fn ultimo(percorso: &[u8]) -> &[u8] {
@@ -483,7 +532,12 @@ impl Sftp {
                         continue;
                     }
                     None => {
-                        piano.cartelle.push((locale.clone(), remoto.clone(), mostrato.clone()));
+                        piano.cartelle.push(CartellaPiano {
+                            locale: locale.clone(),
+                            remoto: remoto.clone(),
+                            mostrato: mostrato.clone(),
+                            permessi: None,
+                        });
                         HashMap::new()
                     }
                 };
@@ -513,6 +567,7 @@ impl Sftp {
             } else {
                 piano.file.push(FilePiano {
                     locale,
+                    origine: Vec::new(),
                     remoto,
                     mostrato,
                     dimensione: m.len(),
@@ -595,9 +650,12 @@ impl Sftp {
                         continue;
                     }
                     Some(_) => {}
-                    None => piano
-                        .cartelle
-                        .push((locale.clone(), v.percorso.clone(), mostrato.clone())),
+                    None => piano.cartelle.push(CartellaPiano {
+                        locale: locale.clone(),
+                        remoto: v.percorso.clone(),
+                        mostrato: mostrato.clone(),
+                        permessi: None,
+                    }),
                 }
                 match salvo(annulla, self.voci(&v.percorso)).await {
                     Ok(mut figli) => {
@@ -615,6 +673,7 @@ impl Sftp {
             } else {
                 piano.file.push(FilePiano {
                     locale,
+                    origine: Vec::new(),
                     remoto: v.percorso,
                     mostrato,
                     dimensione: v.dimensione,
@@ -627,6 +686,282 @@ impl Sftp {
             }
         }
         Ok(piano)
+    }
+
+    /// Prepara la copia dentro il server, nella cartella `destinazione`. Nella cartella in cui sta
+    /// gia', un elemento si copia con un altro nome.
+    pub async fn prepara_duplicato(
+        &self,
+        sorgenti: &[Vec<u8>],
+        destinazione: &[u8],
+        annulla: &CancellationToken,
+    ) -> Result<Piano, Guasto> {
+        let mut piano = Piano::nuovo(Verso::Duplica);
+        let destinazione = salvo(annulla, self.s.canonicalize(destinazione)).await?.into_bytes();
+        let mut presenti: HashMap<Vec<u8>, HashMap<Vec<u8>, Voce>> = HashMap::new();
+        let mut qui = salvo(annulla, self.per_nome(&destinazione)).await?;
+        let mut coda: Vec<DaDuplicare> = Vec::new();
+        for p in sorgenti {
+            let nome = ultimo(p).to_vec();
+            let letta = salvo(annulla, async {
+                let m = self.s.metadata(p).await?;
+                let vero = self.s.canonicalize(p).await?.into_bytes();
+                let dove = self.s.canonicalize(genitore(p).unwrap_or_default()).await?;
+                Ok::<_, ErroreSftp>((m, vero, dove.into_bytes()))
+            })
+            .await;
+            let (m, vero, dove) = match letta {
+                Ok(x) => x,
+                Err(Guasto::Annullata) => return Err(Guasto::Annullata),
+                Err(Guasto::Errore(e)) => {
+                    piano.escludi(mostra(&nome), &e);
+                    continue;
+                }
+            };
+            if m.is_dir() && dentro(&destinazione, &vero) {
+                piano.escludi(mostra(&nome), "una cartella non si può copiare dentro se stessa");
+                continue;
+            }
+            let mut nuovo = nome.clone();
+            if dove == destinazione {
+                let mut n = 2;
+                while qui.contains_key(&nuovo) {
+                    nuovo = if m.is_dir() {
+                        [&nome[..], format!(" ({n})").as_bytes()].concat()
+                    } else {
+                        numerato_remoto(&nome, n)
+                    };
+                    n += 1;
+                }
+                // Il nome e' preso anche per gli altri elementi scelti: qui non conta di cosa.
+                let v = voce(nuovo.clone(), Vec::new(), &m, false);
+                qui.insert(nuovo.clone(), v);
+            }
+            coda.push((
+                voce(nome, p.clone(), &m, false),
+                destinazione.clone(),
+                nuovo,
+                String::new(),
+                true,
+            ));
+        }
+        // Un nome appena scelto non e' un conflitto con se stesso.
+        qui.retain(|_, v| !v.percorso.is_empty());
+        presenti.insert(destinazione, qui);
+        coda.reverse();
+        while let Some((v, dove, nome, prefisso, scelto)) = coda.pop() {
+            let mostrato = format!("{prefisso}{}", mostra(&nome));
+            let remoto = unisci(&dove, &nome);
+            let qui = presenti.get(&dove).and_then(|p| p.get(&nome));
+            if v.cartella {
+                if v.collegamento && !scelto {
+                    piano.escludi(mostrato, "collegamento a una cartella");
+                    continue;
+                }
+                let contenuto = match qui {
+                    Some(q) if q.cartella => salvo(annulla, self.per_nome(&remoto)).await,
+                    Some(_) => {
+                        piano.escludi(mostrato, "c'è già un file con lo stesso nome");
+                        continue;
+                    }
+                    None => Ok(HashMap::new()),
+                };
+                let nuova = qui.is_none();
+                let letti = match contenuto {
+                    Ok(c) => {
+                        presenti.insert(remoto.clone(), c);
+                        salvo(annulla, async {
+                            let m = self.s.metadata(&v.percorso).await?;
+                            Ok::<_, ErroreSftp>((m.permissions, self.voci(&v.percorso).await?))
+                        })
+                        .await
+                    }
+                    Err(g) => Err(g),
+                };
+                match letti {
+                    Ok((permessi, mut figli)) => {
+                        if nuova {
+                            piano.cartelle.push(CartellaPiano {
+                                locale: PathBuf::new(),
+                                remoto: remoto.clone(),
+                                mostrato: mostrato.clone(),
+                                permessi,
+                            });
+                        }
+                        figli.sort_unstable_by(|a, b| b.nome.cmp(&a.nome));
+                        let prefisso = format!("{mostrato}/");
+                        coda.extend(figli.into_iter().map(|f| {
+                            let nome = f.nome.clone();
+                            (f, remoto.clone(), nome, prefisso.clone(), false)
+                        }));
+                    }
+                    Err(Guasto::Annullata) => return Err(Guasto::Annullata),
+                    Err(Guasto::Errore(e)) => piano.escludi(mostrato, &e),
+                }
+            } else if !v.normale {
+                piano.escludi(mostrato, "non è un file normale");
+            } else if qui.is_some_and(|q| q.cartella) {
+                piano.escludi(mostrato, "c'è già una cartella con lo stesso nome");
+            } else {
+                piano.file.push(FilePiano {
+                    locale: PathBuf::new(),
+                    origine: v.percorso,
+                    remoto,
+                    mostrato,
+                    dimensione: v.dimensione,
+                    modificato: v.modificato,
+                    esistente: qui.map(|q| Esistente {
+                        dimensione: q.dimensione,
+                        modificato: q.modificato,
+                    }),
+                });
+            }
+        }
+        Ok(piano)
+    }
+
+    /// Cambia nome a un file o a una cartella, che resta dov'e'. Non sostituisce mai nulla.
+    pub async fn rinomina(&self, percorso: &[u8], nome: &str) -> Result<(), String> {
+        let nome = nome.as_bytes();
+        if nome.is_empty() || nome == b"." || nome == b".." || nome.iter().any(|b| matches!(b, b'/' | 0)) {
+            return Err("nome non valido".into());
+        }
+        let dove = genitore(percorso).ok_or("la radice non si rinomina")?;
+        let nuovo = unisci(&dove, nome);
+        if nuovo == percorso {
+            return Ok(());
+        }
+        if self.esiste(&nuovo).await.map_err(|e| testo(&e))? {
+            return Err("c'è già un elemento con questo nome".into());
+        }
+        self.s.rename(percorso, nuovo).await.map_err(|e| testo(&e))
+    }
+
+    /// Elenca cio' che si eliminerebbe, cartelle comprese di tutto il contenuto. I collegamenti non
+    /// si seguono mai.
+    pub async fn prepara_elimina(
+        &self,
+        sorgenti: &[Vec<u8>],
+        annulla: &CancellationToken,
+    ) -> Result<PianoElimina, Guasto> {
+        let mut piano = PianoElimina::default();
+        let mut coda: Vec<(Vec<u8>, String, Option<FileAttributes>)> = sorgenti
+            .iter()
+            .rev()
+            .map(|p| (p.clone(), mostra(ultimo(p)), None))
+            .collect();
+        while let Some((p, mostrato, m)) = coda.pop() {
+            // Senza il tipo nell'elenco si chiede, sempre del collegamento e non di cio' a cui porta.
+            let letta = salvo(annulla, async {
+                let m = match m {
+                    Some(m) if m.permissions.is_some() => m,
+                    _ => self.s.symlink_metadata(&p).await?,
+                };
+                if !m.is_dir() || m.is_symlink() {
+                    return Ok(None);
+                }
+                self.s.read_dir(&p).await.map(Some)
+            })
+            .await;
+            match letta {
+                Ok(None) => piano.file.push((p, mostrato)),
+                Ok(Some(figli)) => {
+                    coda.extend(figli.map(|f| {
+                        let nome = f.file_name().into_bytes();
+                        let mostrato = format!("{mostrato}/{}", mostra(&nome));
+                        (unisci(&p, &nome), mostrato, Some(f.metadata()))
+                    }));
+                    piano.cartelle.push((p, mostrato));
+                }
+                Err(Guasto::Annullata) => return Err(Guasto::Annullata),
+                Err(Guasto::Errore(e)) => piano.esclusi.push((p, mostrato, e)),
+            }
+        }
+        Ok(piano)
+    }
+
+    /// Elimina cio' che c'e' nel piano, e solo quello: una cartella in cui nel frattempo e' arrivato
+    /// altro resta. In [`Esito::copiati`] c'e' quanti elementi non ci sono piu'.
+    pub async fn elimina(
+        &self,
+        piano: PianoElimina,
+        annulla: &CancellationToken,
+        avvisa: &mut (dyn FnMut(Avanzamento) + Send),
+    ) -> Esito {
+        let mut esito = Esito::default();
+        // Cartelle che non si svuotano.
+        let mut piene = HashSet::new();
+        let mut racconto = Racconto {
+            stato: Avanzamento {
+                file_totali: (piano.file.len() + piano.cartelle.len()) as u64,
+                ..Avanzamento::default()
+            },
+            ultimo: None,
+            avvisa,
+        };
+        for (p, mostrato, motivo) in piano.esclusi {
+            piene.extend(genitore(&p));
+            esito.errori.push((mostrato, motivo));
+        }
+        racconto.racconta(true);
+        let mut file = piano.file.into_iter();
+        loop {
+            // Un gruppo partito si aspetta tutto: cosi' si sa cosa e' stato tolto.
+            let mut insieme = JoinSet::new();
+            for (p, mostrato) in file.by_ref().take(RISOLTI_INSIEME) {
+                let s = self.s.clone();
+                insieme.spawn(async move { (s.remove_file(&p).await, p, mostrato) });
+            }
+            if insieme.is_empty() {
+                break;
+            }
+            while let Some(Ok((r, p, mostrato))) = insieme.join_next().await {
+                self.tolto(r, p, mostrato, &mut piene, &mut racconto, &mut esito);
+            }
+            if self.e_finita() || annulla.is_cancelled() {
+                break;
+            }
+        }
+        for (p, mostrato) in piano.cartelle.into_iter().rev() {
+            if self.e_finita() || annulla.is_cancelled() {
+                break;
+            }
+            if piene.contains(&p) {
+                piene.extend(genitore(&p));
+                esito.errori.push((mostrato, "contiene elementi non eliminati".into()));
+                continue;
+            }
+            let r = self.s.remove_dir(&p).await;
+            self.tolto(r, p, mostrato, &mut piene, &mut racconto, &mut esito);
+        }
+        let mancano = racconto.stato.file < racconto.stato.file_totali;
+        esito.interrotta = mancano && self.e_finita();
+        esito.annullata = mancano && !esito.interrotta && annulla.is_cancelled();
+        racconto.racconta(true);
+        esito
+    }
+
+    fn tolto(
+        &self,
+        r: Result<(), ErroreSftp>,
+        p: Vec<u8>,
+        mostrato: String,
+        piene: &mut HashSet<Vec<u8>>,
+        racconto: &mut Racconto<'_>,
+        esito: &mut Esito,
+    ) {
+        racconto.stato.corrente.clone_from(&mostrato);
+        match r {
+            Ok(()) => esito.copiati += 1,
+            // Tolto da qualcun altro nel frattempo: e' cio' che si voleva.
+            Err(e) if manca(&e) => esito.copiati += 1,
+            Err(e) => {
+                piene.extend(genitore(&p));
+                esito.errori.push((mostrato, testo(&e)));
+            }
+        }
+        racconto.stato.file += 1;
+        racconto.racconta(false);
     }
 
     /// Esegue un piano. `azioni` dice cosa fare dei file che esistono gia', nell'ordine in cui
@@ -652,7 +987,7 @@ impl Sftp {
         }
         // Un file rinominato non deve prendere il posto di uno che arriva dopo.
         let presi: HashSet<String> = match piano.verso {
-            Verso::Carica => piano.file.iter().map(|f| mostra(&f.remoto)).collect(),
+            Verso::Carica | Verso::Duplica => piano.file.iter().map(|f| mostra(&f.remoto)).collect(),
             Verso::Scarica => piano.file.iter().map(|f| chiave_locale(&f.locale)).collect(),
         };
         let mut racconto = Racconto {
@@ -665,12 +1000,12 @@ impl Sftp {
             avvisa,
         };
         racconto.racconta(true);
-        for (locale, remoto, mostrato) in &piano.cartelle {
+        for c in &piano.cartelle {
             let r = match piano.verso {
-                Verso::Carica => salvo(annulla, self.crea_cartella(remoto)).await,
-                Verso::Scarica => salvo(annulla, fs::create_dir_all(locale)).await,
+                Verso::Carica | Verso::Duplica => salvo(annulla, self.crea_cartella(&c.remoto, c.permessi)).await,
+                Verso::Scarica => salvo(annulla, fs::create_dir_all(&c.locale)).await,
             };
-            if self.ferma(r, mostrato, &mut esito).await {
+            if self.ferma(r, &c.mostrato, &mut esito).await {
                 return esito;
             }
         }
@@ -679,7 +1014,7 @@ impl Sftp {
             racconto.stato.corrente.clone_from(&f.mostrato);
             racconto.racconta(false);
             let r = match piano.verso {
-                Verso::Carica => self.carica(f, azione, &presi, annulla, &mut racconto).await,
+                Verso::Carica | Verso::Duplica => self.carica(f, azione, &presi, annulla, &mut racconto).await,
                 Verso::Scarica => self.scarica(f, azione, &presi, annulla, &mut racconto).await,
             };
             if r.is_ok() {
@@ -711,12 +1046,26 @@ impl Sftp {
         esito.interrotta
     }
 
-    async fn crea_cartella(&self, p: &[u8]) -> Result<(), ErroreSftp> {
+    /// `permessi`: quelli della cartella che si copia, che la copia non deve allargare.
+    async fn crea_cartella(&self, p: &[u8], permessi: Option<u32>) -> Result<(), ErroreSftp> {
         match self.s.create_dir(p).await {
+            Ok(()) => {}
             // Creata nel frattempo da qualcun altro.
-            Err(_) if self.s.metadata(p).await.is_ok_and(|m| m.is_dir()) => Ok(()),
-            r => r,
+            Err(_) if self.s.metadata(p).await.is_ok_and(|m| m.is_dir()) => return Ok(()),
+            r => return r,
         }
+        if let (Some(suoi), Some(ora)) = (permessi, self.s.metadata(p).await?.permissions) {
+            // Chi copia deve poterci scrivere dentro.
+            let giusti = (ora & suoi & 0o777) | 0o700;
+            if giusti != ora & 0o7777 {
+                let m = FileAttributes {
+                    permissions: Some(giusti),
+                    ..FileAttributes::empty()
+                };
+                self.s.set_metadata(p, m).await?;
+            }
+        }
+        Ok(())
     }
 
     async fn esiste(&self, p: &[u8]) -> Result<bool, ErroreSftp> {
@@ -735,7 +1084,17 @@ impl Sftp {
         annulla: &CancellationToken,
         racconto: &mut Racconto<'_>,
     ) -> Result<(), Guasto> {
-        let mut da = salvo(annulla, fs::File::open(&f.locale)).await?;
+        let mut attesi = None;
+        let mut permessi = None;
+        let mut da: Box<dyn AsyncRead + Unpin + Send> = if f.origine.is_empty() {
+            Box::new(salvo(annulla, fs::File::open(&f.locale)).await?)
+        } else {
+            let da = salvo(annulla, self.s.open(&f.origine)).await?;
+            let m = salvo(annulla, da.metadata()).await?;
+            attesi = m.size;
+            permessi = m.permissions.map(|p| p & 0o777);
+            Box::new(da)
+        };
         let mut a = f.remoto.clone();
         let mut prima = None;
         match azione {
@@ -759,9 +1118,10 @@ impl Sftp {
         }
         let dove = genitore(&a).unwrap_or_default();
         let parte = unisci(&dove, provvisorio(PROVVISORIO).as_bytes());
-        // Finche' non ha i permessi del file che sostituisce, lo legge solo chi lo scrive.
+        // Finche' non ha i permessi del file che sostituisce, lo legge solo chi lo scrive. La copia di
+        // un file del server nasce con i suoi, meno quelli che il server toglie a ogni file nuovo.
         let riservato = FileAttributes {
-            permissions: prima.as_ref().map(|_| 0o600),
+            permissions: prima.as_ref().map(|_| 0o600).or(permessi),
             ..FileAttributes::empty()
         };
         let nuovo = OpenFlags::CREATE | OpenFlags::EXCLUDE | OpenFlags::WRITE;
@@ -782,7 +1142,7 @@ impl Sftp {
             }
         };
         let r = async {
-            self.riempi(&mut da, remoto, &parte, annulla, racconto).await?;
+            self.riempi(&mut *da, remoto, &parte, attesi, annulla, racconto).await?;
             salvo(annulla, self.come_prima(&parte, prima.as_ref())).await?;
             if let Some(t) = f.modificato {
                 let data = FileAttributes {
@@ -808,9 +1168,10 @@ impl Sftp {
 
     async fn riempi(
         &self,
-        da: &mut fs::File,
+        da: &mut (dyn AsyncRead + Unpin + Send),
         mut a: FileRemoto,
         parte: &[u8],
+        attesi: Option<u64>,
         annulla: &CancellationToken,
         racconto: &mut Racconto<'_>,
     ) -> Result<(), Guasto> {
@@ -824,6 +1185,9 @@ impl Sftp {
             salvo(annulla, a.write_all(&blocco[..n])).await?;
             inviati += n as u64;
             racconto.byte(n);
+        }
+        if let Some(x) = attesi.filter(|x| *x > inviati) {
+            return Err(format!("sono arrivati {inviati} byte su {x}").into());
         }
         // Aspetta la conferma di ogni scrittura.
         salvo(annulla, a.shutdown()).await?;
@@ -1027,6 +1391,12 @@ mod test {
         assert_eq!(w(b"com1.log").unwrap(), "_com1.log");
         assert_eq!(w(b"comune.log").unwrap(), "comune.log");
         assert_eq!(w("perché €.txt".as_bytes()).unwrap(), "perché €.txt");
+    }
+
+    #[test]
+    fn dentro_una_cartella() {
+        assert!(dentro(b"/a/b", b"/a/b") && dentro(b"/a/b/c", b"/a/b") && dentro(b"/a", b"/"));
+        assert!(!dentro(b"/a/bc", b"/a/b") && !dentro(b"/a", b"/a/b"));
     }
 
     #[test]

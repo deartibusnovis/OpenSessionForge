@@ -83,7 +83,13 @@ void main() {
     await tocca(t, ['novita:posponi']);
 
     // Opzione spenta: al riavvio nessuna richiesta.
-    await tocca(t, ['menu:Strumenti', 'menu:Opzioni...', 'opzione:avvisa-versioni', 'opzioni:salva']);
+    await tocca(t, [
+      'menu:Strumenti',
+      'menu:Opzioni...',
+      'opzioni:scheda:aggiornamenti',
+      'opzione:avvisa-versioni',
+      'opzioni:salva',
+    ]);
     expect(ui()['avvisaVersioni'], false);
     final prima = motore.ricerche;
     await avvia();

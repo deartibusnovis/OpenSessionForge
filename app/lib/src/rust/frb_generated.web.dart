@@ -44,6 +44,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_DesktopRdpPtr =>
       wire.rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp;
 
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_EliminazionePtr =>
+      wire.rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione;
+
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_FrenoPtr =>
       wire.rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno;
 
@@ -70,6 +73,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DesktopRdp dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
+    dynamic raw,
+  );
+
+  @protected
+  Eliminazione dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
     dynamic raw,
   );
 
@@ -105,6 +113,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DesktopRdp dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(dynamic raw);
 
   @protected
+  Eliminazione dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    dynamic raw,
+  );
+
+  @protected
   Freno dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(dynamic raw);
 
   @protected
@@ -127,6 +140,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FutureOr<bool> Function(String) dco_decode_DartFn_Inputs_String_Output_bool_AnyhowException(dynamic raw);
 
   @protected
+  FutureOr<bool> Function(String, ConfermaMcp) dco_decode_DartFn_Inputs_String_conferma_mcp_Output_bool_AnyhowException(
+    dynamic raw,
+  );
+
+  @protected
   FutureOr<TestoMcp?> Function(String, LetturaMcp)
   dco_decode_DartFn_Inputs_String_lettura_mcp_Output_opt_box_autoadd_testo_mcp_AnyhowException(dynamic raw);
 
@@ -135,9 +153,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_DartFn_Inputs_String_list_domanda_ssh_Output_opt_list_String_AnyhowException(dynamic raw);
 
   @protected
+  FutureOr<EsitoMcp> Function(String, ScritturaMcp)
+  dco_decode_DartFn_Inputs_String_scrittura_mcp_Output_esito_mcp_AnyhowException(dynamic raw);
+
+  @protected
   FutureOr<List<FinestraMcp>> Function() dco_decode_DartFn_Inputs__Output_list_finestra_mcp_AnyhowException(
     dynamic raw,
   );
+
+  @protected
+  FutureOr<void> Function() dco_decode_DartFn_Inputs__Output_unit_AnyhowException(dynamic raw);
 
   @protected
   Object dco_decode_DartOpaque(dynamic raw);
@@ -150,6 +175,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DesktopRdp dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(dynamic raw);
+
+  @protected
+  Eliminazione dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(dynamic raw);
 
   @protected
   Freno dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(dynamic raw);
@@ -185,12 +213,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnteprimaLoginPrompts dco_decode_anteprima_login_prompts(dynamic raw);
 
   @protected
+  AttesaMcp dco_decode_attesa_mcp(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
 
   @protected
   Archivio dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(
     dynamic raw,
   );
+
+  @protected
+  AttesaMcp dco_decode_box_autoadd_attesa_mcp(dynamic raw);
 
   @protected
   HostVault dco_decode_box_autoadd_host_vault(dynamic raw);
@@ -244,6 +278,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientMcp dco_decode_client_mcp(dynamic raw);
 
   @protected
+  ConfermaMcp dco_decode_conferma_mcp(dynamic raw);
+
+  @protected
   ConflittoFile dco_decode_conflitto_file(dynamic raw);
 
   @protected
@@ -268,6 +305,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ErroreCopia dco_decode_errore_copia(dynamic raw);
 
   @protected
+  EsitoMcp dco_decode_esito_mcp(dynamic raw);
+
+  @protected
   EsitoSblocco dco_decode_esito_sblocco(dynamic raw);
 
   @protected
@@ -275,6 +315,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EventoCopia dco_decode_evento_copia(dynamic raw);
+
+  @protected
+  EventoMcp dco_decode_evento_mcp(dynamic raw);
 
   @protected
   EventoTerminale dco_decode_evento_terminale(dynamic raw);
@@ -307,6 +350,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  InvioMcp dco_decode_invio_mcp(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_isize(dynamic raw);
 
   @protected
@@ -335,6 +381,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ErroreCopia> dco_decode_list_errore_copia(dynamic raw);
+
+  @protected
+  List<EventoMcp> dco_decode_list_evento_mcp(dynamic raw);
 
   @protected
   List<FinestraMcp> dco_decode_list_finestra_mcp(dynamic raw);
@@ -418,6 +467,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AttesaMcp? dco_decode_opt_box_autoadd_attesa_mcp(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -491,6 +543,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SceltaConflitto dco_decode_scelta_conflitto(dynamic raw);
+
+  @protected
+  ScritturaMcp dco_decode_scrittura_mcp(dynamic raw);
 
   @protected
   SegretoPasso dco_decode_segreto_passo(dynamic raw);
@@ -574,6 +629,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Eliminazione sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Freno sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
     SseDeserializer deserializer,
   );
@@ -619,6 +679,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  Eliminazione sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Freno sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
     SseDeserializer deserializer,
   );
@@ -656,6 +721,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DesktopRdp sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Eliminazione sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
     SseDeserializer deserializer,
   );
 
@@ -699,12 +769,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnteprimaLoginPrompts sse_decode_anteprima_login_prompts(SseDeserializer deserializer);
 
   @protected
+  AttesaMcp sse_decode_attesa_mcp(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
   Archivio sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerArchivio(
     SseDeserializer deserializer,
   );
+
+  @protected
+  AttesaMcp sse_decode_box_autoadd_attesa_mcp(SseDeserializer deserializer);
 
   @protected
   HostVault sse_decode_box_autoadd_host_vault(SseDeserializer deserializer);
@@ -758,6 +834,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientMcp sse_decode_client_mcp(SseDeserializer deserializer);
 
   @protected
+  ConfermaMcp sse_decode_conferma_mcp(SseDeserializer deserializer);
+
+  @protected
   ConflittoFile sse_decode_conflitto_file(SseDeserializer deserializer);
 
   @protected
@@ -782,6 +861,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ErroreCopia sse_decode_errore_copia(SseDeserializer deserializer);
 
   @protected
+  EsitoMcp sse_decode_esito_mcp(SseDeserializer deserializer);
+
+  @protected
   EsitoSblocco sse_decode_esito_sblocco(SseDeserializer deserializer);
 
   @protected
@@ -789,6 +871,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EventoCopia sse_decode_evento_copia(SseDeserializer deserializer);
+
+  @protected
+  EventoMcp sse_decode_evento_mcp(SseDeserializer deserializer);
 
   @protected
   EventoTerminale sse_decode_evento_terminale(SseDeserializer deserializer);
@@ -821,6 +906,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  InvioMcp sse_decode_invio_mcp(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_isize(SseDeserializer deserializer);
 
   @protected
@@ -849,6 +937,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ErroreCopia> sse_decode_list_errore_copia(SseDeserializer deserializer);
+
+  @protected
+  List<EventoMcp> sse_decode_list_evento_mcp(SseDeserializer deserializer);
 
   @protected
   List<FinestraMcp> sse_decode_list_finestra_mcp(SseDeserializer deserializer);
@@ -932,6 +1023,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  AttesaMcp? sse_decode_opt_box_autoadd_attesa_mcp(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -1005,6 +1099,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SceltaConflitto sse_decode_scelta_conflitto(SseDeserializer deserializer);
+
+  @protected
+  ScritturaMcp sse_decode_scrittura_mcp(SseDeserializer deserializer);
 
   @protected
   SegretoPasso sse_decode_segreto_passo(SseDeserializer deserializer);
@@ -1091,6 +1188,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    Eliminazione self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
     Freno self,
     SseSerializer serializer,
@@ -1145,6 +1248,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    Eliminazione self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
     Freno self,
     SseSerializer serializer,
@@ -1181,6 +1290,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_DartFn_Inputs_String_conferma_mcp_Output_bool_AnyhowException(
+    FutureOr<bool> Function(String, ConfermaMcp) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_DartFn_Inputs_String_lettura_mcp_Output_opt_box_autoadd_testo_mcp_AnyhowException(
     FutureOr<TestoMcp?> Function(String, LetturaMcp) self,
     SseSerializer serializer,
@@ -1193,10 +1308,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_DartFn_Inputs_String_scrittura_mcp_Output_esito_mcp_AnyhowException(
+    FutureOr<EsitoMcp> Function(String, ScritturaMcp) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_DartFn_Inputs__Output_list_finestra_mcp_AnyhowException(
     FutureOr<List<FinestraMcp>> Function() self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_DartFn_Inputs__Output_unit_AnyhowException(FutureOr<void> Function() self, SseSerializer serializer);
 
   @protected
   void sse_encode_DartOpaque(Object self, SseSerializer serializer);
@@ -1216,6 +1340,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(
     DesktopRdp self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    Eliminazione self,
     SseSerializer serializer,
   );
 
@@ -1268,6 +1398,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_anteprima_login_prompts(AnteprimaLoginPrompts self, SseSerializer serializer);
 
   @protected
+  void sse_encode_attesa_mcp(AttesaMcp self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
@@ -1275,6 +1408,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     Archivio self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_attesa_mcp(AttesaMcp self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_host_vault(HostVault self, SseSerializer serializer);
@@ -1328,6 +1464,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_client_mcp(ClientMcp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_conferma_mcp(ConfermaMcp self, SseSerializer serializer);
+
+  @protected
   void sse_encode_conflitto_file(ConflittoFile self, SseSerializer serializer);
 
   @protected
@@ -1352,6 +1491,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_errore_copia(ErroreCopia self, SseSerializer serializer);
 
   @protected
+  void sse_encode_esito_mcp(EsitoMcp self, SseSerializer serializer);
+
+  @protected
   void sse_encode_esito_sblocco(EsitoSblocco self, SseSerializer serializer);
 
   @protected
@@ -1359,6 +1501,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_evento_copia(EventoCopia self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_evento_mcp(EventoMcp self, SseSerializer serializer);
 
   @protected
   void sse_encode_evento_terminale(EventoTerminale self, SseSerializer serializer);
@@ -1391,6 +1536,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_invio_mcp(InvioMcp self, SseSerializer serializer);
+
+  @protected
   void sse_encode_isize(PlatformInt64 self, SseSerializer serializer);
 
   @protected
@@ -1419,6 +1567,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_errore_copia(List<ErroreCopia> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_evento_mcp(List<EventoMcp> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_finestra_mcp(List<FinestraMcp> self, SseSerializer serializer);
@@ -1502,6 +1653,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_attesa_mcp(AttesaMcp? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
 
   @protected
@@ -1575,6 +1729,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_scelta_conflitto(SceltaConflitto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_scrittura_mcp(ScritturaMcp self, SseSerializer serializer);
 
   @protected
   void sse_encode_segreto_passo(SegretoPasso self, SseSerializer serializer);
@@ -1675,6 +1832,16 @@ class RustLibWire implements BaseWire {
   ) => wasmModule
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(ptr);
 
+  void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(ptr);
+
+  void rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(
+    int ptr,
+  ) => wasmModule
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(ptr);
+
   void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(int ptr) =>
       wasmModule.rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
         ptr,
@@ -1757,6 +1924,12 @@ extension type RustLibWasmModule._(JSObject _) implements JSObject {
 
   external void
   rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerDesktopRdp(int ptr);
+
+  external void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(int ptr);
+
+  external void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerEliminazione(int ptr);
 
   external void rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreno(
     int ptr,

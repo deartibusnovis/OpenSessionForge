@@ -1,6 +1,6 @@
 //! La parte dentro l'app: abbinamenti, ascolto e controlli prima di ogni risposta.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,12 +10,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 
 use crate::canale::Ascolto;
+use crate::registro::{self, Evento};
 use crate::{
-    ATTESA_ABBINAMENTO, Domanda, Finestra, RICHIESTA_MASSIMA, Recapito, Richiesta, Risposta, Testo, VERSIONE, casuale,
-    crea_privata, file_recapito, impronta, scrivi_privato,
+    ATTESA_ABBINAMENTO, Azione, Domanda, Finestra, Invio, RICHIESTA_MASSIMA, Recapito, Richiesta, Risposta,
+    SECONDI_MASSIMI, TEMPO_TOTALE, Testo, VERSIONE, casuale, crea_privata, file_recapito, impronta, rischio,
+    scrivi_privato,
 };
 
 /// Collegamenti serviti insieme: di piu' sarebbe un programma impazzito.
@@ -23,6 +25,10 @@ const INSIEME: usize = 16;
 /// Dopo un rifiuto le nuove richieste di abbinamento si respingono da sole per un po'.
 const PAUSA: Duration = Duration::from_secs(60);
 const ATTESA_APP: Duration = Duration::from_secs(10);
+/// Dopo un no a un comando, per non trovarsi subito davanti la prossima richiesta.
+const RESPIRO: Duration = Duration::from_secs(5);
+/// Quanto si aspetta comunque l'output, anche se la conferma ha preso quasi tutto il tempo.
+const SECONDI_MINIMI: u64 = 5;
 
 pub type Futuro<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -34,6 +40,21 @@ pub struct FinestraApp {
     pub stato: String,
     /// L'utente ha dato il consenso alla lettura.
     pub leggibile: bool,
+    /// Cosa puo' scriverci un agente. Conta solo se e' leggibile.
+    pub invio: Invio,
+    /// Perche' adesso non ci si puo' scrivere, consenso a parte.
+    pub impedimento: Option<String>,
+    /// I tasti di un agente hanno lasciato qualcosa sulla riga: un comando vi si attaccherebbe.
+    pub riga_a_meta: bool,
+    pub schermo_intero: bool,
+}
+
+/// Un comando su cui decide l'utente.
+pub struct DaConfermare {
+    pub client: String,
+    pub azione: String,
+    /// Perche' sembra a rischio; manca se si conferma tutto.
+    pub motivo: Option<String>,
 }
 
 /// Cio' che serve dall'interfaccia. I consensi si chiedono a ogni richiesta: nulla resta in copia qui.
@@ -44,6 +65,13 @@ pub trait Interfaccia: Send + Sync + 'static {
     fn finestre(&self) -> Futuro<Vec<FinestraApp>>;
     /// Il testo gia' filtrato di una finestra; `None` se nel frattempo non si puo' piu' leggere.
     fn leggi(&self, chiave: String, domanda: Domanda) -> Futuro<Option<Testo>>;
+    /// Mostra il comando e aspetta l'utente.
+    fn conferma(&self, chiave: String, cosa: DaConfermare) -> Futuro<bool>;
+    /// Toglie la richiesta di conferma aperta: chi la aspettava non c'e' piu'.
+    fn chiudi_conferma(&self) -> Futuro<()>;
+    /// Scrive e aspetta fino a `secondi` che torni il prompt. Ricontrolla da se' consenso e blocco
+    /// subito prima di scrivere; l'errore e' per l'agente.
+    fn invia(&self, chiave: String, azione: Azione, secondi: u32) -> Futuro<Result<Testo, String>>;
     /// La finestra, o tutta l'app se `chiave` manca, e' bloccata con una password (R15).
     fn bloccata(&self, chiave: Option<&str>) -> bool;
 }
@@ -85,6 +113,13 @@ struct Dentro {
     /// Impronta del token per cui e' aperta la finestra di abbinamento.
     in_attesa: Option<String>,
     rifiuto: Option<Instant>,
+    /// Invii da annullare, per impronta del client e numero.
+    invii: HashMap<(String, String), watch::Sender<bool>>,
+    /// Finestre in cui un agente sta scrivendo.
+    occupate: HashSet<String>,
+    /// C'e' una conferma sullo schermo.
+    conferma: bool,
+    negato: Option<Instant>,
 }
 
 /// Il server di un'app aperta.
@@ -103,12 +138,25 @@ fn adesso() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
+/// Esegue alla fine, comunque vada.
+struct AllaFine<F: FnMut()>(F);
+impl<F: FnMut()> Drop for AllaFine<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
 fn rifiuta(testo: &str) -> Risposta {
     Risposta::Errore(testo.into())
 }
 
 const NON_COLLEGATA: &str = "Finestra non trovata o non collegata: guarda list_sessions. Il consenso lo dà l'utente \
 nell'app: tasto destro sulla scheda, «Collega agente AI (sola lettura)».";
+
+const BLOCCATA: &str = "La finestra è bloccata con una password: finché lo è non si legge e non ci si scrive.";
+
+const SOLA_LETTURA: &str = "Questa finestra è in sola lettura. A scriverci può autorizzarti solo l'utente, nell'app: \
+tasto destro sulla scheda, «Lascia scrivere l'agente AI...».";
 
 impl Server {
     /// `file` conserva scelte e abbinamenti; `cartella` e' quella che legge anche il ponte.
@@ -255,7 +303,20 @@ impl Server {
         let mut limitata = (&mut c).take(RICHIESTA_MASSIMA);
         tokio::time::timeout(ATTESA_APP, limitata.read_until(b'\n', &mut riga)).await??;
         let risposta = match serde_json::from_slice::<Richiesta>(&riga) {
-            Ok(r) if r.versione == VERSIONE => self.rispondi(r).await,
+            Ok(r) if r.versione == VERSIONE => {
+                let (annulla, annullata) = watch::channel(false);
+                let lavoro = self.rispondi(r, &annulla, annullata);
+                tokio::pin!(lavoro);
+                let mut uno = [0; 1];
+                tokio::select! {
+                    r = &mut lavoro => r,
+                    // Il ponte non manda altro: se si legge qualcosa e' la sua fine.
+                    _ = c.read(&mut uno) => {
+                        annulla.send_replace(true);
+                        lavoro.await
+                    }
+                }
+            }
             _ => rifiuta("Il ponte osf-mcp è di un'altra versione: riavvia il client MCP."),
         };
         let mut j = serde_json::to_vec(&risposta)?;
@@ -285,7 +346,12 @@ impl Server {
         }
     }
 
-    pub async fn rispondi(&self, r: Richiesta) -> Risposta {
+    async fn rispondi(
+        &self,
+        r: Richiesta,
+        annulla: &watch::Sender<bool>,
+        annullata: watch::Receiver<bool>,
+    ) -> Risposta {
         if self.interfaccia.bloccata(None) {
             return rifiuta("OpenSessionForge è bloccata: l'utente deve sbloccarla.");
         }
@@ -295,9 +361,36 @@ impl Server {
         {
             return rifiuta(e);
         }
-        let risposta = tokio::time::timeout(ATTESA_APP, self.esegui(&chi, r.chiedi))
-            .await
-            .unwrap_or_else(|_| rifiuta("OpenSessionForge non ha risposto in tempo: riprova."));
+        let risposta = match r.chiedi {
+            Domanda::Annulla { numero } => {
+                if let Some(a) = self.dentro().invii.get(&(chi, numero)) {
+                    a.send_replace(true);
+                }
+                return rifiuta("annullato");
+            }
+            Domanda::Invia {
+                finestra,
+                azione,
+                secondi,
+                numero,
+            } => {
+                let chiave = (chi.clone(), numero);
+                self.dentro().invii.insert(chiave.clone(), annulla.clone());
+                let _togli = AllaFine(|| {
+                    self.dentro().invii.remove(&chiave);
+                });
+                self.invia(&chi, &finestra, azione, secondi, annullata).await
+            }
+            altra => {
+                let attesa = match &altra {
+                    Domanda::Attendi { secondi, .. } => Duration::from_secs((*secondi).min(SECONDI_MASSIMI).into()),
+                    _ => Duration::ZERO,
+                };
+                tokio::time::timeout(attesa + ATTESA_APP, self.esegui(&chi, altra))
+                    .await
+                    .unwrap_or_else(|_| rifiuta("OpenSessionForge non ha risposto in tempo: riprova."))
+            }
+        };
         // Blocco e revoca valgono anche per cio' che e' gia' stato letto.
         if let Some(o) = self.ostacolo(&chi) {
             return o;
@@ -379,11 +472,15 @@ impl Server {
                         },
                         nome: f.nome,
                         sessione: f.sessione,
+                        invio: f.invio,
                     })
                     .collect();
                 return Risposta::Elenco { finestre, altre };
             }
-            Domanda::Schermo { finestra } | Domanda::Righe { finestra, .. } => finestra,
+            Domanda::Schermo { finestra } | Domanda::Righe { finestra, .. } | Domanda::Attendi { finestra, .. } => {
+                finestra
+            }
+            Domanda::Invia { .. } | Domanda::Annulla { .. } => return rifiuta("richiesta non valida"),
         };
         // Una finestra non collegata e una che non esiste danno la stessa risposta.
         let Some(f) = finestre
@@ -392,7 +489,6 @@ impl Server {
         else {
             return rifiuta(NON_COLLEGATA);
         };
-        const BLOCCATA: &str = "La finestra è bloccata con una password: finché lo è non si legge.";
         if self.interfaccia.bloccata(Some(&f.chiave)) {
             return rifiuta(BLOCCATA);
         }
@@ -401,6 +497,192 @@ impl Server {
             return rifiuta(BLOCCATA);
         }
         testo.map_or_else(|| rifiuta(NON_COLLEGATA), Risposta::Testo)
+    }
+
+    /// La finestra, se adesso ci si puo' scrivere.
+    async fn scrivibile(&self, chi: &str, id: &str) -> Result<FinestraApp, Risposta> {
+        let finestre = tokio::time::timeout(ATTESA_APP, self.interfaccia.finestre())
+            .await
+            .map_err(|_| rifiuta("OpenSessionForge non ha risposto in tempo: riprova."))?;
+        if let Some(o) = self.ostacolo(chi) {
+            return Err(o);
+        }
+        let f = finestre
+            .into_iter()
+            .find(|f| f.leggibile && self.id(&f.chiave) == id)
+            .ok_or_else(|| rifiuta(NON_COLLEGATA))?;
+        if self.interfaccia.bloccata(Some(&f.chiave)) {
+            return Err(rifiuta(BLOCCATA));
+        }
+        if f.invio == Invio::No {
+            return Err(rifiuta(SOLA_LETTURA));
+        }
+        match &f.impedimento {
+            Some(i) => Err(rifiuta(i)),
+            None => Ok(f),
+        }
+    }
+
+    async fn invia(
+        &self,
+        chi: &str,
+        id: &str,
+        azione: Azione,
+        secondi: u32,
+        mut annullata: watch::Receiver<bool>,
+    ) -> Risposta {
+        const ANNULLATO: &str = "Annullato: non è stato inviato nulla.";
+        let inizio = Instant::now();
+        if let Some(d) = azione.difetto() {
+            return rifiuta(d);
+        }
+        let f = match self.scrivibile(chi, id).await {
+            Ok(f) => f,
+            Err(r) => return r,
+        };
+        if f.riga_a_meta && !f.schermo_intero && matches!(azione, Azione::Comando(_)) {
+            return rifiuta(
+                "Sulla riga c'è già qualcosa lasciato dai tasti premuti prima: usa send_keys, ctrl_c per toglierlo o enter per eseguirlo.",
+            );
+        }
+        if !self.dentro().occupate.insert(f.chiave.clone()) {
+            return rifiuta("In questa finestra c'è già un invio in corso: aspetta che finisca.");
+        }
+        let _libera = AllaFine(|| {
+            self.dentro().occupate.remove(&f.chiave);
+        });
+        let client = self
+            .dentro()
+            .scelte
+            .abbinati
+            .iter()
+            .find(|a| a.impronta == chi)
+            .map(|a| a.nome.clone());
+        let evento = |esito: &str| Evento {
+            quando: adesso(),
+            client: client.clone().unwrap_or_default(),
+            finestra: f.nome.clone(),
+            sessione: f.sessione.clone(),
+            azione: azione.descrizione(),
+            esito: esito.into(),
+        };
+        let segna = |esito: &str| registro::aggiungi(&self.registro(), &evento(esito));
+
+        let motivo = rischio::motivo(&azione, f.schermo_intero);
+        let da_confermare = f.invio == Invio::Conferma || motivo.is_some();
+        if da_confermare {
+            let cosa = DaConfermare {
+                client: client.clone().unwrap_or_default(),
+                azione: azione.descrizione(),
+                motivo: motivo.map(str::to_owned),
+            };
+            if let Err((esito, testo)) = self.decide(&f.chiave, cosa, &mut annullata).await {
+                if !esito.is_empty() {
+                    let _ = segna(esito);
+                }
+                return rifiuta(testo);
+            }
+            // Mentre l'utente decideva puo' essere cambiato tutto.
+            match self.scrivibile(chi, id).await {
+                Ok(ora) if ora.schermo_intero == f.schermo_intero => {}
+                Ok(_) => {
+                    let _ = segna("non inviato: la finestra è cambiata");
+                    return rifiuta(
+                        "Non inviato: mentre l'utente confermava la finestra è cambiata. Rileggi lo schermo.",
+                    );
+                }
+                Err(r) => {
+                    let _ = segna("non inviato: la finestra non lo permetteva più");
+                    return r;
+                }
+            }
+        }
+        if *annullata.borrow() {
+            let _ = segna("annullato dal client");
+            return rifiuta(ANNULLATO);
+        }
+        // Prima si scrive nel registro: senza una traccia non parte nulla.
+        if segna(if da_confermare {
+            "confermato e inviato"
+        } else {
+            "inviato"
+        })
+        .is_err()
+        {
+            return rifiuta("Non inviato: il registro degli agenti non si può scrivere. Avvisa l'utente.");
+        }
+        let restano = TEMPO_TOTALE
+            .saturating_sub(inizio.elapsed().as_secs())
+            .max(SECONDI_MINIMI);
+        let secondi = u64::from(secondi.clamp(1, SECONDI_MASSIMI)).min(restano);
+        let invio = self.interfaccia.invia(f.chiave.clone(), azione.clone(), secondi as u32);
+        match tokio::time::timeout(Duration::from_secs(secondi) + ATTESA_APP, invio).await {
+            Ok(Ok(_)) if self.interfaccia.bloccata(Some(&f.chiave)) => rifiuta(BLOCCATA),
+            Ok(Ok(t)) => Risposta::Testo(t),
+            Ok(Err(e)) => {
+                let _ = segna(&format!("non riuscito: {e}"));
+                rifiuta(&e)
+            }
+            Err(_) => {
+                rifiuta("OpenSessionForge non ha risposto in tempo. Il comando può essere partito: leggi lo schermo.")
+            }
+        }
+    }
+
+    /// Il si' dell'utente. L'errore e' l'esito per il registro, vuoto se non c'e' stata una domanda, e
+    /// il testo per l'agente.
+    async fn decide(
+        &self,
+        chiave: &str,
+        cosa: DaConfermare,
+        annullata: &mut watch::Receiver<bool>,
+    ) -> Result<(), (&'static str, &'static str)> {
+        {
+            let mut d = self.dentro();
+            if d.negato.is_some_and(|q| q.elapsed() < RESPIRO) {
+                return Err(("", "L'utente ha appena rifiutato un comando: chiedigli come procedere."));
+            }
+            if d.conferma {
+                return Err(("", "L'utente sta già decidendo su un altro comando: riprova dopo."));
+            }
+            d.conferma = true;
+        }
+        let _libera = AllaFine(|| self.dentro().conferma = false);
+        let attesa = Duration::from_secs(ATTESA_ABBINAMENTO);
+        let risposta = tokio::select! {
+            r = tokio::time::timeout(attesa, self.interfaccia.conferma(chiave.to_owned(), cosa)) => Some(r.ok()),
+            () = async { let _ = annullata.wait_for(|a| *a).await; } => None,
+        };
+        let Some(risposta) = risposta else {
+            self.interfaccia.chiudi_conferma().await;
+            return Err(("annullato dal client", "Annullato: non è stato inviato nulla."));
+        };
+        match risposta {
+            Some(true) => Ok(()),
+            Some(false) => {
+                self.dentro().negato = Some(Instant::now());
+                Err((
+                    "non confermato",
+                    "L'utente non ha confermato: non è stato inviato nulla. Non riprovare per altre vie, chiedi a lui.",
+                ))
+            }
+            None => {
+                self.interfaccia.chiudi_conferma().await;
+                Err((
+                    "senza risposta",
+                    "Nessuna conferma entro il tempo: non è stato inviato nulla. Avvisa l'utente.",
+                ))
+            }
+        }
+    }
+
+    fn registro(&self) -> PathBuf {
+        self.file.with_file_name("registro-agenti.jsonl")
+    }
+
+    /// Cio' che gli agenti hanno scritto, dal piu' recente.
+    pub fn eventi(&self, massimo: usize) -> io::Result<Vec<Evento>> {
+        registro::ultimi(&self.registro(), massimo)
     }
 
     pub fn cartella(&self) -> &Path {

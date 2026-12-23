@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `copia_ponte`, `posto`, `server`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `VersoDart`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `abbina`, `bloccata`, `finestre`, `leggi`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `abbina`, `bloccata`, `chiudi_conferma`, `conferma`, `finestre`, `from`, `invia`, `leggi`
 
 /// Prepara il server; ascolta solo se l'utente l'aveva acceso. Scelte e abbinamenti stanno in
 /// `agenti.json` accanto all'archivio. `cartella` sostituisce quella del recapito nelle prove.
@@ -19,12 +19,18 @@ Future<void> avviaMcp({
   required FutureOr<bool> Function(String) abbina,
   required FutureOr<List<FinestraMcp>> Function() finestre,
   required FutureOr<TestoMcp?> Function(String, LetturaMcp) leggi,
+  required FutureOr<bool> Function(String, ConfermaMcp) conferma,
+  required FutureOr<void> Function() chiudiConferma,
+  required FutureOr<EsitoMcp> Function(String, ScritturaMcp) invia,
 }) => RustLib.instance.api.crateApiMcpAvviaMcp(
   archivio: archivio,
   cartella: cartella,
   abbina: abbina,
   finestre: finestre,
   leggi: leggi,
+  conferma: conferma,
+  chiudiConferma: chiudiConferma,
+  invia: invia,
 );
 
 StatoMcp statoMcp() => RustLib.instance.api.crateApiMcpStatoMcp();
@@ -42,6 +48,10 @@ void revocaMcp({required String id}) => RustLib.instance.api.crateApiMcpRevocaMc
 
 /// Spegne il server e toglie il consenso globale. Gli abbinamenti restano.
 void scollegaTuttoMcp() => RustLib.instance.api.crateApiMcpScollegaTuttoMcp();
+
+/// Cio' che gli agenti hanno scritto o chiesto di scrivere, dal piu' recente.
+Future<List<EventoMcp>> registroMcp({required int massimo}) =>
+    RustLib.instance.api.crateApiMcpRegistroMcp(massimo: massimo);
 
 /// Smette di ascoltare alla chiusura dell'app, senza cambiare le scelte.
 void fermaMcp() => RustLib.instance.api.crateApiMcpFermaMcp();
@@ -63,6 +73,22 @@ abstract class SegretiNascosti implements RustOpaqueInterface {
   static SegretiNascosti nuovo() => RustLib.instance.api.crateApiMcpSegretiNascostiNuovo();
 
   void visto({required String testo});
+}
+
+class AttesaMcp {
+  /// Senza, si aspetta il prompt.
+  final String? testo;
+  final int secondi;
+
+  const AttesaMcp({this.testo, required this.secondi});
+
+  @override
+  int get hashCode => testo.hashCode ^ secondi.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AttesaMcp && runtimeType == other.runtimeType && testo == other.testo && secondi == other.secondi;
 }
 
 class ClientMcp {
@@ -91,6 +117,82 @@ class ClientMcp {
           ultimo == other.ultimo;
 }
 
+/// Un comando su cui decide l'utente.
+class ConfermaMcp {
+  final String client;
+  final String azione;
+
+  /// Perche' sembra a rischio; manca se si conferma tutto.
+  final String? motivo;
+
+  const ConfermaMcp({required this.client, required this.azione, this.motivo});
+
+  @override
+  int get hashCode => client.hashCode ^ azione.hashCode ^ motivo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConfermaMcp &&
+          runtimeType == other.runtimeType &&
+          client == other.client &&
+          azione == other.azione &&
+          motivo == other.motivo;
+}
+
+/// Uno dei due.
+class EsitoMcp {
+  final TestoMcp? testo;
+
+  /// Per l'agente.
+  final String? errore;
+
+  const EsitoMcp({this.testo, this.errore});
+
+  @override
+  int get hashCode => testo.hashCode ^ errore.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EsitoMcp && runtimeType == other.runtimeType && testo == other.testo && errore == other.errore;
+}
+
+class EventoMcp {
+  /// Millisecondi dal 1970.
+  final PlatformInt64 quando;
+  final String client;
+  final String finestra;
+  final String sessione;
+  final String azione;
+  final String esito;
+
+  const EventoMcp({
+    required this.quando,
+    required this.client,
+    required this.finestra,
+    required this.sessione,
+    required this.azione,
+    required this.esito,
+  });
+
+  @override
+  int get hashCode =>
+      quando.hashCode ^ client.hashCode ^ finestra.hashCode ^ sessione.hashCode ^ azione.hashCode ^ esito.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EventoMcp &&
+          runtimeType == other.runtimeType &&
+          quando == other.quando &&
+          client == other.client &&
+          finestra == other.finestra &&
+          sessione == other.sessione &&
+          azione == other.azione &&
+          esito == other.esito;
+}
+
 /// Una finestra SSH aperta, collegata agli agenti o no.
 class FinestraMcp {
   final String chiave;
@@ -100,6 +202,14 @@ class FinestraMcp {
   final String sessione;
   final String stato;
   final bool leggibile;
+  final InvioMcp invio;
+
+  /// Perche' adesso non ci si puo' scrivere, consenso a parte.
+  final String? impedimento;
+
+  /// I tasti di un agente hanno lasciato qualcosa sulla riga: un comando vi si attaccherebbe.
+  final bool rigaAMeta;
+  final bool schermoIntero;
 
   const FinestraMcp({
     required this.chiave,
@@ -107,10 +217,23 @@ class FinestraMcp {
     required this.sessione,
     required this.stato,
     required this.leggibile,
+    required this.invio,
+    this.impedimento,
+    required this.rigaAMeta,
+    required this.schermoIntero,
   });
 
   @override
-  int get hashCode => chiave.hashCode ^ nome.hashCode ^ sessione.hashCode ^ stato.hashCode ^ leggibile.hashCode;
+  int get hashCode =>
+      chiave.hashCode ^
+      nome.hashCode ^
+      sessione.hashCode ^
+      stato.hashCode ^
+      leggibile.hashCode ^
+      invio.hashCode ^
+      impedimento.hashCode ^
+      rigaAMeta.hashCode ^
+      schermoIntero.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -121,7 +244,22 @@ class FinestraMcp {
           nome == other.nome &&
           sessione == other.sessione &&
           stato == other.stato &&
-          leggibile == other.leggibile;
+          leggibile == other.leggibile &&
+          invio == other.invio &&
+          impedimento == other.impedimento &&
+          rigaAMeta == other.rigaAMeta &&
+          schermoIntero == other.schermoIntero;
+}
+
+/// Cosa puo' scrivere un agente in una finestra.
+enum InvioMcp {
+  no,
+
+  /// L'utente conferma ogni volta.
+  conferma,
+
+  /// L'utente conferma solo cio' che sembra a rischio.
+  rischio,
 }
 
 /// Cosa leggere di una finestra.
@@ -133,10 +271,13 @@ class LetturaMcp {
   final String? da;
   final int massimo;
 
-  const LetturaMcp({required this.schermo, this.da, required this.massimo});
+  /// Prima di leggere.
+  final AttesaMcp? attesa;
+
+  const LetturaMcp({required this.schermo, this.da, required this.massimo, this.attesa});
 
   @override
-  int get hashCode => schermo.hashCode ^ da.hashCode ^ massimo.hashCode;
+  int get hashCode => schermo.hashCode ^ da.hashCode ^ massimo.hashCode ^ attesa.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -145,7 +286,8 @@ class LetturaMcp {
           runtimeType == other.runtimeType &&
           schermo == other.schermo &&
           da == other.da &&
-          massimo == other.massimo;
+          massimo == other.massimo &&
+          attesa == other.attesa;
 }
 
 /// Una riga dello schermo, larga quanto il terminale se la successiva la continua.
@@ -171,6 +313,30 @@ class RigaTesto {
           testo == other.testo &&
           continua == other.continua &&
           piena == other.piena;
+}
+
+/// Cio' che un agente scrive, gia' permesso e nel registro.
+class ScritturaMcp {
+  /// Con l'Invio finale, per un comando.
+  final String testo;
+
+  /// Un comando, di cui si aspetta la fine; altrimenti tasti.
+  final bool comando;
+  final int secondi;
+
+  const ScritturaMcp({required this.testo, required this.comando, required this.secondi});
+
+  @override
+  int get hashCode => testo.hashCode ^ comando.hashCode ^ secondi.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ScritturaMcp &&
+          runtimeType == other.runtimeType &&
+          testo == other.testo &&
+          comando == other.comando &&
+          secondi == other.secondi;
 }
 
 class StatoMcp {
@@ -210,6 +376,9 @@ class TestoMcp {
   final int altezza;
   final bool schermoIntero;
 
+  /// Tempo scaduto prima di cio' che si aspettava.
+  final bool inCorso;
+
   const TestoMcp({
     required this.nome,
     required this.stato,
@@ -220,6 +389,7 @@ class TestoMcp {
     required this.colonne,
     required this.altezza,
     required this.schermoIntero,
+    required this.inCorso,
   });
 
   @override
@@ -232,7 +402,8 @@ class TestoMcp {
       ripartito.hashCode ^
       colonne.hashCode ^
       altezza.hashCode ^
-      schermoIntero.hashCode;
+      schermoIntero.hashCode ^
+      inCorso.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -247,5 +418,6 @@ class TestoMcp {
           ripartito == other.ripartito &&
           colonne == other.colonne &&
           altezza == other.altezza &&
-          schermoIntero == other.schermoIntero;
+          schermoIntero == other.schermoIntero &&
+          inCorso == other.inCorso;
 }

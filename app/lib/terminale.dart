@@ -12,6 +12,7 @@ import 'package:osf_app/coda.dart';
 import 'package:osf_app/diretta.dart';
 import 'package:osf_app/incolla.dart';
 import 'package:osf_app/mcp.dart';
+import 'package:osf_app/mcp_invio.dart';
 import 'package:osf_app/mcp_testo.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
@@ -65,7 +66,14 @@ class ComandiTerminale extends ComandiRegistrazione {
   ({Terminale terminale, String utente})? Function(DatiConnessione d)? condivisibile;
 
   /// Schermo o scrollback per un agente AI (R17), senza segreti. I consensi li controlla chi chiama.
-  TestoMcp Function(LetturaMcp cosa, String nome)? leggi;
+  /// Con un'attesa risponde dopo; `valido` dice se nel frattempo si può ancora leggere.
+  Future<TestoMcp> Function(LetturaMcp cosa, String nome, bool Function() valido)? leggi;
+
+  /// Scrive per conto di un agente AI e aspetta il risultato. L'errore è per l'agente.
+  Future<EsitoMcp> Function(ScritturaMcp cosa, String nome, bool Function() valido)? scrivi;
+
+  /// Perché adesso un agente non può scrivere, e se i suoi tasti hanno lasciato qualcosa sulla riga.
+  ({String? impedimento, bool rigaAMeta, bool schermoIntero}) Function()? scrivibile;
 
   /// Come va la connessione, per l'elenco che vede l'agente.
   String Function()? stato;
@@ -181,6 +189,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   late final _segreti = SegretiNascosti.nuovo();
   late final _digitazione = Digitazione(terminal, NascostiRust(_segreti));
 
+  late final _invioAi = InvioAgente(terminal, controller: _selezione);
+
+  /// Manda al server ciò che scrive un agente, solo qui e senza passare per la digitazione dell'utente.
+  void Function(String)? _mandaAi;
+
   bool get _chiusa => widget.chiusa?.value ?? false;
 
   void _applicaBlocco() {
@@ -224,6 +237,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     } finally {
       _rispondeDaSolo = false;
     }
+    _invioAi.ricevuto(dati);
     try {
       _registrazione?.aggiungi(dati);
     } catch (e) {
@@ -236,6 +250,64 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   void _erroreRegistrazione(Object e) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Registrazione interrotta: $e')));
+  }
+
+  TestoMcp _leggiAi(LetturaMcp cosa, String nome, {bool inCorso = false}) =>
+      leggiPerAgente(terminal, _segreti, cosa, nome: nome, stato: _stato, inCorso: inCorso);
+
+  Future<TestoMcp> _aspettaAi(LetturaMcp cosa, String nome, bool Function() valido) async {
+    final attesa = cosa.attesa;
+    if (attesa == null) return _leggiAi(cosa, nome);
+    final da = cosa.da ?? segnoAttuale(terminal);
+    final testo = attesa.testo;
+    // Si cerca in ciò che l'agente può leggere: altrimenti potrebbe indovinare un segreto per tentativi.
+    final righe = LetturaMcp(schermo: false, da: da, massimo: 2000);
+    const schermo = LetturaMcp(schermo: true, massimo: 0);
+    final visto = await _invioAi.attendi(
+      Duration(seconds: attesa.secondi),
+      () => mounted && valido(),
+      compare: testo == null
+          ? null
+          : () => _leggiAi(terminal.isUsingAltBuffer ? schermo : righe, nome).righe.join('\n').contains(testo),
+    );
+    return _dopoAi(da, nome, inCorso: !visto, massimo: cosa.massimo);
+  }
+
+  /// Ciò che è arrivato dopo `da`, o lo schermo se un programma lo usa tutto.
+  TestoMcp _dopoAi(String da, String nome, {required bool inCorso, required int massimo}) => _leggiAi(
+    terminal.isUsingAltBuffer
+        ? const LetturaMcp(schermo: true, massimo: 0)
+        : LetturaMcp(schermo: false, da: da, massimo: massimo),
+    nome,
+    inCorso: inCorso,
+  );
+
+  ({String? impedimento, bool rigaAMeta, bool schermoIntero}) _scrivibileAi() => (
+    impedimento: _mandaAi == null
+        ? 'La sessione non è collegata al server.'
+        : passiInCorso(_passi)
+        ? 'Sono in corso i passi dopo il login: aspetta che finiscano.'
+        : !terminal.isUsingAltBuffer && _invioAi.riga == RigaAperta.utente
+        ? 'L\'utente ha una riga a metà in questa finestra: aspetta che la invii o la cancelli.'
+        : _invioAi.chiedeSegreto
+        ? 'Il server chiede una password o un codice: deve digitarlo l\'utente nell\'app.'
+        : null,
+    rigaAMeta: _invioAi.riga == RigaAperta.agente,
+    schermoIntero: terminal.isUsingAltBuffer,
+  );
+
+  Future<EsitoMcp> _scriviAi(ScritturaMcp cosa, String nome, bool Function() valido) async {
+    final manda = _mandaAi;
+    final ora = _scrivibileAi();
+    if (manda == null || ora.impedimento != null) return EsitoMcp(errore: ora.impedimento);
+    if (_chiusa || !valido()) return const EsitoMcp(errore: 'La finestra non permette più di scrivere.');
+    final da = segnoAttuale(terminal);
+    bool ancora() => mounted && valido();
+    final finito = cosa.comando
+        ? await _invioAi.comando(cosa.testo, manda, Duration(seconds: cosa.secondi), ancora)
+        : await _invioAi.tasti(cosa.testo, manda, ancora);
+    if (!ancora()) return const EsitoMcp(errore: 'Inviato, ma l\'utente ha scollegato la finestra.');
+    return EsitoMcp(testo: _dopoAi(da, nome, inCorso: !finito && _mandaAi != null, massimo: 400));
   }
 
   void _copia() {
@@ -334,7 +406,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..rieseguiPassi = _rieseguiPassi
       ..condivisibile = _condivisibile
       ..stato = (() => _stato)
-      ..leggi = ((cosa, nome) => leggiPerAgente(terminal, _segreti, cosa, nome: nome, stato: _stato))
+      ..leggi = _aspettaAi
+      ..scrivi = _scriviAi
+      ..scrivibile = _scrivibileAi
       ..riconnetti = _avviaDaAlbero
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) {
@@ -569,7 +643,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           _fermaRegistrazione();
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
+          _mandaAi = null;
           _digitazione.azzera();
+          _invioAi.azzera();
           terminal.onResize = null;
           _misura?.cancel();
           setState(() {
@@ -587,9 +663,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         if (!_rispondeDaSolo && !_chiusa) {
           haScritto = true;
           _digitazione.digitato(testo);
+          _invioAi.scritto(testo, agente: false);
         }
         // A scheda bloccata Rust scarta l'input dell'utente: qui non entra in coda, dove uscirebbe dopo lo sblocco.
         if (_rispondeDaSolo || !_chiusa) coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
+      };
+      _mandaAi = (testo) {
+        if (!_chiusa) coda.aggiungi((testo: testo, utente: true));
       };
       terminal.onResize = (c, r, _, _) {
         _registrazione?.estrattore.larghezza = c;
@@ -625,6 +705,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     _flusso?.cancel();
     _remoto?.chiudi();
     _focus.dispose();
+    _mandaAi = null;
+    _invioAi.chiudi();
     _selezione.dispose();
     super.dispose();
   }

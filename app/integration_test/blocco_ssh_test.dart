@@ -333,6 +333,104 @@ void main() {
     await attendi(() => !bloccataDue(), 'riaperta');
     await t.pumpAndSettle();
 
+    // Tasto destro sulla scheda: un tempo solo suo, che vince su quello della sessione.
+    Future<void> menuTempo(String scheda) async {
+      await t.tap(k('scheda:$scheda'), buttons: kSecondaryMouseButton);
+      await t.pumpAndSettle();
+      await t.tap(k('scheda-menu:tempo'));
+      await t.pumpAndSettle();
+    }
+
+    String riga(String chiave) =>
+        t.widget<Text>(find.descendant(of: k('tempo:$chiave'), matching: find.byType(Text)).first).data!;
+    Future<void> scegli(String chiave) async {
+      await t.tap(k('tempo:$chiave'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> riapri() async {
+      await t.pumpAndSettle();
+      await gruppo('sblocca-gruppo');
+      await t.enterText(k('sblocco:insieme'), 'principale-di-prova');
+      await t.tap(k('vault:conferma'));
+      await attendi(() => !bloccata() && !bloccataDue(), 'riaperte');
+      await t.pumpAndSettle();
+    }
+
+    await menuTempo('uno');
+    expect(riga('eredita'), 'Come la sessione: 5 minuti, da Lab');
+    expect(t.widget<MenuItemButton>(k('tempo:salva')).onPressed, isNull);
+    await scegli('eredita');
+    await menuTempo('due');
+    expect(riga('eredita'), 'Come la sessione: 1 minuto, della sessione');
+    await scegli('15');
+    await lavoraInUno();
+    await passano(2);
+    expect((bloccata(), bloccataDue()), (false, false), reason: 'la scheda vince sulla sessione');
+    await passano(4);
+    expect((bloccata(), bloccataDue()), (true, false), reason: 'e ha un cronometro suo');
+    // Da bloccata il tempo non si cambia.
+    await t.tap(k('scheda:uno'), buttons: kSecondaryMouseButton);
+    await t.pumpAndSettle();
+    expect(t.widget<PopupMenuItem<Object?>>(k('scheda-menu:tempo')).enabled, isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await riapri();
+
+    // Salvato sulla sessione è lo stesso valore di Proprietà.
+    String proprio() => t.widget<Text>(k('valore:Lab/due:$proprietaBlocco')).data!;
+    expect(proprio(), '1 minuto');
+    await menuTempo('due');
+    expect(riga('salva'), 'Salva sulla sessione: 15 minuti');
+    await scegli('salva');
+    expect(proprio(), '15 minuti');
+    await menuTempo('due');
+    expect(riga('eredita'), 'Come la sessione: 15 minuti, della sessione');
+    // «Mai» sulla scheda la lascia aperta qualunque sia il tempo della sessione.
+    await scegli('0');
+    await passano(20);
+    expect((bloccata(), bloccataDue()), (true, false));
+    await riapri();
+    await menuTempo('due');
+    await scegli('eredita');
+
+    // Senza un tempo di sessione o cartella vale quello di Opzioni, con un cronometro in comune.
+    for (final dove in ['Lab/due', 'Lab']) {
+      await t.tap(k('nodo:$dove'));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+      await t.pumpAndSettle();
+      await t.tap(k('modifica:$proprietaBlocco'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Eredita'));
+      await t.pumpAndSettle();
+      await t.tap(k('applica'));
+      await t.pumpAndSettle();
+    }
+    await passano(60);
+    expect((bloccata(), bloccataDue()), (false, false), reason: 'di serie mai');
+    await menu(['Strumenti', 'Opzioni...']);
+    await t.tap(k('opzioni:scheda:sicurezza'));
+    await t.pumpAndSettle();
+    await t.tap(k('opzione:sessioni-dopo'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Dopo 5 minuti').last);
+    await t.pumpAndSettle();
+    await t.tap(k('opzioni:salva'));
+    await t.pumpAndSettle();
+    expect(File('${tmp.path}${sep}dati${sep}ui.json').readAsStringSync(), contains('"sessioniDopo":5'));
+    await passano(4);
+    expect((bloccata(), bloccataDue()), (false, false), reason: 'il tempo nuovo si conta da adesso');
+    await menuTempo('due');
+    expect(riga('eredita'), 'Come la sessione: 5 minuti, da Opzioni');
+    await scegli('eredita');
+    await lavoraInUno();
+    await passano(4);
+    expect((bloccata(), bloccataDue()), (false, false));
+    await passano(2);
+    expect((bloccata(), bloccataDue()), (true, true), reason: 'insieme, col tempo di Opzioni');
+    await riapri();
+
     // Un'area intera, bloccata mentre se ne guarda un'altra: le sue sessioni restano vive ma non ricevono.
     Future<void> tocca(String chiave, {int pulsante = kPrimaryButton}) async {
       await t.tap(k(chiave), buttons: pulsante);

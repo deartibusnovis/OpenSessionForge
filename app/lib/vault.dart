@@ -573,7 +573,18 @@ Future<bool> chiediAltriHost(
     ) ==
     UsoVault.usa;
 
-/// Elenco dei segreti salvati (mai i valori), con eliminazione.
+/// Il cestino di una riga toglie tutto cio' che il vault ha per quel profilo o sessione.
+String _cosaElimina(VoceVault v, List<VoceVault> voci) {
+  final sue = voci.where((x) => x.ambito == v.ambito && x.id == v.id);
+  if (!sue.any((x) => x.esterno != null)) return 'Elimina i segreti di questa voce';
+  final conPassphrase = sue.any((x) => x.passphrase);
+  return [
+    'Toglie collegamento e host approvati${conPassphrase ? ', e la passphrase della chiave' : ''}.',
+    'La voce in Dashlane resta.',
+  ].join('\n');
+}
+
+/// Elenco dei segreti salvati (mai i valori) e dei collegamenti a Dashlane, con eliminazione.
 Future<void> mostraVoci(BuildContext context, String? archivio) async {
   if (await chiediSblocco(context, archivio) != UsoVault.usa || !context.mounted) return;
   String? errore;
@@ -595,7 +606,7 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
           altezza: 420,
           larghezzaMin: 380,
           altezzaMin: 260,
-          titolo: const Text('Segreti salvati'),
+          titolo: const Text('Segreti e collegamenti'),
           contenuto: Column(
             children: [
               if (errore case final e?) _nota(e, key: const Key('vault:errore'), colore: Osf.errore),
@@ -626,7 +637,7 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
               Expanded(
                 child: voci.isEmpty
                     ? const Center(
-                        child: Text('Nessun segreto salvato', style: TextStyle(color: Osf.tenue)),
+                        child: Text('Nessun segreto o collegamento', style: TextStyle(color: Osf.tenue)),
                       )
                     : ListView(
                         children: [
@@ -643,7 +654,7 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
                                     if (v.passphrase)
                                       'passphrase della chiave'
                                     else if (v.esterno case final titolo?)
-                                      'password da Dashlane, voce «$titolo»'
+                                      'collegamento alla voce «$titolo», la password resta in Dashlane'
                                     else
                                       'password',
                                     if (!v.passphrase) '${v.approvati.length} host approvati',
@@ -653,7 +664,7 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
                               ),
                               trailing: IconButton(
                                 key: Key('vault-elimina:${v.nome}'),
-                                tooltip: 'Elimina i segreti di questa voce',
+                                tooltip: _cosaElimina(v, voci),
                                 icon: const Icon(Icons.delete_outline, size: 18),
                                 onPressed: () => aggiorna(() {
                                   try {

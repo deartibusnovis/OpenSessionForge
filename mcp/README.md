@@ -1,7 +1,7 @@
 # osf-mcp · sessioni per agenti AI (R17)
 
-Un client [MCP](https://modelcontextprotocol.io/specification) sullo stesso PC legge le finestre SSH aperte in OpenSessionForge,
-solo quelle che l'utente collega. Sola lettura: non esistono strumenti per scrivere, aprire o chiudere.
+Un client [MCP](https://modelcontextprotocol.io/specification) sullo stesso PC usa le finestre SSH aperte in OpenSessionForge,
+solo quelle che l'utente collega. Scrive solo dove l'utente lo permette; non apre e non chiude sessioni.
 
 ```
 client MCP ──stdio── osf-mcp ──named pipe / socket Unix── app
@@ -10,6 +10,7 @@ client MCP ──stdio── osf-mcp ──named pipe / socket Unix── app
 - `src/ponte.rs` e il binario `osf-mcp`: il server stdio che il client avvia. Una connessione all'app per ogni chiamata.
 - `src/app.rs`, `src/canale.rs` (feature `app`): la parte dentro l'app, con abbinamenti, ascolto e controlli.
 - `src/nascosti.rs`: toglie i segreti dal testo.
+- `src/rischio.rs`: i comandi da confermare sempre. `src/registro.rs`: cosa hanno scritto gli agenti.
 
 ## Collegare un client
 
@@ -29,8 +30,27 @@ Alla prima richiesta l'app chiede conferma. Poi si collega una finestra dal tast
 | `read_screen` | `window_id` | Ciò che si vede adesso, anche con un programma a tutto schermo |
 | `read_scrollback` | `window_id`, `cursor`, `max_lines` (1-2000, 200 se manca) | Senza cursore le ultime righe, con `start` dalla più vecchia, con un cursore ricevuto il seguito |
 
+| `run_command` | `window_id`, `command` (una riga), `timeout_seconds` (1-50, 20 se manca) | L'output, quando torna il prompt; `still_running` se non è tornato |
+| `send_keys` | `window_id`, `keys` (nomi come `ctrl_c`, `q`, `up`) | Ciò che è cambiato |
+| `wait_for` | `window_id`, `text` o niente per il prompt, `cursor`, `timeout_seconds` | Ciò che è arrivato |
+
 La prima riga letta può ripetere l'ultima di prima: è quella del cursore, che intanto può essere cresciuta. Cambiando la larghezza
 del terminale il cursore scade: la risposta lo dice e riparte dalle ultime righe.
+
+## Quando può scrivere
+
+L'utente lo permette scheda per scheda e sceglie se confermare tutto o solo ciò che sembra a rischio. In entrambi i casi:
+
+- il comando sta su una riga, senza caratteri di controllo o invisibili: ciò che si conferma è ciò che parte;
+- non parte con la scheda o l'app bloccata, con una riga lasciata a metà, durante i passi dopo il login o se il server chiede un
+  segreto;
+- un invio per finestra e una conferma alla volta. Un rifiuto ferma le altre richieste di conferma per 5 secondi;
+- dopo la conferma si ricontrolla tutto, poi si scrive nel registro, poi si invia. Senza registro non parte nulla;
+- se il client annulla o si chiude, la richiesta sullo schermo sparisce.
+
+Sono a rischio cancellazioni e copie, riavvii, dischi, servizi, pacchetti, permessi, firewall, scritture su file, script e
+interpreti, configurazione di apparati, modifiche a database, cronologia (`!!`), risposte come `yes`, Invio da solo, e tutto ciò
+che va a un programma a schermo intero. L'elenco è in `src/rischio.rs`, con i casi di prova.
 
 ## Cosa non arriva all'agente
 
@@ -44,14 +64,18 @@ L'elenco vale per la scheda finché è aperta, passa alle sue copie e contiene s
 
 ## Limiti
 
+- L'elenco dei comandi a rischio aiuta contro gli sbagli, non contro chi vuole aggirarlo: un alias, uno script dal nome innocuo o
+  un comando dentro un programma interattivo passano. Dove conta, conferma ogni comando.
+- Il ritorno del prompt è una stima: se un programma stampa qualcosa di identico la risposta può arrivare prima della fine.
+- Il registro contiene i comandi in chiaro, con ciò che l'agente ci ha messo.
 - Segreti sotto i 4 caratteri, o trasformati (base64, URL, maiuscole), non si riconoscono.
 - Chiavi, token e password stampati da un comando, che l'app non ha mai visto, arrivano com'è.
 - Una password scritta dove si vede, per esempio al posto di un comando, è testo qualunque, salvo che l'app la conoscesse già.
 - Su una linea con più di un secondo di ritardo un comando può sembrare digitato senza eco: verrà nascosto pur non essendo un segreto.
-- Un programma che gira con lo stesso utente può leggere il token di un client abbinato. Il canale protegge dagli altri utenti e dalla rete.
+- Un programma che gira con lo stesso utente può leggere il token di un client abbinato e agire al suo posto. Il canale protegge dagli altri utenti e dalla rete.
 - Il nome del client lo dichiara il client.
-- L'output dei server è un dato non fidato: un host può scriverci istruzioni per l'agente. Con la sola lettura l'agente non può
-  usarle contro le sessioni, ma le legge.
+- L'output dei server è un dato non fidato: un host può scriverci istruzioni per l'agente. Con l'invio permesso, la conferma di
+  ogni comando è la difesa.
 
 ## Prove
 

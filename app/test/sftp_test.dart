@@ -48,4 +48,10 @@ void main() {
     expect(esitoCopia(evento(copiati: 2, annullata: true)), 'Copia annullata · Copiati 2 file');
     expect(esitoCopia(evento(interrotta: true, errori: 1)), startsWith('Connessione caduta'));
   });
+
+  test('esito di un\'eliminazione', () {
+    expect(esitoEliminazione(evento(copiati: 1)), 'Eliminato 1 elemento');
+    expect(esitoEliminazione(evento(copiati: 3, errori: 2)), 'Eliminati 3 elementi · 2 non eliminati');
+    expect(esitoEliminazione(evento(annullata: true)), 'Eliminazione fermata · Nessun elemento eliminato');
+  });
 }

@@ -24,7 +24,7 @@ Legenda priorità: M (must), S (should), C (could), X (esclusa per ora). Lacuna:
 | Agent forwarding | CONNECTION:SSH (AgentForwarding) | S | C | C | da verificare | R03 |
 | Tunnel (port forwarding) | CONNECTION:SSH (FwdReqCount) | S | C | C | da verificare | |
 | X11 | CONNECTION:SSH (ForwardX11, Display) | M | C | C | da verificare | nuovo, vedi nota 2 |
-| Trasferimenti (Zmodem, SFTP) | TRANSFER, CONNECTION:FTP | S | S | S | SFTP su Windows dalla 0.1.29, senza rinomina, eliminazione e ripresa; Zmodem da verificare | R08 |
+| Trasferimenti (Zmodem, SFTP) | TRANSFER, CONNECTION:FTP | S | S | S | SFTP su Windows dalla 0.1.29, con rinomina ed eliminazione dalla 0.1.46; manca la ripresa; Zmodem da verificare | R08 |
 | Logging | LOGGING | S | C | C | da verificare | |
 | Keepalive / riconnessione | CONNECTION:KEEPALIVE, CONNECTION (AutoReconnect*) | S | S | S | da verificare | R02 timeout |
 | Jump host | CONNECTION:PROXY (Proxy) | C | C | C | da verificare | nota 3 |
