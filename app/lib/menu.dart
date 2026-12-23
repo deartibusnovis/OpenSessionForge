@@ -11,7 +11,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.48';
+const versioneApp = '0.1.50';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -400,7 +400,7 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Ctrl+Maiusc+Alt+frecce', 'Sposta il divisore del riquadro'),
           ('Ctrl+Maiusc+F11', 'Schermo intero di tutta l\'app, e uscita'),
           ('Ctrl+Maiusc+Invio', 'Schermo intero della sessione, e uscita'),
-          ('Ctrl+Maiusc+B', 'Mostra o nascondi l\'albero'),
+          ('Ctrl+Maiusc+B', 'Apri o chiudi Sessioni'),
           ('Ctrl+Maiusc+P', 'Profili di autenticazione'),
         ])
           Padding(

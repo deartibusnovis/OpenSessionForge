@@ -556,8 +556,13 @@ Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensiona
 Tema scuro del mockup della finestra principale, fisso in `lib/tema.dart` (palette, font Inter per
 l'interfaccia e JetBrains Mono per terminale e valori, licenza SIL OFL in `assets/fonts/`). Tre pannelli:
 albero a sinistra, schede delle sessioni al centro, proprietà a destra con l'origine di ogni valore
-(locale, da cartella, predefinito). I pannelli laterali si nascondono dalla barra in alto (Albero, Proprietà) o con le doppie frecce,
-si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
+(locale, da cartella, predefinito). I pannelli si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
+
+Dalla 0.1.50 i pannelli si aprono e si chiudono dalle linguette sui bordi (`lib/linguette.dart`), come in Xshell: Sessioni
+e, in basso, Dettagli a sinistra; Proprietà a destra. La puntina in cima a Sessioni e a Proprietà li fissa accanto alle
+sessioni. Un pannello non fissato si apre sopra le sessioni, che non cambiano misura, e si richiude quando si apre una
+sessione, con un clic fuori o con Esc; al riavvio è chiuso. Dettagli è alto quanto le sue righe, fino al 40% della
+finestra, e con Sessioni chiuso si apre da solo nello stesso punto.
 Colori e misure sono fissi.
 
 Dalla 0.1.44 Opzioni è divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti

@@ -1,3 +1,11 @@
+## 0.1.50 · 2026-12-23
+
+- Linguette sui bordi della finestra, come in Xshell: Sessioni a sinistra, Proprietà a destra. Prendono il posto dei pulsanti Albero e Proprietà in alto.
+- La puntina in cima al pannello lo fissa: resta aperto accanto alle sessioni, come prima. Senza puntina si apre sopra le sessioni, che non cambiano misura, e si richiude quando apri una sessione, con un clic fuori o con Esc.
+- I dettagli sotto l'elenco hanno la loro linguetta, Dettagli, in basso a sinistra. Il riquadro è alto quanto le informazioni che mostra e non si ridimensiona più in altezza. Si apre anche da solo, con Sessioni chiuso.
+- Nel menu Visualizza le voci Albero e Riepilogo ora si chiamano Sessioni e Dettagli. Ctrl+Maiusc+B apre e chiude Sessioni.
+- Dopo l'aggiornamento i pannelli che avevi aperti sono già fissati.
+
 ## 0.1.48 · 2026-12-23
 
 - Terminale SSH: Maiusc+Ins incolla e Ctrl+Ins copia la selezione. L'incolla è lo stesso di Ctrl+V: chiede conferma se il testo ha più righe e non parte se la sessione è bloccata.
