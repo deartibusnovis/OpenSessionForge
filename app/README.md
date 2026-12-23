@@ -109,7 +109,17 @@ Profili, chiavi, impronte dell'host e password del vault sono quelli di SSH: per
 - A scheda bloccata non parte nulla di nuovo; una copia già avviata finisce. Chiudere la scheda durante una copia chiede
   conferma.
 
-Una copia alla volta per scheda. Non ancora: rinomina, eliminazione, nuova cartella, trascinamento, ripresa, SCP. Il motore è
+Dalla 0.1.46 il tasto destro sui file del server ha Rinomina (F2), Copia (Ctrl+C), Incolla (Ctrl+V) ed Elimina (Canc). Sul
+PC ci sono solo Copia e Incolla.
+
+- Incolla copia nella cartella aperta nel pannello, con le stesse regole sui file già presenti. Dal server al server i byte
+  passano dal PC, perché SFTP non copia da solo. Nella stessa cartella la copia si chiama «nota (2).txt»; permessi e
+  accessi di file e cartelle copiati non si allargano.
+- Rinomina non sostituisce e non sposta: un nome già preso o con una «/» resta nella finestra, con il motivo.
+- Elimina elenca prima tutto il contenuto e lo dice nella conferma, dove Invio vale «Annulla». Si toglie solo ciò che era in
+  elenco: una cartella in cui nel frattempo è arrivato altro resta. I collegamenti non si seguono. Non c'è un cestino.
+
+Una copia o un'eliminazione alla volta per scheda. Non ancora: nuova cartella, trascinamento, ripresa, SCP. Il motore è
 in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 
 ## Profili di autenticazione

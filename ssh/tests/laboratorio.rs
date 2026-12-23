@@ -763,8 +763,17 @@ async fn sftp_copie_conflitti_e_interruzioni() {
     tokio::time::timeout(attesa, f.finita()).await.unwrap();
     chiedi(&mut shell, "echo viva-$((6*7))\n", "viva-42").await;
 
-    // Caduta a meta': lo si sa subito e il file di prima resta.
-    let f = s.apri_sftp(attesa).await.unwrap();
+    // Caduta a meta': lo si sa subito e il file di prima resta. sshd libera il posto di un canale chiuso
+    // solo quando finisce il suo processo: con MaxSessions=2 puo' servire un secondo tentativo.
+    let mut f = s.apri_sftp(attesa).await;
+    for _ in 0..20 {
+        if f.is_ok() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        f = s.apri_sftp(attesa).await;
+    }
+    let f = f.unwrap();
     let piano = f
         .prepara_carico(std::slice::from_ref(&grande), &qui, &mai)
         .await
@@ -780,6 +789,149 @@ async fn sftp_copie_conflitti_e_interruzioni() {
     assert!(e.interrotta && e.copiati == 0, "{e:?}");
     assert_eq!(leggi("grande.bin"), "vecchio");
     tokio::time::timeout(attesa, f.finita()).await.unwrap();
+    fs::remove_dir_all(&remota).unwrap();
+}
+
+#[tokio::test]
+async fn sftp_rinomina_duplica_ed_elimina() {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
+    use tokio_util::sync::CancellationToken;
+
+    if !attivo() {
+        eprintln!("saltato: impostare OSF_SSH_LAB=1");
+        return;
+    }
+    let _turno = TURNO.lock().await;
+    let lab = Lab::prepara();
+    let (_server, porta) = lab.sshd(
+        "/usr/sbin/sshd",
+        &[
+            "PasswordAuthentication=yes",
+            "AuthenticationMethods=password",
+            "Subsystem=sftp internal-sftp",
+        ],
+    );
+    let p = profilo(vec![Fattore::Password(Segreto::new(lab.password.clone()))]);
+    let s = connetti(&lab.destinazione(porta), &p, &mut nessuna_risposta())
+        .await
+        .unwrap();
+    let f = s.apri_sftp(Duration::from_secs(10)).await.unwrap();
+    let mai = CancellationToken::new();
+    let casa = PathBuf::from(std::ffi::OsStr::from_bytes(&f.assoluto(b".").await.unwrap()));
+    let id = fs::metadata(&casa).unwrap();
+    let remota = casa.join(format!("osf-{}", casuale()));
+    let di_lab = |p: &Path| std::os::unix::fs::lchown(p, Some(id.uid()), Some(id.gid())).unwrap();
+    let r = |n: &str| [remota.as_os_str().as_bytes(), b"/", n.as_bytes()].concat();
+    let scrivi = |n: &str, testo: &str| {
+        fs::write(remota.join(n), testo).unwrap();
+        di_lab(&remota.join(n));
+    };
+    let cartella = |n: &str| {
+        fs::create_dir(remota.join(n)).unwrap();
+        di_lab(&remota.join(n));
+    };
+    cartella("");
+    cartella("orig");
+    cartella("orig/privata");
+    cartella("altra");
+    scrivi("orig/script.sh", "#!/bin/sh");
+    scrivi("orig/privata/chiave", "riservato");
+    let modo = |n: &str, m: u32| fs::set_permissions(remota.join(n), fs::Permissions::from_mode(m)).unwrap();
+    modo("orig/script.sh", 0o750);
+    modo("orig/privata", 0o700);
+    modo("orig/privata/chiave", 0o600);
+    let permessi = |n: &str| fs::metadata(remota.join(n)).unwrap().mode() & 0o7777;
+    let leggi = |n: &str| fs::read_to_string(remota.join(n)).unwrap();
+
+    // Nella stessa cartella la copia prende un altro nome; i permessi non si allargano.
+    let piano = f.prepara_duplicato(&[r("orig")], &r(""), &mai).await.unwrap();
+    let e = f.esegui(&piano, &[], &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.errori.len()), (2, 0), "{e:?}");
+    assert_eq!(leggi("orig (2)/privata/chiave"), "riservato");
+    assert_eq!(permessi("orig (2)/privata"), 0o700);
+    assert_eq!(permessi("orig (2)/privata/chiave"), 0o600);
+    assert_eq!(permessi("orig (2)/script.sh"), 0o750);
+    // Dentro se stessa, anche passando da un collegamento, girerebbe senza fine.
+    symlink("orig/privata", remota.join("scorciatoia")).unwrap();
+    for dove in ["orig", "orig/privata", "scorciatoia"] {
+        let piano = f.prepara_duplicato(&[r("orig")], &r(dove), &mai).await.unwrap();
+        assert_eq!((piano.file.len(), piano.esclusi.len()), (0, 1), "{dove}");
+    }
+    // Altrove, su un file che c'e' gia'.
+    scrivi("nota.txt", "nuova");
+    scrivi("altra/nota.txt", "vecchia");
+    let piano = f.prepara_duplicato(&[r("nota.txt")], &r("altra"), &mai).await.unwrap();
+    assert_eq!(piano.conflitti().count(), 1);
+    assert_eq!(f.esegui(&piano, &[], &mai, &mut |_| {}).await.saltati, 1);
+    assert_eq!(leggi("altra/nota.txt"), "vecchia");
+    let e = f
+        .esegui(&piano, &[osf_ssh::sftp::Azione::Sovrascrivi], &mai, &mut |_| {})
+        .await;
+    assert_eq!(e.copiati, 1, "{e:?}");
+    assert_eq!(
+        (leggi("altra/nota.txt"), leggi("nota.txt")),
+        ("nuova".into(), "nuova".into())
+    );
+
+    // Rinominare non sostituisce e non sposta.
+    f.rinomina(&r("nota.txt"), "perché.txt").await.unwrap();
+    assert_eq!(leggi("perché.txt"), "nuova");
+    f.rinomina(&r("altra"), "altra2").await.unwrap();
+    scrivi("a.txt", "a");
+    for nome in ["perché.txt", "altra2", "", ".", "..", "../fuori", "x/y"] {
+        assert!(f.rinomina(&r("a.txt"), nome).await.is_err(), "{nome}");
+    }
+    assert_eq!((leggi("a.txt"), leggi("perché.txt")), ("a".into(), "nuova".into()));
+
+    // Eliminando una cartella i collegamenti si tolgono, cio' a cui portano resta.
+    let salva = lab.dir.join("salva");
+    fs::create_dir(&salva).unwrap();
+    fs::write(salva.join("resta.txt"), "resto").unwrap();
+    chown(&salva, Some(id.uid()), Some(id.gid())).unwrap();
+    for n in ["orig/fuori", "legame"] {
+        symlink(&salva, remota.join(n)).unwrap();
+    }
+    for i in 0..100 {
+        scrivi(&format!("orig/privata/{i}"), "");
+    }
+    let piano = f.prepara_elimina(&[r("orig"), r("legame")], &mai).await.unwrap();
+    assert_eq!((piano.file(), piano.cartelle(), piano.illeggibili()), (104, 2, 0));
+    assert!(remota.join("orig/script.sh").exists(), "preparare non toglie nulla");
+    let mut ultimo = Default::default();
+    let e = f.elimina(piano, &mai, &mut |a| ultimo = a).await;
+    assert_eq!((e.copiati, e.errori.len(), e.annullata), (106, 0, false), "{e:?}");
+    assert_eq!((ultimo.file, ultimo.file_totali), (106, 106));
+    assert!(!remota.join("orig").exists() && !remota.join("legame").is_symlink());
+    assert_eq!(fs::read_to_string(salva.join("resta.txt")).unwrap(), "resto");
+
+    // Arrivato dopo il piano: resta, con la sua cartella e il motivo.
+    let piano = f.prepara_elimina(&[r("orig (2)")], &mai).await.unwrap();
+    scrivi("orig (2)/privata/nuovo", "appena arrivato");
+    let e = f.elimina(piano, &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.errori.len()), (2, 2), "{e:?}");
+    assert_eq!(leggi("orig (2)/privata/nuovo"), "appena arrivato");
+    // Di root: lo dice, e annullata prima di partire non toglie nulla del resto.
+    fs::create_dir(remota.join("di-root")).unwrap();
+    fs::write(remota.join("di-root/x"), "x").unwrap();
+    let piano = f.prepara_elimina(&[r("di-root")], &mai).await.unwrap();
+    let e = f.elimina(piano, &mai, &mut |_| {}).await;
+    assert_eq!((e.copiati, e.errori[0].1.as_str()), (0, "permesso negato"), "{e:?}");
+    assert!(remota.join("di-root/x").exists());
+    cartella("tante");
+    for i in 0..500 {
+        scrivi(&format!("tante/{i}"), "");
+    }
+    let piano = f.prepara_elimina(&[r("tante")], &mai).await.unwrap();
+    let annulla = CancellationToken::new();
+    // Fermata appena partita: il gruppo gia' chiesto al server finisce, il conto resta giusto.
+    let e = f.elimina(piano, &annulla, &mut |_| annulla.cancel()).await;
+    assert!(e.annullata && e.copiati > 0 && e.copiati < 500, "{e:?}");
+    assert_eq!(
+        fs::read_dir(remota.join("tante")).unwrap().count() as u64,
+        500 - e.copiati
+    );
+    s.chiudi().await;
     fs::remove_dir_all(&remota).unwrap();
 }
 

@@ -164,10 +164,67 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.backspace);
     await finche(() => c('Server:nota.txt'), 'cartella superiore');
 
+    // Tasto destro sui file del server.
+    Future<void> menu(String chiave, String azione) async {
+      await t.tap(k(chiave), buttons: kSecondaryMouseButton);
+      await calma();
+      await t.tap(k('sftp-menu:$azione'));
+      await calma();
+    }
+
+    // Rinomina: un nome gia' preso resta nella finestra con il motivo.
+    await menu('Server:nota.txt', 'rinomina');
+    await t.enterText(k('rinomina:nome'), 'cartella');
+    await t.tap(k('rinomina:conferma'));
+    await finche(() => c('rinomina:errore'), 'nome preso');
+    await t.enterText(k('rinomina:nome'), 'appunti.txt');
+    await t.tap(k('rinomina:conferma'));
+    await finche(() => c('Server:appunti.txt'), 'rinominato');
+    expect(File('${server.path}/appunti.txt').readAsStringSync(), 'dal PC, nuovo');
+    expect(File('${server.path}/nota.txt').existsSync(), isFalse);
+
+    // Copia e incolla: nella stessa cartella con un altro nome, poi in un'altra, poi sul PC.
+    await menu('Server:appunti.txt', 'copia');
+    await menu('Server:appunti.txt', 'incolla');
+    await finche(() => c('Server:appunti (2).txt') && c('sftp:esito'), 'duplicato');
+    await vai('Server', '${server.path}/cartella');
+    await menu('Server:log.txt', 'incolla');
+    await finche(() => c('Server:appunti.txt') && c('sftp:esito'), 'incollato in un\'altra cartella');
+    expect(File('${server.path}/cartella/appunti.txt').readAsStringSync(), 'dal PC, nuovo');
+    await menu('PC:log.txt', 'incolla');
+    await finche(() => c('PC:appunti.txt') && c('sftp:esito'), 'incollato sul PC');
+    expect(File('${pc.path}/appunti.txt').readAsStringSync(), 'dal PC, nuovo');
+    // Sul PC non si rinomina e non si elimina.
+    await t.tap(k('PC:log.txt'), buttons: kSecondaryMouseButton);
+    await calma();
+    expect(c('sftp-menu:copia'), isTrue);
+    expect(c('sftp-menu:elimina') || c('sftp-menu:rinomina'), isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await calma();
+
+    // Elimina: Canc e Invio non bastano, serve il pulsante.
+    await vai('Server', server.path);
+    await t.tap(k('Server:cartella'));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await finche(() => c('elimina:conferma'), 'conferma');
+    expect(t.widget<Text>(k('elimina:quanto')).data, 'In tutto 3 file e 2 cartelle, compreso il contenuto.');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await finche(() => !c('elimina:conferma'), 'annullata');
+    await calma();
+    expect(Directory('${server.path}/cartella').existsSync(), isTrue);
+    await menu('Server:cartella', 'elimina');
+    await finche(() => c('elimina:conferma'), 'conferma');
+    await t.tap(k('elimina:conferma'));
+    await finche(() => c('sftp:esito') && !c('Server:cartella'), 'eliminata');
+    expect(esito(), 'Eliminati 5 elementi');
+    expect(Directory('${server.path}/cartella').existsSync(), isFalse);
+    expect(File('${server.path}/appunti.txt').existsSync(), isTrue);
+
     // Una cartella che non c'e': il motivo, e si resta dov'eravamo.
     await vai('Server', '${server.path}/manca');
     await finche(() => c('Server:errore'), 'errore');
-    expect(c('Server:nota.txt'), isTrue);
+    expect(c('Server:appunti.txt'), isTrue);
 
     // Annullata a meta': sul server non resta niente, nemmeno il file provvisorio.
     final grande = File('${pc.path}/grande.bin').openSync(mode: FileMode.write)..truncateSync(3 << 30);
@@ -189,8 +246,8 @@ void main() {
     await finche(() => c('sftp:esito'), 'annullata');
     expect(esito(), contains('Copia annullata'));
     expect(server.listSync().map((f) => f.uri.pathSegments.lastWhere((s) => s.isNotEmpty)).toSet(), {
-      'nota.txt',
-      'cartella',
+      'appunti.txt',
+      'appunti (2).txt',
     });
 
     // Bloccata: il contenuto non si vede e da qui non parte nulla.
@@ -203,7 +260,7 @@ void main() {
     await t.tap(k('vault:conferma'));
     await finche(() => c('bloccata:uno · SFTP'), 'scheda bloccata');
     await calma();
-    expect(k('Server:nota.txt').hitTestable(), findsNothing);
+    expect(k('Server:appunti.txt').hitTestable(), findsNothing);
     expect(k('PC:copia').hitTestable(), findsNothing);
 
     // Una sessione di tipo SFTP dall'albero, con il suo accesso; la connessione caduta si vede.
