@@ -7,23 +7,27 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adesso`, `nato`, `protocollo_noto`, `torna_indietro`
+// These functions are ignored because they are not marked as `pub`: `adesso`, `nato`, `protocollo_noto`, `riporta`, `tolte`, `torna_indietro`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Annullo`
 
-/// Una cartella o una sessione eliminata, con cio' che conteneva.
-class VoceCestino {
+/// Una cartella o una sessione archiviata o eliminata, con cio' che conteneva.
+class VoceTolta {
   final String id;
+  final String nome;
+
+  /// Dove tornerebbe. Segue la cartella d'origine se intanto ha cambiato nome.
   final String percorso;
   final bool cartella;
 
-  /// Sessioni che tornerebbero ripristinandola.
-  final int sessioni;
+  /// Percorsi delle sessioni che tornerebbero ripristinandola.
+  final List<String> sessioni;
 
   /// Secondi dal 1970.
   final PlatformInt64 quando;
 
-  const VoceCestino({
+  const VoceTolta({
     required this.id,
+    required this.nome,
     required this.percorso,
     required this.cartella,
     required this.sessioni,
@@ -31,14 +35,16 @@ class VoceCestino {
   });
 
   @override
-  int get hashCode => id.hashCode ^ percorso.hashCode ^ cartella.hashCode ^ sessioni.hashCode ^ quando.hashCode;
+  int get hashCode =>
+      id.hashCode ^ nome.hashCode ^ percorso.hashCode ^ cartella.hashCode ^ sessioni.hashCode ^ quando.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is VoceCestino &&
+      other is VoceTolta &&
           runtimeType == other.runtimeType &&
           id == other.id &&
+          nome == other.nome &&
           percorso == other.percorso &&
           cartella == other.cartella &&
           sessioni == other.sessioni &&

@@ -8,6 +8,7 @@ use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::albero::{
     host_completo, Portata, Variazione, AI_SOLA_LETTURA, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
 };
+use osf_core::cestino::Luogo;
 use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
@@ -43,16 +44,18 @@ pub struct ConfrontoImport {
     pub nuove: Vec<String>,
     pub presenti: u32,
     pub assenti: Vec<String>,
-    /// Ancora nella cartella letta, ma eliminate nell'app.
-    pub eliminate: Vec<SessioneEliminata>,
+    /// Ancora nella cartella letta, ma archiviate o eliminate nell'app.
+    pub messe_via: Vec<SessioneMessaVia>,
     /// Nulla in comune: forse e' la cartella sbagliata.
     pub estranea: bool,
 }
 
-pub struct SessioneEliminata {
+/// Una sessione archiviata o eliminata nell'app. Tornerebbe com'era nell'app se e' archiviata o nel
+/// cestino, altrimenti come in Xshell.
+pub struct SessioneMessaVia {
     pub id: String,
     pub percorso: String,
-    /// Ancora nel cestino: tornerebbe com'era nell'app, altrimenti come in Xshell.
+    pub archiviata: bool,
     pub nel_cestino: bool,
 }
 
@@ -417,27 +420,28 @@ impl Archivio {
             presenti: c.presenti as u32,
             assenti: c.assenti,
             estranea: c.estranea,
-            eliminate: c
-                .eliminate
+            messe_via: c
+                .messe_via
                 .into_iter()
-                .map(|e| SessioneEliminata {
+                .map(|e| SessioneMessaVia {
                     id: e.id,
                     percorso: e.percorso,
-                    nel_cestino: e.nel_cestino,
+                    archiviata: e.luogo == Some(Luogo::Archiviati),
+                    nel_cestino: e.luogo == Some(Luogo::Cestino),
                 })
                 .collect(),
         })
     }
 
     /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
-    /// prende rapporto e cartella. Delle sessioni eliminate tornano quelle in `riprendi`. Non salva.
+    /// prende rapporto e cartella. Delle sessioni archiviate o eliminate tornano quelle in `riprendi`. Non salva.
     #[frb(sync)]
     pub fn unisci(&self, letto: &Archivio, riprendi: Vec<String>) -> Result<Archivio> {
         let albero = unione::unisci(&self.albero, &letto.albero, &riprendi)?;
         Ok(letto.con_albero(albero))
     }
 
-    /// `letto` al posto di questo archivio, di cui resta nel cestino solo cio' che `letto` non ha.
+    /// `letto` al posto di questo archivio, di cui restano archiviati e cestino solo per cio' che `letto` non ha.
     /// Non salva.
     #[frb(sync)]
     pub fn sostituisci(&self, letto: &Archivio) -> Archivio {
@@ -792,11 +796,19 @@ impl Archivio {
         Ok(righe)
     }
 
-    /// Elimina un profilo non usato da nessuna sessione.
+    /// Elimina un profilo non usato da nessuna sessione, nemmeno archiviata.
     #[frb(sync)]
     pub fn elimina_profilo(&self, archivio: Option<String>, nome: String) -> Result<()> {
         if let Some(n) = profili::nomi_usati(&self.albero).get(&nome) {
             bail!("il profilo {nome} e' usato da {n} sessioni: assegnane un altro prima di eliminarlo");
+        }
+        let suo = Impostazione::Fissa(Valore::Testo(nome.clone()));
+        let mut archiviati = self.albero.fuori_in(Luogo::Archiviati);
+        if let Some(t) = archiviati.find(|t| *t.nodo.impostazione(Proprieta::Profilo) == suo) {
+            bail!(
+                "il profilo {nome} serve a {}, che è in archivio: ripristinala o eliminala prima",
+                t.percorso
+            );
         }
         let file = file_profili(archivio)?;
         let mut p = Profili::carica(&file).map_err(|e| anyhow!("{e}"))?;

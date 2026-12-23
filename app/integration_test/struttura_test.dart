@@ -1,4 +1,4 @@
-// Creare, duplicare, rinominare, spostare, eliminare e ripristinare dall'albero. Nessun server.
+// Creare, duplicare, rinominare, spostare, archiviare, eliminare e ripristinare dall'albero. Nessun server.
 // Esecuzione dalla cartella app/: flutter test integration_test/struttura_test.dart -d linux (o windows).
 
 import 'dart:convert';
@@ -188,6 +188,51 @@ void main() {
     await tocca(t, 'cestino:chiudi');
     expect(salvate(), prima);
     expect(k('nodo:$a'), findsOneWidget, reason: 'le cartelle erano aperte');
+  });
+
+  testWidgets('una cartella archiviata si annulla, si cerca, si ripristina e passa nel Cestino', (t) async {
+    await apri(t);
+    final prima = salvate();
+    await tocca(t, 'nodo:$a');
+    await t.tap(k('apri:$a'));
+    await t.pump(const Duration(milliseconds: 500));
+
+    await destro(t, linux, 'archivia');
+    expect(k('nodo:$linux'), findsNothing);
+    expect(k('scheda:host-a'), findsOneWidget);
+    expect((jsonDecode(File(archivio).readAsStringSync()) as Map)['versione'], 11);
+    await t.tap(find.widgetWithText(SnackBarAction, 'Annulla'));
+    await attendi(t);
+    expect(salvate(), prima);
+
+    // La cartella d'origine cambia nome, e l'archiviata la segue.
+    await destro(t, linux, 'archivia');
+    await destro(t, 'Azienda', 'rinomina');
+    await scrivi(t, 'nome', 'Ditta');
+    await tocca(t, 'struttura:conferma');
+    await tocca(t, 'menu:Schede');
+    await tocca(t, 'menu:archivio');
+    expect(k('archivio:Ditta/Linux'), findsOneWidget);
+    await t.enterText(k('archivio:cerca'), 'non esiste');
+    await t.pump();
+    expect(find.text('Nessuna voce corrisponde'), findsOneWidget);
+    await t.enterText(k('archivio:cerca'), 'HOST-A');
+    await t.pump();
+    expect(find.textContaining('contiene $a'), findsOneWidget);
+    await tocca(t, 'ripristina:Ditta/Linux');
+    expect(testo(t, 'archivio:nota'), 'Ripristinata: Ditta/Linux');
+    await tocca(t, 'archivio:chiudi');
+    expect(salvate(), contains('Ditta/Linux/Produzione/host-a'));
+
+    await destro(t, 'Ditta/Linux', 'archivia');
+    await tocca(t, 'menu:Schede');
+    await tocca(t, 'menu:archivio');
+    await tocca(t, 'elimina:Ditta/Linux');
+    await tocca(t, 'elimina-archiviata:si');
+    expect(find.text("L'archivio è vuoto"), findsOneWidget);
+    await tocca(t, 'archivio:chiudi');
+    await file(t, 'cestino');
+    expect(k('cestino:Ditta/Linux'), findsOneWidget);
   });
 
   testWidgets('svuotare chiede il vault e il reimport elenca le eliminate', (t) async {

@@ -51,24 +51,30 @@ con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell no
 
 La versione dell'app è nel titolo della finestra e in Aiuto › Informazioni, raggiungibile anche a schermo intero.
 
-## Creare, spostare ed eliminare (0.1.31)
+## Creare, spostare, archiviare ed eliminare
 
-Tasto destro su una sessione: nuova sessione nella stessa cartella, duplica, rinomina, sposta, elimina. Su una cartella:
-nuova sessione, nuova cartella, rinomina, elimina. Nello spazio vuoto sotto l'elenco: nuova cartella e Cestino. In File ci
+Tasto destro su una sessione: nuova sessione nella stessa cartella, duplica, rinomina, sposta, archivia, elimina. Su una
+cartella: nuova sessione, nuova cartella, rinomina, archivia, elimina. Nello spazio vuoto sotto l'elenco: nuova cartella e Cestino. In File ci
 sono «Nuova sessione», «Nuova cartella» e «Cestino». «Annulla» vale anche per queste operazioni, tranne lo svuotamento.
 
 - Una sessione sta sempre in una cartella. La porta proposta è quella della cartella, ma mai la porta standard di un altro
   protocollo: la 22 di una cartella non finisce su una sessione RDP. Vale anche spostando.
 - «Duplica» copia tutto tranne i segreti: password e risposte salvate appartengono all'originale.
 - «Sposta in» vale per le sessioni e mostra prima quali valori ereditati cambiano.
+- «Archivia» (dalla 0.1.47) toglie dall'elenco ciò che non serve ora ma si vuole tenere, con tutto il contenuto se è una
+  cartella. Non chiede conferma: «Annulla» resta per qualche secondo. Le password restano nel vault e una scheda aperta
+  resta collegata. Un profilo usato da una voce archiviata non si elimina.
+- Schede › Archivio elenca le voci archiviate, con ricerca anche tra le sessioni di una cartella. «Ripristina» riporta
+  nella cartella d'origine, anche se ha cambiato nome, e la ricrea se manca. «Elimina» sposta nel Cestino.
 - «Elimina» manda nel Cestino, con tutto il contenuto se è una cartella. «Ripristina» riporta al posto di prima, ricreando
   le cartelle che mancano; se il nome è stato ripreso aggiunge «(2)». Una scheda aperta resta collegata.
 - «Svuota» cancella per sempre, con le password e le risposte del vault che erano solo di quelle sessioni. Con il vault
   chiuso chiede di aprirlo, altrimenti non svuota. Restano le copie dell'archivio fatte prima, che non hanno segreti.
-- Reimportando con «unisci», le sessioni eliminate si elencano a parte e tornano solo se spuntate: dal Cestino com'erano
-  nell'app, altrimenti come in Xshell. Con «sostituisci» tornano tutte quelle che la cartella contiene.
+- Reimportando con «unisci», le sessioni archiviate o eliminate si elencano a parte e tornano solo se spuntate:
+  dall'archivio o dal Cestino com'erano nell'app, altrimenti come in Xshell. Con «sostituisci» tornano tutte quelle che la cartella contiene.
 - Con qualcosa nel Cestino, o dopo averlo svuotato di sessioni importate, l'archivio passa alla versione 9, che le app
-  precedenti non leggono.
+  precedenti non leggono. Con una voce archiviata passa alla 11.
+- «Esporta per Dashlane» lascia fuori le sessioni archiviate e quelle nel Cestino.
 
 ## Aprire le sessioni
 

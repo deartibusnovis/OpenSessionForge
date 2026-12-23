@@ -113,12 +113,18 @@ abstract class Archivio implements RustOpaqueInterface {
     required String portata,
   });
 
+  /// Mette da parte una sessione, o una cartella con tutto il contenuto. Le password restano nel vault.
+  void archivia({required String id});
+
+  /// Le voci archiviate, dalla piu' recente.
+  List<VoceTolta> archiviate();
+
   /// Carica l'archivio locale; `None` se non esiste ancora.
   static Archivio? caricaLocale({String? percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);
 
   /// Le eliminazioni che si possono annullare, dalla piu' recente.
-  List<VoceCestino> cestino();
+  List<VoceTolta> cestino();
 
   /// Cosa cambierebbe nell'archivio importando `letto`.
   ConfrontoImport confronta({required Archivio letto});
@@ -157,7 +163,10 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Mette nel cestino una sessione, o una cartella con tutto il contenuto.
   void elimina({required String id});
 
-  /// Elimina un profilo non usato da nessuna sessione.
+  /// Sposta nel cestino cio' che era archiviato.
+  void eliminaArchiviata({required String id});
+
+  /// Elimina un profilo non usato da nessuna sessione, nemmeno archiviata.
   void eliminaProfilo({String? archivio, required String nome});
 
   /// Importa in sola lettura una cartella `Sessions` di Xshell 8.
@@ -199,6 +208,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// il nome era stato ripreso.
   String ripristina({required String id});
 
+  /// Come [`Archivio::ripristina`], per una voce archiviata.
+  String ripristinaArchiviata({required String id});
+
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
   String salvaLocale({String? percorso});
 
@@ -218,7 +230,7 @@ abstract class Archivio implements RustOpaqueInterface {
 
   String sorgente();
 
-  /// `letto` al posto di questo archivio, di cui resta nel cestino solo cio' che `letto` non ha.
+  /// `letto` al posto di questo archivio, di cui restano archiviati e cestino solo per cio' che `letto` non ha.
   /// Non salva.
   Archivio sostituisci({required Archivio letto});
 
@@ -229,7 +241,7 @@ abstract class Archivio implements RustOpaqueInterface {
   void svuotaCestino({String? archivio});
 
   /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
-  /// prende rapporto e cartella. Delle sessioni eliminate tornano quelle in `riprendi`. Non salva.
+  /// prende rapporto e cartella. Delle sessioni archiviate o eliminate tornano quelle in `riprendi`. Non salva.
   Archivio unisci({required Archivio letto, required List<String> riprendi});
 
   /// Nodi in ordine di percorso, con le proprieta' risolte.
@@ -261,8 +273,8 @@ class ConfrontoImport {
   final int presenti;
   final List<String> assenti;
 
-  /// Ancora nella cartella letta, ma eliminate nell'app.
-  final List<SessioneEliminata> eliminate;
+  /// Ancora nella cartella letta, ma archiviate o eliminate nell'app.
+  final List<SessioneMessaVia> messeVia;
 
   /// Nulla in comune: forse e' la cartella sbagliata.
   final bool estranea;
@@ -271,12 +283,12 @@ class ConfrontoImport {
     required this.nuove,
     required this.presenti,
     required this.assenti,
-    required this.eliminate,
+    required this.messeVia,
     required this.estranea,
   });
 
   @override
-  int get hashCode => nuove.hashCode ^ presenti.hashCode ^ assenti.hashCode ^ eliminate.hashCode ^ estranea.hashCode;
+  int get hashCode => nuove.hashCode ^ presenti.hashCode ^ assenti.hashCode ^ messeVia.hashCode ^ estranea.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -286,7 +298,7 @@ class ConfrontoImport {
           nuove == other.nuove &&
           presenti == other.presenti &&
           assenti == other.assenti &&
-          eliminate == other.eliminate &&
+          messeVia == other.messeVia &&
           estranea == other.estranea;
 }
 
@@ -505,25 +517,32 @@ class ProfiloAuth {
           manca == other.manca;
 }
 
-class SessioneEliminata {
+/// Una sessione archiviata o eliminata nell'app. Tornerebbe com'era nell'app se e' archiviata o nel
+/// cestino, altrimenti come in Xshell.
+class SessioneMessaVia {
   final String id;
   final String percorso;
-
-  /// Ancora nel cestino: tornerebbe com'era nell'app, altrimenti come in Xshell.
+  final bool archiviata;
   final bool nelCestino;
 
-  const SessioneEliminata({required this.id, required this.percorso, required this.nelCestino});
+  const SessioneMessaVia({
+    required this.id,
+    required this.percorso,
+    required this.archiviata,
+    required this.nelCestino,
+  });
 
   @override
-  int get hashCode => id.hashCode ^ percorso.hashCode ^ nelCestino.hashCode;
+  int get hashCode => id.hashCode ^ percorso.hashCode ^ archiviata.hashCode ^ nelCestino.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is SessioneEliminata &&
+      other is SessioneMessaVia &&
           runtimeType == other.runtimeType &&
           id == other.id &&
           percorso == other.percorso &&
+          archiviata == other.archiviata &&
           nelCestino == other.nelCestino;
 }
 
