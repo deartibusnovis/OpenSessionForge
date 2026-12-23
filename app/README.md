@@ -158,7 +158,8 @@ connessione, SSH o SFTP. In RDP non si usa.
 - Con il vault bloccato la password principale viene chiesta alla prima connessione che ha bisogno di un segreto;
   «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
-  connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
+  connessioni aperte restano. In Strumenti › Vault: elenco di segreti e collegamenti, e cambio della password
+  principale.
 - «Chiudi il vault dopo l'ultimo uso» (0.1.27), in Opzioni: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
   chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
   non scorre, perché leggono le risposte al loro turno. Di serie è spento.
@@ -193,7 +194,9 @@ password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, re
   risponde, la connessione si ferma.
 - Se `dcli` manca, Dashlane è bloccato o il server rifiuta la password, si apre la finestra con il motivo: si scrive la
   password a mano per quella volta, oppure «Aggiorna da Dashlane e riprova».
-- Per scollegare: Strumenti › Vault › Segreti salvati, oppure una password nuova con «Ricorda nel vault».
+- Per scollegare: Strumenti › Vault › «Segreti e collegamenti», oppure una password nuova con «Ricorda nel vault». Il
+  cestino toglie collegamento e host approvati, e la passphrase della chiave se il profilo ne ha una nel vault. La voce
+  in Dashlane resta.
 - Riepilogo e Proprietà mostrano da dove arriva la password (0.1.32). Guardarlo non conta come uso del vault, quindi non
   ne rimanda la chiusura; a vault chiuso l'origine non si può sapere.
 - `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.

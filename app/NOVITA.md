@@ -1,3 +1,8 @@
+## 0.1.43 · 2026-12-23
+
+- «Segreti salvati» ora si chiama «Segreti e collegamenti». Per le password lette da Dashlane la riga dice che la password resta lì: nel vault ci sono solo il collegamento alla voce e gli host approvati.
+- Il suggerimento sul cestino dice cosa sparisce: con Dashlane il collegamento e gli host approvati, non la voce.
+
 ## 0.1.40 · 2026-12-23
 
 - Una sessione scollegata si vede subito: scheda, barra del titolo, bordo e contenuto del terminale diventano grigi, e sulla scheda compare una catena spezzata. Vale anche se la connessione è caduta mentre era bloccata. Il testo resta leggibile e si può copiare; i colori tornano quando la sessione è di nuovo collegata.
