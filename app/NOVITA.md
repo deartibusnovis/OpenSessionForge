@@ -5,6 +5,7 @@
 - Una finestra collegata mostra «AI collegata»: un clic e la lettura finisce. «Scollega tutto» spegne l'accesso.
 - L'agente non riceve le password con cui entri, le risposte dei passi dopo il login e ciò che digiti dove il server non lo mostra. Le finestre bloccate non si leggono. Il resto dello schermo arriva com'è: prima di collegare una finestra guarda cosa c'è nello scrollback.
 - Se usi «accesso AI» su una cartella o una sessione, l'archivio passa a un formato che le versioni precedenti non aprono.
+- Corretto: accendendo «Accetta agenti AI» la finestra restava bassa e tagliava il comando da copiare.
 - Corretto: dopo `clear`, cambiare la larghezza del terminale poteva far ricomparire righe vecchie al posto di quelle nuove.
 
 ## 0.1.34 · 2026-12-22

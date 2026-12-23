@@ -101,6 +101,17 @@ class _FinestraRidimensionabileState extends State<FinestraRidimensionabile> {
     _dim = salvata ?? Size(widget.larghezza, widget.altezza);
   }
 
+  /// Se il contenuto cresce a finestra aperta (Agenti AI quando si accende) la finestra lo segue.
+  /// Non si restringe mai da sola e la nuova altezza non si memorizza: quella la sceglie chi trascina.
+  @override
+  void didUpdateWidget(FinestraRidimensionabile vecchia) {
+    super.didUpdateWidget(vecchia);
+    if (widget.altezza <= vecchia.altezza || _dim.height >= widget.altezza) return;
+    _dim = Size(_dim.width, widget.altezza);
+    final maxY = ((MediaQuery.of(context).size.height - _dim.height) / 2).clamp(0.0, double.infinity);
+    _spostamento = Offset(_spostamento.dx, _spostamento.dy.clamp(-maxY, maxY));
+  }
+
   void _ridimensiona(
     Offset delta, {
     required bool destra,
