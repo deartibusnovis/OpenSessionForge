@@ -1,3 +1,9 @@
+## 0.1.53 · 2026-12-23
+
+- Una sessione si sposta trascinandola su un'altra cartella dell'elenco. La cartella d'arrivo si evidenzia; se è chiusa e ti fermi un attimo sopra, si apre. Vicino ai bordi l'elenco scorre, ed Esc lascia tutto com'era.
+- Se profilo, porta o altri valori ereditati cambiano con la cartella nuova, prima vedi cosa cambia e confermi. Altrimenti si sposta subito, e per qualche secondo «Annulla» la riporta.
+- Se nella cartella c'è già una sessione con quel nome, non si sposta e l'app lo dice. «Sposta in...» resta nel tasto destro.
+
 ## 0.1.52 · 2026-12-23
 
 - Corretto: dopo un aggiornamento Claude Desktop o Claude Code potevano ripartire con il componente vecchio di OpenSessionForge, senza le funzioni nuove. Ora si rinnova a ogni avvio dell'app con gli agenti accesi, anche se qualche programma tiene ancora aperti quelli di prima. Il programma AI va comunque chiuso e riaperto.

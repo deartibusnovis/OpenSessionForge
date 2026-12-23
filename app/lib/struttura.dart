@@ -274,17 +274,31 @@ class _FinestraSessioneState extends State<_FinestraSessione> {
   );
 }
 
-/// Sceglie la cartella in cui spostare una sessione, mostrando cosa cambia prima di confermare.
+/// Sceglie la cartella in cui spostare una sessione, mostrando cosa cambia prima di confermare. Parte da
+/// `iniziale`, se c'e'.
 Future<void> chiediSpostamento(
   BuildContext context, {
   required Archivio archivio,
   required VoceAlbero voce,
   required List<VoceAlbero> cartelle,
   required String? Function(String cartella) esegui,
+  String? iniziale,
 }) {
   String? scelta;
   String? errore;
   var variazioni = const <String>[];
+  void scegli(String? c) {
+    scelta = c;
+    errore = null;
+    variazioni = const [];
+    try {
+      variazioni = c == null ? const [] : archivio.anteprimaSpostamento(id: voce.id, cartella: c);
+    } catch (e) {
+      errore = testoErrore(e);
+    }
+  }
+
+  scegli(iniziale);
   return showDialog<void>(
     context: context,
     builder: (ctx) => StatefulBuilder(
@@ -299,21 +313,7 @@ Future<void> chiediSpostamento(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 6),
-            _sceltaCartella(
-              cartelle,
-              scelta,
-              (c) => aggiorna(() {
-                scelta = c;
-                errore = null;
-                variazioni = const [];
-                try {
-                  variazioni = c == null ? const [] : archivio.anteprimaSpostamento(id: voce.id, cartella: c);
-                } catch (e) {
-                  errore = testoErrore(e);
-                }
-              }),
-              etichetta: 'Nella cartella',
-            ),
+            _sceltaCartella(cartelle, scelta, (c) => aggiorna(() => scegli(c)), etichetta: 'Nella cartella'),
             _testoErrore(errore),
             const SizedBox(height: 12),
             if (scelta != null && errore == null)
