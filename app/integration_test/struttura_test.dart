@@ -1,10 +1,11 @@
-// Creare, duplicare, rinominare, spostare, archiviare, eliminare e ripristinare dall'albero. Nessun server.
+// Creare, duplicare, rinominare, spostare (anche trascinando), archiviare, eliminare e ripristinare dall'albero. Nessun server.
 // Esecuzione dalla cartella app/: flutter test integration_test/struttura_test.dart -d linux (o windows).
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,12 +81,16 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Future<void> apri(WidgetTester t, {bool lab = true}) async {
+  Future<void> apri(WidgetTester t, {bool lab = true, void Function(Archivio a)? prepara}) async {
     // Su Windows la finestra di prova e' bassa.
     t.view.physicalSize = const Size(1280, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    if (lab) Archivio.importa(percorso: percorsoLab).salvaLocale(percorso: archivio);
+    if (lab) {
+      final dati = Archivio.importa(percorso: percorsoLab);
+      prepara?.call(dati);
+      dati.salvaLocale(percorso: archivio);
+    }
     await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
     if (lab) {
@@ -156,6 +161,97 @@ void main() {
     expect(k('nodo:Azienda/Windows/copia'), findsOneWidget);
     await tocca(t, 'annulla-modifica');
     expect(salvate(), contains('$cartella/copia'));
+  });
+
+  testWidgets('una sessione si trascina in un\'altra cartella', (t) async {
+    await apri(t);
+    Offset centro(String nodo) => t.getCenter(k('nodo:$nodo'));
+    Future<TestGesture> prendi(String nodo) async {
+      final g = await t.startGesture(centro(nodo), kind: PointerDeviceKind.mouse);
+      await g.moveBy(const Offset(0, 5));
+      await t.pump();
+      expect(k('trascina:etichetta'), findsNothing, reason: 'un clic poco fermo non trascina');
+      await g.moveBy(const Offset(0, 10));
+      await t.pump();
+      expect(k('trascina:etichetta'), findsOneWidget);
+      return g;
+    }
+
+    // Esc lascia tutto com'era.
+    final prima = salvate();
+    var g = await prendi(a);
+    await g.moveTo(centro('Azienda/Rete'));
+    await t.pump();
+    expect(testo(t, 'trascina:etichetta'), 'host-a → Rete');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(k('trascina:etichetta'), findsNothing);
+    await g.up();
+    await attendi(t);
+    expect(salvate(), prima);
+
+    // Nessun valore cambia: si sposta subito, e «Annulla» la riporta.
+    g = await prendi(a);
+    await g.moveTo(centro(linux));
+    await t.pump();
+    await g.up();
+    await attendi(t);
+    expect(salvate(), contains('$linux/host-a'));
+    expect(k('struttura:conferma'), findsNothing);
+    await t.tap(find.widgetWithText(SnackBarAction, 'Annulla'));
+    await attendi(t);
+    expect(salvate(), prima);
+
+    // Una cartella chiusa si apre fermandosi sopra; lasciare nella propria cartella non fa nulla.
+    expect(k('nodo:Azienda/Rete/host-a'), findsNothing);
+    g = await prendi(a);
+    await g.moveTo(centro('Azienda/Rete'));
+    await t.pump(const Duration(milliseconds: 800));
+    await t.pump();
+    expect(k('nodo:Azienda/Rete/host-a'), findsOneWidget);
+    await g.moveTo(centro(cartella));
+    await t.pump();
+    expect(testo(t, 'trascina:etichetta'), 'host-a');
+    await g.up();
+    await attendi(t);
+    expect(salvate(), prima);
+
+    // In Rete c'e' gia' un host-a.
+    g = await prendi(a);
+    await g.moveTo(centro('Azienda/Rete/host-a'));
+    await t.pump();
+    expect(testo(t, 'trascina:etichetta'), 'host-a → Rete');
+    await g.up();
+    await attendi(t);
+    expect(find.textContaining('non spostata'), findsOneWidget);
+    expect(salvate(), prima);
+  });
+
+  testWidgets('trascinando dove cambia il profilo si conferma', (t) async {
+    await apri(
+      t,
+      prepara: (x) =>
+          x.applica(percorso: 'Azienda/Windows', proprieta: 'profilo', valore: 'Altro', portata: 'cartella'),
+    );
+    final prima = salvate();
+    Future<void> trascina() async {
+      final g = await t.startGesture(t.getCenter(k('nodo:$a')), kind: PointerDeviceKind.mouse);
+      await g.moveBy(const Offset(0, 12));
+      await g.moveTo(t.getCenter(k('nodo:Azienda/Windows')));
+      await t.pump();
+      await g.up();
+      await attendi(t);
+    }
+
+    await trascina();
+    expect(k('struttura:cambia'), findsOneWidget);
+    expect(find.textContaining('→ Altro'), findsOneWidget);
+    await t.tap(find.text('Annulla').last);
+    await t.pumpAndSettle();
+    expect(salvate(), prima);
+    await trascina();
+    await tocca(t, 'struttura:conferma');
+    expect(salvate(), contains('Azienda/Windows/host-a'));
   });
 
   testWidgets('una cartella eliminata va nel Cestino e torna, la scheda resta aperta', (t) async {

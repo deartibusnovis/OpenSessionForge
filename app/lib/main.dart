@@ -49,6 +49,7 @@ import 'package:osf_app/sessione.dart';
 import 'package:osf_app/sftp.dart';
 import 'package:osf_app/struttura.dart';
 import 'package:osf_app/tema.dart';
+import 'package:osf_app/trascina.dart';
 import 'package:osf_app/terminale.dart';
 import 'package:osf_app/vault.dart';
 import 'package:osf_app/vista.dart';
@@ -260,6 +261,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   double _larghezzaAlbero = 300;
 
   final _scorriAlbero = ScrollController();
+  final _trascina = ControlloTrascina();
 
   /// Riepilogo sotto l'albero (linguetta «Dettagli»).
   bool _mostraRiepilogo = true;
@@ -1044,7 +1046,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     ),
   );
 
-  Future<void> _spostaSessione(Archivio a, VoceAlbero v) {
+  Future<void> _spostaSessione(Archivio a, VoceAlbero v, {String? iniziale}) {
     final ora = _cartellaDi(v)?.id;
     return chiediSpostamento(
       context,
@@ -1054,11 +1056,36 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         for (final c in _cartelle)
           if (c.id != ora) c,
       ],
-      esegui: (cartella) => _creaVoce((a) {
-        a.spostaSessione(id: v.id, cartella: cartella);
-        return v.id;
-      }),
+      iniziale: iniziale,
+      esegui: (cartella) => _spostaIn(v, cartella),
     );
+  }
+
+  String? _spostaIn(VoceAlbero v, String cartella) => _creaVoce((a) {
+    a.spostaSessione(id: v.id, cartella: cartella);
+    return v.id;
+  });
+
+  /// Sessione trascinata su una cartella. Se un valore ereditato cambia si conferma prima: potrebbe
+  /// collegarsi con altre credenziali.
+  Future<void> _rilasciaSessione(VoceAlbero v, VoceAlbero cartella) async {
+    final a = _archivio;
+    if (a == null || widget.blocco.bloccata) return;
+    try {
+      if (a.anteprimaSpostamento(id: v.id, cartella: cartella.id).isNotEmpty) {
+        return await _spostaSessione(a, v, iniziale: cartella.id);
+      }
+    } catch (e) {
+      return _mostraErrore('«${v.nome}» non spostata. ${testoErrore(e)}');
+    }
+    if (_spostaIn(v, cartella.id) case final errore?) return _mostraErrore(errore);
+    final fatto = a.annullabile();
+    _mostraAnnullabile('«${v.nome}» è in ${cartella.percorso}.', () {
+      if (_archivio != a || a.annullabile() != fatto) {
+        return _mostraErrore('Nel frattempo hai fatto altre modifiche: usa «Sposta in...».');
+      }
+      _annullaModifica(a);
+    });
   }
 
   Future<void> _elimina(VoceAlbero v) async {
@@ -2093,6 +2120,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       scInteroSessione: () => _commutaIntero(SchermoIntero.sessione),
     });
     if (intero == KeyEventResult.handled) return intero;
+    if (_trascina.attivo) {
+      final lasciato = prova({const SingleActivator(LogicalKeyboardKey.escape): _trascina.annulla});
+      if (lasciato == KeyEventResult.handled) return lasciato;
+    }
     final scrive = primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
     // In un campo di testo Esc annulla la modifica.
     if (_pannelloSopra && !scrive) {
@@ -3986,11 +4017,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     final voci = _visibili;
     final guide = _guide(voci);
-    final elenco = ListView.builder(
+    const margine = 4.0;
+    Widget elenco(String? destinazione) => ListView.builder(
       // Richiuso e riaperto, l'albero torna dov'era.
       key: const PageStorageKey('albero'),
       controller: _scorriAlbero,
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: margine),
       itemCount: voci.length,
       itemExtent: altezzaRigaElenco(),
       itemBuilder: (context, i) {
@@ -4001,6 +4033,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           voce: v,
           aperta: aperta,
           selezionata: _selezionata?.percorso == v.percorso,
+          destinazione: v.id == destinazione,
           guide: guide[i],
           impostazioniProprie: v.cartella && v.proprieta.any((p) => p.locale),
           // La selezione (e quindi il pannello proprieta') segue subito il clic, anche quando il
@@ -4025,7 +4058,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       key: const Key('sfondo-albero'),
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (e) => _menuSfondo(e.globalPosition),
-      child: elenco,
+      child: TrascinaSessioni(
+        controllo: _trascina,
+        scorri: _scorriAlbero,
+        voci: voci,
+        altezzaRiga: altezzaRigaElenco(),
+        margine: margine,
+        cartellaDi: _cartellaDi,
+        chiusa: (c) => !_aperte.contains(c.percorso),
+        onApri: (c) => _apriChiudi(c, apri: true),
+        onRilascio: _rilasciaSessione,
+        builder: (_, destinazione) => elenco(destinazione),
+      ),
     );
   }
 
@@ -4254,6 +4298,7 @@ class _RigaAlbero extends StatefulWidget {
     required this.voce,
     required this.aperta,
     required this.selezionata,
+    required this.destinazione,
     required this.guide,
     required this.impostazioniProprie,
     required this.onSeleziona,
@@ -4270,6 +4315,9 @@ class _RigaAlbero extends StatefulWidget {
   final VoceAlbero voce;
   final bool aperta;
   final bool selezionata;
+
+  /// La sessione trascinata finirebbe in questa cartella.
+  final bool destinazione;
   final _Guide guide;
   final bool impostazioniProprie;
   final VoidCallback onSeleziona;
@@ -4313,6 +4361,12 @@ class _RigaAlberoState extends State<_RigaAlbero> {
         onExit: (_) => setState(() => _sopra = false),
         child: Material(
           color: widget.selezionata ? Osf.selezione : Colors.transparent,
+          shape: widget.destinazione
+              ? RoundedRectangleBorder(
+                  side: const BorderSide(color: Osf.accento, width: 1.5),
+                  borderRadius: BorderRadius.circular(3),
+                )
+              : null,
           child: InkWell(
             hoverColor: Osf.hover,
             onTap: widget.onTap,

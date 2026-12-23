@@ -61,6 +61,10 @@ sono «Nuova sessione», «Nuova cartella» e «Cestino». «Annulla» vale anch
   protocollo: la 22 di una cartella non finisce su una sessione RDP. Vale anche spostando.
 - «Duplica» copia tutto tranne i segreti: password e risposte salvate appartengono all'originale.
 - «Sposta in» vale per le sessioni e mostra prima quali valori ereditati cambiano.
+- Dalla 0.1.53 una sessione si sposta anche trascinandola con il mouse su una cartella, o su una sessione di quella
+  cartella. Se un valore ereditato cambia si apre la stessa finestra di «Sposta in», altrimenti si sposta subito con
+  «Annulla» per qualche secondo. L'ordine dentro la cartella resta alfabetico. Cartelle e più sessioni insieme non si
+  trascinano.
 - «Archivia» (dalla 0.1.47) toglie dall'elenco ciò che non serve ora ma si vuole tenere, con tutto il contenuto se è una
   cartella. Non chiede conferma: «Annulla» resta per qualche secondo. Le password restano nel vault e una scheda aperta
   resta collegata. Un profilo usato da una voce archiviata non si elimina.
