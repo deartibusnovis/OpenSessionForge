@@ -7,32 +7,33 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `con_principale`, `non_riuscito`, `ora`, `prendi`, `prova_principale`
+// These functions are ignored because they are not marked as `pub`: `aperte`, `apri_tutte`, `bloccata`, `chiudi`, `con_principale`, `non_riuscito`, `ora`, `prendi`, `prova_principale`, `serrature_di`, `tentativi`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Prova`, `Serratura`
 
 /// Caratteri minimi della password temporanea.
 int minimoTemporanea() => RustLib.instance.api.crateApiBloccoMinimoTemporanea();
 
 /// Blocco che si apre solo con la password principale: immediato, senza calcoli.
-void bloccaConPrincipale({String? archivio, required String chiave}) =>
-    RustLib.instance.api.crateApiBloccoBloccaConPrincipale(archivio: archivio, chiave: chiave);
+void bloccaConPrincipale({String? archivio, required List<String> chiavi}) =>
+    RustLib.instance.api.crateApiBloccoBloccaConPrincipale(archivio: archivio, chiavi: chiavi);
 
-/// Blocco con una password temporanea. Impiega qualche decimo di secondo.
-Future<void> bloccaConTemporanea({required String chiave, required String password}) =>
-    RustLib.instance.api.crateApiBloccoBloccaConTemporanea(chiave: chiave, password: password);
+/// Blocco con una password temporanea, la stessa per tutte le chiavi. Impiega qualche decimo di secondo.
+Future<void> bloccaConTemporanea({required List<String> chiavi, required String password}) =>
+    RustLib.instance.api.crateApiBloccoBloccaConTemporanea(chiavi: chiavi, password: password);
 
-/// Millisecondi prima di poter provare una password su questo blocco.
-int attesaSblocco({required String chiave}) => RustLib.instance.api.crateApiBloccoAttesaSblocco(chiave: chiave);
+/// Millisecondi prima di poter provare una password su almeno uno di questi blocchi.
+int attesaSblocco({required List<String> chiavi}) => RustLib.instance.api.crateApiBloccoAttesaSblocco(chiavi: chiavi);
 
-/// Prova a togliere il blocco. Con `riapri_vault` la password principale riapre anche il vault.
+/// Prova a togliere i blocchi indicati: con una password temporanea si aprono quelli che hanno
+/// proprio quella, con la principale tutti. Con `riapri_vault` la principale riapre anche il vault.
 Future<EsitoSblocco> sblocca({
   String? archivio,
-  required String chiave,
+  required List<String> chiavi,
   required String password,
   required bool riapriVault,
 }) => RustLib.instance.api.crateApiBloccoSblocca(
   archivio: archivio,
-  chiave: chiave,
+  chiavi: chiavi,
   password: password,
   riapriVault: riapriVault,
 );
@@ -41,18 +42,19 @@ Future<EsitoSblocco> sblocca({
 void dimenticaBlocco({required String chiave}) => RustLib.instance.api.crateApiBloccoDimenticaBlocco(chiave: chiave);
 
 class EsitoSblocco {
-  final bool riuscito;
+  /// Chiavi dei blocchi tolti; vuoto se la password e' sbagliata.
+  final List<String> aperte;
 
   /// Millisecondi prima di poter riprovare.
   final int attesa;
 
-  const EsitoSblocco({required this.riuscito, required this.attesa});
+  const EsitoSblocco({required this.aperte, required this.attesa});
 
   @override
-  int get hashCode => riuscito.hashCode ^ attesa.hashCode;
+  int get hashCode => aperte.hashCode ^ attesa.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is EsitoSblocco && runtimeType == other.runtimeType && riuscito == other.riuscito && attesa == other.attesa;
+      other is EsitoSblocco && runtimeType == other.runtimeType && aperte == other.aperte && attesa == other.attesa;
 }

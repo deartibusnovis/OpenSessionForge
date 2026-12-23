@@ -22,7 +22,7 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 
 `rdp/` contiene la connessione RDP sopra IronRDP con certificato a impronta fissata (spike R06, fase A), vedi [rdp/README.md](rdp/README.md).
 
-`vault/` contiene il vault locale cifrato delle credenziali (R04), vedi [vault/README.md](vault/README.md).
+`vault/` contiene il vault locale cifrato delle credenziali (R04), vedi [vault/README.md](vault/README.md). `esterni/` legge le password da Dashlane, vedi [esterni/README.md](esterni/README.md).
 
 `accesso/` esegue i passi dopo il login (R10) nell'app, vedi [accesso/README.md](accesso/README.md).
 

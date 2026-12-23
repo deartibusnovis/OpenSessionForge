@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", ".github/workflows/app-windows.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "accesso/**", "aggiornamento/**", "video/**", ".github/workflows/app-windows.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", ".github/workflows/app-windows.yml"]
 
 permissions:
   contents: read
@@ -40,16 +40,28 @@ jobs:
       - run: flutter test integration_test/profili_test.dart -d windows
       - run: flutter test integration_test/riepilogo_test.dart -d windows
       - run: flutter test integration_test/cartella_test.dart -d windows
+      - run: flutter test integration_test/struttura_test.dart -d windows
       - run: flutter test integration_test/finestra_test.dart -d windows
       - run: flutter test integration_test/accesso_test.dart -d windows
       - run: flutter test integration_test/menu_test.dart -d windows
+      - run: flutter test integration_test/riconnetti_test.dart -d windows
+      - run: flutter test integration_test/sftp_test.dart -d windows
       - run: flutter test integration_test/viste_test.dart -d windows
       - run: flutter test integration_test/gruppi_test.dart -d windows
       - run: flutter test integration_test/aree_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows
+      - run: flutter test integration_test/dashlane_test.dart -d windows
+      - run: flutter test integration_test/installa_dcli_test.dart -d windows
+      - run: flutter test integration_test/esporta_test.dart -d windows
       - run: flutter test integration_test/blocco_test.dart -d windows
+      - run: flutter test integration_test/blocco_gruppo_test.dart -d windows
+      - run: flutter test integration_test/vault_timer_test.dart -d windows
+      - run: flutter test integration_test/hello_test.dart -d windows
       - run: flutter test integration_test/passi_test.dart -d windows
       - run: flutter test integration_test/aggiornamento_test.dart -d windows
+      # Con il ponte vero, sulla named pipe.
+      - run: cargo build --locked --manifest-path ..\mcp\Cargo.toml --bin osf-mcp
+      - run: flutter test integration_test/mcp_test.dart -d windows --dart-define=OSF_MCP_PONTE=${{ github.workspace }}\mcp\target\debug\osf-mcp.exe
       - run: cargo test
         working-directory: app/rust
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
@@ -70,10 +82,19 @@ jobs:
       - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
       # L'app vera si sostituisce con se stessa, conferma l'avvio e resta aperta.
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_aggiornamento.ps1
+      - run: powershell -ExecutionPolicy Bypass -File tool\installer.ps1
+      - run: powershell -ExecutionPolicy Bypass -File tool\prova_installer.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: OpenSessionForge-windows-x64
           path: |
             app/dist/*.zip
             app/dist/*.zip.sha256
+          retention-days: 14
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OpenSessionForge-windows-x64-setup
+          path: |
+            app/dist/*-setup.exe
+            app/dist/*-setup.exe.sha256
           retention-days: 14

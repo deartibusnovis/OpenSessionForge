@@ -18,6 +18,11 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
   /// overflow
   var _absoluteStartIndex = 0;
 
+  /// OpenSessionForge: index of the first element counting every element ever
+  /// removed from the front. An absolute index never points to a different
+  /// element later on.
+  int get absoluteStartIndex => _absoluteStartIndex;
+
   /// Gets the cyclic index for the specified regular index. The cyclic index
   /// can then be used on the backing array to get the element associated with
   /// the regular index.
@@ -117,6 +122,7 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     for (var i = 0; i < _length; i++) {
       _dropChild(i);
     }
+    _absoluteStartIndex += _length;
     _startIndex = 0;
     _length = 0;
   }
@@ -226,6 +232,7 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     if (count > _length) count = _length;
     _startIndex += count;
     _startIndex %= _array.length;
+    _absoluteStartIndex += count;
     _length -= count;
   }
 
@@ -234,6 +241,11 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     for (var i = 0; i < _length; i++) {
       _dropChild(i);
     }
+
+    // OpenSessionForge: before adopting, or the replacement lands at the old
+    // offset while reads start from 0.
+    _absoluteStartIndex += _length;
+    _startIndex = 0;
 
     var copyStart = 0;
     if (replacement.length > maxLength) {
@@ -249,7 +261,6 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
       _adoptChild(i, replacement[copyStart + i]);
     }
 
-    _startIndex = 0;
     _length = copyLength;
   }
 

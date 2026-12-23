@@ -4,7 +4,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/blocco.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/mcp.dart';
 import 'package:osf_app/tema.dart';
 
 /// Le tinte dei colori ammessi dal core (`dati::COLORI`), leggibili sul tema scuro.
@@ -20,7 +22,7 @@ const tinte = {
 };
 
 /// Proprietà dell'albero che riguardano le schede e non la connessione.
-const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco};
+const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco, proprietaAi};
 
 /// Lunghezza massima del nome di un gruppo, di un'area o di una scheda, come nel core.
 const nomeMax = 40;
@@ -234,6 +236,7 @@ class EtichettaGruppo extends StatelessWidget {
     required this.colore,
     required this.quante,
     required this.compresso,
+    required this.bloccato,
     required this.onTap,
     required this.onMenu,
   });
@@ -242,6 +245,9 @@ class EtichettaGruppo extends StatelessWidget {
   final String? colore;
   final int quante;
   final bool compresso;
+
+  /// Tutte le schede del gruppo sono bloccate.
+  final bool bloccato;
   final VoidCallback onTap;
   final ValueChanged<Offset> onMenu;
 
@@ -280,6 +286,11 @@ class EtichettaGruppo extends StatelessWidget {
                       ),
                     ),
                     if (compresso) Text(' · $quante', style: TextStyle(fontSize: 12, color: tinta)),
+                    if (bloccato)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Icon(Icons.lock_outline, key: Key('gruppo-bloccato:$nome'), size: 12, color: tinta),
+                      ),
                   ],
                 ),
               ),
@@ -352,7 +363,7 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
     onPressed: () => Navigator.pop(context, widget.valore((valore: valore))),
     child: SizedBox(
       width: _larghezza - 90,
-      child: Text(testo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+      child: Text(testo, overflow: TextOverflow.ellipsis),
     ),
   );
 
@@ -387,7 +398,7 @@ class _VoceColoreState<T> extends State<VoceColore<T>> {
           padding: const EdgeInsetsDirectional.only(start: 12, end: 6),
           child: Row(
             children: [
-              const Expanded(child: Text('Colore')),
+              Expanded(child: Text('Colore', style: stileCarattere(caratteri.value.menu))),
               if (widget.effettivo != null) Campione(widget.effettivo, lato: 12),
               const SizedBox(width: 8),
               const Icon(Icons.arrow_right, size: 20, color: Osf.attenuato),

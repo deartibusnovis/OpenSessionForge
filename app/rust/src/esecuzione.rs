@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use osf_accesso::{Azione, Motivo, Motore, Reazione};
 use osf_core::passi::{ErrorePassi, Fonte, ListaPassi};
+use osf_mcp::nascosti::Nascosti;
 use osf_vault::Segreto;
 use tokio::time::Instant;
 use zeroize::Zeroizing;
@@ -52,6 +53,8 @@ impl Effetti {
 }
 
 pub struct Esecuzione {
+    /// I segreti inviati dai passi non devono arrivare a un agente AI (R17).
+    nascosti: Nascosti,
     inizio: Instant,
     corso: Option<InCorso>,
     riga: Zeroizing<Vec<u8>>,
@@ -64,8 +67,9 @@ pub struct Esecuzione {
 }
 
 impl Esecuzione {
-    pub fn nuova() -> Self {
+    pub fn nuova(nascosti: Nascosti) -> Self {
         Self {
+            nascosti,
             inizio: Instant::now(),
             corso: None,
             riga: Zeroizing::new(Vec::with_capacity(RIGA_MASSIMA)),
@@ -232,6 +236,7 @@ impl Esecuzione {
                     let valore = c.risposte.remove(&id).or_else(|| (c.leggi)(fonte, &id));
                     match valore {
                         Some(v) => {
+                            self.nascosti.aggiungi(v.esponi());
                             if let Some((byte, altre)) = c.motore.segreto(v.esponi(), ora) {
                                 if !byte.is_empty() {
                                     e.da_scrivere.push(byte);
@@ -337,7 +342,7 @@ mod test {
 
     #[tokio::test(start_paused = true)]
     async fn la_risposta_digitata_vince_e_vale_una_volta() {
-        let mut e = Esecuzione::nuova();
+        let mut e = Esecuzione::nuova(Nascosti::default());
         let passi = vec![
             passo("a", "", Invio::Testo("sudo -i".into())),
             passo("b", "password:", segreto(false)),
@@ -357,7 +362,7 @@ mod test {
 
     #[tokio::test(start_paused = true)]
     async fn conferma_poi_vault() {
-        let mut e = Esecuzione::nuova();
+        let mut e = Esecuzione::nuova(Nascosti::default());
         e.avvia(sequenza(
             vec![passo("a", "password:", segreto(true))],
             &[],
@@ -376,14 +381,14 @@ mod test {
     #[tokio::test(start_paused = true)]
     async fn senza_segreto_o_con_un_tasto_si_ferma() {
         let lista = || vec![passo("a", "password:", segreto(false))];
-        let mut e = Esecuzione::nuova();
+        let mut e = Esecuzione::nuova(Nascosti::default());
         e.avvia(sequenza(lista(), &[], None)).unwrap();
         e.uscita(b"password: ");
         assert!(dopo(&mut e, 150).await.da_scrivere.is_empty());
         assert!(matches!(e.novita().unwrap().fase, FasePassi::SenzaRisposta));
         assert!(!e.in_corso());
 
-        let mut e = Esecuzione::nuova();
+        let mut e = Esecuzione::nuova(Nascosti::default());
         e.avvia(sequenza(lista(), &[], Some("X"))).unwrap();
         e.uscita(b"password: ");
         assert!(e.tasto(b"\x03").0);
@@ -397,7 +402,7 @@ mod test {
     #[tokio::test(start_paused = true)]
     async fn riesecuzione_sul_prompt_gia_arrivato() {
         for prompt in [&b"benvenuto\r\nlab$ "[..], b"solo righe\r\n"] {
-            let mut e = Esecuzione::nuova();
+            let mut e = Esecuzione::nuova(Nascosti::default());
             e.uscita(prompt);
             tokio::time::advance(Duration::from_secs(60)).await;
             e.avvia(sequenza(

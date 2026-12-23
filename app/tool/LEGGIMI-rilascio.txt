@@ -1,7 +1,8 @@
 OpenSessionForge 0.1 per Windows (x64)
 =====================================
 
-Avvio: estrai la cartella dove vuoi e lancia OpenSessionForge.exe. Non serve installare nulla.
+Versione portatile (zip): estrai la cartella dove vuoi e lancia OpenSessionForge.exe.
+Versione installata (setup.exe): avviala dal menu Start.
 
 Primo avvio
 - Premi «Importa» (poi: menu File > Importa): l'app legge in sola lettura la cartella Sessions di Xshell 8 (Documenti\NetSarang
@@ -9,10 +10,12 @@ Primo avvio
 - Password, passphrase, PIN e righe Expect/Send di Xshell NON vengono importati.
 
 Uso
-- Doppio clic su una sessione per aprirla in una scheda (SSH o RDP).
+- Doppio clic su una sessione per aprirla in una scheda (SSH, RDP o SFTP).
 - Al primo collegamento l'app mostra l'impronta del server: confermala solo se è quella attesa.
 - Le credenziali si chiedono alla connessione. Con «Ricorda nel vault» password e passphrase si salvano
   cifrate in un vault aperto da una password principale: se la dimentichi, i segreti non si recuperano.
+- Strumenti > Agenti AI: un programma come Claude Code puo' leggere le finestre SSH che colleghi, solo lettura.
+  Spento finche' non lo accendi.
 - «suffisso DNS» su una cartella completa i nomi host corti delle sessioni che contiene.
 
 Aggiornamenti
@@ -27,9 +30,12 @@ Dove sono i dati
 - %APPDATA%\OpenSessionForge\known_hosts.json impronte confermate
 - %APPDATA%\OpenSessionForge\vault.osf       password e passphrase salvate, cifrate
 - %APPDATA%\OpenSessionForge\ui.json          stato dell'interfaccia
-Per disinstallare basta cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
+- %APPDATA%\OpenSessionForge\agenti.json      agenti AI abbinati e consensi (del token c'e' solo l'impronta)
+- %LOCALAPPDATA%\OpenSessionForge\mcp         token dei programmi abbinati
+Per disinstallare: Impostazioni di Windows > App, che chiede se tenere i dati. Per la versione portatile basta
+cancellare la cartella dell'app e, se vuoi, %APPDATA%\OpenSessionForge.
 
-Non ancora nella 0.1: Dashlane, RD Gateway, SFTP, Quick Commands, finestre divise.
+Non ancora nella 0.1: Dashlane, RD Gateway, Quick Commands, finestre divise.
 
 Licenza Apache 2.0 (LICENSE). Font Inter e JetBrains Mono: SIL Open Font License 1.1 (OFL-*.txt).
 Librerie Rust: LICENZE-RUST.txt. Tutti i componenti: Aiuto > Informazioni > Licenze dei componenti.

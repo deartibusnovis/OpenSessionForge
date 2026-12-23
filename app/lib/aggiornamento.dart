@@ -128,7 +128,7 @@ class ControlloVersione extends ChangeNotifier {
   String? get errore => _errore;
   String? _errore;
 
-  /// Vero se il numero va colorato: c'è una versione nuova e non è stata saltata.
+  /// Vero se va mostrato l'avviso: c'è una versione nuova e non è stata saltata.
   bool get daSegnalare => _nuova != null && _nuova!.versione != _saltata;
 
   Fase get fase => _fase;
@@ -267,21 +267,24 @@ class ControlloVersione extends ChangeNotifier {
   }
 }
 
-/// Il numero accanto al nome dell'app. Senza novità è un testo qualsiasi; altrimenti lampeggia per
-/// qualche secondo e resta colorato. Sotto il numero si apre il popup, anche con un clic.
-class NumeroVersione extends StatefulWidget {
-  const NumeroVersione({super.key, required this.installata, required this.controllo});
+/// Avviso di una versione nuova nella barra in alto: lampeggia per qualche secondo e resta. Sotto si
+/// apre il popup, anche con un clic. Senza novità non occupa spazio.
+class AvvisoVersione extends StatefulWidget {
+  const AvvisoVersione({super.key, required this.installata, required this.controllo, this.breve = false});
 
   final String installata;
 
-  /// `null` se questa build non si aggiorna: solo il numero.
+  /// Solo il numero, per la finestra stretta.
+  final bool breve;
+
+  /// `null` se questa build non si aggiorna: nessun avviso.
   final ControlloVersione? controllo;
 
   @override
-  State<NumeroVersione> createState() => _NumeroVersioneState();
+  State<AvvisoVersione> createState() => _AvvisoVersioneState();
 }
 
-class _NumeroVersioneState extends State<NumeroVersione> with SingleTickerProviderStateMixin {
+class _AvvisoVersioneState extends State<AvvisoVersione> with SingleTickerProviderStateMixin {
   /// Un lampeggio al secondo, ben sotto i tre che possono dare fastidio agli occhi.
   static const _lampeggi = 6;
   late final _anima = AnimationController(vsync: this, duration: const Duration(milliseconds: 500), value: 1);
@@ -297,7 +300,7 @@ class _NumeroVersioneState extends State<NumeroVersione> with SingleTickerProvid
   }
 
   @override
-  void didUpdateWidget(NumeroVersione vecchio) {
+  void didUpdateWidget(AvvisoVersione vecchio) {
     super.didUpdateWidget(vecchio);
     if (vecchio.controllo != widget.controllo) {
       vecchio.controllo?.removeListener(_aggiorna);
@@ -340,12 +343,10 @@ class _NumeroVersioneState extends State<NumeroVersione> with SingleTickerProvid
   @override
   Widget build(BuildContext context) {
     final c = widget.controllo;
-    const stile = TextStyle(fontSize: 12, color: Osf.tenue);
-    final semplice = Text(widget.installata, key: const Key('versione'), style: stile);
-    if (c == null) return semplice;
-    final numero = c.daSegnalare
+    if (c == null) return const SizedBox.shrink();
+    final avviso = c.daSegnalare
         ? Tooltip(
-            message: 'Disponibile la ${c.nuova!.versione}: clic per le novità',
+            message: 'Clic per le novità e per aggiornare',
             child: InkWell(
               key: const Key('versione:nuova'),
               canRequestFocus: false,
@@ -356,15 +357,16 @@ class _NumeroVersioneState extends State<NumeroVersione> with SingleTickerProvid
                 child: FadeTransition(
                   opacity: _anima,
                   child: Text(
-                    widget.installata,
+                    widget.breve ? c.nuova!.versione : 'Disponibile la ${c.nuova!.versione}',
                     key: const Key('versione'),
-                    style: stile.copyWith(color: Osf.sovrascritto, fontWeight: FontWeight.w600),
+                    style: const TextStyle(fontSize: 12, color: Osf.sovrascritto, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
             ),
           )
-        : semplice;
+        // Senza avviso resta il punto a cui si aggancia il popup del controllo a richiesta.
+        : const SizedBox.shrink();
     return OverlayPortal(
       controller: _popup,
       overlayChildBuilder: (_) => Align(
@@ -376,7 +378,7 @@ class _NumeroVersioneState extends State<NumeroVersione> with SingleTickerProvid
           child: _Popup(installata: widget.installata, controllo: c),
         ),
       ),
-      child: CompositedTransformTarget(link: _ancora, child: numero),
+      child: CompositedTransformTarget(link: _ancora, child: avviso),
     );
   }
 }

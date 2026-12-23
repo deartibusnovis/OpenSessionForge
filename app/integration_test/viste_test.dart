@@ -66,8 +66,14 @@ void main() {
     return f.evaluate().isEmpty ? null : t.getRect(f);
   }
 
-  Future<void> trascina(WidgetTester t, String titolo, Offset a, {bool controlla = false}) async {
-    final g = await t.startGesture(t.getCenter(find.byKey(Key('trascina:$titolo'))), kind: PointerDeviceKind.mouse);
+  Future<void> trascina(
+    WidgetTester t,
+    String titolo,
+    Offset a, {
+    bool controlla = false,
+    String da = 'trascina',
+  }) async {
+    final g = await t.startGesture(t.getCenter(find.byKey(Key('$da:$titolo'))), kind: PointerDeviceKind.mouse);
     await g.moveBy(const Offset(12, 0));
     await t.pump();
     await g.moveTo(a);
@@ -167,11 +173,38 @@ void main() {
     expect(rr.top, greaterThan(riquadro(t, 'host-b')!.bottom));
     expect(riquadro(t, 'host-a')!.height, rb.height);
 
+    // Dalla barra del titolo: al centro di un altro riquadro i due si scambiano, su un bordo lo dividono.
+    const daTitolo = 'trascina-riquadro';
+    final iniziali = {
+      for (final s in ['host-a', 'host-b', 'srv-rdp']) s: riquadro(t, s)!,
+    };
+    await trascina(t, 'host-a', iniziali['srv-rdp']!.center, controlla: true, da: daTitolo);
+    expect(riquadro(t, 'host-a'), iniziali['srv-rdp']);
+    expect(riquadro(t, 'srv-rdp'), iniziali['host-a']);
+    expect(attiva('host-a'), isTrue);
+    await trascina(t, 'host-a', iniziali['host-a']!.center, da: daTitolo);
+    expect({for (final s in iniziali.keys) s: riquadro(t, s)}, iniziali);
+    final sotto = Offset(iniziali['host-a']!.center.dx, iniziali['host-a']!.bottom - 8);
+    await trascina(t, 'srv-rdp', sotto, controlla: true, da: daTitolo);
+    expect(riquadro(t, 'srv-rdp')!.top, greaterThan(riquadro(t, 'host-a')!.bottom));
+    expect(riquadro(t, 'host-b')!.height, iniziali['host-a']!.height);
+    await trascina(
+      t,
+      'srv-rdp',
+      Offset(riquadro(t, 'host-b')!.center.dx, riquadro(t, 'host-b')!.bottom - 8),
+      da: daTitolo,
+    );
+    // Lasciato su se stesso non cambia nulla.
+    final ferma = riquadro(t, 'host-b');
+    await trascina(t, 'host-b', ferma!.center, da: daTitolo);
+    expect(riquadro(t, 'host-b'), ferma);
+
     // Riordino nella barra, poi con le schede bloccate niente trascinamento.
     await trascina(t, 'srv-rdp', t.getTopLeft(find.byKey(const Key('scheda:host-a'))) + const Offset(3, 15));
     expect(barra(t), ['srv-rdp', 'host-a', 'host-b']);
     await menu(t, ['Visualizza', 'Blocca schede']);
     expect(barra(t), isEmpty);
+    expect(find.byKey(const Key('trascina-riquadro:host-a')), findsNothing);
     expect(salvato()['schedeBloccate'], isTrue);
     await menu(t, ['Visualizza', 'Blocca schede']);
 
@@ -243,9 +276,11 @@ void main() {
     await attendi(t);
     final prima = {for (final s in barra(t)) s: riquadro(t, s)};
     expect(prima.values, everyElement(isNotNull));
-    for (final s in ['host-a', 'host-b', 'srv-rdp']) {
-      await t.tap(find.byKey(Key('chiudi:$s')));
+    // La X c'e' anche nella barra del titolo, con altri riquadri e da sola.
+    for (final x in ['chiudi-riquadro:host-a', 'chiudi:host-b', 'chiudi-riquadro:srv-rdp']) {
+      await t.tap(find.byKey(Key(x)));
       await attendi(t);
+      expect(barra(t), isNot(contains(x.split(':').last)));
     }
     expect(barra(t), isEmpty);
     await menu(t, ['Visualizza', 'Riapri ultima disposizione']);

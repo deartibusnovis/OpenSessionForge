@@ -2,7 +2,7 @@
 
 Le fasi descrivono risultati attesi.
 
-Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04), nell'app dalla 0.1.6, e con i passi dopo il login (R10), nell'app dalla 0.1.8. Riquadri divisi e schermo intero (R11) nell'app dalla 0.1.13, nomi, colori e gruppi delle schede (parte di R13) dalla 0.1.15, aree di lavoro dalla 0.1.16, invio a più sessioni dalla 0.1.17, con riquadro per comporre e digitazione in diretta dalla 0.1.22. Blocco di sessione e app, a mano o per inattività (parte di R15) dalla 0.1.18; mancano modalità collega e Windows Hello. Della fase 1 restano aperti Dashlane, RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
+Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04), nell'app dalla 0.1.6, e con i passi dopo il login (R10), nell'app dalla 0.1.8. Riquadri divisi e schermo intero (R11) nell'app dalla 0.1.13, nomi, colori e gruppi delle schede (parte di R13) dalla 0.1.15, aree di lavoro dalla 0.1.16, invio a più sessioni dalla 0.1.17, con riquadro per comporre e digitazione in diretta dalla 0.1.22. Desktop RDP alla risoluzione del riquadro dalla 0.1.23. Blocco di sessione e app, a mano o per inattività (parte di R15) dalla 0.1.18, di un'area o di un gruppo di schede dalla 0.1.26; manca la modalità collega. Riapertura del vault con Windows Hello (parte di R15) dalla 0.1.30, provata a mano su Windows. Chiavi SSH custodite da un agente (OpenSSH o Pageant) dalla 0.1.37, da provare a mano su Windows; chiavi su token FIDO2 e PIV ancora da fare. Password lette da Dashlane (R04) su Windows dalla 0.1.28, provate con un account vero in SSH e da provare in RDP. Esportazione in CSV verso Dashlane dalla 0.1.32, da provare con un'importazione vera. Installazione di `dcli` dall'app dalla 0.1.33. Sessioni SFTP con copia nei due sensi (parte di R08) dalla 0.1.29; mancano rinomina, eliminazione, nuova cartella, trascinamento, ripresa e SCP. Creazione, duplicazione, spostamento ed eliminazione di sessioni e cartelle, con Cestino, dalla 0.1.31. Caratteri di menu, elenco e terminali a scelta (parte di R16) dalla 0.1.38. Della fase 1 restano aperti RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
 
 | Fase | Attività | Condizione per avanzare |
 |---|---|---|
@@ -13,6 +13,26 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 | 4 · Sincronizzazione | Implementare R09, recupero e gestione dispositivi | Conflitti, revoca, perdita del dispositivo e ripristino verificati |
 | 5 · Qualifica | Audit indipendente, test di durata e importazione su copie locali delle sessioni | Rendiconto completo, nessuna perdita silenziosa e nessun rilievo critico o alto aperto |
 | 6 · Migrazione facoltativa | Uso parallelo con Xshell per un periodo proposto di 60 giorni | Tutti i requisiti necessari superati, nessun blocco irrisolto e decisione esplicita del responsabile |
+
+## Agenti AI (R17)
+
+- Tappa 1, sola lettura: dalla 0.1.36.
+- Tappa 2, da approvare prima di cominciare: invio di comandi con conferma, apertura e chiusura di sessioni, log di audit, comandi da confermare sempre.
+
+## Installer Windows e firma del codice
+
+Installer (R20) dalla 0.1.34, con Inno Setup: installazione, aggiornamento e rimozione si provano in CI. **La firma manca ancora**, quindi SmartScreen, browser e antivirus possono segnalare o bloccare zip e installer.
+
+Opzioni verificate il 22 dicembre 2026:
+
+| Opzione | Costo | Limiti |
+|---|---|---|
+| [SignPath Foundation](https://signpath.org/terms) | Gratis | Valuta reputazione e controllo del progetto: uno appena nato può essere respinto. Chiede un rilascio già pubblicato nella forma da firmare, build automatiche dal repo, MFA e approvazione a mano di ogni firma. L'editore mostrato è SignPath Foundation |
+| [Certum Open Source](https://shop.certum.eu/open-source-code-signing-on-simplysign.html) | Circa 49 € | Intestato a una persona, il cui nome diventa pubblico nella firma. Ogni firma passa da un'app sul telefono: l'uso in CI è da verificare. Disponibilità da ricontrollare |
+| Certificato OV | 150–300 dollari l'anno | Secondo [Microsoft](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) anche gli EV non evitano più gli avvisi iniziali |
+| Azure Artifact Signing | Circa 10 dollari al mese | Per i privati solo USA e Canada |
+
+Nessuna firma toglie subito gli avvisi: la reputazione di SmartScreen si costruisce nel tempo. Ordine di lavoro: pubblicare una versione con l'installer, chiedere a SignPath, valutare Certum se rifiuta. La firma va inserita tra `rilascio.ps1` e `installer.ps1`, poi su installer e disinstallatore.
 
 ## Versione Linux
 
@@ -36,6 +56,92 @@ Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia l
 - Aggiornamento con un clic (R19): il codice prevede già la piattaforma `linux-x64`, ma si pubblica solo lo zip Windows. La sostituzione della cartella dell'app non vale per un pacchetto installato dal sistema, quindi dipende dal formato scelto.
 
 **Decisione aperta:** la distribuzione di riferimento, da cui dipende il formato del pacchetto (per esempio AppImage, `.deb` o `.rpm`).
+
+## Opzioni come in Xshell
+
+Da fare (R21), non ancora pianificato in una versione. Riferimento: finestra delle opzioni di Xshell 8, una scheda per volta. Stato verificato nel codice il 22 dicembre 2026. «In uso» indica le scelte attive in Xshell, da cui partire per i valori proposti.
+
+### Generali e avvio (scheda «General»)
+
+| Opzione di Xshell | Oggi nell'app | Da fare |
+|---|---|---|
+| Cartella delle sessioni, con ripristino | Un solo archivio, in un percorso fisso del profilo utente | Scegliere la cartella dell'archivio, spostarlo o aprirne uno esistente, tornare al percorso predefinito |
+| Sessioni di avvio | Manca | Elenco con aggiungi, togli e riordina |
+| All'avvio: scheda nuova | L'app si apre senza schede: è il comportamento attuale | Diventa una delle scelte, quella predefinita |
+| All'avvio: sessioni di avvio | Manca | Aprirle nell'ordine dell'elenco |
+| All'avvio: ultima disposizione | Solo a mano, con Visualizza › «Riapri ultima disposizione», per l'area attiva | Farlo da sé all'avvio, se scelto |
+| All'avvio: sessioni di avvio sull'ultima disposizione | Manca | Mettere le sessioni di avvio nei riquadri dell'ultima disposizione |
+| All'avvio: un gruppo di sessioni | I gruppi raccolgono schede già aperte | Scegliere che cosa si apre: una cartella dell'albero, un gruppo salvato o un'area di lavoro |
+| Protocollo predefinito della barra indirizzi | La barra indirizzi non c'è | Decidere prima se aggiungerla, poi il protocollo predefinito |
+| Richiesta delle credenziali SSH con più sessioni insieme | Una finestra per ogni sessione a cui mancano | Scegliere tra finestra e richiesta dentro il terminale, almeno quando se ne aprono più insieme |
+
+### Terminale (scheda «Terminal»)
+
+| Opzione di Xshell | In uso | Oggi nell'app | Da fare |
+|---|---|---|---|
+| Tasto centrale | Incolla | Manca | Scegliere tra niente e incolla |
+| Tasto destro | Apre il menu | Incolla, si può spegnere | Aggiungere il menu nel terminale e la scelta tra menu e incolla |
+| Ctrl+clic sposta il cursore del terminale | Sì | Manca | Opzione. Da conciliare con Ctrl+clic sui link |
+| Link cliccabili, con elenco dei prefissi | Sì, con Ctrl+clic | Manca | Riconoscere gli indirizzi, aprirli con Ctrl+clic e mostrare la destinazione prima di aprire |
+| Delimitatori del doppio clic, con ripristino | Elenco esteso | Elenco fisso e più corto | Elenco modificabile |
+| Maiusc+doppio clic seleziona per delimitatori invece che per spazi | Sì | Il doppio clic usa sempre i delimitatori | Doppio clic per spazi e Maiusc+doppio clic per delimitatori, a scelta |
+| Copia automatica della selezione | Sì | C'è, si può spegnere | — |
+| Tabulazioni convertite in spazi | Sì | Manca come opzione | Verificare che cosa si copia oggi, poi decidere |
+| A capo finale incluso nella copia | No | Manca come opzione | Opzione |
+| Spazi finali tolti dalla copia | No | Manca come opzione | Opzione |
+| Solo caratteri, senza spazi vuoti | No | Manca come opzione | Opzione |
+| Incolla di più righe | Diretto | Mostra il testo e chiede conferma, sempre | Scegliere tra conferma e incolla diretto. La conferma resta il valore predefinito: ogni a capo può eseguire un comando |
+
+### Avanzate (scheda «Advanced»)
+
+| Opzione di Xshell | In uso | Oggi nell'app | Da fare |
+|---|---|---|---|
+| Passa alla tastiera inglese con Esc | No | Manca | Valutare se serve |
+| Pulsante di selezione rapida per copiare e scaricare file | Sì | Manca | Definire che cosa offre, poi decidere |
+| Non aggiornare subito le evidenziazioni | No | Le evidenziazioni non ci sono | Dipende dalle evidenziazioni |
+| Colori a 24 bit | No | Sempre attivi | — |
+| Disattiva lo zoom con Ctrl+rotella | No | Lo zoom c'è, non si può spegnere | Opzione per spegnerlo |
+| Apri in un editor il testo della stampa da terminale | No | Manca | Valutare se serve |
+| Scheda nuova come shell locale | No | Manca la shell locale | Decidere prima se aggiungerla |
+| Icona nell'area di notifica riducendo a icona o all'avvio | No | Manca | Opzione |
+| Schede visibili a schermo intero | Sì | Sì a schermo intero dell'app, no per la sola sessione | — |
+| Barra di scorrimento nascosta a schermo intero | Sì | Il terminale non ha una barra di scorrimento | Se si aggiunge, nasconderla a schermo intero |
+| Barra del titolo a schermo intero | Sì | Una barra per uscire, che compare in alto con il mouse | — |
+| Finestre sovrapposte adattate alla finestra | Sì | Non ci sono finestre sovrapposte: riquadri e griglia (R11) | — |
+| Avvio insieme a Windows | No | Manca | Opzione, da collegare all'installer (R20) |
+| Finestra delle sessioni all'avvio | No | L'elenco delle sessioni è un pannello, e la scelta si ricorda | — |
+| Menu con il tasto Alt | No | Alt arriva al server | Opzione, spenta in partenza |
+| Nome della sessione disconnessa nella scheda | Sì | La scheda resta con il suo nome se cade la connessione | — |
+| Più sessioni in una sola finestra | Sì | Sempre così | — |
+| Conferma uscendo dall'app | Sì | Manca: «Esci» chiude senza chiedere | Chiedere conferma se c'è una connessione attiva |
+| Conferma chiudendo una sessione | Sì | Solo chiudendo più schede insieme, una bloccata o una che copia file | Opzione anche per la singola scheda collegata |
+| Torna alla shell locale a connessione chiusa | Sì | Manca la shell locale. La scheda si chiude con la shell, resta se cade la connessione | Decidere insieme alla shell locale |
+| Svuota la cronologia a connessione chiusa | No | Manca | Opzione |
+| Salvataggio automatico delle modifiche alla sessione | Sì | Sempre, con «Annulla» | — |
+| Processo unico | No | Sempre un solo processo | — |
+| Trasferimento file in una scheda SFTP | No | Sempre in una scheda dell'app (R08) | — |
+| Esci quando si chiudono tutte le schede insieme, o l'ultima | No | C'è una sola opzione, spenta in partenza | — |
+| Doppio clic sulla scheda duplica il canale SSH | Sì | C'è: si sceglie in Opzioni, in partenza chiede ogni volta | — |
+| Non usare il Python incluso | No | Gli script non ci sono | Dipende dagli script |
+
+## Sessione persistente con tmux
+
+Molto dopo: serve quando ci sarà l'app Android, insieme al passaggio con QR (R18). Requisito R22. Niente di avviato, nemmeno la prova.
+
+**Perché.** Oggi R18 prevede che il telefono apra una connessione nuova, quindi un comando in corso resta indietro. Con tmux sul server il telefono si riaggancia alla stessa shell, che sopravvive anche alle cadute di rete.
+
+**Come.** Opzione «Sessione persistente» nel profilo, ereditabile e spenta di serie, con la modalità di controllo di tmux (`tmux -CC`): tmux passa l'output all'app senza disegnare lo schermo, così scroll, selezione e ricerca restano all'app. Il tmux normale li cambierebbe, e per questo non è il valore predefinito. Se tmux manca, per esempio su un apparato di rete, si apre la sessione normale con un avviso.
+
+**Primo passo: prova tecnica**, contro un server di laboratorio. Si va avanti solo se passano tutte:
+
+| Prova | Risultato atteso |
+|---|---|
+| Scroll, selezione e copia | Come in una sessione normale, anche con vim e htop |
+| Ricerca e registrazione (R14) | Comprendono tutto l'output, non solo la schermata |
+| Ridimensionamento | Il contenuto segue il riquadro, anche con due dispositivi di misura diversa |
+| Riaggancio dopo una caduta | Stessa shell, comando ancora in corso, nessun output perso o ripetuto |
+| Riaggancio da un secondo dispositivo | Stessa shell, e si vede chi è collegato |
+| Pulizia | Chiudendo la scheda si sceglie se terminare la shell o lasciarla. Le shell rimaste si elencano e si chiudono |
 
 ## Primo esperimento ripetibile
 

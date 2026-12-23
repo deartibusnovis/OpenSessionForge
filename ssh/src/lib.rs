@@ -6,6 +6,9 @@
 //! interrompe con [`ErroreSsh::FattoreMancante`] senza tentativi a vuoto.
 //! La chiave dell'host va sempre confermata con un'impronta SHA256 attesa.
 
+pub mod agente;
+pub mod sftp;
+
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
@@ -29,6 +32,11 @@ impl Segreto {
     fn esponi(&self) -> &str {
         &self.0
     }
+
+    /// Presta il valore a `f`, per esempio per riconoscerlo nell'output.
+    pub fn con<T>(&self, f: impl FnOnce(&str) -> T) -> T {
+        f(&self.0)
+    }
 }
 
 impl fmt::Debug for Segreto {
@@ -47,6 +55,11 @@ pub enum Fattore {
         privata: PathBuf,
         passphrase: Option<Segreto>,
     },
+    /// Chiave custodita da un agente SSH, scelta con la sua impronta `SHA256:...`.
+    Agente {
+        impronta: String,
+        agenti: agente::Agenti,
+    },
     Certificato {
         privata: PathBuf,
         certificato: PathBuf,
@@ -59,7 +72,7 @@ impl Fattore {
         match self {
             Self::Password(_) => "password",
             Self::TastieraInterattiva => "keyboard-interactive",
-            Self::Chiave { .. } | Self::Certificato { .. } => "publickey",
+            Self::Chiave { .. } | Self::Agente { .. } | Self::Certificato { .. } => "publickey",
         }
     }
 
@@ -67,7 +80,7 @@ impl Fattore {
         match self {
             Self::Password(_) => MethodKind::Password,
             Self::TastieraInterattiva => MethodKind::KeyboardInteractive,
-            Self::Chiave { .. } | Self::Certificato { .. } => MethodKind::PublicKey,
+            Self::Chiave { .. } | Self::Agente { .. } | Self::Certificato { .. } => MethodKind::PublicKey,
         }
     }
 }
@@ -118,6 +131,8 @@ pub enum ErroreSsh {
     },
     Annullato,
     Chiave(String),
+    /// L'agente SSH non c'e', non ha la chiave o non ha firmato.
+    Agente(String),
     Comando(String),
 }
 
@@ -226,6 +241,32 @@ impl Sessione {
                 }
             }
             Ok((lettura, scrittura))
+        };
+        tokio::time::timeout(attesa, conferma)
+            .await
+            .unwrap_or_else(|_| Err(ErroreSsh::Connessione("timeout".into())))
+    }
+
+    /// Apre un canale SFTP su questa connessione, anche se ha gia' delle shell. Come per
+    /// [`Self::apri_altra_shell`] il server puo' rifiutarlo: si aspetta la conferma, al massimo per `attesa`.
+    pub async fn apri_sftp(&self, attesa: Duration) -> Result<sftp::Sftp, ErroreSsh> {
+        let c = |e: russh::Error| ErroreSsh::Comando(e.to_string());
+        let conferma = async {
+            let mut canale = self.handle.channel_open_session().await.map_err(c)?;
+            canale.request_subsystem(true, "sftp").await.map_err(c)?;
+            loop {
+                match canale.wait().await {
+                    Some(ChannelMsg::Success) => break,
+                    None | Some(ChannelMsg::Failure | ChannelMsg::Close) => {
+                        let _ = canale.close().await;
+                        return Err(ErroreSsh::Comando("il server non offre SFTP".into()));
+                    }
+                    Some(_) => {}
+                }
+            }
+            sftp::Sftp::nuovo(canale.into_stream())
+                .await
+                .map_err(ErroreSsh::Comando)
         };
         tokio::time::timeout(attesa, conferma)
             .await
@@ -402,6 +443,7 @@ async fn autentica(
                 handle.authenticate_publickey(utente, k).await.map_err(rete)?,
             ))
         }
+        Fattore::Agente { impronta, agenti } => Ok(esito_auth(agenti.autentica(handle, utente, impronta).await?)),
         Fattore::Certificato {
             privata,
             certificato,

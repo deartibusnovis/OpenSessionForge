@@ -7,15 +7,19 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/coda.dart';
 import 'package:osf_app/diretta.dart';
 import 'package:osf_app/incolla.dart';
+import 'package:osf_app/mcp.dart';
+import 'package:osf_app/mcp_testo.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
@@ -59,6 +63,12 @@ class ComandiTerminale extends ComandiRegistrazione {
   /// La connessione su cui una copia della scheda puo' aprire un'altra shell, con l'utente usato per
   /// entrare. `null` se non e' collegata, se e' bloccata o se la sessione ora punta altrove.
   ({Terminale terminale, String utente})? Function(DatiConnessione d)? condivisibile;
+
+  /// Schermo o scrollback per un agente AI (R17), senza segreti. I consensi li controlla chi chiama.
+  TestoMcp Function(LetturaMcp cosa, String nome)? leggi;
+
+  /// Come va la connessione, per l'elenco che vede l'agente.
+  String Function()? stato;
 
   /// Vero mentre i passi sono in esecuzione.
   final passi = ValueNotifier(false);
@@ -144,13 +154,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   /// terminale) non è un tasto e non deve fermare i passi.
   bool _rispondeDaSolo = false;
 
-  /// Dimensione del carattere di questa scheda: Ctrl+rotella la cambia, Ctrl+0 la ripristina.
-  double _carattere = stileTerminale.fontSize;
-  static const _carattereMin = 7.0;
-  static const _carattereMax = 36.0;
+  /// Dimensione propria di questa scheda, `null` = quella di Opzioni: Ctrl+rotella la cambia,
+  /// Ctrl+0 la ripristina.
+  double? _carattere;
 
-  /// Sotto questa durata una shell che termina è quasi sempre un rifiuto (account disabilitato,
-  /// comando forzato): la scheda resta aperta, così il messaggio si legge.
+  /// Una shell che termina da sola entro questo tempo è quasi sempre un rifiuto (account disabilitato,
+  /// comando forzato): la scheda resta aperta, così il messaggio si legge. Se l'utente ha già scritto,
+  /// per esempio Ctrl+D, è lui che ha chiuso.
   static const _durataMinima = Duration(seconds: 2);
 
   final _selezione = TerminalController();
@@ -166,6 +176,10 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   };
 
   Registrazione? _registrazione;
+
+  /// Ciò che un agente AI non deve leggere: vale per tutta la vita della scheda, anche se si riconnette.
+  late final _segreti = SegretiNascosti.nuovo();
+  late final _digitazione = Digitazione(terminal, NascostiRust(_segreti));
 
   bool get _chiusa => widget.chiusa?.value ?? false;
 
@@ -206,7 +220,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   void _ricevi(String dati) {
     _rispondeDaSolo = true;
     try {
-      terminal.write(dati);
+      _digitazione.scrivi(dati);
     } finally {
       _rispondeDaSolo = false;
     }
@@ -268,10 +282,14 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     );
   }
 
+  void _cambiatiCaratteri() => setState(() {});
+
   void _zoom(int punti) => setState(() {
     _carattere = punti == 0
-        ? stileTerminale.fontSize
-        : (_carattere + punti).clamp(_carattereMin, _carattereMax).toDouble();
+        ? null
+        : ((_carattere ?? caratteri.value.terminale.dimensione) + punti)
+              .clamp(limitiTerminale.min, limitiTerminale.max)
+              .toDouble();
   });
 
   void _rotella(PointerSignalEvent e) {
@@ -298,6 +316,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   void initState() {
     super.initState();
+    caratteri.addListener(_cambiatiCaratteri);
     widget.chiusa?.addListener(_applicaBlocco);
     terminal.onDigitato = (d) {
       if (!_chiusa) widget.comandi?.digitato?.call(d);
@@ -314,6 +333,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..registra = _registra
       ..rieseguiPassi = _rieseguiPassi
       ..condivisibile = _condivisibile
+      ..stato = (() => _stato)
+      ..leggi = ((cosa, nome) => leggiPerAgente(terminal, _segreti, cosa, nome: nome, stato: _stato))
+      ..riconnetti = _avviaDaAlbero
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre, copiaDi: widget.copiaDi));
@@ -361,8 +383,24 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     }
   }
 
-  /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
+  /// Un tentativo già in corso, con le sue finestre aperte.
+  bool _avvio = false;
+
   Future<void> _avviaDaAlbero({bool altre = false, ComandiTerminale? copiaDi}) async {
+    final avvio = widget.comandi?.inAvvio;
+    if (_avvio) return;
+    _avvio = true;
+    avvio?.value = true;
+    try {
+      await _collega(altre: altre, copiaDi: copiaDi);
+    } finally {
+      _avvio = false;
+      avvio?.value = false;
+    }
+  }
+
+  /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
+  Future<void> _collega({bool altre = false, ComandiTerminale? copiaDi}) async {
     final d = widget.rileggi?.call() ?? widget.dati!;
     if (copiaDi != null && (await _apriCopia(d, copiaDi) || !mounted)) return;
     setState(() => _stato = 'Verifica host...');
@@ -410,6 +448,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         final errore = await _connetti(
           vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.metodo == 'chiave') : null,
           passi: passi?.connessione(c),
+          agente: c.metodo == 'agente' ? c.chiave : null,
         );
         connessa = errore == null;
         if (connessa) _collegata = d;
@@ -463,7 +502,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
   /// Con `vault` il segreto lo legge Rust; con `copiaDi` si usa quella connessione, senza accesso.
-  Future<Object?> _connetti({RiferimentoVault? vault, PassiConnessione? passi, Terminale? copiaDi}) async {
+  /// `agente` è l'impronta della chiave da chiedere all'agente SSH.
+  Future<Object?> _connetti({
+    RiferimentoVault? vault,
+    PassiConnessione? passi,
+    Terminale? copiaDi,
+    String? agente,
+  }) async {
     setState(() {
       _passi = null;
       _connessione = true;
@@ -471,7 +516,12 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     });
     try {
       final t = copiaDi != null
-          ? await copiaDi.duplica(colonne: terminal.viewWidth, righe: terminal.viewHeight, passi: passi)
+          ? await copiaDi.duplica(
+              colonne: terminal.viewWidth,
+              righe: terminal.viewHeight,
+              passi: passi,
+              segreti: _segreti,
+            )
           : await Terminale.connetti(
               p: ParametriSsh(
                 host: _host.text.trim(),
@@ -481,6 +531,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                 password: _password.text,
                 chiave: _chiave.text.trim(),
                 passphrase: _passphrase.text,
+                agente: agente,
                 // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
                 // oppure server solo interattivi).
                 interattiva: true,
@@ -489,6 +540,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
               ),
               colonne: terminal.viewWidth,
               righe: terminal.viewHeight,
+              segreti: _segreti,
               rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
             );
       // Scheda chiusa mentre si collegava.
@@ -504,6 +556,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       // Il codice d'uscita arriva solo se la shell termina regolarmente (qualunque sia il valore);
       // se cade la connessione non c'è, e la scheda resta aperta con l'output.
       var terminata = false;
+      var haScritto = false;
       _flusso = t.uscita().listen((ev) {
         if (ev.dati.isNotEmpty) decodifica.add(ev.dati);
         if (ev.passi case final s?) _mostraPassi(s);
@@ -516,6 +569,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           _fermaRegistrazione();
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
+          _digitazione.azzera();
           terminal.onResize = null;
           _misura?.cancel();
           setState(() {
@@ -523,13 +577,17 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
             _remoto = null;
             widget.connessa?.value = false;
           });
-          if (terminata && durata.elapsed >= _durataMinima) widget.onTerminata?.call();
+          if (terminata && (haScritto || durata.elapsed >= _durataMinima)) widget.onTerminata?.call();
         }
       });
       final coda = CodaScritture<({String testo, bool utente})>(
         (d) => t.scrivi(dati: utf8.encode(d.testo), utente: d.utente),
       );
       terminal.onOutput = (testo) {
+        if (!_rispondeDaSolo && !_chiusa) {
+          haScritto = true;
+          _digitazione.digitato(testo);
+        }
         // A scheda bloccata Rust scarta l'input dell'utente: qui non entra in coda, dove uscirebbe dopo lo sblocco.
         if (_rispondeDaSolo || !_chiusa) coda.aggiungi((testo: testo, utente: !_rispondeDaSolo));
       };
@@ -560,6 +618,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   @override
   void dispose() {
+    caratteri.removeListener(_cambiatiCaratteri);
     widget.chiusa?.removeListener(_applicaBlocco);
     _fermaRegistrazione(avvisa: false);
     _misura?.cancel();
@@ -674,7 +733,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                       key: _vista,
                       focusNode: _focus,
                       autofocus: true,
-                      textStyle: TerminalStyle(fontSize: _carattere, fontFamily: Osf.mono),
+                      textStyle: stileTerminale(caratteri.value.terminale, dimensione: _carattere),
                       theme: temaTerminale,
                       padding: const EdgeInsets.all(6),
                       onKeyEvent: _tasto,

@@ -32,7 +32,7 @@ copiare. L'altezza si trascina e il pannello si nasconde da Visualizza › Riepi
 Dalla 0.1.11 un clic modifica il valore sul posto: Invio salva, Esc annulla, e un valore non valido resta nel campo
 con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell non cambiano.
 
-- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH e RDP; accesso apre la scelta
+- Nome, host, utente, porta e descrizione si scrivono; il protocollo si sceglie tra SSH, RDP e SFTP; accesso apre la scelta
   del profilo. Di una cartella si cambia il nome; le sue proprietà si aprono nella finestra con la propagazione.
 - Porta e utente ereditati cambiano solo per quella sessione. La freccia accanto al campo, o il tasto destro, torna al
   valore ereditato o a quello di Xshell; per porta e utente basta anche svuotare il campo.
@@ -45,15 +45,34 @@ con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell no
   sessione ha la sua. La passphrase della chiave resta quella del profilo.
 - Host, porta o protocollo nuovi richiedono una conferma prima di inviare una password del vault. Una scheda già aperta
   resta collegata a dov'era e usa i valori nuovi alla riconnessione; un protocollo nuovo vale da una scheda nuova.
-- Una sessione rinominata si riconosce anche reimportando da Xshell con «unisci».
+- Una sessione rinominata o spostata si riconosce anche reimportando da Xshell con «unisci».
 - Con host, utente o descrizione cambiati l'archivio passa alla versione 3, che la 0.1.10 non legge. La copia
   precedente è `archivio.v1.json` o `archivio.v2.json`.
 
-La versione dell'app è accanto al nome, nella barra e nel titolo della finestra.
+La versione dell'app è nel titolo della finestra e in Aiuto › Informazioni, raggiungibile anche a schermo intero.
+
+## Creare, spostare ed eliminare (0.1.31)
+
+Tasto destro su una sessione: nuova sessione nella stessa cartella, duplica, rinomina, sposta, elimina. Su una cartella:
+nuova sessione, nuova cartella, rinomina, elimina. Nello spazio vuoto sotto l'elenco: nuova cartella e Cestino. In File ci
+sono «Nuova sessione», «Nuova cartella» e «Cestino». «Annulla» vale anche per queste operazioni, tranne lo svuotamento.
+
+- Una sessione sta sempre in una cartella. La porta proposta è quella della cartella, ma mai la porta standard di un altro
+  protocollo: la 22 di una cartella non finisce su una sessione RDP. Vale anche spostando.
+- «Duplica» copia tutto tranne i segreti: password e risposte salvate appartengono all'originale.
+- «Sposta in» vale per le sessioni e mostra prima quali valori ereditati cambiano.
+- «Elimina» manda nel Cestino, con tutto il contenuto se è una cartella. «Ripristina» riporta al posto di prima, ricreando
+  le cartelle che mancano; se il nome è stato ripreso aggiunge «(2)». Una scheda aperta resta collegata.
+- «Svuota» cancella per sempre, con le password e le risposte del vault che erano solo di quelle sessioni. Con il vault
+  chiuso chiede di aprirlo, altrimenti non svuota. Restano le copie dell'archivio fatte prima, che non hanno segreti.
+- Reimportando con «unisci», le sessioni eliminate si elencano a parte e tornano solo se spuntate: dal Cestino com'erano
+  nell'app, altrimenti come in Xshell. Con «sostituisci» tornano tutte quelle che la cartella contiene.
+- Con qualcosa nel Cestino, o dopo averlo svuotato di sessioni importate, l'archivio passa alla versione 9, che le app
+  precedenti non leggono.
 
 ## Aprire le sessioni
 
-Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH o RDP. Al primo collegamento
+Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH, RDP o SFTP. Al primo collegamento
 l'app mostra l'impronta della chiave host (SSH) o del certificato (RDP) e chiede di fidarsi; l'impronta si
 salva in `known_hosts.json` accanto all'archivio e le volte dopo viene verificata senza chiedere.
 Password e passphrase si chiedono alla connessione, oppure arrivano dal vault (sotto). Per RDP un
@@ -62,11 +81,41 @@ utente nella forma `DOMINIO\utente` viene diviso in dominio e utente; NLA è att
 Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una scheda aperta mostra quelle
 della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
+La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
+
+## File con SFTP (0.1.29)
+
+Una scheda SFTP ha due pannelli: il PC a sinistra, il server a destra (uno sopra l'altro se il riquadro è stretto). Si apre
+in tre modi:
+
+- da una scheda SSH, con «Apri SFTP» nel tasto destro o nel menu Schede: usa la connessione già autenticata. Se il server
+  non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
+- da una sessione SSH dell'albero, tasto destro › «Apri SFTP»: una connessione sua;
+- da una sessione di tipo SFTP, che si ottiene cambiando Protocollo nel riepilogo. L'archivio passa alla versione 8, che le
+  app precedenti non leggono, e torna alla 7 o meno quando di sessioni SFTP non ce ne sono più.
+
+Profili, chiavi, impronte dell'host e password del vault sono quelli di SSH: per il vault è la stessa destinazione.
+
+- Doppio clic o Invio apre una cartella, Backspace risale, F5 rilegge, Ctrl e Maiusc estendono la selezione, Ctrl+A prende
+  tutto. Il percorso si può scrivere; sul PC, vuoto mostra i dischi.
+- Prima si prepara l'elenco completo, senza scrivere nulla. Per ogni file già presente si sceglie se sovrascrivere, saltare
+  o copiare con un altro nome; si parte da «Salta».
+- Ogni file arriva come `.osf-….parte` accanto alla destinazione e ne prende il posto solo quando è completo. Annullando il
+  provvisorio si toglie; se cade la connessione può restare sul server e si può cancellare.
+- Sovrascrivendo sul server restano proprietario e permessi. Se il proprietario non si può mantenere, il file non si tocca e
+  finisce tra quelli non copiati, con il motivo.
+- I nomi arrivati dal server che Windows non ammette si adattano, e nessun nome può uscire dalla cartella scelta. Dentro una
+  cartella copiata i collegamenti a cartelle e i file speciali si saltano, e l'esito li elenca.
+- A scheda bloccata non parte nulla di nuovo; una copia già avviata finisce. Chiudere la scheda durante una copia chiede
+  conferma.
+
+Una copia alla volta per scheda. Non ancora: rinomina, eliminazione, nuova cartella, trascinamento, ripresa, SCP. Il motore è
+in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 
 ## Profili di autenticazione
 
 Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per RDP anche
-`DOMINIO\utente`), metodo (password, chiave, interattiva) e file della chiave privata. Nessun segreto:
+`DOMINIO\utente`), metodo (password, chiave, agente SSH, interattiva) e file della chiave privata. Nessun segreto:
 password e passphrase stanno nel vault o si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
 una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
 come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. L'import
@@ -81,6 +130,23 @@ non compare mai una stringa cifrata (vale anche per i profili già importati da 
 un profilo aggiorna l'albero; un profilo in uso non si elimina. File: `profili.json` accanto all'archivio,
 che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non valido).
 
+### Chiavi dall'agente SSH (0.1.37)
+
+Con il metodo «Agente SSH» la chiave privata resta nell'agente: l'app legge l'elenco delle chiavi e chiede una firma a ogni
+connessione, SSH o SFTP. In RDP non si usa.
+
+- Su Windows si interrogano l'agente di OpenSSH (servizio «OpenSSH Authentication Agent», di serie disattivato) e Pageant,
+  anche insieme. `SSH_AUTH_SOCK` conta solo se indica una named pipe. Su Linux conta solo `SSH_AUTH_SOCK`.
+- Il profilo ricorda l'impronta di una chiave sola, nessun percorso e nessun segreto. Si prova soltanto quella: le altre chiavi
+  dell'agente non arrivano al server, che spesso chiude dopo pochi tentativi.
+- Agente spento, chiave non caricata o firma rifiutata: l'app lo dice e apre la finestra di accesso, senza ripiegare sulla password.
+- Se il server chiede altro dopo la chiave (OTP), la domanda compare come con una chiave su file.
+- L'elenco si aspetta per 15 secondi per agente, la firma per 60: l'agente può chiedere conferma o un PIN.
+- L'agente non viene inoltrato ai server. I certificati OpenSSH caricati nell'agente non si vedono.
+- Al primo profilo con l'agente `profili.json` passa alla versione 3, che le versioni precedenti alla 0.1.37 non leggono.
+- `tool/prova_terminale.sh` lo prova con un agente vero su Linux. In CI su Windows `ssh/tests/agente.rs` prova l'agente di
+  OpenSSH e Pageant contro un server nel processo.
+
 ## Vault (0.1.6)
 
 - La casella «Ricorda nel vault» salva password o passphrase solo se la connessione riesce. Al primo uso si crea
@@ -93,11 +159,70 @@ che rifiuta campi sconosciuti (una password aggiunta a mano rende il file non va
   «Digita a mano» lo salta. Un segreto rifiutato dal server si ridigita e sostituisce quello salvato.
 - Il lucchetto nella barra blocca e sblocca. Su Windows il vault si blocca anche con la sessione (Win+L). Le
   connessioni aperte restano. In Strumenti › Vault: elenco dei segreti salvati e cambio della password principale.
+- «Chiudi il vault dopo l'ultimo uso» (0.1.27), in Opzioni: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
+  chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
+  non scorre, perché leggono le risposte al loro turno. Di serie è spento.
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
-- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Mancano ancora Windows Hello (R15)
-  e Dashlane.
+- Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Windows Hello qui sotto.
+
+### Windows Hello (0.1.30)
+
+- «Poi riapri con Windows Hello», nella finestra della password principale, compare se Hello è configurato. La scelta si
+  ricorda; di serie è spenta. Dopo la password Hello chiede una conferma (due la prima volta in assoluto, quando crea la
+  chiave) e da lì riapre il vault fino alla chiusura dell'app. A ogni avvio serve di nuovo la password principale.
+- Hello firma un valore casuale con una chiave dell'utente di Windows, nel TPM se c'è. Dalla firma si ricava la chiave che
+  cifra quella del vault, tenuta solo in memoria. Senza la firma non c'è niente da aggirare; il formato di `vault.osf` non cambia.
+- Vale come la password principale anche sui blocchi. Annullando, o con il PIN azzerato, resta la password.
+- La chiave di Windows (`OpenSessionForge-vault`) è una per utente e resta anche togliendo l'app: da sola non apre nulla.
+- Limite: un programma dello stesso utente può far comparire una richiesta di Hello con la stessa chiave. Per usarla dovrebbe
+  anche leggere la memoria dell'app.
+- Le prove automatiche usano una firma finta, che esiste solo nelle build di debug. Hello vero si prova a mano;
+  `tools/prova-hello.ps1` controlla se un PC è adatto.
 - Dopo il primo segreto salvato su un profilo, `profili.json` passa alla versione 2, che la 0.1.5 non legge.
+
+## Password da Dashlane (0.1.28)
+
+Una password può restare in Dashlane: il vault conserva solo il collegamento alla voce, cifrato, e l'app rilegge la
+password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, regole e limiti sono in
+[esterni/README.md](../esterni/README.md).
+
+- Si collega dalla finestra di connessione («Leggi la password da Dashlane...») o dalla nuvola nell'elenco dei profili.
+  Si cerca per titolo, URL o utente. Il collegamento sostituisce la password salvata nel vault, se c'è.
+- Il vault deve essere aperto e l'host approvato, come per le altre password. Se il vault si chiude mentre Dashlane
+  risponde, la connessione si ferma.
+- Se `dcli` manca, Dashlane è bloccato o il server rifiuta la password, si apre la finestra con il motivo: si scrive la
+  password a mano per quella volta, oppure «Aggiorna da Dashlane e riprova».
+- Per scollegare: Strumenti › Vault › Segreti salvati, oppure una password nuova con «Ricorda nel vault».
+- Riepilogo e Proprietà mostrano da dove arriva la password (0.1.32). Guardarlo non conta come uso del vault, quindi non
+  ne rimanda la chiusura; a vault chiuso l'origine non si può sapere.
+- `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
+- Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
+
+### Installa dcli (0.1.33)
+
+Strumenti › Vault › Dashlane mostra il `dcli` in uso, la versione e lo stato. Su Windows a 64 bit lo installa o lo aggiorna.
+
+- Il download parte solo con un clic. Finisce in `%LOCALAPPDATA%\OpenSessionForge\strumenti\dcli.exe`, fuori dai dati che
+  l'aggiornamento dell'app copia. I controlli sono in [esterni/README.md](../esterni/README.md#installazione).
+- Installandolo si toglie `dashlane.txt`, quindi vale il nuovo. L'accesso e i collegamenti non dipendono dal percorso.
+- Ordine di ricerca: scelto a mano, installato dall'app, `PATH`.
+- All'avvio e una volta al giorno l'app chiede a GitHub l'ultima versione, solo se `dcli` l'ha installato lei e se gli
+  avvisi di versione sono accesi.
+- Se l'antivirus trattiene il file l'app lo dice e non insiste: resta «Scegli dcli...».
+
+### Esporta per Dashlane (0.1.32)
+
+`dcli` non scrive in Dashlane: Strumenti › Vault › Esporta per Dashlane crea un CSV da importare dal
+[sito di Dashlane](https://support.dashlane.com/hc/en-us/articles/33050358427666-Import-your-data-to-Dashlane-with-a-CSV-file).
+
+- Si scelgono le voci una per una e si scrive la password principale, anche a vault aperto o con Windows Hello.
+- Si esportano le password di profili e sessioni, con utente e host. Restano fuori passphrase, risposte dei passi,
+  password già in Dashlane e voci non più in uso.
+- Con un solo host approvato il suo nome va nell'URL. Tutti gli host sono nella nota, la raccolta è «OpenSessionForge».
+- Il file è in chiaro. Il suo percorso resta in `esportazioni.txt`, accanto all'archivio, finché il file esiste: «Segreti
+  salvati» propone di eliminarlo. L'eliminazione è normale: su un SSD il contenuto può restare recuperabile.
+- Il vault non cambia. Dopo l'importazione la password si collega con la nuvola, e la copia locale sparisce.
 
 ## Passi dopo il login (0.1.8)
 
@@ -131,20 +256,34 @@ schede resta unica, e quelle visibili hanno il bordo blu.
   «Affianca sotto») o trascinandola sul bordo di un riquadro; al centro ne prende il posto.
 - «Griglia» (Ctrl+Maiusc+G) dispone tutte le schede aperte. Quelle che non entrano restano nella barra.
   «Riquadro singolo» torna alla vista normale.
+- Un riquadro si sposta trascinandone la barra del titolo, con gli stessi punti di rilascio di una scheda: al centro di un
+  altro riquadro i due si scambiano, su un bordo lo divide (0.1.24).
 - Il divisore si trascina; il doppio clic riporta a metà i due vicini, Ctrl+Maiusc+Alt+frecce lo sposta da tastiera.
 - Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
   scheda che non si vede la mette lì.
+- La X nella barra del titolo chiude la sessione come quella sulla scheda, conferme comprese (0.1.35).
 - Chiusa una sessione, il vicino ne prende lo spazio. Il «−» toglie il riquadro e lascia aperta la scheda. Cambiare
   disposizione non tocca le connessioni; il server SSH riceve la misura nuova quando ci si ferma.
 - Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
   (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
   RDP, o portando il mouse sul bordo in alto.
-- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» le tiene ferme.
+- Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» tiene fermi schede e riquadri.
 - L'ultima disposizione con almeno due sessioni si salva in `ui.json` (percorsi e proporzioni, nessun segreto).
   «Riapri ultima disposizione» la ricostruisce, usa le schede già aperte e collega le altre; l'avvio non apre nulla da solo.
 
-Limiti: il desktop RDP è fisso a 1280×800 e viene solo scalato. Di R11 manca la scelta fra divisori della griglia
-indipendenti per riga o per colonna (oggi per riga).
+Limite: di R11 manca la scelta fra divisori della griglia indipendenti per riga o per colonna (oggi per riga).
+
+## Risoluzione del desktop RDP (0.1.23)
+
+- Il desktop si apre con i pixel del suo riquadro e li segue a sessione aperta, 0,3 secondi dopo che ci si ferma
+  (canale Display Control, MS-RDPEDISP). La larghezza è sempre pari; ogni lato sta fra 200 e 8192 pixel.
+- Con la risoluzione giusta ogni pixel remoto ne occupa uno dello schermo, quindi il testo è nitido.
+- La scala dello schermo locale arriva al server alla connessione e a ogni cambio; xrdp la ignora.
+- Una scheda nascosta o una finestra ridotta a icona conserva la risoluzione.
+- Durante un video la richiesta aspetta la fine della registrazione. Un video avviato mentre il cambio è ancora in
+  corso può interrompersi per la risoluzione cambiata: basta riavviarlo.
+- Un server senza Display Control, o con il ridimensionamento spento, tiene la risoluzione iniziale e l'immagine si
+  scala.
 
 ## Colori e gruppi (0.1.15)
 
@@ -153,7 +292,8 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 
 - Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
 - Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
-  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo» e «Chiudi il gruppo».
+  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
+  «Blocca gruppo» e «Chiudi il gruppo».
 - Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
   all'ereditato. La sessione nell'albero non cambia.
 - «Colore» ha una freccia a destra che apre i colori accanto al menu, con la spunta su quello scelto (0.1.21). Una scheda
@@ -164,11 +304,13 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 
 ## Aree di lavoro (0.1.16)
 
-Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché ce n'è una sola il
-selettore non compare e tutto resta com'era.
+Un'area di lavoro (R13) raccoglie schede, riquadri e gruppi, per esempio Casa e Lavoro. Finché non se ne crea una il
+selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quella resta in vista anche vuota (0.1.26); il
+suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
-  un'area la rinomina o la elimina. Eliminarla non chiude nulla: le schede passano alla prima area che resta.
+  un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
+  le schede passano alla prima area che resta.
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
 - «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
@@ -195,7 +337,9 @@ terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina
 
 ### Digitazione in diretta (0.1.22)
 
-Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma.
+Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma. Il
+riquadro si riduce e la tastiera passa al terminale (0.1.26); il testo già composto non parte e torna con il riquadro
+quando la diretta si ferma.
 
 - Una barra rossa con i nomi resta sopra i terminali, anche a schermo intero; schede e riquadri che ricevono hanno
   un'icona rossa. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».
@@ -211,19 +355,45 @@ Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogn
 scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra e chiude il vault.
 
 - La connessione resta aperta: i comandi in corso continuano e una registrazione già avviata prosegue. Tastiera, mouse,
-  incolla, appunti RDP e «Invia a» non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
+  incolla, appunti RDP, «Invia a» e nuove copie SFTP non raggiungono il server: li scarta il ponte Rust, non solo la copertura. I passi
   dopo il login ancora da inviare si fermano e si rilanciano a mano.
 - Si sblocca con la password temporanea scelta al momento (almeno 4 caratteri) o con quella principale, che vale sempre.
   Della temporanea resta in memoria solo un'impronta Argon2id: non si salva e sparisce chiudendo l'app. Se si dimentica
   e non c'è un vault, resta solo chiudere la scheda, con conferma.
+- «Blocca area» (0.1.26), nel tasto destro sulla linguetta di un'area di lavoro, copre tutte le sue schede con una sola
+  password temporanea, anche se l'area non è quella che si vede. «Blocca gruppo» fa lo stesso dall'etichetta di un
+  gruppo. «Sblocca area» e «Sblocca gruppo» riaprono le schede che hanno la password scritta, o tutte con la
+  principale; dalla singola scheda se ne sblocca una sola. Chi era già bloccato tiene la sua password, e i tentativi
+  errati si contano insieme. Una scheda che entra dopo non è bloccata.
 - Blocco automatico dopo 1, 5 o 15 minuti senza tastiera né mouse: per l'app in Opzioni, per sessione con la proprietà
   «blocco per inattività», ereditabile dalla cartella. Serve un vault, perché si sblocca con la password principale.
   Con la proprietà impostata l'archivio passa alla versione 7, che le app precedenti non leggono.
+- Le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune (0.1.39): finché si lavora in una
+  restano aperte tutte, poi si bloccano insieme. Una sessione con un tempo suo conta da sola.
 - Dopo tre password errate l'attesa raddoppia, da 2 a 60 secondi.
 - Con la tastiera in un desktop RDP la scorciatoia va al server: si usa il lucchetto o il menu.
 
 Protegge da chi passa davanti al PC, non da chi può usare altri programmi con lo stesso utente di Windows: per quello c'è
 Win+L. A sola sessione bloccata l'albero resta usabile e può aprire altre sessioni: per chiudere tutto c'è «Blocca app».
+
+## Agenti AI, sola lettura (0.1.36)
+
+Un client MCP sullo stesso PC, come Claude Code o Claude Desktop, legge schermo e scrollback delle finestre SSH collegate.
+Non scrive, non apre e non chiude sessioni. Protocollo, filtro dei segreti e limiti: [mcp/README.md](../mcp/README.md).
+
+- Strumenti › «Agenti AI...» accende l'accesso, spento di serie, e mostra il comando per Claude Code e la configurazione
+  per Claude Desktop. Da lì si revocano i client e si scollega tutto.
+- Il primo collegamento apre una richiesta con il nome che il programma dichiara. Dura 45 secondi e senza risposta vale come
+  un no; dopo un rifiuto le altre si respingono da sole per un minuto.
+- Una finestra si collega dal tasto destro sulla scheda, una cartella o una sessione con la proprietà «accesso AI» (sola
+  lettura o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
+  ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
+- «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
+  segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
+- Schede o app bloccate non si leggono. Delle finestre non collegate l'agente sa solo quante sono.
+- `osf-mcp.exe` sta accanto all'app; i client usano la copia in `%LOCALAPPDATA%\OpenSessionForge\strumenti`, rinnovata a ogni
+  avvio con l'accesso acceso, così un client aperto non ferma gli aggiornamenti.
+- Con due copie dell'app aperte risponde l'ultima avviata o accesa.
 
 ## Menu, scorciatoie e opzioni (0.1.4)
 
@@ -251,19 +421,19 @@ anche nella copia.
 - Una scheda bloccata non si duplica. In RDP ogni desktop richiede il suo accesso, come prima.
 
 La proprietà «profilo» si sceglie da un elenco con ricerca: ogni riga dice utente, tipo di accesso (password,
-chiave privata, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale
+chiave privata, agente SSH, interattiva), cosa manca e, a vault aperto, se il segreto è già salvato. «Eredita» mostra quale
 profilo arriverebbe e da quale cartella, «Nessun profilo» disattiva anche quello ereditato; da lì si crea o si
 modifica un profilo. Utente e tipo di accesso compaiono anche nelle proprietà, sotto il nome.
 
 ## Aggiornamenti (0.1.10)
 
 All'avvio e ogni ora l'app cerca una versione nuova nel repo pubblico delle release; in Aiuto › Controlla nuova
-versione lo fa subito. Se c'è, il numero accanto al nome lampeggia per qualche secondo e resta colorato, e sotto si apre
+versione lo fa subito. Se c'è, nella barra in alto «Disponibile la X» lampeggia per qualche secondo e resta, e sotto si apre
 un riquadro con le novità, che non toglie il focus al terminale:
 
 - «Aggiorna» scarica, verifica la firma, copia i dati, sostituisce l'app e riavvia. Con sessioni collegate chiede
   prima di chiuderle. Se la versione nuova non parte torna quella di prima.
-- «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sul numero lo riapre.
+- «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sull'avviso lo riapre.
 - «Salta versione» tace fino alla versione successiva (`versioneSaltata` in `ui.json`).
 
 Si spegne in Opzioni. Le build di sviluppo non controllano nulla. Dettagli e pubblicazione: [aggiornamento/](../aggiornamento/README.md).
@@ -338,7 +508,8 @@ si controlla dall'intestazione: se manca, è pubblico o ha un formato non ricono
 blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
-entro 2 secondi, resta aperta con l'output. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
+da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
+rifà la connessione nella stessa scheda SSH o RDP. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
 Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensionano e ricordano la dimensione
 (`finestre.json`).
 
@@ -349,7 +520,13 @@ l'interfaccia e JetBrains Mono per terminale e valori, licenza SIL OFL in `asset
 albero a sinistra, schede delle sessioni al centro, proprietà a destra con l'origine di ogni valore
 (locale, da cartella, predefinito). I pannelli laterali si nascondono dalla barra in alto (Albero, Proprietà) o con le doppie frecce,
 si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
-La personalizzazione dell'aspetto (R16) arriva dopo la 0.1.
+Colori e misure sono fissi.
+
+Dalla 0.1.38 si scelgono i caratteri (prima parte di R16), in Strumenti › Opzioni: famiglia e dimensione per menu,
+elenco delle sessioni e terminali, per tutta l'app, salvati in `ui.json`. L'altezza delle righe segue la dimensione. Su
+Windows l'elenco viene da DirectWrite (`windows/runner/fonts.cpp`), la stessa fonte da cui Flutter risolve i nomi; per i
+terminali mostra solo i caratteri a larghezza fissa. Un carattere disinstallato lascia il posto a quello incluso
+nell'app. Mancano tema, colori, sfondo e i valori per cartella, sessione e scheda.
 
 ## Comandi (dalla cartella `app/`)
 
@@ -361,12 +538,27 @@ flutter test integration_test -d windows        # prova end-to-end R02 (anche -d
 pwsh tool/prova_rdp.ps1                         # desktop RDP su Windows contro xrdp in Docker (127.0.0.1:3390)
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust
 pwsh tool/rilascio.ps1                          # zip di rilascio Windows in dist/ (+ .sha256), app chiusa
+pwsh tool/installer.ps1                         # installer Windows dalla cartella preparata sopra (Inno Setup 6)
 ```
 
 Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ presi dalla cartella
 dei ridistribuibili di Visual Studio, `LICENSE`, `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`) e le licenze
 dei componenti: `OFL-*.txt` per i font, `LICENZE-RUST.txt` per le librerie Rust. Quest'ultimo elenco si rigenera
-con `python tools/genera_licenze.py`, dalla radice, quando cambia `app/rust/Cargo.lock`: la CI lo controlla. La versione viene da `pubspec.yaml`.
+con `python tools/genera_licenze.py`, dalla radice, quando cambia un `Cargo.lock` di quelli nello zip (`app/rust`, `aggiornamento`, `mcp`): la CI lo controlla. La versione viene da `pubspec.yaml`.
+
+### Installer Windows (0.1.34)
+
+`installer/OpenSessionForge.iss` installa in `%LOCALAPPDATA%\Programs\OpenSessionForge`, per il solo utente. L'app sta nella
+sottocartella `app`: accanto ci sono `app-precedente` e `app-aggiornamento` di `osf-aggiorna`, e `disinstalla`. Così
+l'aggiornamento con un clic scambia `app` come fa con la versione portatile, e il collegamento nel menu Start resta valido.
+
+- Con l'app aperta, anche in versione portatile, installer e disinstallatore chiedono di chiuderla. Una versione più
+  recente già installata non si sostituisce.
+- I dati in `%APPDATA%\OpenSessionForge` sono gli stessi della versione portatile e l'installer non li tocca. La
+  disinstallazione chiede se tenerli; con `/VERYSILENT` restano, salvo `/DATI=elimina`.
+- Installazione silenziosa: `OpenSessionForge-<versione>-windows-x64-setup.exe /VERYSILENT`, con `/TASKS=desktop` per l'icona.
+- `tool/prova_installer.ps1` prova tutto questo in CI. Cancella i dati dell'app, quindi altrove si rifiuta di partire.
+- Installer ed eseguibili non sono ancora firmati: vedi [ROADMAP](../ROADMAP.md#installer-windows-e-firma-del-codice).
 
 Requisiti: Flutter stable 3.50, Rust stable, su Windows Visual Studio Build Tools con C++ e Modalità sviluppatore
 attiva (Impostazioni › Sistema › Per sviluppatori), necessaria per i symlink dei plugin.

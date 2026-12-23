@@ -1,16 +1,17 @@
 //! API esposta a Flutter: import del laboratorio, albero risolto e modifiche con anteprima.
 //! Sottile per scelta: tutta la logica sta in `osf-core`.
 
+use super::struttura::Annullo;
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
+use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::albero::{
-    host_completo, Portata, Variazione, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
+    host_completo, Portata, Variazione, AI_SOLA_LETTURA, APPUNTI_DUE_VERSI, APPUNTI_VERSO_SERVER,
 };
 use osf_core::dati::{self, Campo};
 use osf_core::import::{importa_cartella, Esito};
 use osf_core::profili::{self, Metodo, Profili, Profilo};
 use osf_core::{archivio, chiavi, impronte, unione};
-use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::{
     Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Risolto, Tipo, Valore,
 };
@@ -42,6 +43,17 @@ pub struct ConfrontoImport {
     pub nuove: Vec<String>,
     pub presenti: u32,
     pub assenti: Vec<String>,
+    /// Ancora nella cartella letta, ma eliminate nell'app.
+    pub eliminate: Vec<SessioneEliminata>,
+    /// Nulla in comune: forse e' la cartella sbagliata.
+    pub estranea: bool,
+}
+
+pub struct SessioneEliminata {
+    pub id: String,
+    pub percorso: String,
+    /// Ancora nel cestino: tornerebbe com'era nell'app, altrimenti come in Xshell.
+    pub nel_cestino: bool,
 }
 
 /// Conteggi del rapporto di importazione (R01).
@@ -58,8 +70,8 @@ pub struct Archivio {
     rapporto: Vec<String>,
     conteggi: (u32, u32, u32),
     sorgente: String,
-    /// Ultima modifica annullabile: descrizione e modifiche inverse. Solo in memoria.
-    pub(super) annullabile: Option<(String, Vec<Modifica>)>,
+    /// Ultima modifica annullabile: descrizione e come tornare indietro. Solo in memoria.
+    pub(super) annullabile: Option<(String, Annullo)>,
 }
 
 /// Elementi sotto una cartella con un valore proprio, per ogni portata della propagazione.
@@ -87,15 +99,15 @@ pub fn percorso_archivio_locale(percorso: Option<String>) -> Result<String> {
 /// Dati per aprire una sessione dall'albero (valori ereditati compresi).
 pub struct DatiConnessione {
     pub nome: String,
-    /// "SSH", "RDP" o altro.
+    /// "SSH", "RDP", "SFTP" o altro.
     pub protocollo: String,
     pub host: String,
     pub porta: u16,
     /// Utente: dal profilo di autenticazione se definito, altrimenti dalla sessione Xshell.
     pub utente: String,
-    /// Metodo suggerito: "password", "chiave" o "interattiva".
+    /// Metodo suggerito: "password", "chiave", "interattiva" o "agente".
     pub metodo: String,
-    /// File della chiave privata suggerito dal profilo (vuoto se nessuno).
+    /// File della chiave privata suggerito dal profilo, o con "agente" la sua impronta (vuoto se nessuno).
     pub chiave: String,
     /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
     pub profilo: String,
@@ -131,9 +143,7 @@ pub struct DatoModificabile {
 pub(crate) fn destinazione(albero: &Albero, n: &Nodo) -> Result<(String, String, u16)> {
     let protocollo = match &n.tipo {
         Tipo::Cartella => bail!("{} e' una cartella", n.nome),
-        Tipo::Sessione(Protocollo::Ssh) => "SSH".to_owned(),
-        Tipo::Sessione(Protocollo::Rdp) => "RDP".to_owned(),
-        Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
+        Tipo::Sessione(p) => p.nome().to_owned(),
     };
     let porta = match albero.risolvi(&n.id, Proprieta::Porta)?.valore {
         Some(Valore::Intero(p)) => u16::try_from(p).context("porta fuori intervallo")?,
@@ -148,10 +158,19 @@ pub(crate) fn destinazione(albero: &Albero, n: &Nodo) -> Result<(String, String,
     Ok((protocollo, host, porta))
 }
 
+/// Da dove arriva un dato non modificato: una sessione creata nell'app non ha un file di Xshell.
+fn sorgente_dati(n: &Nodo) -> String {
+    if n.originale.is_empty() {
+        "predefinito".into()
+    } else {
+        "Xshell".into()
+    }
+}
+
 /// Utente della sessione senza quello scritto nell'app, e da dove arriva.
 fn utente_sotto(n: &Nodo, nome: &str, profilo: &Profilo) -> (String, String) {
     if profilo.utente.is_empty() || profili::utente_cifrato(&profilo.utente) {
-        return (n.dato_importato(Campo::Utente).to_owned(), "Xshell".into());
+        return (n.dato_importato(Campo::Utente).to_owned(), sorgente_dati(n));
     }
     (profilo.utente.clone(), format!("profilo «{nome}»"))
 }
@@ -160,7 +179,7 @@ fn utente_sotto(n: &Nodo, nome: &str, profilo: &Profilo) -> (String, String) {
 pub struct ProfiloAuth {
     pub nome: String,
     pub utente: String,
-    /// "password", "chiave" o "interattiva".
+    /// "password", "chiave", "interattiva" o "agente".
     pub metodo: String,
     pub chiave: String,
     pub sessioni: u32,
@@ -213,7 +232,8 @@ pub fn chiavi_note(archivio: Option<String>, cartella: Option<String>) -> Result
             note.push(ChiaveNota { percorso, origine });
         }
     };
-    for (nome, p) in carica_profili(archivio.clone())?.voci {
+    let profili = carica_profili(archivio.clone())?.voci.into_iter();
+    for (nome, p) in profili.filter(|(_, p)| p.metodo != Metodo::Agente) {
         aggiungi(p.chiave, format!("profilo {nome}"));
     }
     for c in chiavi::recenti(&chiavi::percorso_accanto(&percorso_archivio(archivio)?)) {
@@ -238,8 +258,8 @@ pub fn ricorda_chiave(archivio: Option<String>, percorso: String) -> Result<()> 
     )?)
 }
 
-/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso della
-/// chiave. Non riceve segreti.
+/// Compila un profilo con i dati di una connessione riuscita: utente, metodo e percorso (o impronta)
+/// della chiave. Non riceve segreti.
 #[frb(sync)]
 pub fn compila_profilo(
     archivio: Option<String>,
@@ -363,13 +383,7 @@ impl Archivio {
             return Ok(None);
         }
         let a = archivio::carica(&p).map_err(|e| anyhow!("{e}"))?;
-        Ok(Some(Archivio {
-            albero: a.albero,
-            rapporto: Vec::new(),
-            conteggi: (0, 0, 0),
-            sorgente: a.sorgente,
-            annullabile: None,
-        }))
+        Ok(Some(Archivio::da_albero(a.albero, a.sorgente)))
     }
 
     /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
@@ -402,20 +416,50 @@ impl Archivio {
             nuove: c.nuove,
             presenti: c.presenti as u32,
             assenti: c.assenti,
+            estranea: c.estranea,
+            eliminate: c
+                .eliminate
+                .into_iter()
+                .map(|e| SessioneEliminata {
+                    id: e.id,
+                    percorso: e.percorso,
+                    nel_cestino: e.nel_cestino,
+                })
+                .collect(),
         })
     }
 
     /// Archivio nuovo con cio' che c'e' in questo piu' quello che gli manca di `letto`, di cui
-    /// prende rapporto e cartella. Non salva.
+    /// prende rapporto e cartella. Delle sessioni eliminate tornano quelle in `riprendi`. Non salva.
     #[frb(sync)]
-    pub fn unisci(&self, letto: &Archivio) -> Result<Archivio> {
-        Ok(Archivio {
-            albero: unione::unisci(&self.albero, &letto.albero)?,
-            rapporto: letto.rapporto.clone(),
-            conteggi: letto.conteggi,
-            sorgente: letto.sorgente.clone(),
+    pub fn unisci(&self, letto: &Archivio, riprendi: Vec<String>) -> Result<Archivio> {
+        let albero = unione::unisci(&self.albero, &letto.albero, &riprendi)?;
+        Ok(letto.con_albero(albero))
+    }
+
+    /// `letto` al posto di questo archivio, di cui resta nel cestino solo cio' che `letto` non ha.
+    /// Non salva.
+    #[frb(sync)]
+    pub fn sostituisci(&self, letto: &Archivio) -> Archivio {
+        letto.con_albero(unione::sostituisci(&self.albero, &letto.albero))
+    }
+
+    fn con_albero(&self, albero: Albero) -> Archivio {
+        Archivio {
+            rapporto: self.rapporto.clone(),
+            conteggi: self.conteggi,
+            ..Archivio::da_albero(albero, self.sorgente.clone())
+        }
+    }
+
+    pub(super) fn da_albero(albero: Albero, sorgente: String) -> Archivio {
+        Archivio {
+            albero,
+            rapporto: Vec::new(),
+            conteggi: (0, 0, 0),
+            sorgente,
             annullabile: None,
-        })
+        }
     }
 
     #[frb(sync)]
@@ -480,7 +524,7 @@ impl Archivio {
             if let Some(u) = &n.propri.utente {
                 p.utente = u.clone();
             }
-            dati.profilo_manca = p.manca(dati.protocollo == "SSH").to_owned();
+            dati.profilo_manca = p.manca(dati.protocollo != "RDP").to_owned();
             dati.profilo_sessioni = profili::nomi_usati(&self.albero)
                 .get(&nome_profilo)
                 .copied()
@@ -537,11 +581,13 @@ impl Archivio {
                     let (nome, p) = self.profilo_di(n, archivio.clone())?;
                     utente_sotto(n, &nome, &p)
                 }
-                _ => (n.dato_importato(campo).to_owned(), "Xshell".to_owned()),
+                _ => (n.dato_importato(campo).to_owned(), sorgente_dati(n)),
             };
             let proprio = n.propri.valore(campo);
+            // Host e descrizione di una sessione creata nell'app non hanno un valore a cui tornare.
+            let senza_originale = n.originale.is_empty() && campo != Campo::Utente;
             dati.push(DatoModificabile {
-                proprio: proprio.is_some(),
+                proprio: proprio.is_some() && !senza_originale,
                 sotto: sotto.clone(),
                 da,
                 ..dato(nome, proprio.unwrap_or(&sotto))
@@ -608,8 +654,7 @@ impl Archivio {
             }],
             "protocollo" => {
                 let nuovo = match valore.as_deref() {
-                    Some("SSH") => Protocollo::Ssh,
-                    Some("RDP") => Protocollo::Rdp,
+                    Some(nome @ ("SSH" | "RDP" | "SFTP")) => Protocollo::da_nome(nome),
                     _ => bail!("protocollo non supportato"),
                 };
                 self.albero.cambio_protocollo(&nodo, nuovo)?
@@ -802,9 +847,7 @@ impl Archivio {
                 cartella: n.tipo == Tipo::Cartella,
                 protocollo: match &n.tipo {
                     Tipo::Cartella => String::new(),
-                    Tipo::Sessione(Protocollo::Ssh) => "SSH".into(),
-                    Tipo::Sessione(Protocollo::Rdp) => "RDP".into(),
-                    Tipo::Sessione(Protocollo::Altro(a)) => a.clone(),
+                    Tipo::Sessione(p) => p.nome().to_owned(),
                 },
                 proprieta,
             });
@@ -841,7 +884,10 @@ impl Archivio {
         let inverse = self.albero.inverse(&m)?;
         let prima = self.albero.clone();
         let v = self.albero.applica(&m)?;
-        self.annullabile = Some((format!("{proprieta} su {percorso}"), inverse));
+        self.annullabile = Some((
+            format!("{proprieta} su {percorso}"),
+            Annullo::Modifiche(inverse),
+        ));
         // Le descrizioni usano i percorsi di prima, come l'anteprima.
         let corrente = std::mem::replace(&mut self.albero, prima);
         let testo = self.descrivi(&v);
@@ -875,10 +921,12 @@ impl Archivio {
     /// Annulla l'ultima modifica, propagazione compresa.
     #[frb(sync)]
     pub fn annulla(&mut self) -> Result<()> {
-        let (_, inverse) = self.annullabile.clone().context("niente da annullare")?;
-        self.albero.applica(&inverse)?;
-        self.annullabile = None;
-        Ok(())
+        let (descrizione, a) = self.annullabile.take().context("niente da annullare")?;
+        let esito = self.torna_indietro(&a);
+        if esito.is_err() {
+            self.annullabile = Some((descrizione, a));
+        }
+        esito
     }
 
     /// La modifica richiesta seguita dai valori propri da togliere sotto, secondo la portata.
@@ -923,6 +971,7 @@ impl Archivio {
             "gruppo" => Proprieta::Gruppo,
             "area" => Proprieta::Area,
             "blocco per inattività" => Proprieta::BloccoInattivita,
+            "accesso AI" => Proprieta::AccessoAi,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -948,6 +997,9 @@ impl Archivio {
                 Proprieta::Appunti if v != APPUNTI_DUE_VERSI && v != APPUNTI_VERSO_SERVER => {
                     bail!("appunti: {v} non e' tra le scelte")
                 }
+                Proprieta::AccessoAi if v != AI_SOLA_LETTURA => {
+                    bail!("accesso AI: {v} non e' tra le scelte")
+                }
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
         };
@@ -964,6 +1016,14 @@ impl Archivio {
             Origine::Predefinito => "predefinito".into(),
             Origine::NonApplicabile => "non applicabile".into(),
         })
+    }
+
+    /// Come `descrivi`, solo per i valori: senza i percorsi che cambiano.
+    pub(super) fn descrivi_valori(&self, variazioni: &[Variazione]) -> Result<Vec<String>> {
+        // Un valore uguale che arriva da un'altra cartella non e' un cambiamento da valutare.
+        let cambia = |v: &&Variazione| matches!(v, Variazione::Valore { prima, dopo, .. } if prima.valore != dopo.valore);
+        let valori: Vec<_> = variazioni.iter().filter(cambia).cloned().collect();
+        self.descrivi(&valori)
     }
 
     fn descrivi(&self, variazioni: &[Variazione]) -> Result<Vec<String>> {
@@ -1021,6 +1081,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Gruppo => "gruppo",
         Proprieta::Area => "area",
         Proprieta::BloccoInattivita => "blocco per inattività",
+        Proprieta::AccessoAi => "accesso AI",
     }
 }
 
@@ -1073,13 +1134,7 @@ mod prove {
             String::new(),
         )
         .unwrap();
-        let a = Archivio {
-            albero,
-            rapporto: Vec::new(),
-            conteggi: (0, 0, 0),
-            sorgente: String::new(),
-            annullabile: None,
-        };
+        let a = Archivio::da_albero(albero, String::new());
         (a, file, dir)
     }
 

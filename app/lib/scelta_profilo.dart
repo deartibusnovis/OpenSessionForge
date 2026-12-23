@@ -42,6 +42,9 @@ class _SceltaProfiloState extends State<_SceltaProfilo> {
 
   /// Segreti nel vault, per nome del profilo: password e passphrase. `null` se non si puo' sapere.
   Map<String, Set<bool>>? _nelVault;
+
+  /// Profili la cui password si legge da Dashlane.
+  Set<String> _daDashlane = const {};
   bool _vaultBloccato = false;
 
   late String? _scelta;
@@ -74,8 +77,11 @@ class _SceltaProfiloState extends State<_SceltaProfilo> {
       _nelVault = null;
       if (stato.esiste && stato.aperto) {
         final salvati = <String, Set<bool>>{};
+        _daDashlane = {};
         for (final v in vociVault(archivio: widget.percorsoArchivio)) {
-          if (v.ambito == 'profilo') (salvati[v.nome] ??= {}).add(v.passphrase);
+          if (v.ambito != 'profilo') continue;
+          (salvati[v.nome] ??= {}).add(v.passphrase);
+          if (v.esterno != null) _daDashlane.add(v.nome);
         }
         _nelVault = salvati;
       }
@@ -145,6 +151,7 @@ class _SceltaProfiloState extends State<_SceltaProfilo> {
   Widget _rigaProfilo(ProfiloAuth p) {
     final segreti = _nelVault?[p.nome] ?? const <bool>{};
     final salvato = switch (p.metodo) {
+      'password' when segreti.contains(false) && _daDashlane.contains(p.nome) => 'password da Dashlane',
       'password' when segreti.contains(false) => 'password nel vault',
       'chiave' when segreti.contains(true) => 'passphrase nel vault',
       _ => null,

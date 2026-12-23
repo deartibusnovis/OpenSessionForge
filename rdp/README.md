@@ -9,6 +9,9 @@ Connessione RDP dietro un'interfaccia propria di OpenSessionForge:
   (`CertificatoNonAttendibile` riporta l'impronta ricevuta). Backend crittografico: rustls con ring.
 - `Appunti` condivide il testo degli appunti (canale CLIPRDR) nei due versi o solo verso il server; spento, il canale
   non si apre. Risponde solo la sessione dichiarata attiva con `attiva`.
+- `Dimensioni` riporta misure e scala nei limiti del protocollo. `ridimensiona` cambia risoluzione a sessione aperta
+  (canale Display Control); quando il server sospende la sessione la riattivazione tiene i dati dei canali, scarta la
+  grafica vecchia e chiede di ridisegnare.
 - `nla: true` attiva CredSSP (NTLM, senza accesso a un KDC Kerberos).
 
 `third_party/ironrdp-pdu` è una copia di ironrdp-pdu 0.12.0 con una correzione per la chiave di

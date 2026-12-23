@@ -33,7 +33,7 @@ jobs:
       - run: sudo env "PATH=$PATH" "RUSTUP_HOME=$HOME/.rustup" "CARGO_HOME=$HOME/.cargo" OSF_SSH_LAB=1 cargo test
 
   build-windows:
-    # Solo compilazione e unit test: verifica la toolchain crittografica su MSVC.
+    # Toolchain crittografica su MSVC e chiavi dagli agenti veri di Windows, contro un server nel processo.
     runs-on: windows-latest
     defaults:
       run:
@@ -41,6 +41,34 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: cargo test
+      - name: Agente di OpenSSH per Windows
+        run: |
+          Set-Service ssh-agent -StartupType Manual
+          Start-Service ssh-agent
+          $env:OSF_AGENTE_LAB = 'openssh'
+          cargo test --test agente
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Stop-Service ssh-agent
+      - name: Nessun agente
+        env:
+          OSF_AGENTE_LAB: spento
+        run: cargo test --test agente
+      - name: Pageant
+        env:
+          OSF_AGENTE_LAB: pageant
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'pageant.exe'
+          Invoke-WebRequest 'https://the.earth.li/~sgtatham/putty/0.83/w64/pageant.exe' -OutFile $exe
+          $firma = Get-AuthenticodeSignature $exe
+          if ($firma.Status -ne 'Valid' -or $firma.SignerCertificate.Subject -notmatch 'Simon Tatham') {
+            throw "firma di Pageant non valida: $($firma.Status)"
+          }
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 3
+          cargo test --test agente
+          $esito = $LASTEXITCODE
+          Stop-Process $p
+          exit $esito
 
   audit:
     # Advisory RustSec (CVE) sulle dipendenze di core e ssh.

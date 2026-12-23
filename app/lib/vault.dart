@@ -6,11 +6,32 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/esporta.dart';
+import 'package:osf_app/src/rust/api/hello.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 
 /// Cambia a ogni apertura, chiusura o creazione del vault: lo ascoltano barra e menu.
 final vaultCambiato = ValueNotifier(0);
+
+/// Scelta dell'utente: dopo la password principale, Windows Hello riapre il vault fino alla chiusura
+/// dell'app. La salva `main.dart`.
+final helloAttivo = ValueNotifier(false);
+
+/// Dopo un accesso con la password principale prepara Hello, se l'utente l'ha scelto: compare la sua
+/// richiesta. Il vault resta aperto comunque; restituisce il problema da mostrare, se c'e'.
+Future<String?> preparaSeAttivo(String? archivio) async {
+  try {
+    if (!helloAttivo.value) {
+      dimenticaHello();
+    } else if (statoVault(archivio: archivio).aperto && !helloPronto(archivio: archivio)) {
+      await preparaHello(archivio: archivio);
+    }
+    return null;
+  } catch (e) {
+    return 'Windows Hello non riaprirà il vault: ${testoErrore(e)}';
+  }
+}
 
 /// Dal runner Windows arriva `bloccato` quando si blocca la sessione di Windows (Win+L).
 const _sistema = MethodChannel('osf/sistema');
@@ -30,7 +51,23 @@ void chiudiVault() {
 RiferimentoVault riferimento(DatiConnessione d, String? archivio, {required bool passphrase}) =>
     RiferimentoVault(archivio: archivio, profilo: passphrase ? d.profilo : d.profiloPassword, sessione: d.sessione);
 
-HostVault hostDi(DatiConnessione d) => HostVault(protocollo: d.protocollo, host: d.host, porta: d.porta);
+/// Da dove arriva la password, in breve; `null` se non si puo' leggere.
+String? testoOrigine(RiferimentoVault rif) {
+  try {
+    final o = originePassword(rif: rif);
+    return switch (o.stato) {
+      StatoOrigine.dashlane => 'Password da Dashlane, voce «${o.voce}»',
+      StatoOrigine.nelVault => 'Password nel vault di OSF',
+      StatoOrigine.chiesta => 'Password chiesta a ogni connessione',
+      StatoOrigine.vaultChiuso => 'Password: vault chiuso, aprilo per vedere da dove arriva',
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+HostVault hostDi(DatiConnessione d) =>
+    HostVault(protocollo: d.suSsh ? 'SSH' : d.protocollo, host: d.host, porta: d.porta);
 
 /// Come procedere quando serve un segreto.
 enum UsoVault { usa, digita, annulla }
@@ -66,8 +103,11 @@ Future<UsoVault> segretoDalVault(
             ? 'Host, porta o protocollo di questa sessione sono cambiati da quando hai salvato la password.'
             : 'La password del profilo «${rif.profilo}» non è ancora stata approvata per questo host.',
       );
-      if (uso == UsoVault.usa) approvaNelVault(rif: rif, host: [hostDi(d)]);
-      return uso;
+      if (uso != UsoVault.usa || !context.mounted) return uso;
+      // Con la finestra aperta il vault può essersi chiuso.
+      final aperto = await chiediSblocco(context, archivio, conDigita: true);
+      if (aperto == UsoVault.usa) approvaNelVault(rif: rif, host: [hostDi(d)]);
+      return aperto;
   }
 }
 
@@ -93,10 +133,23 @@ Future<String> salvaSegreto(
   final rif = riferimento(d, archivio, passphrase: passphrase || nelProfilo);
   const no = 'Connesso. Il segreto non è stato salvato nel vault.';
   if (!await apriVault(context, archivio)) return no;
+  if (!context.mounted) return no;
+  final approvati = passphrase ? [hostDi(d)] : await hostDaApprovare(context, d, rif);
+  // Nel frattempo il timer puo' averlo chiuso.
+  if (approvati == null || !context.mounted || !await apriVault(context, archivio)) return no;
+  await salvaNelVault(rif: rif, passphrase: passphrase, segreto: segreto, approvati: approvati);
+  vaultCambiato.value++;
+  return passphrase ? 'Passphrase salvata nel vault' : 'Password salvata nel vault';
+}
+
+/// L'host della connessione e, se l'utente vuole, gli altri del profilo non ancora approvati.
+/// `null` se la finestra non c'e' piu'. Richiede il vault aperto.
+Future<List<HostVault>?> hostDaApprovare(BuildContext context, DatiConnessione d, RiferimentoVault rif) async {
+  final archivio = rif.archivio;
   final approvati = [hostDi(d)];
-  if (!passphrase && rif.profilo.isNotEmpty) {
+  if (rif.profilo.isNotEmpty) {
     bool stesso(HostVault h) =>
-        h.protocollo == d.protocollo && h.host == d.host.trim().toLowerCase() && h.porta == d.porta;
+        h.protocollo == hostDi(d).protocollo && h.host == d.host.trim().toLowerCase() && h.porta == d.porta;
     final gia = [
       for (final v in vociVault(archivio: archivio))
         if (v.ambito == 'profilo' && v.nome == rif.profilo && !v.passphrase) ...v.approvati.map(testoHost),
@@ -106,7 +159,7 @@ Future<String> salvaSegreto(
         if (!stesso(h) && !gia.contains(testoHost(h))) h,
     ];
     if (altri.isNotEmpty) {
-      if (!context.mounted) return no;
+      if (!context.mounted) return null;
       final tutti = await chiediAltriHost(
         context,
         altri,
@@ -118,9 +171,7 @@ Future<String> salvaSegreto(
       if (tutti) approvati.addAll(altri);
     }
   }
-  await salvaNelVault(rif: rif, passphrase: passphrase, segreto: segreto, approvati: approvati);
-  vaultCambiato.value++;
-  return passphrase ? 'Passphrase salvata nel vault' : 'Password salvata nel vault';
+  return approvati;
 }
 
 String testoHost(HostVault h) => '${h.protocollo} ${h.host}:${h.porta}';
@@ -148,6 +199,9 @@ class FinestraPrincipale extends StatefulWidget {
     required this.esegui,
     this.altezza = 300,
     this.conDigita = false,
+    this.conHello,
+    this.sceltaHello = false,
+    this.errore,
   });
 
   final String chiave;
@@ -164,13 +218,22 @@ class FinestraPrincipale extends StatefulWidget {
   final double altezza;
   final bool conDigita;
 
+  /// Al posto della password: vero se riesce, falso se l'utente annulla Hello.
+  final Future<bool> Function()? conHello;
+
+  /// Mostra la casella per usare Hello le prossime volte.
+  final bool sceltaHello;
+
+  /// Problema da mostrare già all'apertura.
+  final String? errore;
+
   @override
   State<FinestraPrincipale> createState() => _FinestraPrincipaleState();
 }
 
 class _FinestraPrincipaleState extends State<FinestraPrincipale> {
   late final _campi = [for (final _ in widget.campi) TextEditingController()];
-  String? _errore;
+  late String? _errore = widget.errore;
   bool _inCorso = false;
 
   @override
@@ -193,10 +256,27 @@ class _FinestraPrincipaleState extends State<FinestraPrincipale> {
       _inCorso = true;
       _errore = null;
     });
-    try {
+    await _prova(() async {
       await widget.esegui(valori);
+      return true;
+    });
+  }
+
+  Future<void> _usaHello() async {
+    setState(() {
+      _inCorso = true;
+      _errore = null;
+    });
+    await _prova(widget.conHello!);
+  }
+
+  Future<void> _prova(Future<bool> Function() azione) async {
+    try {
+      final riuscita = await azione();
       vaultCambiato.value++;
-      if (mounted) Navigator.pop(context, UsoVault.usa);
+      if (!mounted) return;
+      if (riuscita) return Navigator.pop(context, UsoVault.usa);
+      setState(() => _inCorso = false);
     } catch (e) {
       if (!mounted) return;
       _campi.first.clear();
@@ -231,6 +311,20 @@ class _FinestraPrincipaleState extends State<FinestraPrincipale> {
                 decoration: InputDecoration(labelText: etichetta),
                 onSubmitted: (_) => _conferma(),
               ),
+            if (widget.sceltaHello)
+              ValueListenableBuilder(
+                valueListenable: helloAttivo,
+                builder: (_, attivo, _) => CheckboxListTile(
+                  key: const Key('vault:hello-scelta'),
+                  value: attivo,
+                  onChanged: _inCorso ? null : (v) => helloAttivo.value = v ?? false,
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Poi riapri con Windows Hello'),
+                  subtitle: const Text('Vale fino alla chiusura dell\'app. Hello chiede subito una conferma.'),
+                ),
+              ),
             // Dopo i campi: se comparisse prima, i campi verrebbero ricreati perdendo la tastiera.
             if (_errore case final e?) _nota(e, key: const Key('vault:errore'), colore: Osf.errore),
           ]),
@@ -242,6 +336,12 @@ class _FinestraPrincipaleState extends State<FinestraPrincipale> {
           onPressed: _inCorso ? null : () => Navigator.pop(context, UsoVault.annulla),
           child: const Text('Annulla'),
         ),
+        if (widget.conHello != null)
+          TextButton(
+            key: const Key('vault:hello'),
+            onPressed: _inCorso ? null : _usaHello,
+            child: const Text('Windows Hello'),
+          ),
         if (widget.conDigita)
           TextButton(
             key: const Key('vault:digita'),
@@ -273,26 +373,54 @@ Future<UsoVault> chiediSblocco(BuildContext context, String? archivio, {bool con
   }
   if (statoVault(archivio: archivio).aperto) return UsoVault.usa;
   if (!context.mounted) return UsoVault.annulla;
-  final richiesta = mostraFinestra(
-    context,
-    FinestraPrincipale(
-      chiave: 'vault-sblocca',
-      titolo: 'Sblocca il vault',
-      altezza: 250,
-      campi: const [('vault:principale', 'Password principale')],
-      note: const [],
-      conferma: 'Sblocca',
-      conDigita: conDigita,
-      controlla: (v) => v[0].isEmpty ? 'Scrivi la password principale.' : null,
-      esegui: (v) => sbloccaVault(archivio: archivio, principale: v[0]),
-    ),
-  );
+  final richiesta = _sblocco(context, archivio, conDigita: conDigita);
   _sbloccoInCorso = richiesta;
   try {
     return await richiesta;
   } finally {
     _sbloccoInCorso = null;
   }
+}
+
+/// Prima Hello, se puo'; se l'utente annulla, o qualcosa non va, la password principale.
+Future<UsoVault> _sblocco(BuildContext context, String? archivio, {required bool conDigita}) async {
+  String? errore;
+  if (helloPronto(archivio: archivio)) {
+    try {
+      if (await apriConHello(archivio: archivio)) {
+        vaultCambiato.value++;
+        return UsoVault.usa;
+      }
+    } catch (e) {
+      errore = 'Windows Hello: ${testoErrore(e)}';
+    }
+  }
+  final disponibile = await helloDisponibile();
+  if (!context.mounted) return UsoVault.annulla;
+  final messaggi = ScaffoldMessenger.maybeOf(context);
+  String? problema;
+  final esito = await mostraFinestra(
+    context,
+    FinestraPrincipale(
+      chiave: 'vault-sblocca',
+      titolo: 'Sblocca il vault',
+      altezza: disponibile ? 310 : 250,
+      campi: const [('vault:principale', 'Password principale')],
+      note: const [],
+      conferma: 'Sblocca',
+      conDigita: conDigita,
+      conHello: helloPronto(archivio: archivio) ? () => apriConHello(archivio: archivio) : null,
+      sceltaHello: disponibile,
+      errore: errore,
+      controlla: (v) => v[0].isEmpty ? 'Scrivi la password principale.' : null,
+      esegui: (v) async {
+        await sbloccaVault(archivio: archivio, principale: v[0]);
+        problema = await preparaSeAttivo(archivio);
+      },
+    ),
+  );
+  if (problema case final p?) messaggi?.showSnackBar(SnackBar(content: Text(p)));
+  return esito;
 }
 
 String? _controllaNuova(String nuova, String ripetuta) {
@@ -340,7 +468,10 @@ Future<void> chiediCambio(BuildContext context, String? archivio) async {
       note: const [_avvisoPersa],
       conferma: 'Cambia',
       controlla: (v) => _controllaNuova(v[1], v[2]),
-      esegui: (v) => cambiaPrincipaleVault(archivio: archivio, vecchia: v[0], nuova: v[1]),
+      esegui: (v) async {
+        await cambiaPrincipaleVault(archivio: archivio, vecchia: v[0], nuova: v[1]);
+        await preparaSeAttivo(archivio);
+      },
     ),
   );
   if (esito == UsoVault.usa && context.mounted) {
@@ -451,8 +582,10 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) {
         var voci = const <VoceVault>[];
+        var inChiaro = const <String>[];
         try {
           voci = vociVault(archivio: archivio);
+          inChiaro = esportazioniInChiaro(archivio: archivio);
         } catch (e) {
           errore = testoErrore(e);
         }
@@ -466,6 +599,30 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
           contenuto: Column(
             children: [
               if (errore case final e?) _nota(e, key: const Key('vault:errore'), colore: Osf.errore),
+              for (final f in inChiaro)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _nota(
+                        'File con password in chiaro ancora sul disco: $f',
+                        key: const Key('vault:in-chiaro'),
+                        colore: Osf.sovrascritto,
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('vault:elimina-in-chiaro'),
+                      onPressed: () => aggiorna(() {
+                        try {
+                          eliminaEsportazione(archivio: archivio, percorso: f);
+                          errore = null;
+                        } catch (e) {
+                          errore = testoErrore(e);
+                        }
+                      }),
+                      child: const Text('Elimina il file'),
+                    ),
+                  ],
+                ),
               Expanded(
                 child: voci.isEmpty
                     ? const Center(
@@ -483,7 +640,12 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
                                 child: Text(
                                   [
                                     v.ambito,
-                                    if (v.passphrase) 'passphrase della chiave' else 'password',
+                                    if (v.passphrase)
+                                      'passphrase della chiave'
+                                    else if (v.esterno case final titolo?)
+                                      'password da Dashlane, voce «$titolo»'
+                                    else
+                                      'password',
                                     if (!v.passphrase) '${v.approvati.length} host approvati',
                                   ].join(' · '),
                                   style: const TextStyle(color: Osf.tenue, fontSize: 12),
@@ -496,6 +658,7 @@ Future<void> mostraVoci(BuildContext context, String? archivio) async {
                                 onPressed: () => aggiorna(() {
                                   try {
                                     eliminaDalVault(archivio: archivio, ambito: v.ambito, id: v.id);
+                                    vaultCambiato.value++;
                                     errore = null;
                                   } catch (e) {
                                     errore = testoErrore(e);

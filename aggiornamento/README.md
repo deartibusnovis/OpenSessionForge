@@ -33,6 +33,9 @@ Chi controlla la rete può nascondere una versione nuova, non farne accettare un
 con lo stesso utente può modificare i file dell'app, con o senza aggiornamenti. I file .exe non hanno una
 firma Authenticode.
 
+Con l'installer `X` è `%LOCALAPPDATA%\Programs\OpenSessionForge\app`: il disinstallatore sta fuori, e toglie anche
+`X-precedente` e `X-aggiornamento`.
+
 ## Pubblicare una versione
 
 1. Aggiornare `version` in `app/pubspec.yaml`, `versioneApp` in `app/lib/menu.dart` e aggiungere in cima ad
