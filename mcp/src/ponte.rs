@@ -340,8 +340,9 @@ fn token(cartella: &Path, nome: &str) -> io::Result<String> {
     Ok(nuovo)
 }
 
-const CHIUSA: &str = "OpenSessionForge non risponde: chiedi all'utente di aprirla e di accendere «Accetta agenti AI» in \
-Strumenti › Agenti AI.";
+/// Il ponte non distingue: a server spento nell'app non c'e' nessuno in ascolto.
+const CHIUSA: &str = "L'accesso degli agenti AI è spento, oppure OpenSessionForge è chiusa. Se l'utente ha scollegato \
+tutto è una sua scelta: non insistere. Per riaprire l'accesso: Strumenti › Agenti AI › «Accetta agenti AI».";
 
 fn chiedi(cartella: &Path, client: &str, domanda: Domanda) -> Result<Risposta, String> {
     let nome = pulito(client);

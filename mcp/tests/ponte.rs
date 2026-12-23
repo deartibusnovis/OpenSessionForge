@@ -309,7 +309,7 @@ async fn rifiuto_e_server_spento() {
     b.server.scollega_tutto().unwrap();
     assert!(!b.server.attivo() && !b.server.tutte());
     let (t, errore) = c.usa("list_sessions", json!({})).await;
-    assert!(errore && t.contains("non risponde"), "{t}");
+    assert!(errore && t.contains("è spento"), "{t}");
 
     // Riaperta, l'app ricorda che era spento.
     let di_nuovo = Server::nuovo(b.dir.join("agenti.json"), b.dir.join("mcp"), Box::new(app.clone())).unwrap();
