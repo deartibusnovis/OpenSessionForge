@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `copia_ponte`, `posto`, `server`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `VersoDart`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `abbina`, `bloccata`, `chiudi_conferma`, `conferma`, `finestre`, `from`, `invia`, `leggi`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `abbina`, `apri`, `apribili`, `bloccata`, `chiudi_conferma`, `conferma`, `finestre`, `from`, `from`, `from`, `invia`, `leggi`
 
 /// Prepara il server; ascolta solo se l'utente l'aveva acceso. Scelte e abbinamenti stanno in
 /// `agenti.json` accanto all'archivio. `cartella` sostituisce quella del recapito nelle prove.
@@ -22,6 +22,8 @@ Future<void> avviaMcp({
   required FutureOr<bool> Function(String, ConfermaMcp) conferma,
   required FutureOr<void> Function() chiudiConferma,
   required FutureOr<EsitoMcp> Function(String, ScritturaMcp) invia,
+  required FutureOr<List<String>> Function() apribili,
+  required FutureOr<AperturaMcp> Function(String, int) apri,
 }) => RustLib.instance.api.crateApiMcpAvviaMcp(
   archivio: archivio,
   cartella: cartella,
@@ -31,6 +33,8 @@ Future<void> avviaMcp({
   conferma: conferma,
   chiudiConferma: chiudiConferma,
   invia: invia,
+  apribili: apribili,
+  apri: apri,
 );
 
 StatoMcp statoMcp() => RustLib.instance.api.crateApiMcpStatoMcp();
@@ -43,6 +47,9 @@ Future<void> consentiTutteMcp({String? archivio, required String password}) =>
     RustLib.instance.api.crateApiMcpConsentiTutteMcp(archivio: archivio, password: password);
 
 void togliTutteMcp() => RustLib.instance.api.crateApiMcpTogliTutteMcp();
+
+/// Cosa si puo' scrivere nelle schede che un agente aprira': quelle gia' aperte non cambiano.
+void scegliAperteMcp({required InvioMcp invio}) => RustLib.instance.api.crateApiMcpScegliAperteMcp(invio: invio);
 
 void revocaMcp({required String id}) => RustLib.instance.api.crateApiMcpRevocaMcp(id: id);
 
@@ -73,6 +80,25 @@ abstract class SegretiNascosti implements RustOpaqueInterface {
   static SegretiNascosti nuovo() => RustLib.instance.api.crateApiMcpSegretiNascostiNuovo();
 
   void visto({required String testo});
+}
+
+/// Uno dei due.
+class AperturaMcp {
+  /// Chiave della scheda aperta, collegata o no.
+  final String? chiave;
+
+  /// Per l'agente.
+  final String? errore;
+
+  const AperturaMcp({this.chiave, this.errore});
+
+  @override
+  int get hashCode => chiave.hashCode ^ errore.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AperturaMcp && runtimeType == other.runtimeType && chiave == other.chiave && errore == other.errore;
 }
 
 class AttesaMcp {
@@ -344,12 +370,15 @@ class StatoMcp {
 
   /// Consenso globale: tutte le sessioni SSH.
   final bool tutte;
+
+  /// Cosa si puo' scrivere nelle schede aperte da un agente.
+  final InvioMcp aperte;
   final List<ClientMcp> client;
 
-  const StatoMcp({required this.attivo, required this.tutte, required this.client});
+  const StatoMcp({required this.attivo, required this.tutte, required this.aperte, required this.client});
 
   @override
-  int get hashCode => attivo.hashCode ^ tutte.hashCode ^ client.hashCode;
+  int get hashCode => attivo.hashCode ^ tutte.hashCode ^ aperte.hashCode ^ client.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -358,6 +387,7 @@ class StatoMcp {
           runtimeType == other.runtimeType &&
           attivo == other.attivo &&
           tutte == other.tutte &&
+          aperte == other.aperte &&
           client == other.client;
 }
 

@@ -19,19 +19,34 @@ import 'package:xterm/xterm.dart';
 /// Proprietà ereditabile di cartelle e sessioni, con il suo unico valore (come nel core).
 const proprietaAi = 'accesso AI';
 const aiSolaLettura = 'sola lettura';
+const aiApertura = 'può aprirle';
 
 /// Cosa dice l'albero di una sessione.
-enum ConsensoAi { mai, letture, nonDetto }
+enum ConsensoAi {
+  mai,
+  letture,
+
+  /// Letture, e un agente può aprire la sessione da sé.
+  aperture,
+  nonDetto;
+
+  /// Nelle sue schede si può permettere di scrivere.
+  bool get siScrive => this == aperture || this == nonDetto;
+}
 
 ConsensoAi consensoDi(VoceAlbero? v) {
   final p = v?.proprieta.where((p) => p.nome == proprietaAi).firstOrNull;
   if (p == null || p.origine == 'predefinito') return ConsensoAi.nonDetto;
-  return p.valore == aiSolaLettura ? ConsensoAi.letture : ConsensoAi.mai;
+  return switch (p.valore) {
+    aiSolaLettura => ConsensoAi.letture,
+    aiApertura => ConsensoAi.aperture,
+    _ => ConsensoAi.mai,
+  };
 }
 
 /// Una finestra può collegarsi da sé o staccarsi, ma non scavalca il «mai» dell'albero.
 bool aiPuoLeggere(ConsensoAi albero, {required bool? scheda, required bool tutte}) =>
-    albero != ConsensoAi.mai && (scheda ?? (tutte || albero == ConsensoAi.letture));
+    albero != ConsensoAi.mai && (scheda ?? (tutte || albero != ConsensoAi.nonDetto));
 
 /// Segreti di una scheda, tenuti in Rust.
 class NascostiRust implements ElencoNascosti {
@@ -81,12 +96,15 @@ String? cartellaMcp;
 class AgentiAi extends ChangeNotifier {
   static AgentiAi? _corrente;
 
-  StatoMcp _stato = const StatoMcp(attivo: false, tutte: false, client: []);
+  StatoMcp _stato = const StatoMcp(attivo: false, tutte: false, aperte: InvioMcp.no, client: []);
   String? _archivio;
   bool _smontato = false;
 
   bool get attivo => _stato.attivo;
   bool get tutte => _stato.tutte;
+
+  /// Cosa si può scrivere nelle schede che un agente apre.
+  InvioMcp get aperte => _stato.aperte;
   List<ClientMcp> get client => _stato.client;
   String? get archivio => _archivio;
 
@@ -98,6 +116,8 @@ class AgentiAi extends ChangeNotifier {
     required Future<TestoMcp?> Function(String chiave, LetturaMcp cosa) leggi,
     required Future<bool> Function(String chiave, ConfermaMcp cosa) conferma,
     required Future<EsitoMcp> Function(String chiave, ScritturaMcp cosa) scrivi,
+    required List<String> Function() apribili,
+    required Future<AperturaMcp> Function(String sessione, Duration attesa) apri,
   }) async {
     _corrente = this;
     _archivio = archivio;
@@ -147,6 +167,16 @@ class AgentiAi extends ChangeNotifier {
             return const EsitoMcp(errore: 'Invio non riuscito: leggi lo schermo prima di riprovare.');
           }
         },
+        apribili: () => prova(apribili, const []),
+        apri: (sessione, secondi) async {
+          try {
+            return _smontato
+                ? const AperturaMcp(errore: 'L\'app si sta chiudendo.')
+                : await apri(sessione, Duration(seconds: secondi));
+          } catch (_) {
+            return const AperturaMcp(errore: 'Apertura non riuscita: guarda list_sessions prima di riprovare.');
+          }
+        },
       );
       aggiorna();
       // Dopo un aggiornamento anche la copia del ponte va rinnovata.
@@ -180,6 +210,7 @@ class AgentiAi extends ChangeNotifier {
 
   void revoca(String id) => _subito(() => revocaMcp(id: id));
   void togliTutte() => _subito(togliTutteMcp);
+  void scegliAperte(InvioMcp i) => _subito(() => scegliAperteMcp(invio: i));
   void scollegaTutto() => _subito(scollegaTuttoMcp);
 
   @override
@@ -238,6 +269,13 @@ class SegnoAgente extends StatelessWidget {
 
 /// Quanto resta aperta la richiesta di abbinamento, come in `osf-mcp`.
 const attesaAbbinamento = Duration(seconds: 45);
+
+/// Il nome da mostrare per un programma. Claude Desktop si presenta ai server della sua configurazione come
+/// `local-agent-mode-` più il nome che il server ha lì. Abbinamento e registro tengono il nome dichiarato.
+String nomeProgramma(String dichiarato) {
+  if (dichiarato.isEmpty) return 'Programma senza nome';
+  return dichiarato.startsWith('local-agent-mode-') ? 'Claude Desktop' : dichiarato;
+}
 
 /// Chiede se abbinare un programma. Senza risposta si chiude da sé e vale come un no.
 Future<bool> chiediAbbinamento(BuildContext context, String nome) async =>
@@ -298,15 +336,21 @@ class _AbbinamentoState extends State<_Abbinamento> with _Domanda {
           spacing: 10,
           children: [
             Text(
-              widget.nome.isEmpty ? 'Programma senza nome' : widget.nome,
+              nomeProgramma(widget.nome),
               key: const Key('ai:nome-client'),
               style: const TextStyle(fontFamily: Osf.mono, fontSize: 15, fontWeight: FontWeight.w600),
             ),
+            if (widget.nome.isNotEmpty && nomeProgramma(widget.nome) != widget.nome)
+              Text(
+                'Si presenta come «${widget.nome}».',
+                key: const Key('ai:nome-dichiarato'),
+                style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
+              ),
             const Text(
               'Accetta solo se l\'hai avviato tu adesso: il nome lo dichiara il programma e l\'app non può verificarlo.',
             ),
             const Text(
-              'Leggerà soltanto le finestre che colleghi, e scriverà solo in quelle dove glielo permetti. Non può aprire sessioni.',
+              'Leggerà soltanto le finestre che colleghi. Scriverà e aprirà sessioni solo dove glielo permetti.',
               style: TextStyle(color: Osf.attenuato, fontSize: 12.5),
             ),
           ],
@@ -383,7 +427,7 @@ class _ConfermaState extends State<_Conferma> with _Domanda {
           spacing: 10,
           children: [
             Text(
-              '${widget.cosa.client.isEmpty ? 'Programma senza nome' : widget.cosa.client} · ${widget.sessione}',
+              '${nomeProgramma(widget.cosa.client)} · ${widget.sessione}',
               style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
             ),
             Container(
@@ -531,7 +575,7 @@ Future<void> mostraRegistro(BuildContext context) => showDialog<void>(
                   children: [
                     Text(e.azione, style: const TextStyle(fontFamily: Osf.mono, fontSize: 12.5)),
                     Text(
-                      '${_quando(e.quando)} · ${e.finestra} (${e.sessione}) · ${e.client} · ${e.esito}',
+                      '${_quando(e.quando)} · ${e.finestra} (${e.sessione}) · ${nomeProgramma(e.client)} · ${e.esito}',
                       style: TextStyle(
                         fontSize: 12,
                         color: e.esito.endsWith('inviato') && !e.esito.startsWith('non')
@@ -707,7 +751,7 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
             key: Key('ai:client:${c.nome}'),
             dense: true,
             leading: const Icon(Icons.smart_toy_outlined, size: 18),
-            title: Text(c.nome.isEmpty ? 'Programma senza nome' : c.nome),
+            title: Text(nomeProgramma(c.nome)),
             subtitle: Text(
               'abbinato il ${_quando(c.dal)}'
               '${c.ultimo == null ? '' : ', ultima richiesta ${_quando(c.ultimo!)}'}',
@@ -735,6 +779,25 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
             vault ? 'Anche quelle che apri dopo. Chiede la password principale.' : 'Prima serve un vault.',
           ),
         ),
+        _titolo('SESSIONI APERTE DA UN AGENTE'),
+        _nota(
+          'Un agente apre da sé, senza chiedere, solo le sessioni con Proprietà › accesso AI › «Può aprirle». '
+          'Nelle schede che apre da ora in poi:',
+        ),
+        for (final (i, titolo, nota) in const [
+          (InvioMcp.no, 'Sola lettura', 'Per scrivere glielo permetti tu, scheda per scheda'),
+          (InvioMcp.conferma, 'Scrive, e confermi ogni comando', 'Consigliato sui server che contano'),
+          (InvioMcp.rischio, 'Scrive, e confermi solo i comandi a rischio', 'Per esempio cancellazioni e riavvii'),
+        ])
+          ListTile(
+            key: Key('ai:aperte:${i.name}'),
+            dense: true,
+            selected: i == _agenti.aperte,
+            leading: Icon(i == _agenti.aperte ? Icons.radio_button_checked : Icons.radio_button_off, size: 18),
+            title: Text(titolo),
+            subtitle: Text(nota),
+            onTap: _inCorso ? null : () => _prova(() => _agenti.scegliAperte(i)),
+          ),
         _titolo('COMANDI'),
         _nota(
           'Per far scrivere un agente: tasto destro sulla scheda › Lascia scrivere l\'agente AI. Vale solo per quella '
@@ -813,7 +876,7 @@ Future<({String? valore})?> scegliAccessoAi(BuildContext context, String percors
     builder: (ctx) => FinestraRidimensionabile(
       chiave: 'accesso-ai',
       larghezza: 520,
-      altezza: 400,
+      altezza: 470,
       larghezzaMin: 380,
       altezzaMin: 280,
       titolo: Text('$proprietaAi su $percorso'),
@@ -828,6 +891,13 @@ Future<({String? valore})?> scegliAccessoAi(BuildContext context, String percors
               aiSolaLettura,
               'Sola lettura',
               'Gli agenti abbinati leggono schermo e scrollback di ogni finestra SSH',
+            ),
+            voce(
+              ctx,
+              'apertura',
+              aiApertura,
+              'Può aprirle',
+              'Come sopra, e gli agenti vedono i nomi delle sessioni SSH e le aprono da sé, senza chiedere conferma',
             ),
             voce(ctx, 'mai', '', 'Mai', 'Nemmeno collegando la finestra o tutte le sessioni'),
             const Padding(

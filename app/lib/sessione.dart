@@ -54,13 +54,14 @@ class Credenziali {
 /// richiesta interattiva) si connette senza finestra; se manca solo il segreto chiede quello; altrimenti, e
 /// dopo un accesso rifiutato, mostra la finestra completa. Con `altre` la mostra subito.
 /// `prova` tenta la connessione e restituisce `null` se riesce, altrimenti l'errore.
-/// Restituisce falso se l'utente annulla.
+/// Restituisce falso se l'utente annulla. Con `daSola` non chiede nulla: lancia [ServeUtente].
 Future<bool> accedi(
   BuildContext context,
   DatiConnessione d, {
   required String? archivio,
   required bool altre,
   required Future<Object?> Function(Credenziali) prova,
+  bool daSola = false,
 }) async {
   final ssh = d.suSsh;
   final completo = !altre && d.profilo.isNotEmpty && d.profiloManca.isEmpty;
@@ -73,13 +74,15 @@ Future<bool> accedi(
     c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave);
   } else if (!altre && !conAgente && _bastaIlSegreto(d) && (!aChiave || cifrata)) {
     try {
-      switch (await segretoDalVault(context, d, archivio: archivio, passphrase: aChiave)) {
+      switch (await segretoDalVault(context, d, archivio: archivio, passphrase: aChiave, daSola: daSola)) {
         case UsoVault.usa:
           c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave, dalVault: true);
         case UsoVault.annulla:
           return false;
         case UsoVault.digita:
       }
+    } on ServeUtente {
+      rethrow;
     } catch (e) {
       // Un vault illeggibile non impedisce di connettersi digitando.
       if (context.mounted) {
@@ -92,6 +95,7 @@ Future<bool> accedi(
   String? motivo;
   while (true) {
     if (!context.mounted) return false;
+    if (c == null && daSola) throw ServeUtente(motivo ?? 'le credenziali di questa sessione non sono salvate');
     c ??= await chiediCredenziali(
       context,
       d,
@@ -169,7 +173,8 @@ Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Creden
 }
 
 /// Restituisce l'impronta attesa: quella gia' confermata, oppure la ricevuta dal server dopo conferma.
-/// `null` se l'utente rifiuta o la sonda fallisce (l'errore va in `errore`).
+/// `null` se l'utente rifiuta o la sonda fallisce (l'errore va in `errore`). Con `daSola` un host nuovo
+/// non si conferma: lancia [ServeUtente].
 Future<String?> improntaConfermata(
   BuildContext context, {
   required String tipo,
@@ -178,6 +183,7 @@ Future<String?> improntaConfermata(
   required String? archivio,
   required Future<String> Function() sonda,
   void Function(String)? errore,
+  bool daSola = false,
 }) async {
   final nota = improntaNota(archivio: archivio, tipo: tipo, host: host, porta: porta);
   if (nota != null) return nota;
@@ -188,6 +194,7 @@ Future<String?> improntaConfermata(
     errore?.call(testoErrore(e, host: host));
     return null;
   }
+  if (daSola) throw const ServeUtente('è la prima connessione a questo host e va confermata la sua impronta');
   if (!context.mounted) return null;
   final ok = await showDialog<bool>(
     context: context,

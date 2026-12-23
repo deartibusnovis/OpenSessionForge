@@ -1,6 +1,6 @@
 //! La parte dentro l'app: abbinamenti, ascolto e controlli prima di ogni risposta.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,8 +16,8 @@ use crate::canale::Ascolto;
 use crate::registro::{self, Evento};
 use crate::{
     ATTESA_ABBINAMENTO, Azione, Domanda, Finestra, Invio, RICHIESTA_MASSIMA, Recapito, Richiesta, Risposta,
-    SECONDI_MASSIMI, TEMPO_TOTALE, Testo, VERSIONE, casuale, crea_privata, file_recapito, impronta, rischio,
-    scrivi_privato,
+    SECONDI_APERTURA, SECONDI_MASSIMI, TEMPO_TOTALE, Testo, VERSIONE, casuale, crea_privata, file_recapito, impronta,
+    rischio, scrivi_privato,
 };
 
 /// Collegamenti serviti insieme: di piu' sarebbe un programma impazzito.
@@ -29,6 +29,12 @@ const ATTESA_APP: Duration = Duration::from_secs(10);
 const RESPIRO: Duration = Duration::from_secs(5);
 /// Quanto si aspetta comunque l'output, anche se la conferma ha preso quasi tutto il tempo.
 const SECONDI_MINIMI: u64 = 5;
+/// Sessioni che gli agenti possono aprire in un minuto: nessuno conferma, e un agente che ci riprova
+/// farebbe bloccare un utente sul server.
+const APERTURE: usize = 5;
+const MINUTO: Duration = Duration::from_secs(60);
+/// Sessioni elencate in una risposta.
+const ELENCATE: usize = 500;
 
 pub type Futuro<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
@@ -72,6 +78,11 @@ pub trait Interfaccia: Send + Sync + 'static {
     /// Scrive e aspetta fino a `secondi` che torni il prompt. Ricontrolla da se' consenso e blocco
     /// subito prima di scrivere; l'errore e' per l'agente.
     fn invia(&self, chiave: String, azione: Azione, secondi: u32) -> Futuro<Result<Testo, String>>;
+    /// Percorsi delle sessioni SSH che l'utente lascia aprire agli agenti.
+    fn apribili(&self) -> Futuro<Vec<String>>;
+    /// Apre una sessione e aspetta fino a `secondi` che si colleghi. Ricontrolla da se' permesso e
+    /// blocco. Restituisce la chiave della finestra, anche se l'accesso non e' riuscito.
+    fn apri(&self, sessione: String, secondi: u32) -> Futuro<Result<String, String>>;
     /// La finestra, o tutta l'app se `chiave` manca, e' bloccata con una password (R15).
     fn bloccata(&self, chiave: Option<&str>) -> bool;
 }
@@ -86,7 +97,7 @@ struct Abbinato {
     dal: i64,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Scelte {
     /// L'app ascolta.
@@ -94,6 +105,28 @@ struct Scelte {
     /// Consenso globale: tutte le sessioni SSH, anche quelle aperte dopo.
     tutte: bool,
     abbinati: Vec<Abbinato>,
+    /// Cosa si puo' scrivere nelle finestre aperte da un agente. Si salva solo se non e' quello di serie.
+    #[serde(default = "di_serie", skip_serializing_if = "e_di_serie")]
+    aperte: Invio,
+}
+
+fn di_serie() -> Invio {
+    Invio::Rischio
+}
+
+fn e_di_serie(i: &Invio) -> bool {
+    *i == di_serie()
+}
+
+impl Default for Scelte {
+    fn default() -> Self {
+        Self {
+            attivo: false,
+            tutte: false,
+            abbinati: Vec::new(),
+            aperte: di_serie(),
+        }
+    }
 }
 
 /// Un client abbinato, da mostrare.
@@ -120,6 +153,8 @@ struct Dentro {
     /// C'e' una conferma sullo schermo.
     conferma: bool,
     negato: Option<Instant>,
+    /// Ultime aperture chieste dagli agenti.
+    aperture: VecDeque<Instant>,
 }
 
 /// Il server di un'app aperta.
@@ -152,6 +187,9 @@ fn rifiuta(testo: &str) -> Risposta {
 
 const NON_COLLEGATA: &str = "Finestra non trovata o non collegata: guarda list_sessions. Il consenso lo dà l'utente \
 nell'app: tasto destro sulla scheda, «Collega agente AI (sola lettura)».";
+
+const NON_APRIBILE: &str = "Sessione non trovata o non apribile da un agente: guarda list_openable_sessions. Lo decide \
+l'utente nell'app, sulla cartella o sulla sessione: Proprietà › accesso AI › «Può aprirle».";
 
 const BLOCCATA: &str = "La finestra è bloccata con una password: finché lo è non si legge e non ci si scrive.";
 
@@ -188,6 +226,16 @@ impl Server {
 
     pub fn tutte(&self) -> bool {
         self.dentro().scelte.tutte
+    }
+
+    /// Cosa si puo' scrivere nelle finestre aperte da un agente.
+    pub fn aperte(&self) -> Invio {
+        self.dentro().scelte.aperte
+    }
+
+    pub fn scegli_aperte(&self, invio: Invio) -> io::Result<()> {
+        let toglie = (invio as u8) < (self.aperte() as u8);
+        self.cambia(toglie, |s| s.aperte = invio)
     }
 
     pub fn client(&self) -> Vec<Client> {
@@ -381,6 +429,7 @@ impl Server {
                 });
                 self.invia(&chi, &finestra, azione, secondi, annullata).await
             }
+            Domanda::Apri { sessione } => self.apri(&chi, sessione).await,
             altra => {
                 let attesa = match &altra {
                     Domanda::Attendi { secondi, .. } => Duration::from_secs((*secondi).min(SECONDI_MASSIMI).into()),
@@ -452,7 +501,90 @@ impl Server {
         format!("{}-{chiave}", self.avvio)
     }
 
+    /// Il nome di un client abbinato.
+    fn nome_di(&self, chi: &str) -> String {
+        let d = self.dentro();
+        let a = d.scelte.abbinati.iter().find(|a| a.impronta == chi);
+        a.map(|a| a.nome.clone()).unwrap_or_default()
+    }
+
+    /// Le sessioni il cui percorso contiene tutte le parole cercate.
+    async fn sessioni(&self, chi: &str, cerca: Option<String>) -> Risposta {
+        let mut nomi = self.interfaccia.apribili().await;
+        if let Some(o) = self.ostacolo(chi) {
+            return o;
+        }
+        let cerca = cerca.unwrap_or_default().to_lowercase();
+        nomi.retain(|n| {
+            let n = n.to_lowercase();
+            cerca.split_whitespace().all(|p| n.contains(p))
+        });
+        let restano = nomi.len().saturating_sub(ELENCATE) as u32;
+        nomi.truncate(ELENCATE);
+        Risposta::Sessioni { nomi, restano }
+    }
+
+    async fn apri(&self, chi: &str, sessione: String) -> Risposta {
+        const TARDI: &str = "OpenSessionForge non ha risposto in tempo: guarda list_sessions prima di riprovare.";
+        let Ok(apribili) = tokio::time::timeout(ATTESA_APP, self.interfaccia.apribili()).await else {
+            return rifiuta(TARDI);
+        };
+        if let Some(o) = self.ostacolo(chi) {
+            return o;
+        }
+        // Una sessione vietata e una che non esiste danno la stessa risposta.
+        if !apribili.contains(&sessione) {
+            return rifiuta(NON_APRIBILE);
+        }
+        {
+            let mut d = self.dentro();
+            d.aperture.retain(|a| a.elapsed() < MINUTO);
+            if d.aperture.len() >= APERTURE {
+                return rifiuta(
+                    "Troppe sessioni aperte nell'ultimo minuto: usa quelle in list_sessions, o riprova più tardi.",
+                );
+            }
+            d.aperture.push_back(Instant::now());
+        }
+        let client = self.nome_di(chi);
+        let segna = |esito: &str| {
+            let e = Evento {
+                quando: adesso(),
+                client: client.clone(),
+                finestra: sessione.rsplit('/').next().unwrap_or_default().into(),
+                sessione: sessione.clone(),
+                azione: "[apre la sessione]".into(),
+                esito: esito.into(),
+            };
+            registro::aggiungi(&self.registro(), &e)
+        };
+        if segna("inviato").is_err() {
+            return rifiuta("Non aperta: il registro degli agenti non si può scrivere. Avvisa l'utente.");
+        }
+        let apertura = self.interfaccia.apri(sessione.clone(), SECONDI_APERTURA);
+        let attesa = Duration::from_secs(SECONDI_APERTURA.into()) + ATTESA_APP;
+        let chiave = match tokio::time::timeout(attesa, apertura).await {
+            Ok(Ok(c)) => c,
+            Ok(Err(e)) => {
+                let _ = segna(&format!("non riuscito: {e}"));
+                return rifiuta(&e);
+            }
+            Err(_) => return rifiuta(TARDI),
+        };
+        let Ok(Risposta::Elenco { finestre, .. }) =
+            tokio::time::timeout(ATTESA_APP, self.esegui(chi, Domanda::Elenco)).await
+        else {
+            return rifiuta(TARDI);
+        };
+        let id = self.id(&chiave);
+        let aperta = finestre.into_iter().find(|f| f.id == id);
+        aperta.map_or_else(|| rifiuta(NON_COLLEGATA), Risposta::Aperta)
+    }
+
     async fn esegui(&self, chi: &str, domanda: Domanda) -> Risposta {
+        if let Domanda::Sessioni { cerca } = domanda {
+            return self.sessioni(chi, cerca).await;
+        }
         let finestre = self.interfaccia.finestre().await;
         if let Some(o) = self.ostacolo(chi) {
             return o;
@@ -480,7 +612,7 @@ impl Server {
             Domanda::Schermo { finestra } | Domanda::Righe { finestra, .. } | Domanda::Attendi { finestra, .. } => {
                 finestra
             }
-            Domanda::Invia { .. } | Domanda::Annulla { .. } => return rifiuta("richiesta non valida"),
+            _ => return rifiuta("richiesta non valida"),
         };
         // Una finestra non collegata e una che non esiste danno la stessa risposta.
         let Some(f) = finestre
@@ -551,16 +683,10 @@ impl Server {
         let _libera = AllaFine(|| {
             self.dentro().occupate.remove(&f.chiave);
         });
-        let client = self
-            .dentro()
-            .scelte
-            .abbinati
-            .iter()
-            .find(|a| a.impronta == chi)
-            .map(|a| a.nome.clone());
+        let client = self.nome_di(chi);
         let evento = |esito: &str| Evento {
             quando: adesso(),
-            client: client.clone().unwrap_or_default(),
+            client: client.clone(),
             finestra: f.nome.clone(),
             sessione: f.sessione.clone(),
             azione: azione.descrizione(),
@@ -572,7 +698,7 @@ impl Server {
         let da_confermare = f.invio == Invio::Conferma || motivo.is_some();
         if da_confermare {
             let cosa = DaConfermare {
-                client: client.clone().unwrap_or_default(),
+                client: client.clone(),
                 azione: azione.descrizione(),
                 motivo: motivo.map(str::to_owned),
             };

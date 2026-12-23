@@ -33,6 +33,9 @@ struct Finta {
     chieste: Vec<(String, Option<String>)>,
     chiuse: u32,
     inviate: Vec<String>,
+    aperte: Vec<String>,
+    /// L'app non riesce ad aprire.
+    non_apre: bool,
 }
 
 #[derive(Clone, Default)]
@@ -126,6 +129,23 @@ impl Interfaccia for App {
                 in_corso: true,
                 ..Testo::default()
             })
+        })
+    }
+
+    fn apribili(&self) -> Futuro<Vec<String>> {
+        Box::pin(async { vec!["Lab/scheda-0".into(), "Lab/Rete/switch".into()] })
+    }
+
+    fn apri(&self, sessione: String, _: u32) -> Futuro<Result<String, String>> {
+        let mut f = self.0.lock().unwrap();
+        f.aperte.push(sessione);
+        let no = f.non_apre;
+        Box::pin(async move {
+            if no {
+                Err("host mancante".into())
+            } else {
+                Ok("scheda-0".into())
+            }
         })
     }
 
@@ -261,11 +281,13 @@ async fn abbinamento_elenco_lettura_e_revoca() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    // Niente apertura ne' chiusura di sessioni.
+    // Niente chiusura di sessioni.
     assert_eq!(
         nomi,
         [
             "list_sessions",
+            "list_openable_sessions",
+            "open_session",
             "read_screen",
             "read_scrollback",
             "run_command",
@@ -547,4 +569,73 @@ async fn una_conferma_tardiva_non_invia() {
     let esiti: Vec<_> = b.server.eventi(9).unwrap().into_iter().map(|e| e.esito).collect();
     assert_eq!(esiti[..2], ["annullato dal client", "annullato dal client"]);
     assert!(esiti[2].starts_with("non inviato"));
+}
+
+#[tokio::test]
+async fn apertura_solo_dove_si_puo() {
+    let app = App::con(|_| {});
+    let b = banco(&app);
+    let mut c = Client::vecchio(&b).await;
+    let (t, errore) = c.usa("list_openable_sessions", json!({})).await;
+    assert!(
+        !errore && t.contains("Lab/scheda-0") && t.contains("Lab/Rete/switch"),
+        "{t}"
+    );
+    let (t, _) = c.usa("list_openable_sessions", json!({"search": "SWITCH lab"})).await;
+    assert!(t.contains("Lab/Rete/switch") && !t.contains("scheda-0"), "{t}");
+    let (t, _) = c.usa("list_openable_sessions", json!({"search": "altro"})).await;
+    assert!(t.contains("accesso AI"), "{t}");
+
+    // Vietata o inesistente: non si apre e non si conta.
+    let (t, errore) = c.usa("open_session", json!({"session": "Lab/altra"})).await;
+    assert!(errore && t.contains("non apribile"), "{t}");
+    assert!(app.0.lock().unwrap().aperte.is_empty());
+
+    let apri = json!({"session": "Lab/scheda-0"});
+    let (t, errore) = c.usa("open_session", apri.clone()).await;
+    assert!(!errore, "{t}");
+    let v: Value = serde_json::from_str(&t).unwrap();
+    assert_eq!(v["window_id"], c.finestra().await);
+    app.0.lock().unwrap().non_apre = true;
+    let (t, errore) = c.usa("open_session", apri.clone()).await;
+    assert!(errore && t.contains("host mancante"), "{t}");
+    let esiti: Vec<_> = b.server.eventi(9).unwrap().into_iter().map(|e| e.esito).collect();
+    assert_eq!(esiti, ["non riuscito: host mancante", "inviato", "inviato"]);
+
+    // Senza registro non si apre nulla.
+    let registro = b.dir.join("registro-agenti.jsonl");
+    std::fs::remove_file(&registro).unwrap();
+    std::fs::create_dir(&registro).unwrap();
+    let (t, errore) = c.usa("open_session", apri.clone()).await;
+    assert!(errore && t.contains("registro"), "{t}");
+    assert_eq!(app.0.lock().unwrap().aperte.len(), 2);
+    std::fs::remove_dir(&registro).unwrap();
+
+    // Un agente che insiste si ferma.
+    for _ in 0..2 {
+        c.usa("open_session", apri.clone()).await;
+    }
+    let (t, errore) = c.usa("open_session", apri.clone()).await;
+    assert!(errore && t.contains("ultimo minuto"), "{t}");
+    assert_eq!(app.0.lock().unwrap().aperte.len(), 4);
+
+    app.0.lock().unwrap().app_bloccata = true;
+    for (s, a) in [("open_session", apri), ("list_openable_sessions", json!({}))] {
+        let (t, errore) = c.usa(s, a).await;
+        assert!(errore && t.contains("è bloccata") && !t.contains("Lab"), "{t}");
+    }
+}
+
+/// Di serie si scrive; la scelta resta dopo il riavvio, e un file della versione prima si legge ancora.
+#[tokio::test]
+async fn cosa_si_scrive_nelle_sessioni_aperte() {
+    let b = banco(&App::con(|_| {}));
+    let file = b.dir.join("agenti.json");
+    assert_eq!(b.server.aperte(), Invio::Rischio);
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("aperte"));
+    b.server.scegli_aperte(Invio::No).unwrap();
+    let riletto = Server::nuovo(file.clone(), b.dir.join("mcp"), Box::new(App::default())).unwrap();
+    assert!(riletto.aperte() == Invio::No && riletto.attivo());
+    riletto.scegli_aperte(Invio::Rischio).unwrap();
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("aperte"));
 }

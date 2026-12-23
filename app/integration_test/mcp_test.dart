@@ -3,6 +3,7 @@
 // Serve il ponte: cargo build --manifest-path ../mcp/Cargo.toml --bin osf-mcp, poi
 // flutter test integration_test/mcp_test.dart --dart-define=OSF_MCP_PONTE=<percorso assoluto>
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -177,6 +178,36 @@ void main() {
     await accesso('mai');
     e = await client.elenco(t);
     expect((e.finestre.length, e.altre), (0, 2));
+
+    // Aprire: solo le sessioni con «Può aprirle», senza conferma, in secondo piano e senza finestre.
+    r = await client.chiama(t, 'list_openable_sessions');
+    expect(r.testo, contains('accesso AI'), reason: 'nessuna');
+    r = await client.chiama(t, 'open_session', con: {'session': '$linux/host-b'});
+    expect((r.errore, r.testo.contains('non apribile')), (true, true), reason: r.testo);
+    await accesso('apertura');
+    r = await client.chiama(t, 'list_openable_sessions', con: {'search': 'produzione'});
+    expect(r.testo, contains('$linux/host-b'));
+    expect(r.testo, isNot(contains('host-a')));
+    r = await client.chiama(t, 'open_session', con: {'session': '$linux/host-b'});
+    expect(r.errore, isFalse, reason: r.testo);
+    var aperta = jsonDecode(r.testo) as Map<String, dynamic>;
+    expect(aperta['name'], 'host-b (2)');
+    expect(aperta['state'], isNot(startsWith('Connesso')));
+    expect(aperta['access'], contains('risky commands'), reason: 'di serie si scrive');
+    expect(k('ai:host-b (2)'), findsOneWidget);
+    expect(k('cred:password'), findsNothing);
+    // La scheda che si guardava resta quella.
+    expect(t.widget<Text>(find.descendant(of: k('scheda:host-b'), matching: find.text('host-b'))), isNotNull);
+    await agenti();
+    await scorri('ai:aperte:no');
+    await tocca('ai:aperte:no');
+    await chiudi();
+    r = await client.chiama(t, 'open_session', con: {'session': '$linux/host-b'});
+    aperta = jsonDecode(r.testo) as Map<String, dynamic>;
+    expect((aperta['name'], aperta['access']), ('host-b (3)', 'read'));
+    await accesso('mai');
+    e = await client.elenco(t);
+    expect(e.finestre, isEmpty, reason: '«mai» vale anche per le schede aperte da un agente');
 
     // Tutte: prima serve un vault, poi la sua password.
     await agenti();

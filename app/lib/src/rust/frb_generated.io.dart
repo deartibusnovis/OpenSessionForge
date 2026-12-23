@@ -155,6 +155,14 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_DartFn_Inputs_String_scrittura_mcp_Output_esito_mcp_AnyhowException(dynamic raw);
 
   @protected
+  FutureOr<AperturaMcp> Function(String, int) dco_decode_DartFn_Inputs_String_u_32_Output_apertura_mcp_AnyhowException(
+    dynamic raw,
+  );
+
+  @protected
+  FutureOr<List<String>> Function() dco_decode_DartFn_Inputs__Output_list_String_AnyhowException(dynamic raw);
+
+  @protected
   FutureOr<List<FinestraMcp>> Function() dco_decode_DartFn_Inputs__Output_list_finestra_mcp_AnyhowException(
     dynamic raw,
   );
@@ -209,6 +217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnteprimaLoginPrompts dco_decode_anteprima_login_prompts(dynamic raw);
+
+  @protected
+  AperturaMcp dco_decode_apertura_mcp(dynamic raw);
 
   @protected
   AttesaMcp dco_decode_attesa_mcp(dynamic raw);
@@ -767,6 +778,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnteprimaLoginPrompts sse_decode_anteprima_login_prompts(SseDeserializer deserializer);
 
   @protected
+  AperturaMcp sse_decode_apertura_mcp(SseDeserializer deserializer);
+
+  @protected
   AttesaMcp sse_decode_attesa_mcp(SseDeserializer deserializer);
 
   @protected
@@ -1312,6 +1326,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_DartFn_Inputs_String_u_32_Output_apertura_mcp_AnyhowException(
+    FutureOr<AperturaMcp> Function(String, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_DartFn_Inputs__Output_list_String_AnyhowException(
+    FutureOr<List<String>> Function() self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_DartFn_Inputs__Output_list_finestra_mcp_AnyhowException(
     FutureOr<List<FinestraMcp>> Function() self,
     SseSerializer serializer,
@@ -1394,6 +1420,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_anteprima_login_prompts(AnteprimaLoginPrompts self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_apertura_mcp(AperturaMcp self, SseSerializer serializer);
 
   @protected
   void sse_encode_attesa_mcp(AttesaMcp self, SseSerializer serializer);

@@ -15,6 +15,7 @@ Uso
 - Le credenziali si chiedono alla connessione. Con «Ricorda nel vault» password e passphrase si salvano
   cifrate in un vault aperto da una password principale: se la dimentichi, i segreti non si recuperano.
 - Strumenti > Agenti AI: un programma come Claude Code puo' leggere le finestre SSH che colleghi, e scriverci dove lo permetti.
+  Con "accesso AI: puo' aprirle" nelle Proprieta' apre da se' quelle sessioni.
   Spento finche' non lo accendi.
 - «suffisso DNS» su una cartella completa i nomi host corti delle sessioni che contiene.
 

@@ -2,6 +2,7 @@
 // solo dove e quando l'utente vuole.
 // Si attiva con i --dart-define OSF_SSH_* e OSF_MCP_PONTE (vedi tool/prova_terminale.sh).
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,8 +13,11 @@ import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/mcp.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 import 'package:osf_app/terminale.dart';
+import 'package:osf_app/vault.dart';
 import 'package:xterm/xterm.dart';
 
 import 'client_mcp.dart';
@@ -355,6 +359,51 @@ void main() {
     e = await esegui('uptime');
     expect(e.testo, contains('sola lettura'));
 
+    // Un agente apre la sessione da sé: senza password salvata si ferma e lo dice, senza finestre.
+    await t.tap(k('nodo:Lab/uno'));
+    await calma();
+    await t.dragUntilVisible(k('modifica:accesso AI'), k('pannello-proprieta'), const Offset(0, -80));
+    await tocca('modifica:accesso AI');
+    await tocca('ai:apertura');
+    await tocca('applica');
+    Future<Map<String, dynamic>> apri() async {
+      final r = await client.chiama(t, 'open_session', con: {'session': 'Lab/uno'});
+      expect(r.errore, isFalse, reason: r.testo);
+      expect(k('cred:password'), findsNothing);
+      expect(k('vault:conferma'), findsNothing);
+      return jsonDecode(r.testo) as Map<String, dynamic>;
+    }
+
+    expect((await apri())['state'], contains('Serve l\'utente: le credenziali'));
+    // Con la password nel vault entra, e scrive subito.
+    final dati = Archivio.caricaLocale(percorso: archivio)!.connessione(percorso: 'Lab/uno', archivio: archivio);
+    await creaVault(archivio: archivio, principale: 'principale-di-prova');
+    await salvaNelVault(
+      rif: riferimento(dati, archivio, passphrase: false),
+      passphrase: false,
+      segreto: PredefinitiSsh.password,
+      approvati: [hostDi(dati)],
+    );
+    final inVista = FocusManager.instance.primaryFocus;
+    final nuova = await apri();
+    expect(nuova['state'], startsWith('Connesso'));
+    expect(FocusManager.instance.primaryFocus, inVista, reason: 'la tastiera non si sposta');
+    final nelVecchio = id;
+    id = nuova['window_id'] as String;
+    e = await client.chiama(t, 'wait_for', con: {'window_id': id, 'timeout_seconds': 8});
+    e = await esegui('echo aperta-\$((5+4))');
+    expect(e.testo, contains('aperta-9'));
+    id = nelVecchio;
+    // Andandoci, i tasti arrivano al suo terminale.
+    // Sul nome: al centro della scheda c'è il segno dell'agente, che scollega.
+    await t.tap(find.descendant(of: k('scheda:${nuova['name']}'), matching: find.text('${nuova['name']}')));
+    await calma();
+    final fuoco = FocusManager.instance.primaryFocus;
+    expect((fuoco?.debugLabel, fuoco == inVista), ('terminale', false), reason: '$fuoco');
+    // A vault chiuso non chiede la password principale.
+    chiudiVault();
+    expect((await apri())['state'], contains('il vault è chiuso'));
+
     // Scheda bloccata: non si legge finché non si sblocca.
     await menuScheda('uno', 'blocca-sessione');
     await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'password del blocco');
@@ -366,14 +415,10 @@ void main() {
     expect(bloccata.errore, isTrue);
     expect(bloccata.testo, contains('bloccata'));
 
-    // Tutta l'app.
+    // Tutta l'app, con la password principale.
     await calma();
     await tocca('menu:Strumenti');
     await tocca('menu:Blocca app');
-    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'password del blocco dell\'app');
-    await t.enterText(k('blocco:password'), 'temp-2');
-    await t.enterText(k('blocco:ripeti'), 'temp-2');
-    await t.tap(k('vault:conferma'));
     await attendi(() => k('sblocco:app').evaluate().isNotEmpty, 'app bloccata');
     bloccata = await client.chiama(t, 'list_sessions');
     expect(bloccata.errore, isTrue);

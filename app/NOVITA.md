@@ -1,3 +1,11 @@
+## 0.1.49 · 2026-12-23
+
+- Agenti AI: un programma come Claude può aprire da sé le sessioni SSH salvate, senza chiederti conferma, ma solo dove lo permetti: Proprietà di una cartella o di una sessione › accesso AI › «Può aprirle». Nell'elenco vede solo i nomi e le cartelle; le password non le vede mai.
+- L'accesso lo fa OpenSessionForge. Se il vault è chiuso, manca la password, l'host è nuovo o il server chiede un codice, l'accesso si ferma e l'agente te lo riferisce: lo completi tu con «Riconnetti».
+- La scheda si apre in secondo piano e non ti porta via la tastiera. Un avviso dice quale sessione è stata aperta, e il registro la riporta. Al massimo 5 aperture al minuto.
+- In Strumenti › Agenti AI scegli come partono le schede aperte da un agente: sola lettura, scrittura con conferma di ogni comando, o scrittura con conferma dei soli comandi a rischio, che è il valore di serie.
+- Agenti AI: Claude Desktop compare con il suo nome nell'abbinamento, nelle conferme, tra i client abbinati e nel registro, al posto di «local-agent-mode-...». Vale anche per le voci già registrate e non serve abbinarlo di nuovo.
+
 ## 0.1.48 · 2026-12-23
 
 - Terminale SSH: Maiusc+Ins incolla e Ctrl+Ins copia la selezione. L'incolla è lo stesso di Ctrl+V: chiede conferma se il testo ha più righe e non parte se la sessione è bloccata.
