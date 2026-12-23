@@ -9,8 +9,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use osf_mcp::app::{FinestraApp, Futuro, Interfaccia, Server};
-use osf_mcp::{Domanda, Testo};
+use osf_mcp::app::{DaConfermare, FinestraApp, Futuro, Interfaccia, Server};
+use osf_mcp::{Azione, Domanda, Invio, Testo};
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -23,6 +23,16 @@ struct Finta {
     /// La scheda si blocca mentre si legge.
     blocca_leggendo: bool,
     lette: u32,
+    invio: Invio,
+    impedimento: Option<String>,
+    riga_a_meta: bool,
+    /// Risposta alla conferma; `None` = l'utente non c'e'.
+    conferma: Option<bool>,
+    /// Il consenso a scrivere sparisce mentre l'utente decide.
+    revoca_confermando: bool,
+    chieste: Vec<(String, Option<String>)>,
+    chiuse: u32,
+    inviate: Vec<String>,
 }
 
 #[derive(Clone, Default)]
@@ -47,13 +57,20 @@ impl Interfaccia for App {
     }
 
     fn finestre(&self) -> Futuro<Vec<FinestraApp>> {
-        let leggibile = !self.0.lock().unwrap().senza_consenso;
+        let (leggibile, invio, impedimento, riga_a_meta) = {
+            let f = self.0.lock().unwrap();
+            (!f.senza_consenso, f.invio, f.impedimento.clone(), f.riga_a_meta)
+        };
         let f = |chiave: &str, leggibile| FinestraApp {
             chiave: chiave.into(),
             nome: format!("nome-{chiave}"),
             sessione: format!("Lab/{chiave}"),
             stato: "collegata".into(),
             leggibile,
+            invio,
+            impedimento: impedimento.clone(),
+            riga_a_meta,
+            schermo_intero: false,
         };
         let v = vec![f("scheda-0", leggibile), f("scheda-1", false)];
         Box::pin(async move { v })
@@ -73,6 +90,40 @@ impl Interfaccia for App {
                 nome: "nome".into(),
                 righe,
                 segno: "80:7".into(),
+                ..Testo::default()
+            })
+        })
+    }
+
+    fn conferma(&self, chiave: String, cosa: DaConfermare) -> Futuro<bool> {
+        assert_eq!((chiave.as_str(), cosa.client.as_str()), ("scheda-0", "prova"));
+        let mut f = self.0.lock().unwrap();
+        f.chieste.push((cosa.azione, cosa.motivo));
+        if f.revoca_confermando {
+            f.invio = Invio::No;
+        }
+        let si = f.conferma;
+        Box::pin(async move {
+            match si {
+                Some(si) => si,
+                None => std::future::pending().await,
+            }
+        })
+    }
+
+    fn chiudi_conferma(&self) -> Futuro<()> {
+        self.0.lock().unwrap().chiuse += 1;
+        Box::pin(async {})
+    }
+
+    fn invia(&self, chiave: String, azione: Azione, secondi: u32) -> Futuro<Result<Testo, String>> {
+        assert_eq!(chiave, "scheda-0");
+        self.0.lock().unwrap().inviate.push(azione.descrizione());
+        Box::pin(async move {
+            Ok(Testo {
+                nome: "nome".into(),
+                righe: vec![format!("fatto in {secondi}")],
+                in_corso: true,
                 ..Testo::default()
             })
         })
@@ -210,8 +261,18 @@ async fn abbinamento_elenco_lettura_e_revoca() {
         .iter()
         .map(|t| t["name"].as_str().unwrap())
         .collect();
-    // Prima tappa: niente invio e niente apertura.
-    assert_eq!(nomi, ["list_sessions", "read_screen", "read_scrollback"]);
+    // Niente apertura ne' chiusura di sessioni.
+    assert_eq!(
+        nomi,
+        [
+            "list_sessions",
+            "read_screen",
+            "read_scrollback",
+            "run_command",
+            "send_keys",
+            "wait_for"
+        ]
+    );
 
     let (t, errore) = c.usa("list_sessions", json!({})).await;
     assert!(!errore, "{t}");
@@ -349,4 +410,141 @@ async fn protocollo_senza_stato() {
     assert_eq!(c.ricevi().await["error"]["code"], -32600);
     writeln!(c.ingresso, "non json").unwrap();
     assert_eq!(c.ricevi().await["error"]["code"], -32700);
+}
+
+#[tokio::test]
+async fn invio_con_consenso_conferma_e_registro() {
+    let app = App::con(|_| {});
+    let b = banco(&app);
+    let mut c = Client::vecchio(&b).await;
+    let id = c.finestra().await;
+    let comando = |testo: &str| json!({"window_id": id, "command": testo});
+    let inviate = || app.0.lock().unwrap().inviate.clone();
+    let esiti = || -> Vec<(String, String)> {
+        let e = b.server.eventi(50).unwrap();
+        e.into_iter().rev().map(|e| (e.azione, e.esito)).collect()
+    };
+
+    // Leggibile non vuol dire scrivibile.
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("sola lettura"), "{t}");
+
+    // Solo a rischio: il resto parte da se'.
+    app.0.lock().unwrap().invio = Invio::Rischio;
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(
+        !errore && t.contains("fatto in 20") && t.contains("still_running"),
+        "{t}"
+    );
+    assert!(app.0.lock().unwrap().chieste.is_empty());
+    app.0.lock().unwrap().conferma = Some(true);
+    let (t, errore) = c.usa("run_command", comando("sudo reboot")).await;
+    assert!(!errore, "{t}");
+    let chiesta = app.0.lock().unwrap().chieste.pop().unwrap();
+    assert!(chiesta.0 == "sudo reboot" && chiesta.1.unwrap().contains("riavvia"));
+
+    // Conferma sempre, anche dei tasti; un no non manda nulla e ferma le richieste per un po'.
+    {
+        let mut f = app.0.lock().unwrap();
+        f.invio = Invio::Conferma;
+        f.conferma = Some(false);
+    }
+    let (t, errore) = c.usa("send_keys", json!({"window_id": id, "keys": ["ctrl_c"]})).await;
+    assert!(errore && t.contains("non ha confermato"), "{t}");
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("appena rifiutato"), "{t}");
+    assert_eq!(app.0.lock().unwrap().chieste, [("[ctrl_c]".to_owned(), None)]);
+
+    assert_eq!(inviate(), ["uptime", "sudo reboot"]);
+    let atteso = [
+        ("uptime", "inviato"),
+        ("sudo reboot", "confermato e inviato"),
+        ("[ctrl_c]", "non confermato"),
+    ];
+    assert_eq!(esiti(), atteso.map(|(a, e)| (a.to_owned(), e.to_owned())));
+
+    // Cio' che non si puo' mostrare com'e' non arriva nemmeno all'utente.
+    for brutto in ["ls\nreboot", "ls\u{202e}x", "\u{1b}[A", "", "x\ty"] {
+        let p = json!({"name": "run_command", "arguments": comando(brutto)});
+        assert_eq!(c.chiedi("tools/call", p).await["error"]["code"], -32602, "{brutto:?}");
+    }
+    let p = json!({"name": "send_keys", "arguments": {"window_id": id, "keys": ["f13"]}});
+    assert_eq!(c.chiedi("tools/call", p).await["error"]["code"], -32602);
+
+    {
+        let mut f = app.0.lock().unwrap();
+        f.invio = Invio::Rischio;
+        f.impedimento = Some("l'utente sta scrivendo".into());
+    }
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("sta scrivendo"), "{t}");
+    app.0.lock().unwrap().impedimento = None;
+
+    // Dopo una freccia sulla riga puo' esserci un comando vecchio.
+    app.0.lock().unwrap().riga_a_meta = true;
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("ctrl_c"), "{t}");
+    app.0.lock().unwrap().riga_a_meta = false;
+
+    // Senza registro non parte nulla.
+    let registro = b.dir.join("registro-agenti.jsonl");
+    std::fs::remove_file(&registro).unwrap();
+    std::fs::create_dir(&registro).unwrap();
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("registro"), "{t}");
+    assert_eq!(inviate().len(), 2);
+}
+
+#[tokio::test]
+async fn una_conferma_tardiva_non_invia() {
+    // Consenso tolto mentre si decide.
+    let app = App::con(|f| {
+        f.invio = Invio::Conferma;
+        f.conferma = Some(true);
+        f.revoca_confermando = true;
+    });
+    let b = banco(&app);
+    let mut c = Client::vecchio(&b).await;
+    let id = c.finestra().await;
+    let (t, errore) = c
+        .usa("run_command", json!({"window_id": id, "command": "uptime"}))
+        .await;
+    assert!(errore && t.contains("sola lettura"), "{t}");
+
+    // Client che annulla, e client che sparisce: la richiesta sullo schermo si chiude.
+    {
+        let mut f = app.0.lock().unwrap();
+        f.invio = Invio::Conferma;
+        f.revoca_confermando = false;
+        f.conferma = None;
+    }
+    let aspetta = async |f: &dyn Fn(&Finta) -> bool| {
+        for _ in 0..500 {
+            if f(&app.0.lock().unwrap()) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("mai");
+    };
+    let p = json!({"name": "run_command", "arguments": {"window_id": id, "command": "uptime"}});
+    let chiama = json!({"jsonrpc": "2.0", "id": 900, "method": "tools/call", "params": p});
+    c.manda(chiama.clone());
+    aspetta(&|f| f.chieste.len() == 2).await;
+    c.manda(json!({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 900}}));
+    aspetta(&|f| f.chiuse == 1).await;
+    c.manda(chiama);
+    aspetta(&|f| f.chieste.len() == 3).await;
+    drop(c);
+    aspetta(&|f| f.chiuse == 2).await;
+    assert!(app.0.lock().unwrap().inviate.is_empty());
+    for _ in 0..100 {
+        if b.server.eventi(9).unwrap().len() == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let esiti: Vec<_> = b.server.eventi(9).unwrap().into_iter().map(|e| e.esito).collect();
+    assert_eq!(esiti[..2], ["annullato dal client", "annullato dal client"]);
+    assert!(esiti[2].starts_with("non inviato"));
 }

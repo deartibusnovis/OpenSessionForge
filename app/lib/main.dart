@@ -1346,7 +1346,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (s.protocollo != 'SFTP') _voceRegistra(s),
     if (s.protocollo == 'SSH') ...[_voceSftp(s), _voceRiesegui(s)],
     _voceBlocca(s),
-    if (s.comandi != null) _voceAgente(s),
+    if (s.comandi != null) ...[_voceAgente(s), _voceInvioAi(s)],
     VoceMenu(
       'Invia a...',
       id: 'invia',
@@ -1392,7 +1392,58 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  void _scollegaAi(_Scheda s) => setState(() => s.ai = false);
+  void _scollegaAi(_Scheda s) => setState(() {
+    s.ai = false;
+    s.invioAi = InvioMcp.no;
+  });
+
+  /// Cosa può scrivere un agente in questa scheda adesso. La scheda non va oltre ciò che dice l'albero:
+  /// dove c'è «sola lettura» o «mai» non si scrive.
+  InvioMcp _invioAi(_Scheda s) =>
+      _collegataAi(s) && consensoDi(_voceDi(s)) == ConsensoAi.nonDetto ? s.invioAi : InvioMcp.no;
+
+  VoceMenu _voceInvioAi(_Scheda s) {
+    if (_invioAi(s) != InvioMcp.no) {
+      return VoceMenu(
+        'Non lasciare più scrivere l\'agente AI',
+        id: 'ai-invio',
+        azione: () => setState(() => s.invioAi = InvioMcp.no),
+      );
+    }
+    final si = consensoDi(_voceDi(s)) == ConsensoAi.nonDetto;
+    return VoceMenu(
+      si ? 'Lascia scrivere l\'agente AI...' : 'Agente AI: qui non può scrivere',
+      id: 'ai-invio',
+      azione: si ? () => _permettiInvioAi(s) : null,
+    );
+  }
+
+  Future<void> _permettiInvioAi(_Scheda s) async {
+    if (!_agenti.attivo) await _apriAgenti();
+    if (!mounted || !_agenti.attivo) return;
+    final scelta = await scegliInvio(context, s.titolo);
+    if (scelta == null || !mounted || !_agenti.attivo || !_tutte.contains(s)) return;
+    setState(() {
+      s.ai = true;
+      s.invioAi = scelta;
+    });
+  }
+
+  Future<bool> _confermaAi(String chiave, ConfermaMcp cosa) async {
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    if (!mounted || s == null || widget.blocco.bloccata || _invioAi(s) == InvioMcp.no) return false;
+    return confermaComando(context, cosa, finestra: s.titolo, sessione: s.percorso);
+  }
+
+  Future<EsitoMcp> _scriviAi(String chiave, ScritturaMcp cosa) async {
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    bool puo() => s != null && _tutte.contains(s) && !s.bloccata && !widget.blocco.bloccata && _collegataAi(s);
+    final scrivi = s?.comandi?.scrivi;
+    if (scrivi == null || !puo() || _invioAi(s!) == InvioMcp.no) {
+      return const EsitoMcp(errore: 'La finestra non permette più di scrivere.');
+    }
+    return scrivi(cosa, s.titolo, puo);
+  }
 
   Future<void> _apriAgenti() => mostraAgenti(
     context,
@@ -1401,6 +1452,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     onScollegaTutto: () {
       for (final s in _tutte) {
         s.ai = null;
+        s.invioAi = InvioMcp.no;
       }
       _agenti.scollegaTutto();
     },
@@ -1415,13 +1467,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           sessione: s.percorso,
           stato: c.stato?.call() ?? '',
           leggibile: _collegataAi(s),
+          invio: _invioAi(s),
+          impedimento: c.scrivibile?.call().impedimento,
+          rigaAMeta: c.scrivibile?.call().rigaAMeta ?? false,
+          schermoIntero: c.scrivibile?.call().schermoIntero ?? false,
         ),
   ];
 
-  TestoMcp? _leggiAi(String chiave, LetturaMcp cosa) {
+  Future<TestoMcp?> _leggiAi(String chiave, LetturaMcp cosa) async {
     final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
-    if (s == null || !_collegataAi(s) || s.bloccata || widget.blocco.bloccata) return null;
-    return s.comandi?.leggi?.call(cosa, s.titolo);
+    bool puo() => s != null && _tutte.contains(s) && !s.bloccata && !widget.blocco.bloccata && _collegataAi(s);
+    if (!puo()) return null;
+    final t = await s!.comandi?.leggi?.call(cosa, s.titolo, puo);
+    // Dopo un'attesa il consenso può essere finito.
+    return puo() ? t : null;
   }
 
   /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
@@ -2208,7 +2267,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           if (_collegataAi(sc))
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
-                              child: SegnoAgente(key: Key('ai:${sc.titolo}'), onScollega: () => _scollegaAi(sc)),
+                              child: SegnoAgente(
+                                key: Key('ai:${sc.titolo}'),
+                                invio: _invioAi(sc),
+                                onScollega: () => _scollegaAi(sc),
+                              ),
                             ),
                           if (sc.bloccata)
                             Padding(
@@ -2380,7 +2443,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         });
       });
     _agenti.addListener(() {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {
+        // Chi riaccende gli agenti non deve ritrovarsi schede in cui possono già scrivere.
+        if (_agenti.attivo) return;
+        for (final s in _tutte) {
+          s.invioAi = InvioMcp.no;
+        }
+      });
     });
     _composizione.fuoco.addListener(() {
       if (mounted && _diretta.attiva) setState(() {});
@@ -2436,6 +2506,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           abbina: (nome) async => mounted && !widget.blocco.bloccata && await chiediAbbinamento(context, nome),
           finestre: _finestreAi,
           leggi: _leggiAi,
+          conferma: _confermaAi,
+          scrivi: _scriviAi,
         )
         .catchError((Object e) {
           if (mounted) _mostraErrore('Agenti AI: ${testoErrore(e)}');
@@ -3453,6 +3525,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           child: SegnoAgente(
                             key: Key('intero-ai:${sc.titolo}'),
                             esteso: true,
+                            invio: _invioAi(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -3466,6 +3539,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           child: SegnoAgente(
                             key: Key('riquadro-ai:${sc.titolo}'),
                             esteso: true,
+                            invio: _invioAi(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -4178,6 +4252,9 @@ class _Scheda {
 
   /// Agente AI (R17) collegato o scollegato solo qui; `null` = come dicono albero e consenso globale.
   bool? ai;
+
+  /// Cosa ci può scrivere: si decide solo qui, scheda per scheda, e finisce con lei.
+  InvioMcp invioAi = InvioMcp.no;
 
   /// La connessione e' caduta mentre la sua area era nascosta.
   bool caduta = false;
