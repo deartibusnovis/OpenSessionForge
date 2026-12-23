@@ -1,3 +1,10 @@
+## 0.1.43 · 2026-12-23
+
+- Schede SFTP: tasto destro sui file del server con Rinomina, Copia, Incolla ed Elimina. Da tastiera F2, Ctrl+C, Ctrl+V e Canc.
+- Elimina chiede sempre conferma e dice quanti file e cartelle toglie. Sul server non c'è un cestino. Di un collegamento si toglie solo il collegamento.
+- Incolla copia nella cartella aperta: in un'altra cartella del server, dal server al PC o dal PC al server. Nella stessa cartella la copia prende un altro nome, come «nota (2).txt». Le copie dentro il server passano dal PC, quindi un file grande richiede tempo.
+- Sul pannello del PC il menu ha solo Copia e Incolla.
+
 ## 0.1.42 · 2026-12-23
 
 - Schede SFTP: invertite le frecce sui pulsanti. «Copia sul server» ora punta in basso, «Copia sul PC» in alto. La copia funziona come prima.
