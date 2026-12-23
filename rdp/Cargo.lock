@@ -1072,6 +1072,8 @@ dependencies = [
  "ironrdp-cliprdr",
  "ironrdp-connector",
  "ironrdp-core",
+ "ironrdp-displaycontrol",
+ "ironrdp-dvc",
  "ironrdp-graphics",
  "ironrdp-input",
  "ironrdp-pdu",
@@ -1567,6 +1569,7 @@ dependencies = [
  "sha2 0.10.9",
  "sspi",
  "x509-cert",
+ "zeroize",
 ]
 
 [[package]]

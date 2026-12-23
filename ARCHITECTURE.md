@@ -11,24 +11,35 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 - Cercare il primo valore esplicito dalla sessione alla radice, poi usare il valore predefinito. Restituire valore e origine. Un riferimento a un profilo mancante blocca la connessione.
 - Calcolare le differenze per ogni discendente prima di una modifica. Applicare in un'unica transazione dopo conferma e invalidare le configurazioni derivate. Le connessioni attive mantengono le impostazioni fino alla riconnessione.
 - Il profilo indica la sequenza dei fattori e i riferimenti alle credenziali. Separare i ruoli host, jump host e RD Gateway. Risolvere i segreti al momento dell'uso.
+- Con una chiave in un agente SSH il profilo conserva solo l'impronta; elenco e firma passano da `ssh/src/agente.rs`. `profili.json` è in versione 3 solo se un profilo usa l'agente.
 
 ## Integrazioni da provare
 
-Su Windows valutare la [CLI Dashlane](https://cli.dashlane.com/install). Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
+Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0.1.28. Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
 
 ## Vault locale (R04)
 
 Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio. Formato, regole e limiti sono in [vault/README.md](vault/README.md).
 
-- Apertura con password principale; Windows Hello arriverà come sblocco rapido, dopo almeno uno sblocco con password a ogni avvio.
+- Apertura con password principale; dalla 0.1.30 Windows Hello lo riapre, dopo almeno uno sblocco con password a ogni avvio. Hello firma un valore casuale e dalla firma si ricava la chiave che cifra quella del vault, solo in memoria (`vault/src/rapido.rs`). Chi firma sta dietro un'interfaccia piccola (`app/rust/src/hello.rs`), da sostituire su Linux con TPM o FIDO2.
 - Ogni segreto appartiene a un profilo o a una sessione tramite identificatore stabile. Il profilo riceve l'identificatore in `profili.json` al primo segreto salvato e lo conserva se cambia nome.
 - L'app chiede il segreto indicando la destinazione. Se protocollo, host o porta non sono approvati il vault rifiuta e l'app chiede conferma.
 - Il segreto passa dal vault al protocollo dentro Rust; l'interfaccia maneggia solo riferimenti, tranne quando l'utente lo digita.
-- Dashlane sarà un provider alternativo per profilo, tramite la sua CLI.
+- Una password può stare in un vault esterno: il vault locale ne conserva solo il collegamento, con gli host approvati. Vedi sotto.
+
+## Vault esterni (R04)
+
+Il modulo Rust `esterni/` legge le password da altri gestori dietro l'interfaccia `VaultEsterno` (stato, ricerca, password, sincronizzazione). Il primo è Dashlane, tramite la sua CLI. Regole e limiti sono in [esterni/README.md](esterni/README.md).
+
+- Il collegamento sta nel vault locale, quindi a vault chiuso o app bloccata non si chiede nulla al vault esterno. Se il vault si chiude mentre la CLI risponde, la password si scarta.
+- La password si legge a ogni connessione e resta in Rust. Nessuna cache.
+- L'interfaccia riceve solo titolo, utente e URL delle voci trovate.
 
 ## Dati modificati nell'app
 
 Host, utente e descrizione scritti nell'app stanno in `Nodo::propri`, separati dal file Xshell importato, che resta com'era. Nome e protocollo si cambiano sul nodo: l'identificatore non dipende dal nome, quindi segreti e reimport ritrovano la sessione. Un utente proprio diverso da quello del profilo sposta la password dal profilo alla sessione (`Nodo::password_propria`). Con almeno un dato proprio l'archivio è in versione 3; prima di ogni passaggio di versione resta una copia (`archivio.v1.json`, `archivio.v2.json`).
+
+Un nodo sta nell'albero o nel cestino (`core/src/cestino.rs`), mai in entrambi, e conserva l'identificatore: ripristinandolo ritrova i suoi segreti. Svuotando il cestino resta l'elenco `tolti`, identificatore e percorso di ciò che arrivava da Xshell, perché un reimport non lo riporti senza chiederlo. I nodi creati nell'app hanno il prefisso `osf-`, che un import non può produrre. I segreti si tolgono dal vault prima di svuotare; a vault chiuso non si svuota.
 
 ## Passi dopo il login (R10)
 
@@ -44,13 +55,17 @@ Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole
 
 ## Accesso per agenti AI (R17)
 
-Un modulo Rust `osf-agent` nel core espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
+Il crate `mcp/` (`osf-mcp`) espone le sessioni come server [MCP](https://modelcontextprotocol.io/specification) (Model Context Protocol). L'app resta l'unico punto che apre connessioni e risolve credenziali: l'agente vede solo finestre, testo e stato.
 
-- Trasporto: l'app ascolta su una named pipe Windows (socket Unix altrove) accessibile al solo utente. Un piccolo eseguibile `osf-mcp` fa da ponte stdio, così i client MCP (Claude Code, Claude Desktop) lo avviano come un normale server locale. Nessuna porta TCP aperta.
-- Abbinamento: al primo collegamento l'app mostra il nome del client e chiede conferma; il token emesso si revoca dalle impostazioni.
-- Strumenti: `list_sessions`, `open_session`, `read_screen`, `read_scrollback` (con cursore), `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Le risposte usano gli id stabili di sessione e finestra.
-- Filtro dei segreti: il terminale marca le regioni digitate con eco disattivato e i passi Expect/Send nascosti; il modulo le sostituisce con un segnaposto prima di rispondere.
-- Consenso e audit: livello risolto come le altre proprietà R02 (globale, cartella, sessione), con la finestra aperta che può solo restringerlo; ogni `send_input` passa da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi viene scritto nel log di audit.
+**Tappa 1, sola lettura (0.1.36):**
+
+- Trasporto: l'app ascolta su una named pipe Windows (socket Unix altrove) accessibile al solo utente, con un nome casuale a ogni avvio. L'eseguibile `osf-mcp` fa da ponte stdio, così i client MCP (Claude Code, Claude Desktop) lo avviano come un normale server locale. Nessuna porta TCP aperta. Il ponte parla sia la revisione MCP 2026-07-28, senza stato, sia le precedenti con `initialize`.
+- Abbinamento: al primo collegamento l'app mostra il nome dichiarato dal client e chiede conferma. Il token lo genera il ponte e resta tra i dati dell'utente; l'app ne conserva solo l'impronta SHA-256 e lo revoca dalla finestra Agenti AI.
+- Strumenti: `list_sessions`, `read_screen`, `read_scrollback` con cursore. Gli id delle finestre cambiano a ogni avvio dell'app.
+- Consenso: proprietà ereditabile «accesso AI» (R02), consenso globale con la password principale, scelta della singola finestra. L'interfaccia lo ricalcola a ogni richiesta; il server controlla abbinamento e blocco (R15) prima e dopo ogni lettura.
+- Filtro dei segreti, prima che il testo lasci l'app: password e passphrase dell'accesso, risposte senza eco e segreti dei passi arrivano da Rust; ciò che si digita senza eco si riconosce confrontando i tasti con lo schermo. Di ogni segreto si tengono solo lunghezza e impronta con chiave casuale. Limiti in [mcp/README.md](mcp/README.md#limiti).
+
+**Tappa 2, da approvare:** `open_session`, `send_input`, `wait_for` (testo o regex, timeout), `close_session`. Ogni invio passerà da un controllo su lock, modalità collega, lista dei comandi da confermare e limite di frequenza, poi verrà scritto nel log di audit.
 
 ## Passaggio delle sessioni a mobile (R18)
 
@@ -58,7 +73,7 @@ Il PC genera una coppia di chiavi effimera X25519 e un codice monouso, e mostra 
 
 ## Aggiornamenti (R19)
 
-Il crate `aggiornamento/` controlla l'elenco firmato delle versioni e prepara quella nuova accanto all'app; un eseguibile separato, `osf-aggiorna`, scambia le cartelle mentre l'app è chiusa e torna indietro se la versione nuova non conferma l'avvio. Zip ed elenco stanno in un repo pubblico, firmati da un workflow con approvazione. Vale solo per Windows: su Android e iOS gli aggiornamenti passano dai rispettivi canali.
+Il crate `aggiornamento/` controlla l'elenco firmato delle versioni e prepara quella nuova accanto all'app; un eseguibile separato, `osf-aggiorna`, scambia le cartelle mentre l'app è chiusa e torna indietro se la versione nuova non conferma l'avvio. Zip ed elenco stanno in un repo pubblico, firmati da un workflow con approvazione. L'installer Windows (`app/installer/`) mette l'app in una sottocartella tutta sua, così lo scambio funziona allo stesso modo per la versione installata e per quella portatile. Vale solo per Windows: su Android e iOS gli aggiornamenti passano dai rispettivi canali.
 
 ## Sincronizzazione
 

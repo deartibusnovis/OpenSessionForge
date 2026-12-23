@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `leggi`, `passphrase`, `password`, `testo`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
+// These functions are ignored because they are not marked as `pub`: `ambito_da_creare`, `ambito_esistente`, `ambito`, `aperto`, `apri_vault`, `carica_albero`, `con_vault`, `da`, `destinazione`, `destinazioni`, `dimentica_profilo`, `file_vault`, `host_da_approvare`, `nel_cestino`, `passphrase`, `password`, `testo`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `clone`, `eq`, `fmt`
 
 StatoVault statoVault({String? archivio}) => RustLib.instance.api.crateApiVaultStatoVault(archivio: archivio);
 
@@ -24,6 +24,9 @@ Future<void> creaVault({String? archivio, required String principale}) =>
 Future<void> sbloccaVault({String? archivio, required String principale}) =>
     RustLib.instance.api.crateApiVaultSbloccaVault(archivio: archivio, principale: principale);
 
+/// Cambia ogni volta che il vault si apre o serve: chi lo chiude dopo un tempo conta da li'.
+int usiVault() => RustLib.instance.api.crateApiVaultUsiVault();
+
 void bloccaVault() => RustLib.instance.api.crateApiVaultBloccaVault();
 
 Future<void> cambiaPrincipaleVault({String? archivio, required String vecchia, required String nuova}) =>
@@ -33,6 +36,11 @@ Future<void> cambiaPrincipaleVault({String? archivio, required String vecchia, r
 /// privata, che non lascia il dispositivo e quindi non ha host da approvare.
 EsitoVault cercaNelVault({required RiferimentoVault rif, required bool passphrase, required HostVault destinazione}) =>
     RustLib.instance.api.crateApiVaultCercaNelVault(rif: rif, passphrase: passphrase, destinazione: destinazione);
+
+/// Da dove arriva la password, solo da mostrare. Non conta come uso: altrimenti basterebbe
+/// scorrere l'albero per tenere aperto il vault.
+OriginePassword originePassword({required RiferimentoVault rif}) =>
+    RustLib.instance.api.crateApiVaultOriginePassword(rif: rif);
 
 /// Salva un segreto appena usato con successo e approva gli host indicati (oltre a quelli gia' approvati).
 Future<void> salvaNelVault({
@@ -74,7 +82,7 @@ enum EsitoVault {
 
 /// Un server a cui si puo' inviare una password.
 class HostVault {
-  /// "SSH" o "RDP".
+  /// "SSH" o "RDP". Una sessione SFTP vale come SSH: e' lo stesso server, con lo stesso accesso.
   final String protocollo;
   final String host;
   final int porta;
@@ -92,6 +100,23 @@ class HostVault {
           protocollo == other.protocollo &&
           host == other.host &&
           porta == other.porta;
+}
+
+class OriginePassword {
+  final StatoOrigine stato;
+
+  /// Titolo della voce di Dashlane.
+  final String voce;
+
+  const OriginePassword({required this.stato, required this.voce});
+
+  @override
+  int get hashCode => stato.hashCode ^ voce.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is OriginePassword && runtimeType == other.runtimeType && stato == other.stato && voce == other.voce;
 }
 
 /// Dove sta il segreto di una connessione: nel profilo se c'e', altrimenti nella sessione.
@@ -117,6 +142,18 @@ class RiferimentoVault {
           archivio == other.archivio &&
           profilo == other.profilo &&
           sessione == other.sessione;
+}
+
+/// Da dove arriva la password di una connessione.
+enum StatoOrigine {
+  nelVault,
+  dashlane,
+
+  /// Non e' salvata.
+  chiesta,
+
+  /// Il vault c'e' ma e' chiuso: non si puo' sapere.
+  vaultChiuso,
 }
 
 class StatoVault {
@@ -145,6 +182,9 @@ class VoceVault {
   /// Identificativo del proprietario, per eliminarla.
   final String id;
   final bool passphrase;
+
+  /// Titolo della voce Dashlane da cui si legge la password; `None` se la password e' qui.
+  final String? esterno;
   final List<HostVault> approvati;
 
   const VoceVault({
@@ -152,11 +192,13 @@ class VoceVault {
     required this.ambito,
     required this.id,
     required this.passphrase,
+    this.esterno,
     required this.approvati,
   });
 
   @override
-  int get hashCode => nome.hashCode ^ ambito.hashCode ^ id.hashCode ^ passphrase.hashCode ^ approvati.hashCode;
+  int get hashCode =>
+      nome.hashCode ^ ambito.hashCode ^ id.hashCode ^ passphrase.hashCode ^ esterno.hashCode ^ approvati.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -167,5 +209,6 @@ class VoceVault {
           ambito == other.ambito &&
           id == other.id &&
           passphrase == other.passphrase &&
+          esterno == other.esterno &&
           approvati == other.approvati;
 }

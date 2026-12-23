@@ -3,20 +3,30 @@
 //! passa un [`RiferimentoVault`] e il valore si legge qui, al momento dell'uso.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use anyhow::{anyhow, bail, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{Albero, Nodo, Proprieta, Tipo, Valore};
 use osf_core::archivio;
+use osf_core::cestino::Eliminato;
 use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
 use super::albero::{carica_profili, destinazione, file_profili, percorso_archivio};
 use super::blocco::con_principale;
+use super::esterni;
 
 /// Il vault aperto. Chiuderlo significa toglierlo da qui: la chiave si azzera.
 static APERTO: Mutex<Option<Vault>> = Mutex::new(None);
+
+/// Il vault aperto e' uno solo: le prove che lo usano vanno una alla volta.
+#[cfg(test)]
+pub(super) static PROVE: Mutex<()> = Mutex::new(());
+
+/// Quante volte il vault aperto e' servito.
+static USI: AtomicU32 = AtomicU32::new(0);
 
 pub struct StatoVault {
     pub esiste: bool,
@@ -32,6 +42,23 @@ pub struct RiferimentoVault {
     pub sessione: String,
 }
 
+/// Da dove arriva la password di una connessione.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatoOrigine {
+    NelVault,
+    Dashlane,
+    /// Non e' salvata.
+    Chiesta,
+    /// Il vault c'e' ma e' chiuso: non si puo' sapere.
+    VaultChiuso,
+}
+
+pub struct OriginePassword {
+    pub stato: StatoOrigine,
+    /// Titolo della voce di Dashlane.
+    pub voce: String,
+}
+
 pub enum EsitoVault {
     Pronto,
     /// La password c'e', ma non e' approvata per questo host.
@@ -43,7 +70,7 @@ pub enum EsitoVault {
 /// Un server a cui si puo' inviare una password.
 #[derive(Clone)]
 pub struct HostVault {
-    /// "SSH" o "RDP".
+    /// "SSH" o "RDP". Una sessione SFTP vale come SSH: e' lo stesso server, con lo stesso accesso.
     pub protocollo: String,
     pub host: String,
     pub porta: u16,
@@ -58,6 +85,8 @@ pub struct VoceVault {
     /// Identificativo del proprietario, per eliminarla.
     pub id: String,
     pub passphrase: bool,
+    /// Titolo della voce Dashlane da cui si legge la password; `None` se la password e' qui.
+    pub esterno: Option<String>,
     pub approvati: Vec<HostVault>,
 }
 
@@ -71,6 +100,7 @@ pub(super) fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf>
 
 /// Tiene aperto il vault appena sbloccato.
 pub(super) fn apri_vault(v: Vault) {
+    USI.fetch_add(1, Ordering::Relaxed);
     *aperto() = Some(v);
 }
 
@@ -85,6 +115,7 @@ pub(super) fn con_vault<T>(
         .as_mut()
         .filter(|v| v.percorso() == file)
         .ok_or_else(|| testo(ErroreVault::Chiuso))?;
+    USI.fetch_add(1, Ordering::Relaxed);
     f(v).map_err(testo)
 }
 
@@ -95,7 +126,7 @@ pub(super) fn testo(e: ErroreVault) -> anyhow::Error {
 impl HostVault {
     pub(super) fn destinazione(&self) -> Result<Destinazione> {
         let p = match self.protocollo.as_str() {
-            "SSH" => Protocollo::Ssh,
+            "SSH" | "SFTP" => Protocollo::Ssh,
             "RDP" => Protocollo::Rdp,
             altro => bail!("protocollo {altro} non supportato dal vault"),
         };
@@ -144,14 +175,11 @@ impl RiferimentoVault {
         Ok(Ambito::Profilo(id))
     }
 
-    fn leggi(
-        self,
-        f: impl FnOnce(&Vault, &Ambito) -> Result<Segreto, ErroreVault>,
-    ) -> Result<Segreto> {
-        let ambito = self.ambito()?.ok_or_else(|| testo(ErroreVault::Assente))?;
-        con_vault(self.archivio, |v| f(v, &ambito))
+    fn ambito_esistente(&self) -> Result<Ambito> {
+        self.ambito()?.ok_or_else(|| testo(ErroreVault::Assente))
     }
 
+    /// Con un collegamento esterno puo' impiegare secondi: da non chiamare su un thread asincrono.
     pub(crate) fn password(self, protocollo: &str, host: &str, porta: u16) -> Result<Segreto> {
         let d = HostVault {
             protocollo: protocollo.to_owned(),
@@ -159,11 +187,12 @@ impl RiferimentoVault {
             porta,
         }
         .destinazione()?;
-        self.leggi(|v, a| v.password(a, &d))
+        esterni::password(self.archivio.clone(), &self.ambito_esistente()?, &d)
     }
 
     pub(crate) fn passphrase(self) -> Result<Segreto> {
-        self.leggi(|v, a| v.passphrase(a))
+        let ambito = self.ambito_esistente()?;
+        con_vault(self.archivio, |v| v.passphrase(&ambito))
     }
 }
 
@@ -185,7 +214,7 @@ pub fn minimo_principale() -> u32 {
 /// Crea il vault e lo lascia aperto.
 pub fn crea_vault(archivio: Option<String>, principale: String) -> Result<()> {
     let v = Vault::crea(&file_vault(archivio)?, &Segreto::new(principale)).map_err(testo)?;
-    *aperto() = Some(v);
+    apri_vault(v);
     Ok(())
 }
 
@@ -201,6 +230,12 @@ pub fn sblocca_vault(archivio: Option<String>, principale: String) -> Result<()>
     })?;
     apri_vault(v);
     Ok(())
+}
+
+/// Cambia ogni volta che il vault si apre o serve: chi lo chiude dopo un tempo conta da li'.
+#[frb(sync)]
+pub fn usi_vault() -> u32 {
+    USI.load(Ordering::Relaxed)
 }
 
 #[frb(sync)]
@@ -221,8 +256,12 @@ pub fn cambia_principale_vault(
             .as_mut()
             .filter(|v| v.percorso() == file)
             .ok_or(ErroreVault::Chiuso)?;
+        USI.fetch_add(1, Ordering::Relaxed);
         v.cambia_principale(&vecchia, &nuova)
-    })
+    })?;
+    // La chiave del vault e' nuova: quella protetta da Hello non serve piu'.
+    super::hello::dimentica_hello();
+    Ok(())
 }
 
 /// Dice se il segreto si puo' usare, senza decifrarlo. Con `passphrase` cerca quella della chiave
@@ -249,6 +288,39 @@ pub fn cerca_nel_vault(
             Some(s) if passphrase || s.approvati.contains(&d) => EsitoVault::Pronto,
             Some(_) => EsitoVault::DaApprovare,
         })
+    })
+}
+
+/// Da dove arriva la password, solo da mostrare. Non conta come uso: altrimenti basterebbe
+/// scorrere l'albero per tenere aperto il vault.
+#[frb(sync)]
+pub fn origine_password(rif: RiferimentoVault) -> Result<OriginePassword> {
+    let di = |stato| OriginePassword {
+        stato,
+        voce: String::new(),
+    };
+    let file = file_vault(rif.archivio.clone())?;
+    if !file.exists() {
+        return Ok(di(StatoOrigine::Chiesta));
+    }
+    let ambito = rif.ambito()?;
+    let g = aperto();
+    let Some(v) = g.as_ref().filter(|v| v.percorso() == file) else {
+        return Ok(di(StatoOrigine::VaultChiuso));
+    };
+    let scheda = v
+        .schede()
+        .map_err(testo)?
+        .find(|s| Some(&s.ambito) == ambito.as_ref() && s.tipo == osf_vault::Tipo::Password);
+    Ok(match scheda {
+        None => di(StatoOrigine::Chiesta),
+        Some(s) => match &s.esterno {
+            None => di(StatoOrigine::NelVault),
+            Some(e) => OriginePassword {
+                stato: StatoOrigine::Dashlane,
+                voce: e.nome().to_owned(),
+            },
+        },
     })
 }
 
@@ -336,6 +408,11 @@ pub(super) fn carica_albero(archivio: &Path) -> Result<Albero> {
         .albero)
 }
 
+/// Nome di cio' che e' stato eliminato ma si puo' ripristinare.
+pub(super) fn nel_cestino(e: &Eliminato) -> String {
+    format!("{} (nel cestino)", e.percorso)
+}
+
 /// Voci salvate, con il nome di chi le possiede. Richiede il vault aperto.
 #[frb(sync)]
 pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
@@ -349,7 +426,10 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                         let trovato = profili.voci.iter().find(|(_, p)| p.id == *id);
                         ("profilo", id, trovato.map(|(n, _)| n.clone()))
                     }
-                    Ambito::Sessione(id) => ("sessione", id, albero.percorso(id).ok()),
+                    Ambito::Sessione(id) => {
+                        let eliminata = || albero.nel_cestino(id).map(nel_cestino);
+                        ("sessione", id, albero.percorso(id).ok().or_else(eliminata))
+                    }
                     Ambito::Passo(id) => ("passo", id, super::passi::nome_passo(&albero, id)),
                 };
                 VoceVault {
@@ -357,6 +437,7 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                     ambito: ambito.to_owned(),
                     id: id.clone(),
                     passphrase: s.tipo == osf_vault::Tipo::Passphrase,
+                    esterno: s.esterno.as_ref().map(|e| e.nome().to_owned()),
                     approvati: s.approvati.iter().map(HostVault::da).collect(),
                 }
             })

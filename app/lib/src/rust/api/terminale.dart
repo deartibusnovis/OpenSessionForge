@@ -4,13 +4,15 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'mcp.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'passi.dart';
+import 'sftp.dart';
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `bloccato`, `compi`, `ferma_se`, `lascia`, `nuovo`
+// These functions are ignored because they are not marked as `pub`: `autentica`, `bloccato`, `compi`, `ferma_se`, `lascia`, `nuovo`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `NessunaRisposta`, `Passi`, `RispostaDart`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `rispondi`, `rispondi`
 
@@ -18,8 +20,14 @@ import 'vault.dart';
 Future<String> sondaImprontaSsh({required String host, required int porta}) =>
     RustLib.instance.api.crateApiTerminaleSondaImprontaSsh(host: host, porta: porta);
 
+/// Le chiavi negli agenti SSH di questo PC. Errore se non ne risponde nessuno.
+Future<List<ChiaveAgenteSsh>> chiaviAgente() => RustLib.instance.api.crateApiTerminaleChiaviAgente();
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Terminale>>
 abstract class Terminale implements RustOpaqueInterface {
+  /// Apre i file (SFTP) sulla stessa connessione, senza un nuovo accesso. Errori come [`Self::duplica`].
+  Future<Sftp> apriSftp();
+
   /// Con `si` cio' che l'utente digita o incolla non arriva piu' al server. L'output continua, e
   /// con lui le risposte automatiche del terminale, che servono ai programmi in corso.
   /// I passi dopo il login in corso si fermano prima del prossimo invio.
@@ -32,13 +40,24 @@ abstract class Terminale implements RustOpaqueInterface {
     required ParametriSsh p,
     required int colonne,
     required int righe,
+    required SegretiNascosti segreti,
     required FutureOr<List<String>?> Function(String, List<DomandaSsh>) rispondi,
-  }) =>
-      RustLib.instance.api.crateApiTerminaleTerminaleConnetti(p: p, colonne: colonne, righe: righe, rispondi: rispondi);
+  }) => RustLib.instance.api.crateApiTerminaleTerminaleConnetti(
+    p: p,
+    colonne: colonne,
+    righe: righe,
+    segreti: segreti,
+    rispondi: rispondi,
+  );
 
   /// Apre un'altra shell sulla stessa connessione, senza un nuovo accesso. Errore se la scheda e'
   /// bloccata, se la connessione e' caduta o se il server non accetta piu' shell.
-  Future<Terminale> duplica({required int colonne, required int righe, PassiConnessione? passi});
+  Future<Terminale> duplica({
+    required int colonne,
+    required int righe,
+    PassiConnessione? passi,
+    required SegretiNascosti segreti,
+  });
 
   /// Riesegue dal primo passo la lista attuale della sessione. Errore se una e' in corso.
   Future<void> eseguiPassi({required PassiConnessione passi});
@@ -54,6 +73,30 @@ abstract class Terminale implements RustOpaqueInterface {
 
   /// Flusso dell'output remoto; va chiamato una sola volta.
   Stream<EventoTerminale> uscita();
+}
+
+/// Una chiave custodita da un agente SSH.
+class ChiaveAgenteSsh {
+  /// `SHA256:...`, quella che ricorda il profilo.
+  final String impronta;
+  final String commento;
+
+  /// Per esempio `ssh-ed25519`.
+  final String tipo;
+
+  const ChiaveAgenteSsh({required this.impronta, required this.commento, required this.tipo});
+
+  @override
+  int get hashCode => impronta.hashCode ^ commento.hashCode ^ tipo.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChiaveAgenteSsh &&
+          runtimeType == other.runtimeType &&
+          impronta == other.impronta &&
+          commento == other.commento &&
+          tipo == other.tipo;
 }
 
 /// Domanda della richiesta interattiva, verso Dart.
@@ -133,6 +176,9 @@ class ParametriSsh {
   final String? chiave;
   final String? passphrase;
 
+  /// Impronta `SHA256:...` della chiave da usare tra quelle dell'agente SSH.
+  final String? agente;
+
   /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
   /// copre i server solo interattivi e la MFA dopo chiave o password.
   final bool interattiva;
@@ -151,6 +197,7 @@ class ParametriSsh {
     this.password,
     this.chiave,
     this.passphrase,
+    this.agente,
     required this.interattiva,
     this.vault,
     this.passi,
@@ -165,6 +212,7 @@ class ParametriSsh {
       password.hashCode ^
       chiave.hashCode ^
       passphrase.hashCode ^
+      agente.hashCode ^
       interattiva.hashCode ^
       vault.hashCode ^
       passi.hashCode;
@@ -181,6 +229,7 @@ class ParametriSsh {
           password == other.password &&
           chiave == other.chiave &&
           passphrase == other.passphrase &&
+          agente == other.agente &&
           interattiva == other.interattiva &&
           vault == other.vault &&
           passi == other.passi;

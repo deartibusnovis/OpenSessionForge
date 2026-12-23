@@ -6,9 +6,11 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/mcp.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart';
+import 'package:osf_app/src/rust/api/hello.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
@@ -23,14 +25,28 @@ String testoMinuti(int m) => m == 1 ? '1 minuto' : '$m minuti';
 
 /// Valore di una proprietà come si legge nel pannello.
 String testoValore(ValoreRisolto p) {
+  if (p.nome == proprietaAi && p.valore == null) {
+    return switch (p.origine) {
+      'non applicabile' => '—',
+      'predefinito' => 'non impostato',
+      _ => 'mai',
+    };
+  }
   if (p.nome != proprietaBlocco) return p.valore ?? '—';
   final m = int.tryParse(p.valore ?? '');
   return m == null ? 'mai' : testoMinuti(m);
 }
 
 /// Minuti di inattività di una sessione, `null` = mai.
-int? minutiDi(VoceAlbero v) =>
-    int.tryParse(v.proprieta.where((p) => p.nome == proprietaBlocco).firstOrNull?.valore ?? '');
+int? minutiDi(VoceAlbero v) => int.tryParse(_bloccoDi(v)?.valore ?? '');
+
+/// Cartella da cui una sessione eredita i minuti, `null` se il valore è suo.
+String? cartellaMinuti(VoceAlbero v) => switch (_bloccoDi(v)) {
+  final p? when !p.locale => p.origine,
+  _ => null,
+};
+
+ValoreRisolto? _bloccoDi(VoceAlbero v) => v.proprieta.where((p) => p.nome == proprietaBlocco).firstOrNull;
 
 /// Tempo trascorso che non torna indietro e comprende la sospensione del PC: tra orologio di sistema
 /// e cronometro vale quello che e' avanzato di più.
@@ -75,6 +91,10 @@ class Inattivita {
 
   /// Una chiave mai vista comincia a contare da adesso.
   bool scaduta(String chiave, Duration limite, Duration ora) => ora - (_ultima[chiave] ??= ora) >= limite;
+
+  /// Vero se è passato il tempo dall'ultima attività di una qualsiasi: un cronometro in comune.
+  bool scaduteInsieme(Iterable<String> chiavi, Duration limite, Duration ora) =>
+      [for (final c in chiavi) scaduta(c, limite, ora)].every((s) => s);
 }
 
 /// Blocco di tutta l'app: copre anche le finestre di dialogo aperte.
@@ -93,7 +113,7 @@ class BloccoApp extends ChangeNotifier {
   /// Blocca subito: si apre con la password principale. Il vault si chiude.
   void conPrincipale(String? archivio) {
     if (_bloccata) return;
-    bloccaConPrincipale(archivio: archivio, chiave: chiave);
+    bloccaConPrincipale(archivio: archivio, chiavi: [chiave]);
     _blocca(archivio, conTemporanea: false);
   }
 
@@ -226,7 +246,7 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
   @override
   void initState() {
     super.initState();
-    _attendi(attesaSblocco(chiave: widget.chiave));
+    _attendi(attesaSblocco(chiavi: [widget.chiave]));
   }
 
   @override
@@ -247,26 +267,48 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
     });
   }
 
+  /// Hello vale come la password principale, senza le attese dopo gli errori: ha un limite suo.
+  Future<void> _usaHello() => _esegui(
+    () => sbloccaConHello(archivio: widget.archivio, chiavi: [widget.chiave], riapriVault: widget.riapriVault),
+    seNo: null,
+  );
+
   Future<void> _prova() async {
     if (_inCorso || _attesa > 0 || _password.text.isEmpty) return;
+    // Gli errori fatti da un'altra scheda dello stesso gruppo contano anche qui.
+    final attesa = attesaSblocco(chiavi: [widget.chiave]);
+    if (attesa > 0) return setState(() => _attendi(attesa));
+    final password = _password.text;
+    _password.clear();
+    await _esegui(
+      () => sblocca(
+        archivio: widget.archivio,
+        chiavi: [widget.chiave],
+        password: password,
+        riapriVault: widget.riapriVault,
+      ),
+      seNo: 'Password errata.',
+    );
+  }
+
+  Future<void> _esegui(Future<EsitoSblocco> Function() azione, {required String? seNo}) async {
+    if (_inCorso) return;
     setState(() {
       _inCorso = true;
       _errore = null;
     });
-    final password = _password.text;
-    _password.clear();
     try {
-      final e = await sblocca(
-        archivio: widget.archivio,
-        chiave: widget.chiave,
-        password: password,
-        riapriVault: widget.riapriVault,
-      );
+      final e = await azione();
       if (!mounted) return;
-      if (e.riuscito) return widget.onSbloccato();
+      if (e.aperte.isNotEmpty) {
+        widget.onSbloccato();
+        // Con la principale il vault si e' riaperto: Hello potra' farlo la prossima volta.
+        if (widget.riapriVault) await preparaSeAttivo(widget.archivio);
+        return;
+      }
       setState(() {
-        _errore = 'Password errata.';
-        _attendi(e.attesa);
+        _errore = seNo;
+        if (seNo != null) _attendi(e.attesa);
       });
     } catch (e) {
       if (mounted) setState(() => _errore = testoErrore(e));
@@ -330,6 +372,14 @@ class _ModuloSbloccoState extends State<ModuloSblocco> {
                   onPressed: _inCorso || _attesa > 0 ? null : _prova,
                   child: Text(_inCorso ? 'Attendi...' : 'Sblocca'),
                 ),
+                if (_conVault && helloPronto(archivio: widget.archivio)) ...[
+                  const SizedBox(height: 4),
+                  TextButton(
+                    key: Key('sblocca-hello:${widget.chiave}'),
+                    onPressed: _inCorso ? null : _usaHello,
+                    child: const Text('Windows Hello'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -347,16 +397,18 @@ bool _esisteVault(String? archivio) {
   }
 }
 
-/// Chiede la password temporanea e registra il blocco `chiave`. Con il vault si puo' lasciare vuota:
-/// vale solo la principale. `null` se si annulla, altrimenti se c'e' una temporanea.
-Future<bool?> chiediBlocco(
+/// Chiede la password temporanea e registra i blocchi, tutti con la stessa. `chiavi` si legge alla
+/// conferma: nel frattempo una scheda puo' essersi chiusa o bloccata da sola. Con il vault la password
+/// si puo' lasciare vuota: vale solo la principale. `null` se si annulla.
+Future<({List<String> chiavi, bool conTemporanea})?> chiediBlocco(
   BuildContext context, {
-  required String chiave,
+  required List<String> Function() chiavi,
   required String cosa,
   required String? archivio,
 }) async {
   final conVault = _esisteVault(archivio);
   var conTemporanea = true;
+  var bloccate = const <String>[];
   final esito = await mostraFinestra(
     context,
     FinestraPrincipale(
@@ -372,6 +424,7 @@ Future<bool?> chiediBlocco(
       ],
       conferma: 'Blocca',
       controlla: (v) {
+        if (chiavi().isEmpty) return 'Non c\'è più nulla da bloccare.';
         if (conVault && v[0].isEmpty && v[1].isEmpty) return null;
         final minimo = minimoTemporanea();
         if (v[0].runes.length < minimo) return 'Servono almeno $minimo caratteri.';
@@ -379,13 +432,56 @@ Future<bool?> chiediBlocco(
       },
       esegui: (v) async {
         conTemporanea = v[0].isNotEmpty;
+        bloccate = chiavi();
         conTemporanea
-            ? await bloccaConTemporanea(chiave: chiave, password: v[0])
-            : bloccaConPrincipale(archivio: archivio, chiave: chiave);
+            ? await bloccaConTemporanea(chiavi: bloccate, password: v[0])
+            : bloccaConPrincipale(archivio: archivio, chiavi: bloccate);
       },
     ),
   );
-  return esito == UsoVault.usa ? conTemporanea : null;
+  return esito == UsoVault.usa ? (chiavi: bloccate, conTemporanea: conTemporanea) : null;
+}
+
+/// Chiede una password per sbloccare insieme le schede di un gruppo. Restituisce quelle aperte: con una
+/// temporanea solo quelle che hanno proprio quella, con la principale tutte.
+Future<List<String>> chiediSbloccoInsieme(
+  BuildContext context, {
+  required List<String> chiavi,
+  required String cosa,
+  required String? archivio,
+}) async {
+  var aperte = const <String>[];
+  await mostraFinestra(
+    context,
+    FinestraPrincipale(
+      chiave: 'sblocca-insieme',
+      titolo: 'Sblocca $cosa',
+      altezza: 270,
+      campi: [('sblocco:insieme', _esisteVault(archivio) ? 'Password temporanea o principale' : 'Password temporanea')],
+      note: const ['Una scheda bloccata con una password sua resta bloccata, a meno di usare quella principale.'],
+      conferma: 'Sblocca',
+      controlla: (v) {
+        if (v[0].isEmpty) return 'Scrivi la password.';
+        final attesa = attesaSblocco(chiavi: chiavi);
+        return attesa > 0 ? 'Riprova tra ${(attesa / 1000).ceil()} s.' : null;
+      },
+      esegui: (v) async {
+        final e = await sblocca(archivio: archivio, chiavi: chiavi, password: v[0], riapriVault: false);
+        aperte = e.aperte;
+        if (aperte.isEmpty) {
+          throw ['Password errata.', if (e.attesa > 0) 'Riprova tra ${(e.attesa / 1000).ceil()} s.'].join(' ');
+        }
+      },
+      conHello: _esisteVault(archivio) && helloPronto(archivio: archivio)
+          ? () async {
+              final e = await sbloccaConHello(archivio: archivio, chiavi: chiavi, riapriVault: false);
+              aperte = e.aperte;
+              return aperte.isNotEmpty;
+            }
+          : null,
+    ),
+  );
+  return aperte;
 }
 
 /// Sceglie il tempo di inattività di una cartella o sessione: `valore` null = eredita, '' = mai.

@@ -13,6 +13,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::cestino::Eliminato;
 use crate::dati::{self, Campo, DatiPropri};
 use crate::passi::{ErrorePassi, ListaPassi};
 use crate::xsh::Sezione;
@@ -41,8 +42,12 @@ pub enum Proprieta {
     Area,
     /// Minuti senza tastiera ne' mouse dopo cui la sessione si blocca (R15).
     BloccoInattivita,
+    /// Cosa puo' fare un agente AI nelle finestre della sessione (R17), solo SSH: [`AI_SOLA_LETTURA`].
+    /// Disattivata = mai, nemmeno con il consenso globale.
+    AccessoAi,
 }
 
+pub const AI_SOLA_LETTURA: &str = "sola lettura";
 pub const APPUNTI_DUE_VERSI: &str = "due versi";
 pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 
@@ -50,7 +55,7 @@ pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 10] = [
+    pub const TUTTE: [Proprieta; 11] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
@@ -61,19 +66,20 @@ impl Proprieta {
         Self::Gruppo,
         Self::Area,
         Self::BloccoInattivita,
+        Self::AccessoAi,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
         match (self, tipo) {
             (Self::Gateway | Self::Appunti, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
+            (Self::AccessoAi, Tipo::Sessione(p)) => *p == Protocollo::Ssh,
             _ => true,
         }
     }
 
     fn predefinito(self, tipo: &Tipo) -> Option<Valore> {
         match (self, tipo) {
-            (Self::Porta, Tipo::Sessione(Protocollo::Ssh)) => Some(Valore::Intero(22)),
-            (Self::Porta, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Intero(3389)),
+            (Self::Porta, Tipo::Sessione(p)) => p.porta().map(Valore::Intero),
             (Self::Appunti, Tipo::Sessione(Protocollo::Rdp)) => Some(Valore::Testo(APPUNTI_DUE_VERSI.into())),
             _ => None,
         }
@@ -117,7 +123,39 @@ impl<T> Impostazione<T> {
 pub enum Protocollo {
     Ssh,
     Rdp,
+    /// File su una connessione SSH: stessa porta, stessi profili e stessa approvazione degli host.
+    Sftp,
     Altro(String),
+}
+
+impl Protocollo {
+    /// Dal nome usato da Xshell e dall'app: "SSH", "RDP", "SFTP" o altro.
+    pub fn da_nome(nome: &str) -> Self {
+        match nome {
+            "SSH" => Self::Ssh,
+            "RDP" => Self::Rdp,
+            "SFTP" => Self::Sftp,
+            altro => Self::Altro(altro.to_owned()),
+        }
+    }
+
+    pub fn nome(&self) -> &str {
+        match self {
+            Self::Ssh => "SSH",
+            Self::Rdp => "RDP",
+            Self::Sftp => "SFTP",
+            Self::Altro(a) => a,
+        }
+    }
+
+    /// Porta standard, se il protocollo e' tra quelli supportati.
+    pub fn porta(&self) -> Option<i64> {
+        match self {
+            Self::Ssh | Self::Sftp => Some(22),
+            Self::Rdp => Some(3389),
+            Self::Altro(_) => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,7 +363,11 @@ fn controlla_passi(nodo: &Id, tipo: &Tipo, i: &Impostazione<ListaPassi>) -> Resu
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Albero {
-    nodi: BTreeMap<Id, Nodo>,
+    pub(crate) nodi: BTreeMap<Id, Nodo>,
+    /// Cio' che l'utente ha eliminato e puo' ripristinare (modulo `cestino`).
+    pub(crate) cestino: BTreeMap<Id, Eliminato>,
+    /// Percorsi importati eliminati per sempre: un reimport li elenca invece di riportarli.
+    pub(crate) tolti: BTreeMap<Id, String>,
 }
 
 impl Albero {
@@ -341,6 +383,7 @@ impl Albero {
             self.richiedi_cartella(g)?;
         }
         controlla_passi(&nodo.id, &nodo.tipo, &nodo.passi)?;
+        self.tolti.remove(&nodo.id);
         self.nodi.insert(nodo.id.clone(), nodo);
         Ok(())
     }
@@ -477,10 +520,11 @@ impl Albero {
     }
 
     /// Sostituisce il testo `vecchio` con `nuovo` nelle impostazioni locali di `p` (rinomina di
-    /// un profilo). Restituisce il numero di nodi modificati.
+    /// un profilo), anche nel cestino. Restituisce il numero di nodi modificati.
     pub fn sostituisci_testo(&mut self, p: Proprieta, vecchio: &str, nuovo: &str) -> usize {
         let mut n = 0;
-        for nodo in self.nodi.values_mut() {
+        let eliminati = self.cestino.values_mut().map(|e| &mut e.nodo);
+        for nodo in self.nodi.values_mut().chain(eliminati) {
             if let Some(Impostazione::Fissa(Valore::Testo(t))) = nodo.proprieta.get_mut(&p)
                 && t == vecchio
             {
@@ -563,7 +607,7 @@ impl Albero {
     /// Un segreto appartiene al suo passo: lo stesso identificatore non puo' stare in due posti.
     pub fn verifica_passi(&self) -> Result<(), Errore> {
         let mut visti = BTreeSet::new();
-        for n in self.nodi.values() {
+        for n in self.nodi.values().chain(self.cestino.values().map(|e| &e.nodo)) {
             if let Impostazione::Fissa(l) = &n.passi {
                 for p in &l.passi {
                     if !visti.insert(&p.id) {
@@ -677,6 +721,7 @@ impl Albero {
                         destinazione: destinazione.clone(),
                     });
                 }
+                self.controlla_libero(Some(destinazione), &self.nodo(nodo)?.nome, nodo)?;
                 let n = self.nodi.get_mut(nodo).expect("verificato sopra");
                 n.genitore = Some(destinazione.clone());
                 n.revisione += 1;
@@ -688,16 +733,7 @@ impl Albero {
             }
             Modifica::Rinomina { nodo, nome } => {
                 dati::controlla_nome(nome).map_err(Errore::NonValido)?;
-                let genitore = &self.nodo(nodo)?.genitore;
-                let occupato = self
-                    .nodi
-                    .values()
-                    .any(|n| n.id != *nodo && n.genitore == *genitore && n.nome.to_lowercase() == nome.to_lowercase());
-                if occupato {
-                    return Err(Errore::NonValido(format!(
-                        "Qui c'è già un elemento che si chiama «{nome}»."
-                    )));
-                }
+                self.controlla_libero(self.nodo(nodo)?.genitore.as_deref(), nome, nodo)?;
                 let n = self.nodi.get_mut(nodo).expect("verificato sopra");
                 n.nome = nome.clone();
                 n.revisione += 1;

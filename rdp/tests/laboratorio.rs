@@ -54,15 +54,21 @@ fn impronta_sbagliata_rifiutata() {
 
 #[test]
 fn sessione_con_input() {
-    use osf_rdp::{Appunti, EventoRdp, Ingresso, avvia};
+    use osf_rdp::{Appunti, Dimensioni, EventoRdp, Ingresso, avvia};
     use std::sync::mpsc;
     let Some((dest, cred)) = ambiente() else { return };
     let (tx, rx) = mpsc::channel();
-    let sessione = avvia(&dest, &cred, 1024, 768, Appunti::Spenti, move |e| match e {
-        EventoRdp::Fotogramma(s) => tx.send(s.rgba).is_ok(),
-        EventoRdp::Fine(_) => false,
-        _ => true,
-    })
+    let sessione = avvia(
+        &dest,
+        &cred,
+        Dimensioni::nuove(1024, 768, 100),
+        Appunti::Spenti,
+        move |e| match e {
+            EventoRdp::Fotogramma(s) => tx.send(s.rgba).is_ok(),
+            EventoRdp::Fine(_) => false,
+            _ => true,
+        },
+    )
     .expect("avvio");
     let attesa = Duration::from_secs(15);
     rx.recv_timeout(attesa).expect("primo fotogramma");
@@ -117,10 +123,17 @@ fn attendi<T>(
 
 #[test]
 fn appunti_nei_due_versi() {
-    use osf_rdp::{Appunti, EventoRdp, Ingresso, avvia};
+    use osf_rdp::{Appunti, Dimensioni, EventoRdp, Ingresso, avvia};
     let Some((dest, cred)) = ambiente() else { return };
     let (tx, rx) = std::sync::mpsc::channel();
-    let s = avvia(&dest, &cred, 1024, 768, Appunti::DueVersi, move |e| tx.send(e).is_ok()).expect("avvio");
+    let s = avvia(
+        &dest,
+        &cred,
+        Dimensioni::nuove(1024, 768, 100),
+        Appunti::DueVersi,
+        move |e| tx.send(e).is_ok(),
+    )
+    .expect("avvio");
     let digita = |t: &str| {
         s.invia(Ingresso::Testo(t.into()));
         s.invia(Ingresso::Tasto {
@@ -137,7 +150,12 @@ fn appunti_nei_due_versi() {
     // Dal PC al server e ritorno: il desktop remoto incolla il testo, lo cambia e lo ricopia.
     s.offri_appunti();
     std::thread::sleep(Duration::from_secs(1));
-    digita("xclip -o -selection clipboard | sed s/pc/server/ | tee /tmp/osf-appunti | xclip -selection clipboard");
+    // Anche .xsession legge gli appunti ogni secondo: due letture insieme, e xrdp puo' non rispondere
+    // a una delle due. Per questo si riprova.
+    digita(
+        "until timeout 2 xclip -o -selection clipboard >/tmp/osf-pc; do :; done; \
+         sed s/pc/server/ /tmp/osf-pc | tee /tmp/osf-appunti | xclip -selection clipboard",
+    );
     let ricevuto = attendi(&rx, "copia sul server", |e| match e {
         EventoRdp::AppuntiRichiesti => {
             s.rispondi_appunti(Some("dal pc: perché\r\nriga 2".into()));
@@ -159,6 +177,47 @@ fn appunti_nei_due_versi() {
         .filter(|e| matches!(e, EventoRdp::AppuntiRicevuti(_)))
         .count();
     assert_eq!(ricevuti, 0);
+    s.chiudi().expect("chiusura pulita");
+}
+
+#[test]
+fn risoluzione_cambiata_a_sessione_aperta() {
+    use osf_rdp::{Appunti, Dimensioni, EventoRdp, Ingresso, avvia};
+    let Some((dest, cred)) = ambiente() else { return };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let s = avvia(
+        &dest,
+        &cred,
+        Dimensioni::nuove(1024, 768, 100),
+        Appunti::Spenti,
+        move |e| tx.send(e).is_ok(),
+    )
+    .expect("avvio");
+    let desktop = |l: u16, a: u16| {
+        attendi(&rx, &format!("desktop {l}x{a}"), |e| match e {
+            EventoRdp::Fotogramma(f) if (f.larghezza, f.altezza) == (l, a) => Some(f.rgba),
+            EventoRdp::Fine(e) => panic!("sessione finita: {e:?}"),
+            _ => None,
+        })
+    };
+    desktop(1024, 768);
+    std::thread::sleep(Duration::from_secs(2));
+    // Piu' richieste di fila: conta l'ultima.
+    s.ridimensiona(Dimensioni::nuove(900, 700, 100));
+    s.ridimensiona(Dimensioni::nuove(1367, 911, 100));
+    desktop(1366, 911);
+    s.ridimensiona(Dimensioni::nuove(800, 600, 100));
+    desktop(800, 600);
+    std::thread::sleep(Duration::from_secs(2));
+    while rx.try_recv().is_ok() {}
+
+    // Dopo il cambio la sessione e' ancora viva: quello che si scrive compare.
+    s.invia(Ingresso::Mouse { x: 200, y: 150 });
+    s.invia(Ingresso::Testo("echo osf-risoluzione".into()));
+    let dopo = desktop(800, 600);
+    if let Ok(percorso) = std::env::var("OSF_RDP_PPM") {
+        salva_ppm(&format!("{percorso}.risoluzione.ppm"), 800, 600, &dopo);
+    }
     s.chiudi().expect("chiusura pulita");
 }
 

@@ -1,7 +1,8 @@
 // Tema scuro della 0.1, preso dal mockup della finestra principale (palette, font, misure).
-// La personalizzazione dell'aspetto (R16) arriva dopo la 0.1: per ora i valori sono fissi qui.
+// Della personalizzazione dell'aspetto (R16) ci sono i caratteri (caratteri.dart); colori e misure sono fissi qui.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/caratteri.dart';
 import 'package:xterm/xterm.dart';
 
 /// Colori del mockup.
@@ -29,6 +30,7 @@ abstract final class Osf {
   static const cartella = Color(0xFFE3B341);
   static const ssh = Color(0xFF7CB7FF);
   static const rdp = Color(0xFFC39BFF);
+  static const sftp = Color(0xFF5FD3BC);
   static const sovrascritto = Color(0xFFF0883E);
   static const verde = Color(0xFF3FB950);
   static const verdeSfondo = Color(0xFF10291A);
@@ -40,11 +42,21 @@ abstract final class Osf {
 }
 
 /// Colore dell'icona per protocollo.
-Color coloreProtocollo(String protocollo) => protocollo == 'RDP' ? Osf.rdp : Osf.ssh;
+Color coloreProtocollo(String protocollo) => switch (protocollo) {
+  'RDP' => Osf.rdp,
+  'SFTP' => Osf.sftp,
+  _ => Osf.ssh,
+};
 
-IconData iconaProtocollo(String protocollo) => protocollo == 'RDP' ? Icons.desktop_windows_outlined : Icons.terminal;
+IconData iconaProtocollo(String protocollo) => switch (protocollo) {
+  'RDP' => Icons.desktop_windows_outlined,
+  'SFTP' => Icons.drive_file_move_outlined,
+  _ => Icons.terminal,
+};
 
+/// Segue i caratteri scelti in Opzioni: va ricreato quando cambiano.
 ThemeData temaOsf() {
+  final stileMenu = stileCarattere(caratteri.value.menu);
   final schema = ColorScheme.fromSeed(seedColor: Osf.primario, brightness: Brightness.dark).copyWith(
     primary: Osf.primario,
     onPrimary: Colors.white,
@@ -149,8 +161,24 @@ ThemeData temaOsf() {
       backgroundColor: Osf.rialzato,
       contentTextStyle: TextStyle(fontFamily: Osf.ui, fontSize: 13, color: Osf.testo),
     ),
+    menuTheme: const MenuThemeData(
+      style: MenuStyle(padding: WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 4))),
+    ),
+    menuButtonTheme: MenuButtonThemeData(
+      style: ButtonStyle(
+        textStyle: WidgetStatePropertyAll(stileMenu),
+        minimumSize: WidgetStatePropertyAll(Size(0, altezzaVoceMenu())),
+        // L'altezza e' gia' quella voluta: la densita' compatta la ridurrebbe ancora.
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+    ),
     popupMenuTheme: PopupMenuThemeData(
       color: Osf.pannello,
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (stati) => stileMenu.copyWith(color: stati.contains(WidgetState.disabled) ? Osf.tenue : Osf.testo),
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Osf.raggio),
         side: const BorderSide(color: Osf.bordoMenu),
@@ -163,9 +191,6 @@ ThemeData temaOsf() {
     ),
   );
 }
-
-/// Stile del terminale: JetBrains Mono su sfondo del centro.
-const stileTerminale = TerminalStyle(fontSize: 13.5, fontFamily: Osf.mono);
 
 const temaTerminale = TerminalTheme(
   cursor: Osf.accento,

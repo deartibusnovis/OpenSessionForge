@@ -16,9 +16,11 @@ use osf_vault::{Ambito, Segreto};
 use super::albero::{
     carica_profili, leggi_portata, percorso_archivio, Archivio, ConteggiPropagazione,
 };
+use super::esterni;
+use super::struttura::Annullo;
 use super::vault::{
-    carica_albero, con_vault, destinazioni, host_da_approvare, stato_vault, EsitoVault, HostVault,
-    RiferimentoVault,
+    carica_albero, con_vault, destinazioni, host_da_approvare, nel_cestino, stato_vault,
+    EsitoVault, HostVault, RiferimentoVault,
 };
 use crate::esecuzione::Sequenza;
 
@@ -162,7 +164,11 @@ impl PassoLogin {
 }
 
 /// Lista effettiva di una sessione, dall'archivio salvato.
+/// I passi della sessione; nessuno se nel frattempo e' stata eliminata e la sua scheda e' ancora aperta.
 fn lista_di(albero: &Albero, sessione: &str) -> Result<Option<ListaPassi>> {
+    if albero.nodo(sessione).is_err() {
+        return Ok(None);
+    }
     Ok(albero.risolvi_passi(sessione)?.valore)
 }
 
@@ -352,17 +358,19 @@ pub fn host_dei_passi(archivio: Option<String>, passi: Vec<String>) -> Result<Ve
 
 /// Nome di un passo per l'elenco del vault.
 pub(super) fn nome_passo(albero: &Albero, id: &str) -> Option<String> {
-    albero.nodi().find_map(|n| {
-        let Impostazione::Fissa(l) = &n.passi else {
-            return None;
-        };
-        let i = l.passi.iter().position(|p| p.id == id)?;
-        Some(format!(
-            "{} · passo {}",
-            albero.percorso(&n.id).ok()?,
-            i + 1
-        ))
-    })
+    let posto = |n: &Nodo| match &n.passi {
+        Impostazione::Fissa(l) => l.passi.iter().position(|p| p.id == id),
+        _ => None,
+    };
+    let nome = |proprietario: String, i: usize| format!("{proprietario} · passo {}", i + 1);
+    albero
+        .nodi()
+        .find_map(|n| Some(nome(albero.percorso(&n.id).ok()?, posto(n)?)))
+        .or_else(|| {
+            albero
+                .eliminati()
+                .find_map(|e| Some(nome(nel_cestino(e), posto(&e.nodo)?)))
+        })
 }
 
 /// La lista da eseguire su una connessione verso `host`, `None` se la sessione non ne ha.
@@ -393,7 +401,7 @@ pub(crate) fn sequenza(c: PassiConnessione, host: &str, porta: u16) -> Result<Op
                 Fonte::Passo => Ambito::Passo(id.to_owned()),
                 Fonte::Profilo => profilo.ambito().ok()??,
             };
-            con_vault(archivio.clone(), |v| v.password(&ambito, &destinazione)).ok()
+            esterni::attendi(|| esterni::password(archivio.clone(), &ambito, &destinazione)).ok()
         }),
     }))
 }
@@ -492,11 +500,11 @@ impl Archivio {
     pub(super) fn applica_modifiche(&mut self, descrizione: String, m: &[Modifica]) -> Result<()> {
         let inverse = self.albero.inverse(m)?;
         self.albero.applica(m)?;
-        self.annullabile = Some((descrizione, inverse));
+        self.annullabile = Some((descrizione, Annullo::Modifiche(inverse)));
         Ok(())
     }
 
-    fn descrivi_passi(&self, m: &[Modifica]) -> Result<Vec<String>> {
+    pub(super) fn descrivi_passi(&self, m: &[Modifica]) -> Result<Vec<String>> {
         let mostra = |l: &Option<ListaPassi>| match l.as_ref().map(|l| l.passi.len()) {
             None => "nessun passo".to_owned(),
             Some(1) => "1 passo".to_owned(),

@@ -206,4 +206,31 @@ void main() {
     expect(visibili(t), hasLength(3));
     expect(salvato()['areaAttiva'], 'Casa');
   });
+
+  testWidgets('eliminata un\'area, l\'ultima resta in vista anche vuota', (t) async {
+    t.view.physicalSize = const Size(1440, 880);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final cartella = Directory('${tmp.path}${Platform.pathSeparator}sola')..createSync();
+    final file = '${cartella.path}${Platform.pathSeparator}archivio.json';
+    Future<void> avvia() async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: file));
+      await attendi(t);
+    }
+
+    await avvia();
+    expect(aree(t), isEmpty, reason: 'senza aree il selettore non compare');
+    await menu(t, ['Visualizza', 'aree', 'nuova-area']);
+    await scrivi(t, 'Casa');
+    expect(aree(t), ['Principale', 'Casa']);
+    await destro(t, 'area:Principale', 'area-menu:elimina');
+    expect(aree(t), ['Casa']);
+    await avvia();
+    expect(aree(t), ['Casa']);
+    await destro(t, 'area:Casa', 'area-menu:nascondi');
+    expect(aree(t), isEmpty);
+    await avvia();
+    expect(aree(t), isEmpty);
+  });
 }

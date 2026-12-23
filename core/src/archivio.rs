@@ -6,6 +6,7 @@
 //! La scrittura passa da un file temporaneo rinominato, cosi' un'interruzione non lascia
 //! un archivio troncato.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -13,13 +14,15 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::albero::{Albero, Errore, Nodo, Proprieta};
+use crate::albero::{Albero, Errore, Id, Nodo, Proprieta, Protocollo, Tipo};
+use crate::cestino::Eliminato;
 
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
 /// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede, la 6 l'area di lavoro
-/// (R13), la 7 il blocco per inattivita' (R15). Ogni numero e' di una sola aggiunta: un'app che non la
-/// conosce rifiuta il file.
-pub const VERSIONE: u32 = 7;
+/// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08), la 9 il cestino, la 10 l'accesso degli
+/// agenti AI (R17). Ogni numero e' di una sola aggiunta:
+/// un'app che non la conosce rifiuta il file.
+pub const VERSIONE: u32 = 10;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -34,6 +37,12 @@ struct FileArchivio {
     sorgente: String,
     /// Nodi ordinati dalla radice verso le foglie.
     nodi: Vec<Nodo>,
+    /// Cartelle e sessioni eliminate che si possono ripristinare.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cestino: Vec<Eliminato>,
+    /// Percorsi importati da Xshell ed eliminati per sempre.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    tolti: BTreeMap<Id, String>,
 }
 
 #[derive(Debug)]
@@ -113,10 +122,25 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         }
         livello = prossimo;
     }
+    let cestino: Vec<Eliminato> = albero
+        .eliminati()
+        .map(|e| Eliminato {
+            nodo: senza_segreti(&e.nodo),
+            ..e.clone()
+        })
+        .collect();
+    let tolti = albero.tolti().clone();
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
-    let versione = if usa(Proprieta::BloccoInattivita) {
+    let nel_cestino = |p: Proprieta| cestino.iter().any(|e| !e.nodo.impostazione(p).eredita());
+    let versione = if usa(Proprieta::AccessoAi) || nel_cestino(Proprieta::AccessoAi) {
+        10
+    } else if !cestino.is_empty() || !tolti.is_empty() {
+        9
+    } else if nodi.iter().any(|n| n.tipo == Tipo::Sessione(Protocollo::Sftp)) {
+        8
+    } else if usa(Proprieta::BloccoInattivita) {
         7
     } else if usa(Proprieta::Area) {
         6
@@ -135,6 +159,8 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         versione,
         sorgente: sorgente.to_owned(),
         nodi,
+        cestino,
+        tolti,
     };
     let json = serde_json::to_vec_pretty(&file).map_err(|e| ErroreArchivio::Formato(e.to_string()))?;
     if let Some(cartella) = percorso.parent() {
@@ -176,9 +202,20 @@ pub fn carica(percorso: &Path) -> Result<Archivio, ErroreArchivio> {
         return Err(ErroreArchivio::VersioneNonSupportata(file.versione));
     }
     let mut albero = Albero::new();
-    for n in file.nodi {
+    for mut n in file.nodi {
+        // Importata prima che l'app conoscesse SFTP.
+        if let Tipo::Sessione(p) = &n.tipo {
+            n.tipo = Tipo::Sessione(Protocollo::da_nome(p.nome()));
+        }
         albero.aggiungi(senza_segreti(&n)).map_err(ErroreArchivio::Albero)?;
     }
+    let cestino = file.cestino.into_iter().map(|e| Eliminato {
+        nodo: senza_segreti(&e.nodo),
+        ..e
+    });
+    albero
+        .carica_cestino(cestino.collect(), file.tolti)
+        .map_err(ErroreArchivio::Albero)?;
     albero.verifica_passi().map_err(ErroreArchivio::Albero)?;
     Ok(Archivio {
         albero,

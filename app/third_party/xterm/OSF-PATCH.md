@@ -9,5 +9,9 @@ Copia di [xterm 4.0.0](https://pub.dev/packages/xterm) (licenza MIT, vedi `LICEN
    (ora il destro incolla) e al rilascio il server lo riceve come centrale.
 3. `Terminal.wheelKeyInput`, usato da `lib/src/ui/scroll_handler.dart`: la rotella che simula le frecce si distingue dai
    tasti, così la digitazione in diretta non la ripete sulle altre sessioni.
+4. `lib/src/utils/circular_buffer.dart`: dopo `clear`, o a scrollback pieno, cambiare la larghezza
+   faceva ricomparire righe vecchie al posto di quelle nuove; `trimStart` lasciava indietro gli indici
+   delle righe. Le righe tolte in testa ora si contano sempre e `absoluteStartIndex` è leggibile:
+   serve a riprendere la lettura dello scrollback da dove si era arrivati. Prove in `app/test/mcp_test.dart`.
 
 Da proporre a monte o sostituire con un fork mantenuto prima della fase 2.

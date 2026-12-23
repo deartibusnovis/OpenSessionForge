@@ -57,9 +57,9 @@ impl Kdf {
         // Capacita' sufficiente in partenza, cosi' non restano copie riallocate non azzerate.
         let mut normale = Zeroizing::new(String::with_capacity(principale.esponi().len() * 4));
         normale.extend(principale.esponi().nfc());
-        let mut chiave = Chiave(Zeroizing::new([0; CHIAVE]));
+        let mut chiave = Chiave(Box::new(Zeroizing::new([0; CHIAVE])));
         Argon2::new(Algorithm::Argon2id, Version::V0x13, parametri)
-            .hash_password_into(normale.as_bytes(), &sale, &mut *chiave.0)
+            .hash_password_into(normale.as_bytes(), &sale, &mut **chiave.0)
             .map_err(|_| ErroreVault::Crittografia)?;
         Ok(chiave)
     }
@@ -73,17 +73,18 @@ pub(crate) struct Sigillato {
     dati: String,
 }
 
-pub(crate) struct Chiave(Zeroizing<[u8; CHIAVE]>);
+/// Sullo heap: spostando il vault non restano copie della chiave da azzerare.
+pub(crate) struct Chiave(Box<Zeroizing<[u8; CHIAVE]>>);
 
 impl Chiave {
     pub fn casuale() -> Result<Self, ErroreVault> {
-        let mut c = Zeroizing::new([0; CHIAVE]);
-        getrandom::fill(&mut *c).map_err(|_| ErroreVault::Crittografia)?;
+        let mut c = Box::new(Zeroizing::new([0; CHIAVE]));
+        getrandom::fill(&mut **c).map_err(|_| ErroreVault::Crittografia)?;
         Ok(Self(c))
     }
 
     pub fn da_byte(b: &[u8]) -> Result<Self, ErroreVault> {
-        let mut c = Zeroizing::new([0; CHIAVE]);
+        let mut c = Box::new(Zeroizing::new([0; CHIAVE]));
         if b.len() != CHIAVE {
             return Err(ErroreVault::Alterato);
         }
@@ -92,7 +93,7 @@ impl Chiave {
     }
 
     pub fn byte(&self) -> &[u8] {
-        &*self.0
+        &**self.0
     }
 
     /// Il `contesto` e' autenticato ma non cifrato: impedisce di riusare i dati in un altro punto.
@@ -130,7 +131,7 @@ impl Chiave {
     }
 
     fn cifrario(&self) -> XChaCha20Poly1305 {
-        XChaCha20Poly1305::new((&*self.0).into())
+        XChaCha20Poly1305::new((&**self.0).into())
     }
 }
 
@@ -155,7 +156,7 @@ pub(crate) fn id_casuale() -> Result<String, ErroreVault> {
     Ok(casuali::<16>()?.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn casuali<const N: usize>() -> Result<[u8; N], ErroreVault> {
+pub(crate) fn casuali<const N: usize>() -> Result<[u8; N], ErroreVault> {
     let mut b = [0; N];
     getrandom::fill(&mut b).map_err(|_| ErroreVault::Crittografia)?;
     Ok(b)

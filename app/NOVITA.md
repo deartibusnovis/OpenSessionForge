@@ -1,3 +1,115 @@
+## 0.1.39 · 2026-12-23
+
+- Blocco per inattività: le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune. Finché lavori in una restano aperte tutte, e quando ti fermi si bloccano insieme. Una sessione con un tempo suo conta da sola.
+
+## 0.1.38 · 2026-12-23
+
+- Menu più compatti: le righe sono alte 26 pixel invece di 40, nei menu in alto, nei sottomenu e nel tasto destro.
+- Scegli i caratteri di menu, elenco delle sessioni e terminali in Strumenti › Opzioni, in fondo: famiglia tra quelle installate, dimensione e anteprima. Per i terminali l'elenco mostra solo i caratteri a larghezza fissa. La scelta vale subito, anche nelle schede aperte, e «Ripristina» torna ai caratteri di partenza.
+- Ctrl+rotella cambia ancora la singola scheda; Ctrl+0 torna alla dimensione scelta in Opzioni.
+- La X accanto a «Recenti» svuota l'elenco, e quello di File › Riapri recente. Non chiede conferma: per qualche secondo «Annulla» lo riporta. Le sessioni non si toccano.
+
+## 0.1.37 · 2026-12-22
+
+- Nuovo metodo di accesso «Agente SSH», accanto a password, chiave privata e interattiva: la chiave resta nell'agente (OpenSSH per Windows o Pageant) e l'app gli chiede solo la firma. Vale per SSH e SFTP.
+- La chiave si sceglie da un elenco nel profilo, che ne ricorda soltanto l'impronta. Le sessioni la ereditano come sempre. Se il server chiede anche un codice OTP, arriva dopo la chiave.
+- Se l'agente è spento o la chiave non è caricata l'app lo dice e si ferma: non ripiega sulla password.
+- Dopo aver salvato un profilo con l'agente, le versioni precedenti non aprono più il file dei profili.
+
+## 0.1.36 · 2026-12-23
+
+- Agenti AI: un programma come Claude Code o Claude Desktop può leggere le finestre SSH che scegli tu, al posto di una connessione sua. Solo lettura: non scrive e non apre sessioni. Si accende da Strumenti › Agenti AI, dove trovi il comando da copiare; al primo collegamento l'app chiede se accettare il programma.
+- Il consenso si dà per finestra (tasto destro sulla scheda), per cartella o sessione (Proprietà › accesso AI) o per tutte le sessioni SSH, con la password principale. «Mai» su una cartella vince su tutto.
+- Una finestra collegata mostra «AI collegata»: un clic e la lettura finisce. «Scollega tutto» spegne l'accesso.
+- L'agente non riceve le password con cui entri, le risposte dei passi dopo il login e ciò che digiti dove il server non lo mostra. Le finestre bloccate non si leggono. Il resto dello schermo arriva com'è: prima di collegare una finestra guarda cosa c'è nello scrollback.
+- Se usi «accesso AI» su una cartella o una sessione, l'archivio passa a un formato che le versioni precedenti non aprono.
+- Corretto: dopo `clear`, cambiare la larghezza del terminale poteva far ricomparire righe vecchie al posto di quelle nuove.
+
+## 0.1.35 · 2026-12-23
+
+- La X per chiudere è anche nella barra del titolo di ogni sessione, accanto a schermo intero e riduci. Fa le stesse cose della X sulla scheda: se la sessione è bloccata e collegata, o sta copiando file, chiede conferma.
+
+## 0.1.34 · 2026-12-22
+
+- Installer per Windows: installa l'app per il tuo utente, senza diritti di amministratore, con la voce nel menu Start e, se vuoi, l'icona sul Desktop. Lo zip resta come versione portatile.
+- Si toglie da Impostazioni di Windows › App: alla disinstallazione scegli se tenere sessioni e vault.
+- L'aggiornamento con un clic funziona anche con l'app installata.
+- Installer e programma non hanno ancora una firma digitale: Windows può mostrare un avviso all'apertura.
+
+## 0.1.33 · 2026-12-22
+
+- «Installa dcli»: il programma di Dashlane non va più scaricato a mano. Lo trovi in Strumenti › Vault › Dashlane, o quando colleghi una password e manca. OSF lo scarica dalle release di Dashlane solo se lo chiedi, e lo usa solo se impronta, firma e versione tornano.
+- Se avevi già indicato un dcli tuo, «Installa dcli in OSF» passa a quello nuovo: accesso a Dashlane e collegamenti restano. Il file di prima non viene toccato, puoi eliminarlo tu.
+- Quando esce un dcli nuovo OSF avvisa, e lo aggiorni dalla stessa finestra. L'avviso vale solo per quello installato da OSF e segue l'opzione degli avvisi di versione.
+- Una voce di Dashlane senza titolo si riconosce dal sito o dall'utente, invece di comparire come «». In un collegamento già fatto si legge «senza titolo»: riscegli la voce per vederne il nome.
+
+## 0.1.32 · 2026-12-22
+
+- «Esporta per Dashlane...» in Strumenti › Vault scrive un file CSV con le password che scegli, da importare dal sito di Dashlane. Serve sempre la password principale di OSF. Restano fuori passphrase, risposte dei passi dopo il login e ciò che è già in Dashlane.
+- Il file è in chiaro: dopo l'importazione eliminalo con il pulsante. Finché esiste, «Segreti salvati» lo ricorda. Il vault non cambia.
+- Riepilogo e Proprietà dicono da dove arriva la password: Dashlane, vault di OSF o chiesta a ogni connessione. A vault chiuso dicono che va aperto per saperlo.
+
+## 0.1.31 · 2026-12-22
+
+- Dall'elenco si creano, duplicano, rinominano, spostano ed eliminano le sessioni, con il tasto destro. Anche le cartelle si creano, rinominano ed eliminano. Si può cominciare senza importare nulla, da File › Nuova cartella.
+- «Elimina» chiede conferma e manda nel Cestino (in File), da dove si ripristina con i suoi valori. Una scheda aperta resta collegata.
+- Svuotando il Cestino spariscono anche le password del vault che erano solo di quelle sessioni: per questo chiede il vault aperto. Quelle dei profili restano.
+- Reimportando da Xshell le sessioni eliminate non tornano da sole: l'anteprima le elenca e scegli tu quali riportare. I file di Xshell non cambiano.
+- «Sposta in» mostra prima quali valori ereditati cambiano. Una copia non ha le password salvate per l'originale.
+- Dopo la prima eliminazione l'archivio passa a un formato che le versioni precedenti non aprono.
+
+## 0.1.30 · 2026-12-22
+
+- Windows Hello riapre il vault con volto, impronta o PIN. Spunta «Poi riapri con Windows Hello» quando scrivi la password principale: Hello chiede subito una conferma, poi basta lui finché non chiudi l'app. A ogni avvio la password principale serve ancora una volta.
+- Vale anche per i blocchi di app, aree, gruppi e schede: accanto alla password c'è «Windows Hello», che apre tutto come la password principale.
+- Se annulli Hello, o se il PIN di Windows è stato azzerato, si usa la password principale. Dopo averla cambiata Hello si prepara da capo.
+- La chiave protetta da Hello sta solo in memoria: il file del vault non cambia. Hello non protegge da un programma malevolo già attivo con il tuo utente.
+
+## 0.1.29 · 2026-12-22
+
+- Nuovo tipo di sessione SFTP, accanto a SSH e RDP: a sinistra i file del PC, a destra quelli del server. Si copiano file e cartelle nei due sensi, con avanzamento, tempo mancante e «Annulla».
+- «Apri SFTP» nel tasto destro su una scheda SSH apre i file di quel server sulla connessione già aperta, senza un altro accesso. C'è anche nell'albero, sulle sessioni SSH. Per fare di una sessione una SFTP, cambia Protocollo nel riepilogo: profilo, chiavi e password salvate restano quelli di SSH.
+- Se un file esiste già scegli tu, per ognuno o per tutti: sovrascrivere, saltare o copiare con un altro nome. Ogni file arriva con un nome provvisorio e prende il posto di quello vecchio solo quando è completo.
+- A scheda bloccata i file sono coperti e non parte nessuna copia nuova; quella già avviata finisce.
+- Mancano ancora rinomina, eliminazione, nuova cartella, trascinamento e ripresa di una copia interrotta. Con almeno una sessione SFTP l'archivio passa a un formato che le versioni precedenti non aprono.
+
+## 0.1.28 · 2026-12-22
+
+- La password di un profilo o di una sessione si può leggere da Dashlane: «Leggi la password da Dashlane...» nella finestra di connessione, o la nuvola nell'elenco dei profili. OSF ricorda solo quale voce usare, cifrata nel vault, e rilegge la password a ogni connessione.
+- Serve dcli, il programma da riga di comando di Dashlane, che si scarica a parte. La password principale di Dashlane si scrive solo lì. Se dcli manca o Dashlane è bloccato, OSF lo dice e puoi scrivere la password a mano.
+- A vault chiuso o app bloccata non si legge nulla da Dashlane, e la password parte solo verso gli host approvati. Per ora solo lettura, e solo password.
+- Dopo il primo collegamento il vault passa a un formato che la 0.1.27 non apre. Togliendo i collegamenti torna leggibile.
+
+## 0.1.27 · 2026-12-22
+
+- «Chiudi il vault dopo l'ultimo uso» in Opzioni: dopo 1, 5 o 15 minuti senza che serva una password salvata il vault si chiude da solo, anche mentre lavori. App e sessioni restano aperte.
+- Corretto: la password di una connessione RDP restava in memoria finché il desktop era aperto. Ora serve solo all'accesso.
+
+## 0.1.26 · 2026-12-22
+
+- «Blocca area» nel tasto destro sulla linguetta di un'area (Principale, Casa...): una sola password temporanea copre tutte le sue schede. «Sblocca area» le riapre insieme, oppure ne sblocchi una sola dalla sua scheda. Lo stesso per un gruppo, dal tasto destro sulla sua etichetta.
+- Una scheda già bloccata tiene la sua password. Quella principale apre sempre tutto.
+- Eliminando un'area, l'ultima che resta si vede ancora, anche vuota. Se non ti serve, il suo tasto destro nasconde il selettore.
+- Digitazione in diretta: all'avvio il riquadro in basso si riduce e scrivi subito nel terminale. Quando la fermi il riquadro torna, con il testo che avevi composto.
+
+## 0.1.25 · 2026-12-22
+
+- Nome e versione non sono più nella barra in alto: restano nel titolo della finestra e in Aiuto › Informazioni. Quando esce una versione nuova, lì compare «Disponibile la...».
+- «Riconnetti», nel tasto destro sulla scheda e nel menu Schede: rifà una connessione SSH o RDP non riuscita o caduta nella stessa scheda, che conserva posizione, nome, colore e gruppo.
+- Corretto: chiudendo la shell con Ctrl+D o exit nei primi due secondi, la scheda restava aperta con «Sessione terminata».
+
+## 0.1.24 · 2026-12-22
+
+- Un riquadro si sposta trascinandone la barra del titolo, come una scheda: al centro di un altro riquadro i due si scambiano, su un bordo lo divide. «Blocca schede» ferma anche questo.
+
+## 0.1.23 · 2026-12-22
+
+- Il desktop RDP ha la risoluzione del suo riquadro, non più 1280×800 ingrandito. La segue quando ridimensioni la finestra, sposti un divisore o passi a schermo intero, senza riconnettersi.
+- La scala di Windows (125%, 150%...) arriva al server: testi e icone restano leggibili sugli schermi ad alta densità.
+- Durante una registrazione video la risoluzione resta ferma e si adegua alla fine. Se il server non permette il cambio, l'immagine si scala come prima.
+- Corretto: ricollegandosi a un desktop xrdp già aperto, una richiesta degli appunti arrivata troppo presto chiudeva la sessione.
+- Corretto: su Windows una sessione RDP poteva cadere con «Overlapped I/O operation is in progress», e durante l'accesso restare indietro rispetto al server.
+
 ## 0.1.22 · 2026-12-22
 
 - Riquadro «Componi e invia» sotto i terminali (Ctrl+Maiusc+I o menu Visualizza): incolli o scrivi più righe, le modifichi e le mandi con Ctrl+Invio alla scheda attiva, a un gruppo, a un colore, per nome o a tutte. Se selezioni una parte, parte solo quella. Prende il posto della finestra «Invia a».

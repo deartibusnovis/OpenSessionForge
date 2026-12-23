@@ -7,8 +7,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/agente.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
 void main() {
@@ -141,6 +143,62 @@ void main() {
     // Errore di rete: niente finestra, resta il messaggio nella scheda.
     expect(await avvia(t, dati(chiave: inChiaro), ['connection refused']), hasLength(1));
     expect(connetti, findsNothing);
+  });
+
+  testWidgets('chiave dell\'agente: diretta, poi scelta dall\'elenco, mai la password', (t) async {
+    const prima = 'SHA256:primaprimaprimaprimaprimaprimaprimaprima123';
+    const altra = 'SHA256:altraaltraaltraaltraaltraaltraaltraaltra123';
+    final vere = leggiChiaviAgente;
+    addTearDown(() => leggiChiaviAgente = vere);
+    const chiaviFinte = [
+      ChiaveAgenteSsh(impronta: prima, commento: 'chiave-uno', tipo: 'ssh-ed25519'),
+      ChiaveAgenteSsh(impronta: altra, commento: 'chiave-due', tipo: 'ssh-rsa'),
+    ];
+    leggiChiaviAgente = () async => chiaviFinte;
+    final d = dati(metodo: 'agente', chiave: prima);
+
+    final diretta = (await avvia(t, d, [null])).single;
+    expect((diretta.metodo, diretta.chiave, diretta.password), ('agente', prima, ''));
+    expect(connetti, findsNothing);
+
+    // La chiave manca dall'agente: resta il metodo del profilo, senza ripiego sulla password.
+    final tentativi = await avvia(t, d, ['Agente("la chiave $prima non è nell\'agente SSH")', null]);
+    expect(tentativi, hasLength(1));
+    expect(find.textContaining('non è nell\'agente SSH'), findsOneWidget);
+    expect(find.byKey(const Key('cred:password')), findsNothing);
+    expect(find.byKey(const Key('cred:ricorda')), findsNothing);
+    await t.tap(find.textContaining('chiave-uno'));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('chiave-due').last);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const Key('cred:salva-profilo')));
+    await t.tap(find.byKey(const Key('cred:salva-profilo')));
+    await t.pumpAndSettle();
+    await t.tap(connetti);
+    await t.pumpAndSettle();
+    expect(tentativi.last.chiave, altra);
+    final json = File('${tmp.path}${sep}profili.json').readAsStringSync();
+    expect(json, contains(altra));
+    expect(json, contains('"agente"'));
+
+    // Nessuna chiave scelta: non si prova nemmeno. Agente spento: lo dice, e si può rileggere.
+    leggiChiaviAgente = () async => throw 'Agente("nessun agente SSH attivo")';
+    final vuota = await avvia(t, dati(metodo: 'agente', manca: 'la chiave dell\'agente'), [null]);
+    expect(find.textContaining('Nessun agente SSH attivo'), findsOneWidget);
+    await t.tap(connetti);
+    await t.pumpAndSettle();
+    expect(vuota, isEmpty);
+    expect(find.text('Scegli una chiave dell\'agente.'), findsOneWidget);
+    leggiChiaviAgente = () async => chiaviFinte;
+    await t.tap(find.byKey(const Key('cred:agente-rileggi')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Chiave dell\'agente'));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('chiave-uno').last);
+    await t.pumpAndSettle();
+    await t.tap(connetti);
+    await t.pumpAndSettle();
+    expect(vuota.single.chiave, prima);
   });
 
   testWidgets('chiavi note proposte a campo vuoto', (t) async {

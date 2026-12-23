@@ -23,6 +23,11 @@ cargo build --release --locked --manifest-path ..\aggiornamento\Cargo.toml --bin
 if ($LASTEXITCODE -ne 0) { throw 'build di osf-aggiorna non riuscita' }
 Copy-Item ..\aggiornamento\target\release\osf-aggiorna.exe $cartella
 
+# Il programma con cui i client MCP parlano all'app (crate mcp\).
+cargo build --release --locked --manifest-path ..\mcp\Cargo.toml --bin osf-mcp
+if ($LASTEXITCODE -ne 0) { throw 'build di osf-mcp non riuscita' }
+Copy-Item ..\mcp\target\release\osf-mcp.exe $cartella
+
 # Runtime Visual C++ (ridistribuibili Microsoft): l'app parte anche senza il pacchetto VC++ installato.
 # Solo dalla cartella dei file ridistribuibili di Visual Studio, come chiede la licenza Microsoft.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'

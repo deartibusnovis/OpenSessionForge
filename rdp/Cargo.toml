@@ -7,7 +7,7 @@ description = "OpenSessionForge: RDP dietro un'interfaccia propria (spike R06, I
 publish = false
 
 [dependencies]
-ironrdp = { version = "0.19", features = ["connector", "session", "graphics", "input", "cliprdr"] }
+ironrdp = { version = "0.19", features = ["connector", "session", "graphics", "input", "cliprdr", "displaycontrol", "dvc"] }
 ironrdp-blocking = "0.14"
 ironrdp-core = "0.3"
 ironrdp-pdu = "0.12"
@@ -16,6 +16,7 @@ sspi = "0.24"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha2 = "0.10"
+zeroize = "1"
 
 [patch.crates-io]
 # xrdp: chiave di licenza da 511 bit, vedi third_party/ironrdp-pdu/OSF-PATCH.md

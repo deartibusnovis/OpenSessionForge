@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::Path;
 
+use osf_core::albero::AI_SOLA_LETTURA;
 use osf_core::archivio::{carica, percorso_copia, salva};
 use osf_core::dati::Campo;
 use osf_core::import::importa_cartella;
@@ -101,7 +102,7 @@ fn rinomina_sessione_e_cartella() {
     a.applica(&m).unwrap();
     assert_eq!(a.percorso(&nodo).unwrap(), "Azienda/Server/Produzione/Host-A");
     // Reimportando, la sessione rinominata si riconosce: niente doppioni.
-    assert_eq!(unisci(&a, &lab()).unwrap(), a);
+    assert_eq!(unisci(&a, &lab(), &[]).unwrap(), a);
     a.applica(&inverse).unwrap();
     assert_eq!(a.percorso(&nodo).unwrap(), "Azienda/Linux/Produzione/Host-A");
 }
@@ -205,6 +206,38 @@ fn archivio_versione_7_solo_con_il_blocco_per_inattivita() {
     fs::remove_dir_all(&tmp).unwrap();
 }
 
+/// «Mai» e' una scelta: un'app che non la conosce non deve poterla perdere, nemmeno dal cestino.
+#[test]
+fn archivio_versione_10_solo_con_l_accesso_degli_agenti() {
+    let tmp = std::env::temp_dir().join(format!("osf-agenti-{}", std::process::id()));
+    let file = tmp.join("archivio.json");
+    let mut a = lab();
+    let accesso = |a: &Albero, dove: &str, i| Modifica::Imposta {
+        nodo: id(a, dove),
+        proprieta: Proprieta::AccessoAi,
+        impostazione: i,
+    };
+    let letture = Valore::Testo(AI_SOLA_LETTURA.into());
+    let m = [
+        accesso(&a, "Azienda", Impostazione::Fissa(letture.clone())),
+        accesso(&a, B, Impostazione::Disattiva),
+    ];
+    a.applica(&m).unwrap();
+    salva(&file, &a, "x").unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 10"));
+    let letto = carica(&file).unwrap().albero;
+    let valore = |dove: &str| {
+        letto
+            .risolvi(&id(&letto, dove), Proprieta::AccessoAi)
+            .ok()
+            .and_then(|r| r.valore)
+    };
+    assert_eq!(valore(A), Some(letture));
+    assert_eq!(valore(B), None);
+    assert_eq!(valore("Azienda/Windows/srv-rdp"), None, "solo SSH");
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
 #[test]
 fn archivio_versione_4_solo_con_gli_appunti_impostati() {
     let tmp = std::env::temp_dir().join(format!("osf-appunti-{}", std::process::id()));
@@ -233,5 +266,41 @@ fn archivio_versione_4_solo_con_gli_appunti_impostati() {
         .unwrap();
     salva(&file, &letto, "x").unwrap();
     assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 1"));
+    fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn archivio_versione_8_solo_con_una_sessione_sftp() {
+    let tmp = std::env::temp_dir().join(format!("osf-sftp-{}", std::process::id()));
+    let file = tmp.join("archivio.json");
+    let mut a = lab();
+    salva(&file, &a, "x").unwrap();
+    let v1 = fs::read_to_string(&file).unwrap();
+    // SSH e SFTP hanno la stessa porta: quella propria di B resta, quella ereditata di A anche.
+    for s in [A, B] {
+        let m = a.cambio_protocollo(&id(&a, s), Protocollo::Sftp).unwrap();
+        a.applica(&m).unwrap();
+    }
+    assert_eq!((porta(&a, A), porta(&a, B)), (22, 2222));
+    // Il gateway vale solo per RDP, i passi dopo il login solo per SSH.
+    let gateway = Modifica::Imposta {
+        nodo: id(&a, A),
+        proprieta: Proprieta::Gateway,
+        impostazione: Impostazione::Fissa(Valore::Testo("gw.example.invalid".into())),
+    };
+    assert!(a.applica(&[gateway]).is_err());
+    salva(&file, &a, "x").unwrap();
+    let v8 = fs::read_to_string(&file).unwrap();
+    assert!(v8.contains("\"versione\": 8"));
+    assert_eq!(fs::read_to_string(percorso_copia(&file, 1)).unwrap(), v1);
+    assert_eq!(carica(&file).unwrap().albero, a);
+
+    // Una sessione importata quando l'app non conosceva SFTP ora si apre.
+    let prima = v8
+        .replace("\"versione\": 8", "\"versione\": 1")
+        .replace("\"Sessione\": \"Sftp\"", "\"Sessione\": {\"Altro\": \"SFTP\"}");
+    assert!(prima.contains("Altro"));
+    fs::write(&file, prima).unwrap();
+    assert_eq!(carica(&file).unwrap().albero, a);
     fs::remove_dir_all(&tmp).unwrap();
 }
