@@ -529,14 +529,29 @@ fn copia_ponte(origine: &Path, cartella: &Path) -> Result<PathBuf> {
     }
     std::fs::create_dir_all(cartella)?;
     // Su Windows un programma in uso non si sovrascrive ma si rinomina.
-    let vecchia = copia.with_extension("vecchio");
-    let _ = std::fs::remove_file(&vecchia);
+    // Ogni client puo' tenerne aperta una diversa: si tolgono quelle libere e si usa un nome libero.
+    let vecchie = || (0..20).map(|n| copia.with_extension(format!("vecchio{n}")));
+    let togli = || {
+        let _ = std::fs::remove_file(copia.with_extension("vecchio"));
+        for v in vecchie() {
+            let _ = std::fs::remove_file(v);
+        }
+    };
+    togli();
+    let Some(vecchia) = vecchie().find(|v| !v.exists()) else {
+        return Ok(copia);
+    };
     if copia.exists() && std::fs::rename(&copia, &vecchia).is_err() {
-        // Anche la vecchia e' in uso: quella che c'e' funziona, si aggiorna al prossimo avvio.
+        // Quella che c'e' funziona: si aggiorna al prossimo avvio.
         return Ok(copia);
     }
-    std::fs::copy(origine, &copia).context("copia di osf-mcp non riuscita")?;
-    let _ = std::fs::remove_file(&vecchia);
+    if let Err(e) = std::fs::copy(origine, &copia) {
+        // Meglio il ponte di prima che nessuno.
+        let _ = std::fs::remove_file(&copia);
+        let _ = std::fs::rename(&vecchia, &copia);
+        return Err(e).context("copia di osf-mcp non riuscita");
+    }
+    togli();
     Ok(copia)
 }
 
@@ -557,6 +572,16 @@ mod tests {
             assert_eq!(std::fs::read_to_string(copia).unwrap(), versione);
         }
         assert_eq!(std::fs::read_dir(&strumenti).unwrap().count(), 1);
+
+        // Copie vecchie che non si tolgono, come quelle aperte da un client su Windows.
+        for v in ["vecchio", "vecchio0"] {
+            std::fs::create_dir_all(strumenti.join(PONTE).with_extension(v).join("in uso"))
+                .unwrap();
+        }
+        std::fs::write(&origine, "tre").unwrap();
+        let copia = copia_ponte(&origine, &strumenti).unwrap();
+        assert_eq!(std::fs::read_to_string(copia).unwrap(), "tre");
+        assert_eq!(std::fs::read_dir(&strumenti).unwrap().count(), 3);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

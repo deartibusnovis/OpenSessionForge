@@ -1,3 +1,7 @@
+## 0.1.52 · 2026-12-23
+
+- Corretto: dopo un aggiornamento Claude Desktop o Claude Code potevano ripartire con il componente vecchio di OpenSessionForge, senza le funzioni nuove. Ora si rinnova a ogni avvio dell'app con gli agenti accesi, anche se qualche programma tiene ancora aperti quelli di prima. Il programma AI va comunque chiuso e riaperto.
+
 ## 0.1.51 · 2026-12-23
 
 - Profili: nuovo metodo «Chiave da Dashlane». La chiave SSH sta in una nota sicura di Dashlane: OSF la legge quando ti connetti e la usa solo in memoria, senza scriverla su disco. Vale per SSH e SFTP.
