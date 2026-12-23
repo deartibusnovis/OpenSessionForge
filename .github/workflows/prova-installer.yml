@@ -1,27 +1,50 @@
-name: prova-installer-temporanea
+name: verifica-pacchetto-temporanea
+# Temporaneo: Defender e ClamAV su zip e installer di prova. Non esegue l'app e non carica nulla.
 on:
   push:
     branches: [claude/prova-installer]
 permissions: {contents: read, actions: read}
+env:
+  GH_TOKEN: ${{ github.token }}
+  ZIP: "17609902820"
+  SETUP: "17608899952"
 jobs:
-  prova:
+  defender:
     runs-on: windows-latest
-    timeout-minutes: 15
-    defaults: {run: {working-directory: app}}
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - shell: pwsh
-        env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh api repos/$env:GITHUB_REPOSITORY/actions/artifacts/17597780976/zip > $env:TEMP/a.zip
-          Expand-Archive $env:TEMP/a.zip $env:TEMP/a
-          New-Item -ItemType Directory dist | Out-Null
-          Expand-Archive (Get-ChildItem $env:TEMP/a/*.zip).FullName dist
-      - run: powershell -ExecutionPolicy Bypass -File tool\installer.ps1
-      # La 0.1.30 non crea ancora il mutex: qui lo tiene la prova.
+          $ProgressPreference = 'SilentlyContinue'
+          $w = "$env:RUNNER_TEMP\v"; New-Item -ItemType Directory $w | Out-Null
+          foreach ($v in @(@('zip',$env:ZIP), @('setup',$env:SETUP))) {
+            Invoke-WebRequest "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$($v[1])/zip" -Headers @{Authorization="Bearer $env:GH_TOKEN"} -OutFile "$w\$($v[0]).zip"
+            Expand-Archive "$w\$($v[0]).zip" "$w\$($v[0])"
+          }
+          $i = Get-ChildItem "$w\zip" -Filter *.zip | Select-Object -First 1
+          Expand-Archive $i.FullName "$w\app"
+          Get-ChildItem "$w\zip","$w\setup" -File | ForEach-Object { "FILE $($_.Name) $($_.Length) $((Get-FileHash $_.FullName).Hash.ToLower())" }
+          Get-ChildItem "$w\app" -Recurse -File -Force | Where-Object { $_.Extension -match '^\.(exe|dll|ps1|bat|cmd|vbs|js|msi|scr|com|lnk|sys)$' } | ForEach-Object { "ESEGUIBILE $($_.Name) $($_.Length)" }
+          $m = Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          $m = if ($m) { $m.FullName } else { "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" }
+          & $m -SignatureUpdate | Select-String 'Signature|finished'
+          Get-MpComputerStatus | Format-List AMServiceEnabled,AntivirusSignatureVersion,AntivirusSignatureLastUpdated
+          # File di controllo EICAR, innocuo: se non viene trovato la scansione non vale.
+          $c = "$env:RUNNER_TEMP\controllo"; New-Item -ItemType Directory $c | Out-Null
+          [IO.File]::WriteAllText("$c\controllo.txt", 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-' + 'TEST-FILE!$H+H*')
+          & $m -Scan -ScanType 3 -File $c -DisableRemediation | Out-Null; "CONTROLLO rc=$LASTEXITCODE (atteso 2)"
+          & $m -Scan -ScanType 3 -File $w -DisableRemediation; "SCANSIONE rc=$LASTEXITCODE"
+          exit 0
+  clamav:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
       - run: |
-          $m = New-Object Threading.Mutex($false, 'finto')
-          (Get-Content tool\prova_installer.ps1 -Raw).Replace('$trovato = $false', '$trovato = $false; $tenuto = New-Object Threading.Mutex($false, "OpenSessionForge-in-uso")').Replace('    Stop-Process $aperta', '    $tenuto.Dispose(); Stop-Process $aperta') | Set-Content tool\p.ps1
-          powershell -ExecutionPolicy Bypass -File tool\p.ps1
-      - if: failure()
-        run: Get-Content $env:TEMP\osf-setup.txt -Tail 60
+          mkdir -p v/app
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ZIP/zip" > a.zip; unzip -q a.zip -d v; unzip -q v/*.zip -d v/app || true
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SETUP/zip" > b.zip; unzip -q b.zip -d v
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav >/dev/null
+          sudo systemctl stop clamav-freshclam || true; sudo freshclam --quiet || true
+          printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' 'EICAR-STANDARD-ANTIVIRUS-' 'TEST-FILE!$H+H*' > c.txt
+          clamscan --no-summary c.txt || echo "CLAM CONTROLLO rc=$? (atteso 1)"
+          clamscan -r --detect-pua=yes --max-filesize=200M --max-scansize=500M v | sed 's/^/CLAM /'
