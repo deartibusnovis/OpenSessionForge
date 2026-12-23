@@ -400,6 +400,7 @@ class _PaginaSftpState extends State<PaginaSftp> {
       onCopia: ferma ? null : () => _copiaDa(p),
     );
     return Scaffold(
+      backgroundColor: TestataRiquadro.sfondo(context),
       appBar: testataPagina(
         context,
         titolo: Text(
@@ -441,7 +442,10 @@ class _PaginaSftpState extends State<PaginaSftp> {
                     affiancati
                         ? const VerticalDivider(width: 1, color: Osf.bordoForte)
                         : const Divider(height: 1, color: Osf.bordoForte),
-                    Expanded(child: pannello(_server, server: true)),
+                    // Il pannello del PC funziona anche senza connessione: resta com'è.
+                    Expanded(
+                      child: Spento(attivo: TestataRiquadro.spentaIn(context), child: pannello(_server, server: true)),
+                    ),
                   ],
                 );
               },

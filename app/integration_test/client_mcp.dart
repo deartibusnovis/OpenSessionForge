@@ -70,7 +70,7 @@ class ClientMcpProva {
         for (final f in (j['windows'] as List<dynamic>).cast<Map<String, dynamic>>())
           f['name'] as String: f['window_id'] as String,
       },
-      altre: j['other_open_windows_not_connected'] as int,
+      altre: j['other_open_windows_without_your_access'] as int,
     );
   }
 

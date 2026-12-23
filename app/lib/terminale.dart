@@ -644,6 +644,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: TestataRiquadro.sfondo(context),
       appBar: testataPagina(
         context,
         titolo: Text(
@@ -718,35 +719,38 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           Expanded(
             // Un clic ovunque nel terminale riprende focus e tastiera, anche se il gesto diventa
             // una selezione o il focus era passato all'albero o a un altro campo.
-            child: Listener(
-              onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
-              child: CopiaSelezione(
-                terminal: terminal,
-                selezione: _selezione,
-                vista: _vista,
-                attiva: widget.copiaSelezione ?? () => true,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    TerminalView(
-                      terminal,
-                      key: _vista,
-                      focusNode: _focus,
-                      autofocus: true,
-                      textStyle: stileTerminale(caratteri.value.terminale, dimensione: _carattere),
-                      theme: temaTerminale,
-                      padding: const EdgeInsets.all(6),
-                      onKeyEvent: _tasto,
-                      controller: _selezione,
-                      shortcuts: _scorciatoie,
-                      // Con vim, htop e simili che usano il mouse, il tasto destro va a loro.
-                      onSecondaryTapUp: (_, _) {
-                        if (widget.incollaDestro?.call() ?? true) _incolla();
-                      },
-                    ),
-                    // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
-                    Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
-                  ],
+            child: Spento(
+              attivo: TestataRiquadro.spentaIn(context),
+              child: Listener(
+                onPointerDown: (_) => _vista.currentState?.requestKeyboard(),
+                child: CopiaSelezione(
+                  terminal: terminal,
+                  selezione: _selezione,
+                  vista: _vista,
+                  attiva: widget.copiaSelezione ?? () => true,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      TerminalView(
+                        terminal,
+                        key: _vista,
+                        focusNode: _focus,
+                        autofocus: true,
+                        textStyle: stileTerminale(caratteri.value.terminale, dimensione: _carattere),
+                        theme: temaTerminale,
+                        padding: const EdgeInsets.all(6),
+                        onKeyEvent: _tasto,
+                        controller: _selezione,
+                        shortcuts: _scorciatoie,
+                        // Con vim, htop e simili che usano il mouse, il tasto destro va a loro.
+                        onSecondaryTapUp: (_, _) {
+                          if (widget.incollaDestro?.call() ?? true) _incolla();
+                        },
+                      ),
+                      // Sopra il terminale ma trasparente ai clic: riceve la rotella prima dello scorrimento.
+                      Listener(behavior: HitTestBehavior.translucent, onPointerSignal: _rotella),
+                    ],
+                  ),
                 ),
               ),
             ),

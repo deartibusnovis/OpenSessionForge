@@ -48,6 +48,27 @@ class SchedaTrascinabile extends StatelessWidget {
   }
 }
 
+/// Contenuto di una sessione scollegata: tutto in grigio, ma ancora leggibile e copiabile.
+class Spento extends StatelessWidget {
+  const Spento({super.key, required this.attivo, required this.child});
+
+  final bool attivo;
+  final Widget child;
+
+  /// Metà della luminosità, su un fondo più chiaro di quello delle sessioni collegate.
+  static const _r = 0.5 * 0.2126, _g = 0.5 * 0.7152, _b = 0.5 * 0.0722, _fondo = 28.0;
+  static const _grigio = ColorFilter.matrix([
+    ...[_r, _g, _b, 0, _fondo],
+    ...[_r, _g, _b, 0, _fondo],
+    ...[_r, _g, _b, 0, _fondo],
+    ...[0, 0, 0, 1, 0],
+  ]);
+
+  // Sempre nell'albero, acceso o no: così il contenuto non viene ricreato.
+  @override
+  Widget build(BuildContext context) => ImageFiltered(enabled: attivo, imageFilter: _grigio, child: child);
+}
+
 /// Come la pagina di una sessione disegna la sua intestazione, secondo il riquadro in cui sta.
 class TestataRiquadro extends InheritedWidget {
   const TestataRiquadro({
@@ -55,6 +76,7 @@ class TestataRiquadro extends InheritedWidget {
     required this.attiva,
     required this.divisa,
     required this.nascosta,
+    required this.spenta,
     required this.azioni,
     this.nome,
     this.trascina,
@@ -69,6 +91,9 @@ class TestataRiquadro extends InheritedWidget {
 
   /// Schermo intero sulla sessione: niente intestazione.
   final bool nascosta;
+
+  /// Sessione scollegata: intestazione e contenuto in grigio.
+  final bool spenta;
   final List<Widget> azioni;
 
   /// Nome dato alla scheda, al posto di quello della sessione.
@@ -78,6 +103,11 @@ class TestataRiquadro extends InheritedWidget {
   final ({String chiave, String titolo})? trascina;
 
   static TestataRiquadro? of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<TestataRiquadro>();
+
+  static bool spentaIn(BuildContext c) => of(c)?.spenta ?? false;
+
+  /// Sfondo della pagina; `null` = quello del tema.
+  static Color? sfondo(BuildContext c) => spentaIn(c) ? Osf.spento : null;
 
   /// Se la sessione puo' prendersi la tastiera: collegandosi non deve rubarla a un altro riquadro.
   static bool puoPrendereTastiera(BuildContext c) => c.getInheritedWidgetOfExactType<TestataRiquadro>()?.attiva ?? true;
@@ -93,6 +123,7 @@ class TestataRiquadro extends InheritedWidget {
       attiva != old.attiva ||
       divisa != old.divisa ||
       nascosta != old.nascosta ||
+      spenta != old.spenta ||
       azioni.length != old.azioni.length ||
       nome != old.nome ||
       trascina != old.trascina;
@@ -108,6 +139,7 @@ PreferredSizeWidget? testataPagina(
   final t = TestataRiquadro.of(context);
   if (t?.nascosta ?? false) return null;
   final divisa = t?.divisa ?? false;
+  final spenta = t?.spenta ?? false;
   return AppBar(
     title: switch (t?.trascina) {
       null => titolo,
@@ -129,7 +161,10 @@ PreferredSizeWidget? testataPagina(
     automaticallyImplyLeading: indietro,
     toolbarHeight: divisa ? 30 : null,
     titleSpacing: divisa ? 10 : null,
-    backgroundColor: divisa && t!.attiva ? Osf.selezione : null,
+    backgroundColor: spenta
+        ? (divisa && t!.attiva ? Osf.spentoAttivo : Osf.spento)
+        : (divisa && t!.attiva ? Osf.selezione : null),
+    titleTextStyle: spenta ? Theme.of(context).appBarTheme.titleTextStyle?.copyWith(color: Osf.grigio) : null,
     actions: [...azioni, ...?t?.azioni],
   );
 }
@@ -166,8 +201,9 @@ class VistaRiquadri extends StatefulWidget {
 
   /// Tutte le sessioni aperte, per chiave della scheda.
   /// `azioni` si aggiungono ai pulsanti dell'intestazione, per primi.
-  /// `nome` solo se la scheda ne ha uno proprio, `colore` colora il bordo del riquadro.
-  final Map<String, ({String titolo, String? nome, Color? colore, Widget corpo, List<Widget> azioni})> sessioni;
+  /// `nome` solo se la scheda ne ha uno proprio, `colore` colora il bordo del riquadro, `spenta` lo ingrigisce.
+  final Map<String, ({String titolo, String? nome, Color? colore, bool spenta, Widget corpo, List<Widget> azioni})>
+  sessioni;
 
   /// Un riquadro si sposta trascinandone l'intestazione.
   final bool trascinabili;
@@ -210,6 +246,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
     String chiave,
     String titolo,
     String? nome,
+    bool spenta,
     Widget corpo,
     List<Widget> azioni,
     Riquadro? r,
@@ -231,6 +268,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                 attiva: r != null && r == widget.disposizione.attivo,
                 divisa: widget.disposizione.divisa,
                 nascosta: intera,
+                spenta: spenta,
                 nome: nome,
                 trascina: r != null && widget.trascinabili ? (chiave: chiave, titolo: titolo) : null,
                 azioni: [
@@ -298,10 +336,10 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
           builder: (context, _, _) => Stack(
             children: [
               const Positioned.fill(child: ColoredBox(color: Osf.centro)),
-              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :corpo, :azioni))
+              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :spenta, :corpo, :azioni))
                   in widget.sessioni.entries)
-                _sessione(k, titolo, nome, corpo, azioni, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
-              for (final MapEntry(key: k, value: (:titolo, nome: _, :colore, corpo: _, azioni: _))
+                _sessione(k, titolo, nome, spenta, corpo, azioni, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
+              for (final MapEntry(key: k, value: (:titolo, nome: _, :colore, spenta: _, corpo: _, azioni: _))
                   in widget.sessioni.entries)
                 if (colore != null && (intero ? widget.aSchermoIntero == k : d.riquadroDi(k) != null))
                   Positioned.fromRect(
@@ -345,7 +383,12 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                     child: IgnorePointer(
                       child: DecoratedBox(
                         key: const Key('riquadro-attivo'),
-                        decoration: BoxDecoration(border: Border.all(color: Osf.focus, width: 1.5)),
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: widget.sessioni[d.attivo.scheda]?.spenta ?? false ? Osf.grigio : Osf.focus,
+                            width: 1.5,
+                          ),
+                        ),
                       ),
                     ),
                   ),
