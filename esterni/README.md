@@ -1,6 +1,6 @@
-# osf-esterni · password da vault esterni (R04)
+# osf-esterni · password e chiavi da vault esterni (R04)
 
-Legge una password da un altro gestore al momento della connessione. Il primo è Dashlane, tramite la sua CLI
+Legge una password o una chiave SSH da un altro gestore al momento della connessione. Il primo è Dashlane, tramite la sua CLI
 [`dcli`](https://cli.dashlane.com). L'app lo usa dalla 0.1.28 tramite `app/rust/src/api/esterni.rs`.
 
 ## Prima di usarlo con Dashlane
@@ -22,7 +22,11 @@ Gli account Dashlane senza password principale [non sono supportati da dcli](htt
 - Gli argomenti contengono l'identificativo della voce o il testo cercato, mai un segreto.
 - `dcli` parte senza input e senza finestra, uno alla volta, con un limite di 30 secondi (60 per la sincronizzazione).
 - I messaggi d'errore non riportano mai l'output di `dcli`.
-- Un'uscita con caratteri di controllo si rifiuta: un avviso non deve finire a un server come password.
+- Le chiavi SSH stanno in note sicure. `dcli note` riceve un filtro sul contenuto (`PRIVATE KEY-----` e, per PuTTY,
+  `PuTTY-User-Key-File-`): le altre note non escono da `dcli`. Di quelle trovate si tengono identificativo e titolo.
+- `dcli read dl://<id>/content` stampa solo la nota scelta. Se ne prende la prima chiave, dalla riga BEGIN alla riga END;
+  il resto del testo si ignora. Una chiave interrotta si rifiuta.
+- Un'uscita con caratteri di controllo si rifiuta: un avviso non deve finire a un server come password. Vale per le password, non per le note.
 
 ## Installazione
 
@@ -48,7 +52,8 @@ Il file è in chiaro: password principale, avviso ed eliminazione sono compito d
   dello stesso utente possono leggere Dashlane. OSF non può impedirlo.
 - Con `dcli configure save-master-password false` Dashlane risulta sempre bloccato e OSF non può leggerlo.
 - `dcli` si sincronizza al massimo una volta l'ora: dopo un cambio di password serve «Aggiorna da Dashlane e riprova».
-- Solo password: niente passphrase, chiavi SSH o codici OTP.
-- Le prove usano una finta `dcli`. Con un account vero su Windows è provata a mano la lettura per SSH, non per RDP.
+- Password e chiavi SSH in note sicure. Niente passphrase (stanno nel vault di OSF), codici OTP o chiavi in altri tipi di voce.
+- Le prove usano una finta `dcli`. Con un account vero su Windows sono provate a mano le password per SSH e RDP, non ancora
+  le chiavi.
 
 Prove: `cargo test`, solo con dati sintetici. Su Windows `cargo test --test installa -- --ignored` scarica e controlla il file vero.

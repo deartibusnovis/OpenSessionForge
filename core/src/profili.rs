@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 use crate::albero::{Albero, Proprieta, Tipo, Valore};
 use crate::xsh;
 
-/// Versione del formato del file: la 2 aggiunge gli identificativi, la 3 il metodo «agente». Si scrive la
-/// piu' bassa che basta, cosi' chi non usa quelle funzioni puo' tornare a una versione precedente.
-pub const VERSIONE: u32 = 3;
+/// Versione del formato del file: la 2 aggiunge gli identificativi, la 3 il metodo «agente», la 4
+/// «dashlane». Si scrive la piu' bassa che basta, cosi' chi non usa quelle funzioni puo' tornare a una versione precedente.
+pub const VERSIONE: u32 = 4;
 
 /// Metodo di autenticazione proposto alla connessione.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -31,6 +31,8 @@ pub enum Metodo {
     Interattiva,
     /// Chiave custodita da un agente SSH.
     Agente,
+    /// Chiave in una nota sicura di Dashlane, letta a ogni connessione.
+    Dashlane,
 }
 
 impl Metodo {
@@ -40,6 +42,7 @@ impl Metodo {
             Self::Chiave => "chiave",
             Self::Interattiva => "interattiva",
             Self::Agente => "agente",
+            Self::Dashlane => "dashlane",
         }
     }
 
@@ -49,6 +52,7 @@ impl Metodo {
             "chiave" => Some(Self::Chiave),
             "interattiva" => Some(Self::Interattiva),
             "agente" => Some(Self::Agente),
+            "dashlane" => Some(Self::Dashlane),
             _ => None,
         }
     }
@@ -67,7 +71,8 @@ pub struct Profilo {
     #[serde(default)]
     pub metodo: Metodo,
     /// Percorso del file della chiave privata (solo il percorso, mai il contenuto). Con il metodo
-    /// `Agente`, l'impronta `SHA256:...` della chiave da usare.
+    /// `Agente`, l'impronta `SHA256:...` della chiave da usare. Con `Dashlane`, l'identificativo della
+    /// nota, uno spazio e il suo titolo.
     #[serde(default)]
     pub chiave: String,
 }
@@ -89,9 +94,11 @@ impl Profilo {
         match (self.utente.is_empty(), self.metodo) {
             (true, Metodo::Chiave) if senza_chiave => "l'utente e il file della chiave",
             (true, Metodo::Agente) if senza_chiave => "l'utente e la chiave dell'agente",
+            (true, Metodo::Dashlane) if senza_chiave => "l'utente e la nota di Dashlane",
             (true, _) => "l'utente",
             (false, Metodo::Chiave) if senza_chiave => "il file della chiave",
             (false, Metodo::Agente) if senza_chiave => "la chiave dell'agente",
+            (false, Metodo::Dashlane) if senza_chiave => "la nota di Dashlane",
             (false, _) => "",
         }
     }
@@ -163,7 +170,9 @@ impl Profili {
 
     pub fn salva(&self, file: &Path) -> Result<(), ErroreProfili> {
         let f = FileProfili {
-            versione: if self.voci.values().any(|p| p.metodo == Metodo::Agente) {
+            versione: if self.voci.values().any(|p| p.metodo == Metodo::Dashlane) {
+                4
+            } else if self.voci.values().any(|p| p.metodo == Metodo::Agente) {
                 3
             } else if self.voci.values().any(|p| !p.id.is_empty()) {
                 2
@@ -572,6 +581,26 @@ mod test {
         p.salva(&file).unwrap();
         assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 3"));
         assert_eq!(Profili::carica(&file).unwrap(), p);
+        // Con Dashlane si ricorda solo quale nota leggere.
+        let mut nota = Profilo {
+            metodo: Metodo::Dashlane,
+            ..Profilo::default()
+        };
+        assert_eq!(
+            (nota.manca(true), nota.manca(false)),
+            ("l'utente e la nota di Dashlane", "l'utente")
+        );
+        nota.utente = "lab-user".into();
+        assert_eq!((nota.manca(true), nota.manca(false)), ("la nota di Dashlane", ""));
+        nota.chiave = "11111111-1111-1111-1111-11111111111a chiave di laboratorio".into();
+        assert_eq!(nota.manca(true), "");
+        p.imposta(None, "nota", nota).unwrap();
+        p.salva(&file).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 4"));
+        assert_eq!(Profili::carica(&file).unwrap(), p);
+        p.voci.remove("nota");
+        p.salva(&file).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 3"));
         p.voci.remove("agente");
         p.salva(&file).unwrap();
         assert!(fs::read_to_string(&file).unwrap().contains("\"versione\": 2"));

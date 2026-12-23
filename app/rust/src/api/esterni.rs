@@ -1,6 +1,6 @@
 //! Vault esterni (R04) verso Dart. Il primo e' Dashlane, tramite la sua CLI `dcli`.
 //! Il collegamento sta nel vault locale: a vault chiuso o app bloccata non si chiede nulla a
-//! Dashlane. Le password lette qui non passano mai da Dart.
+//! Dashlane. Password e chiavi lette qui non passano mai da Dart.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,7 +10,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_esterni::dashlane::{self, Dashlane};
 use osf_esterni::installa::{self, Fonte};
-use osf_esterni::{ErroreEsterno, Stato, VaultEsterno};
+use osf_esterni::{ErroreEsterno, Stato, VaultEsterno, Voce};
 use osf_vault::{Ambito, Destinazione, Esterno, Fornitore, Origine, Segreto};
 use tokio::runtime::{Handle, RuntimeFlavor};
 
@@ -126,6 +126,24 @@ pub(super) fn password(
             vault_aperto(&archivio)?;
             Ok(letta)
         }
+    }
+}
+
+/// Una nota di Dashlane con la chiave SSH, come la ricorda il profilo: identificativo, spazio, titolo.
+pub struct NotaDashlane {
+    pub archivio: Option<String>,
+    pub nota: String,
+}
+
+impl NotaDashlane {
+    /// La chiave, letta adesso. Solo con il vault aperto.
+    pub(super) fn chiave(self) -> Result<Segreto> {
+        vault_aperto(&self.archivio)?;
+        let id = self.nota.split(' ').next().unwrap_or_default();
+        let letta = apri(self.archivio.clone())?.chiave(id)?;
+        // App bloccata o vault chiuso nel frattempo: la chiave non si usa piu'.
+        vault_aperto(&self.archivio)?;
+        Ok(letta)
     }
 }
 
@@ -266,8 +284,11 @@ pub fn minimo_ricerca_dashlane() -> u32 {
 /// Voci il cui titolo, URL o utente contiene il testo. Richiede il vault aperto.
 pub fn cerca_in_dashlane(archivio: Option<String>, cercato: String) -> Result<Vec<VoceDashlane>> {
     vault_aperto(&archivio)?;
-    let voci = apri(archivio)?.cerca(&cercato)?;
-    Ok(voci
+    Ok(voci(apri(archivio)?.cerca(&cercato)?))
+}
+
+fn voci(trovate: Vec<Voce>) -> Vec<VoceDashlane> {
+    trovate
         .into_iter()
         .map(|v| VoceDashlane {
             id: v.id,
@@ -275,7 +296,13 @@ pub fn cerca_in_dashlane(archivio: Option<String>, cercato: String) -> Result<Ve
             utente: v.utente,
             url: v.url,
         })
-        .collect())
+        .collect()
+}
+
+/// Note di Dashlane che contengono una chiave privata, senza il contenuto. Richiede il vault aperto.
+pub fn note_con_chiave(archivio: Option<String>) -> Result<Vec<VoceDashlane>> {
+    vault_aperto(&archivio)?;
+    Ok(voci(apri(archivio)?.note_con_chiave()?))
 }
 
 /// Scarica le modifiche fatte in Dashlane altrove.

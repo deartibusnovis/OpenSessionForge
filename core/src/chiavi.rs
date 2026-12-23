@@ -59,7 +59,11 @@ pub fn cifrata(file: &Path) -> bool {
     let Ok(contenuto) = fs::read(file) else {
         return false;
     };
-    let testo = String::from_utf8_lossy(&contenuto);
+    testo_cifrato(&String::from_utf8_lossy(&contenuto))
+}
+
+/// Come [`cifrata`], per una chiave gia' letta.
+pub fn testo_cifrato(testo: &str) -> bool {
     if testo.trim_start().starts_with("PuTTY-User-Key-File-") {
         return !testo.lines().any(|r| r.trim() == "Encryption: none");
     }

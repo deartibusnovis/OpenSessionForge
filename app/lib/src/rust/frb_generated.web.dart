@@ -233,6 +233,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  NotaDashlane dco_decode_box_autoadd_nota_dashlane(dynamic raw);
+
+  @protected
   ParametriRdp dco_decode_box_autoadd_parametri_rdp(dynamic raw);
 
   @protected
@@ -455,6 +458,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModoPassi dco_decode_modo_passi(dynamic raw);
 
   @protected
+  NotaDashlane dco_decode_nota_dashlane(dynamic raw);
+
+  @protected
   NovitaVersione dco_decode_novita_versione(dynamic raw);
 
   @protected
@@ -471,6 +477,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  NotaDashlane? dco_decode_opt_box_autoadd_nota_dashlane(dynamic raw);
 
   @protected
   PassiConnessione? dco_decode_opt_box_autoadd_passi_connessione(dynamic raw);
@@ -789,6 +798,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  NotaDashlane sse_decode_box_autoadd_nota_dashlane(SseDeserializer deserializer);
+
+  @protected
   ParametriRdp sse_decode_box_autoadd_parametri_rdp(SseDeserializer deserializer);
 
   @protected
@@ -1011,6 +1023,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ModoPassi sse_decode_modo_passi(SseDeserializer deserializer);
 
   @protected
+  NotaDashlane sse_decode_nota_dashlane(SseDeserializer deserializer);
+
+  @protected
   NovitaVersione sse_decode_novita_versione(SseDeserializer deserializer);
 
   @protected
@@ -1027,6 +1042,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  NotaDashlane? sse_decode_opt_box_autoadd_nota_dashlane(SseDeserializer deserializer);
 
   @protected
   PassiConnessione? sse_decode_opt_box_autoadd_passi_connessione(SseDeserializer deserializer);
@@ -1419,6 +1437,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_nota_dashlane(NotaDashlane self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_parametri_rdp(ParametriRdp self, SseSerializer serializer);
 
   @protected
@@ -1641,6 +1662,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_modo_passi(ModoPassi self, SseSerializer serializer);
 
   @protected
+  void sse_encode_nota_dashlane(NotaDashlane self, SseSerializer serializer);
+
+  @protected
   void sse_encode_novita_versione(NovitaVersione self, SseSerializer serializer);
 
   @protected
@@ -1657,6 +1681,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_nota_dashlane(NotaDashlane? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_passi_connessione(PassiConnessione? self, SseSerializer serializer);

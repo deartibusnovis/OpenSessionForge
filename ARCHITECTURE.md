@@ -12,10 +12,11 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 - Calcolare le differenze per ogni discendente prima di una modifica. Applicare in un'unica transazione dopo conferma e invalidare le configurazioni derivate. Le connessioni attive mantengono le impostazioni fino alla riconnessione.
 - Il profilo indica la sequenza dei fattori e i riferimenti alle credenziali. Separare i ruoli host, jump host e RD Gateway. Risolvere i segreti al momento dell'uso.
 - Con una chiave in un agente SSH il profilo conserva solo l'impronta; elenco e firma passano da `ssh/src/agente.rs`. `profili.json` è in versione 3 solo se un profilo usa l'agente.
+- Con una chiave in Dashlane il profilo conserva identificativo e titolo della nota. La chiave la legge `esterni/` e passa a `osf-ssh` come testo in memoria. `profili.json` è in versione 4 solo se un profilo usa questo metodo.
 
 ## Integrazioni da provare
 
-Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0.1.28. Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
+Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0.1.28. Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Le chiavi SSH si leggono da note sicure dalla 0.1.51. Il vault locale deve funzionare anche senza Dashlane.
 
 ## Vault locale (R04)
 
@@ -29,7 +30,7 @@ Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio.
 
 ## Vault esterni (R04)
 
-Il modulo Rust `esterni/` legge le password da altri gestori dietro l'interfaccia `VaultEsterno` (stato, ricerca, password, sincronizzazione). Il primo è Dashlane, tramite la sua CLI. Regole e limiti sono in [esterni/README.md](esterni/README.md).
+Il modulo Rust `esterni/` legge password e chiavi SSH da altri gestori dietro l'interfaccia `VaultEsterno` (stato, ricerca, password, note con una chiave, chiave, sincronizzazione). Il primo è Dashlane, tramite la sua CLI. Regole e limiti sono in [esterni/README.md](esterni/README.md).
 
 - Il collegamento sta nel vault locale, quindi a vault chiuso o app bloccata non si chiede nulla al vault esterno. Se il vault si chiude mentre la CLI risponde, la password si scarta.
 - La password si legge a ogni connessione e resta in Rust. Nessuna cache.

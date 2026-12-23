@@ -15,6 +15,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/esterni.dart' show NotaDashlane;
 import 'package:osf_app/src/rust/api/sftp.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
@@ -230,7 +231,9 @@ class _PaginaSftpState extends State<PaginaSftp> {
       altre: altre,
       prova: (c) {
         final chiave = c.metodo == 'chiave';
-        final RiferimentoVault? vault = c.dalVault ? riferimento(d, widget.archivio, passphrase: chiave) : null;
+        final RiferimentoVault? vault = c.dalVault
+            ? riferimento(d, widget.archivio, passphrase: c.conPassphrase)
+            : null;
         return _connetti(
           d,
           () => Sftp.connetti(
@@ -241,8 +244,9 @@ class _PaginaSftpState extends State<PaginaSftp> {
               utente: c.utente,
               password: c.metodo == 'password' ? c.password : '',
               chiave: chiave ? c.chiave : '',
-              passphrase: chiave ? c.passphrase : '',
+              passphrase: c.conPassphrase ? c.passphrase : '',
               agente: c.metodo == 'agente' ? c.chiave : null,
+              nota: c.metodo == 'dashlane' ? NotaDashlane(archivio: widget.archivio, nota: c.chiave) : null,
               interattiva: true,
               vault: vault,
             ),

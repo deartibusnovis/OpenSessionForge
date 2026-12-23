@@ -1,3 +1,10 @@
+## 0.1.51 · 2026-12-23
+
+- Profili: nuovo metodo «Chiave da Dashlane». La chiave SSH sta in una nota sicura di Dashlane: OSF la legge quando ti connetti e la usa solo in memoria, senza scriverla su disco. Vale per SSH e SFTP.
+- Nel profilo scegli la nota da un elenco che mostra solo quelle con una chiave privata, e solo il titolo. Se l'hai appena creata, premi «Aggiorna». Nella nota va tutto il testo del file, comprese le righe BEGIN ed END.
+- Serve il vault di OSF aperto, come per le password da Dashlane. Se la chiave ha una passphrase, la chiede e può ricordarla nel vault.
+- Dopo il primo profilo con questo metodo le versioni precedenti non leggono più i profili.
+
 ## 0.1.48 · 2026-12-23
 
 - Terminale SSH: Maiusc+Ins incolla e Ctrl+Ins copia la selezione. L'incolla è lo stesso di Ctrl+V: chiede conferma se il testo ha più righe e non parte se la sessione è bloccata.

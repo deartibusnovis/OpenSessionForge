@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'vault.dart';
 
-// These functions are ignored because they are not marked as `pub`: `apri`, `attendi`, `file_programma`, `firma`, `fonte`, `in_prova`, `installa`, `installato`, `password`, `strumenti`, `vault_aperto`
+// These functions are ignored because they are not marked as `pub`: `apri`, `attendi`, `chiave`, `file_programma`, `firma`, `fonte`, `in_prova`, `installa`, `installato`, `password`, `strumenti`, `vault_aperto`, `voci`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Prova`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `clone`, `eq`, `fmt`
 
@@ -54,6 +54,10 @@ int minimoRicercaDashlane() => RustLib.instance.api.crateApiEsterniMinimoRicerca
 Future<List<VoceDashlane>> cercaInDashlane({String? archivio, required String cercato}) =>
     RustLib.instance.api.crateApiEsterniCercaInDashlane(archivio: archivio, cercato: cercato);
 
+/// Note di Dashlane che contengono una chiave privata, senza il contenuto. Richiede il vault aperto.
+Future<List<VoceDashlane>> noteConChiave({String? archivio}) =>
+    RustLib.instance.api.crateApiEsterniNoteConChiave(archivio: archivio);
+
 /// Scarica le modifiche fatte in Dashlane altrove.
 Future<void> sincronizzaDashlane({String? archivio}) =>
     RustLib.instance.api.crateApiEsterniSincronizzaDashlane(archivio: archivio);
@@ -69,6 +73,22 @@ void collegaDashlane({
 /// Apre `dcli` in una finestra sua, per l'accesso o lo sblocco: la password principale di Dashlane
 /// si scrive solo li'.
 Future<void> apriDcli({String? archivio}) => RustLib.instance.api.crateApiEsterniApriDcli(archivio: archivio);
+
+/// Una nota di Dashlane con la chiave SSH, come la ricorda il profilo: identificativo, spazio, titolo.
+class NotaDashlane {
+  final String? archivio;
+  final String nota;
+
+  const NotaDashlane({this.archivio, required this.nota});
+
+  @override
+  int get hashCode => archivio.hashCode ^ nota.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NotaDashlane && runtimeType == other.runtimeType && archivio == other.archivio && nota == other.nota;
+}
 
 /// Il `dcli` in uso.
 class ProgrammaDashlane {

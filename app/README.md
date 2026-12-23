@@ -131,7 +131,7 @@ in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 ## Profili di autenticazione
 
 Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per RDP anche
-`DOMINIO\utente`), metodo (password, chiave, agente SSH, interattiva) e file della chiave privata. Nessun segreto:
+`DOMINIO\utente`), metodo (password, chiave, agente SSH, chiave da Dashlane, interattiva) e file della chiave privata. Nessun segreto:
 password e passphrase stanno nel vault o si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
 una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
 come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. L'import
@@ -217,6 +217,25 @@ password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, re
   ne rimanda la chiusura; a vault chiuso l'origine non si può sapere.
 - `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
 - Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
+
+### Chiave SSH da Dashlane (0.1.51)
+
+Con il metodo «Chiave da Dashlane» la chiave privata sta in una nota sicura. OSF la legge a ogni connessione, SSH o SFTP, e
+la usa solo in memoria: non la scrive su disco e non la passa all'interfaccia. In RDP non si usa.
+
+- Preparazione: in Dashlane creare una nota sicura con tutto il testo del file della chiave, comprese le righe BEGIN ed END.
+  Nel profilo scegliere il metodo e poi la nota; «Aggiorna» scarica quelle appena create.
+- L'elenco mostra solo le note che contengono una chiave privata, e solo il titolo. `profili.json` ricorda identificativo e
+  titolo della nota, in chiaro come il percorso di un file.
+- Il vault di OSF deve essere aperto, come per le password da Dashlane. Se si chiude mentre Dashlane risponde, la connessione
+  si ferma.
+- Se la chiave ha una passphrase l'app la chiede, e «Ricorda la passphrase nel vault» la salva per il profilo.
+- Dashlane bloccato, nota tolta o chiave rifiutata: si apre la finestra di accesso con il motivo e «Aggiorna da Dashlane e
+  riprova». Non si ripiega su un altro metodo.
+- Finché il file della chiave resta sul PC, Dashlane ne contiene solo una copia in più. Prima di togliere il file controllare
+  chi altro lo usa: altri profili, Ansible, git.
+- Al primo profilo di questo tipo `profili.json` passa alla versione 4, che le versioni precedenti alla 0.1.51 non leggono.
+- `tool/prova_terminale.sh` lo prova contro un sshd vero, con una finta `dcli` e una chiave cifrata generata al momento.
 
 ### Installa dcli (0.1.33)
 

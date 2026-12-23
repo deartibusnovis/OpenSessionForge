@@ -1,9 +1,10 @@
-//! OpenSessionForge: password lette da un vault esterno (R04), in sola lettura.
+//! OpenSessionForge: password e chiavi SSH lette da un vault esterno (R04), in sola lettura.
 //!
 //! Ogni vault esterno implementa [`VaultEsterno`]. Il primo e' Dashlane, tramite la sua CLI
 //! ([`dashlane::Dashlane`]). Il collegamento tra un profilo e una voce sta nel vault locale: qui
 //! non si salva nulla, e chi chiama controlla prima che il vault sia aperto e l'host approvato.
 
+mod chiave;
 pub mod csv;
 pub mod dashlane;
 pub mod firma;
@@ -44,6 +45,10 @@ pub enum ErroreEsterno {
     Lento,
     /// Voce tolta dal vault esterno, o senza password.
     VoceAssente,
+    /// Nota tolta dal vault esterno.
+    NotaAssente,
+    /// La nota c'e', ma senza una chiave privata intera.
+    SenzaChiave,
     RicercaNonValida,
     RispostaNonValida,
     /// Il programma e' uscito con un errore, a vault aperto.
@@ -60,6 +65,11 @@ impl fmt::Display for ErroreEsterno {
             Self::Lento => write!(f, "Dashlane: dcli non ha risposto in tempo"),
             Self::VoceAssente => write!(f, "Dashlane: la voce collegata non c'è più o non ha una password"),
             Self::RicercaNonValida => write!(f, "Dashlane: scrivi almeno {} caratteri", dashlane::RICERCA_MINIMA),
+            Self::NotaAssente => write!(f, "Dashlane: la nota con la chiave non c'è più, scegline un'altra"),
+            Self::SenzaChiave => write!(
+                f,
+                "Dashlane: nella nota non c'è una chiave privata intera, dalla riga BEGIN alla riga END"
+            ),
             Self::RispostaNonValida => write!(f, "Dashlane: risposta di dcli non riconosciuta"),
             Self::Fallito => write!(f, "Dashlane: dcli ha dato errore, prova «dcli sync» in un terminale"),
         }
@@ -76,6 +86,12 @@ pub trait VaultEsterno {
 
     /// Password di una voce, letta adesso.
     fn password(&self, voce: &str) -> Result<Segreto, ErroreEsterno>;
+
+    /// Note che contengono una chiave privata: solo identificativo e titolo.
+    fn note_con_chiave(&self) -> Result<Vec<Voce>, ErroreEsterno>;
+
+    /// Chiave privata contenuta in una nota, letta adesso.
+    fn chiave(&self, nota: &str) -> Result<Segreto, ErroreEsterno>;
 
     /// Scarica le modifiche fatte altrove.
     fn sincronizza(&self) -> Result<(), ErroreEsterno>;

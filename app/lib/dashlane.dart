@@ -1,5 +1,6 @@
-// Password lette da Dashlane (R04): stato di dcli, scelta della voce, collegamento a un profilo o a
-// una sessione. Il collegamento sta nel vault, e le password non arrivano mai qui: le legge Rust.
+// Password e chiavi SSH lette da Dashlane (R04): stato di dcli, scelta della voce o della nota, collegamento
+// a un profilo o a una sessione. Il collegamento a una password sta nel vault, la nota con la chiave nel
+// profilo. Password e chiavi non arrivano mai qui: le legge Rust.
 
 import 'dart:async';
 
@@ -19,6 +20,16 @@ const _dove = 'github.com/Dashlane/dashlane-cli/releases';
 
 /// Vero se la connessione non e' partita perche' Dashlane non ha dato la password.
 bool erroreDashlane(Object e) => (e is AnyhowException ? e.message : '$e').trimLeft().startsWith('Dashlane: ');
+
+/// Vero se la chiave letta da Dashlane e' cifrata e la connessione non aveva la passphrase.
+bool mancaPassphrase(Object e) => erroreDashlane(e) && '$e'.contains('la chiave ha una passphrase');
+
+/// Titolo della nota con la chiave, dal valore che ricorda il profilo: identificativo, spazio, titolo.
+String titoloNota(String nota) {
+  final spazio = nota.indexOf(' ');
+  final titolo = spazio < 0 ? '' : nota.substring(spazio + 1).trim();
+  return titolo.isEmpty ? 'senza titolo' : titolo;
+}
 
 /// Titolo della voce Dashlane da cui arriva la password; `null` se non c'e' o se il vault e' chiuso.
 String? voceCollegata(RiferimentoVault rif) {
@@ -83,6 +94,64 @@ Future<VoceDashlane?> _scegliVoce(BuildContext context, String? archivio, String
   return showDialog<VoceDashlane>(
     context: context,
     builder: (_) => _ScegliVoce(archivio: archivio, per: per),
+  );
+}
+
+/// La nota con la chiave SSH, scelta da un elenco. Qui passano solo identificativo e titolo.
+class CampoNota extends StatelessWidget {
+  const CampoNota({
+    super.key,
+    required this.prefisso,
+    required this.nota,
+    required this.archivio,
+    required this.onScelta,
+    this.avviso,
+  });
+
+  /// Prefisso delle chiavi dei widget: `cred` o `profilo`.
+  final String prefisso;
+
+  /// Come la ricorda il profilo, vuota se nessuna. Vedi [titoloNota].
+  final String nota;
+  final String? archivio;
+  final ValueChanged<String> onScelta;
+  final String? avviso;
+
+  Future<void> _scegli(BuildContext context) async {
+    // Senza il vault aperto da Dashlane non si legge nulla.
+    if (!await apriVault(context, archivio) || !context.mounted) return;
+    final v = await showDialog<VoceDashlane>(
+      context: context,
+      builder: (_) => _ScegliVoce(archivio: archivio, note: true),
+    );
+    if (v != null) onScelta('${v.id} ${v.titolo}'.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => InputDecorator(
+    decoration: InputDecoration(
+      labelText: 'Nota di Dashlane con la chiave',
+      helperText: 'La chiave si legge a ogni connessione e resta solo in memoria.',
+      helperMaxLines: 2,
+      errorText: avviso,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            nota.isEmpty ? 'Nessuna nota scelta' : titoloNota(nota),
+            key: Key('$prefisso:nota'),
+            overflow: TextOverflow.ellipsis,
+            style: nota.isEmpty ? const TextStyle(color: Osf.tenue) : null,
+          ),
+        ),
+        TextButton(
+          key: Key('$prefisso:scegli-nota'),
+          onPressed: () => _scegli(context),
+          child: Text(nota.isEmpty ? 'Scegli...' : 'Cambia...'),
+        ),
+      ],
+    ),
   );
 }
 
@@ -468,11 +537,14 @@ class _Rimedio extends StatelessWidget {
 }
 
 class _ScegliVoce extends StatefulWidget {
-  const _ScegliVoce({required this.archivio, required this.per});
+  const _ScegliVoce({required this.archivio, this.per = '', this.note = false});
   final String? archivio;
 
   /// Profilo o sessione da collegare.
   final String per;
+
+  /// Vero per le note con una chiave SSH: sono poche e si elencano tutte, senza cercare.
+  final bool note;
 
   @override
   State<_ScegliVoce> createState() => _ScegliVoceState();
@@ -518,24 +590,43 @@ class _ScegliVoceState extends State<_ScegliVoce> {
     if (mounted) setState(() => _inCorso = false);
   }
 
-  Future<void> _controlla() => _esegui(() async => _stato = await statoDashlane(archivio: widget.archivio));
+  Future<void> _controlla() => _esegui(() async {
+    _stato = await statoDashlane(archivio: widget.archivio);
+    if (widget.note && _stato == StatoDashlane.pronto) await _leggi();
+  });
 
-  Future<void> _cerca() => _esegui(() async {
+  Future<void> _leggi() async => _voci = widget.note
+      ? await noteConChiave(archivio: widget.archivio)
+      : await cercaInDashlane(archivio: widget.archivio, cercato: _cercato.text);
+
+  Future<void> _cerca() => _esegui(() {
     _voci = null;
-    _voci = await cercaInDashlane(archivio: widget.archivio, cercato: _cercato.text);
+    return _leggi();
   });
 
   Future<void> _aggiorna() => _esegui(() async {
     await sincronizzaDashlane(archivio: widget.archivio);
-    if (_cercato.text.trim().length >= minimoRicercaDashlane()) {
-      _voci = await cercaInDashlane(archivio: widget.archivio, cercato: _cercato.text);
-    }
+    if (widget.note || _cercato.text.trim().length >= minimoRicercaDashlane()) await _leggi();
   });
 
   Widget _elenco() {
     final voci = _voci;
     if (_inCorso) return const Center(child: Text('Dashlane risponde in qualche secondo...', style: _nota));
+    // Lettura non riuscita: il motivo e' sopra.
+    if (voci == null && widget.note) return const SizedBox.shrink();
     if (voci == null) return const Center(child: Text('Cerca per titolo, indirizzo o utente', style: _nota));
+    if (voci.isEmpty && widget.note) {
+      return const Center(
+        child: Text(
+          'Nessuna nota sicura contiene una chiave privata.\n'
+          'In Dashlane crea una nota con tutto il testo del file della chiave, comprese le righe BEGIN ed END, '
+          'poi premi «Aggiorna».',
+          key: Key('dashlane:nessuna-nota'),
+          textAlign: TextAlign.center,
+          style: _nota,
+        ),
+      );
+    }
     if (voci.isEmpty) {
       return const Center(child: Text('Nessuna voce. Se è nuova, premi «Aggiorna».', style: _nota));
     }
@@ -547,13 +638,15 @@ class _ScegliVoceState extends State<_ScegliVoce> {
             ListTile(
               key: Key('dashlane-voce:${v.id}'),
               dense: true,
-              leading: const Icon(Icons.password, size: 18),
+              leading: Icon(widget.note ? Icons.key : Icons.password, size: 18),
               title: Text(v.titolo.isEmpty ? 'Senza titolo' : v.titolo),
-              subtitle: Text(
-                [v.utente, v.url].where((t) => t.isNotEmpty).join(' · '),
-                overflow: TextOverflow.ellipsis,
-                style: _nota,
-              ),
+              subtitle: widget.note
+                  ? null
+                  : Text(
+                      [v.utente, v.url].where((t) => t.isNotEmpty).join(' · '),
+                      overflow: TextOverflow.ellipsis,
+                      style: _nota,
+                    ),
               onTap: () => Navigator.pop(context, v),
             ),
         ],
@@ -572,14 +665,17 @@ class _ScegliVoceState extends State<_ScegliVoce> {
       altezza: 460,
       larghezzaMin: 400,
       altezzaMin: 300,
-      titolo: Text('Password di ${widget.per} da Dashlane'),
+      titolo: Text(widget.note ? 'Chiave SSH da Dashlane' : 'Password di ${widget.per} da Dashlane'),
       contenuto: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 4),
-          const Text(
-            'Scegli la voce: da ora la password si legge da lì a ogni connessione e non viene copiata. '
-            'Sostituisce quella eventualmente salvata nel vault.',
+          Text(
+            widget.note
+                ? 'Scegli la nota sicura che contiene la chiave privata. Qui compaiono solo le note con una chiave, '
+                      'e di queste solo il titolo.'
+                : 'Scegli la voce: da ora la password si legge da lì a ogni connessione e non viene copiata. '
+                      'Sostituisce quella eventualmente salvata nel vault.',
             style: _nota,
           ),
           const SizedBox(height: 8),
@@ -599,7 +695,7 @@ class _ScegliVoceState extends State<_ScegliVoce> {
               riprova: _controlla,
               errore: (e) => mounted ? setState(() => _errore = testoErrore(e)) : null,
             ),
-          if (pronto)
+          if (pronto && !widget.note)
             TextField(
               key: const Key('dashlane:cerca'),
               controller: _cercato,
@@ -639,8 +735,17 @@ class _ScegliVoceState extends State<_ScegliVoce> {
 
 /// Dopo un tentativo con Dashlane non riuscito: scarica le modifiche e riprova, oppure dice cosa fare.
 class RiprovaDashlane extends StatefulWidget {
-  const RiprovaDashlane({super.key, required this.voce, required this.archivio, required this.riprova});
+  const RiprovaDashlane({
+    super.key,
+    required this.voce,
+    required this.archivio,
+    required this.riprova,
+    this.nota = false,
+  });
+
+  /// Titolo della voce, o con `nota` della nota che contiene la chiave.
   final String voce;
+  final bool nota;
   final String? archivio;
   final VoidCallback riprova;
 
@@ -682,7 +787,9 @@ class _RiprovaDashlaneState extends State<RiprovaDashlane> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          'La password arriva da Dashlane, voce «${widget.voce}». Qui puoi scriverla a mano per questa volta.',
+          widget.nota
+              ? 'La chiave arriva da Dashlane, nota «${widget.voce}».'
+              : 'La password arriva da Dashlane, voce «${widget.voce}». Qui puoi scriverla a mano per questa volta.',
           key: const Key('cred:da-dashlane'),
           style: const TextStyle(color: Osf.attenuato, fontSize: 12),
         ),
