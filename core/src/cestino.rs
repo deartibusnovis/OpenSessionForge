@@ -1,8 +1,9 @@
-//! Creazione, duplicazione, eliminazione e ripristino di cartelle e sessioni.
+//! Creazione, duplicazione, archiviazione, eliminazione e ripristino di cartelle e sessioni.
 //!
-//! Cio' che si elimina esce dall'albero ma resta nell'archivio, nel cestino, con il suo identificatore:
-//! un identificatore sta nell'albero o nel cestino, mai in entrambi. Svuotando il cestino resta solo il
-//! ricordo di cio' che arrivava da Xshell, cosi' un reimport non lo riporta senza chiederlo.
+//! Cio' che si archivia o si elimina esce dall'albero ma resta nel file, tra gli archiviati o nel
+//! cestino, con il suo identificatore: un identificatore sta in un posto solo. Svuotare il cestino non
+//! tocca gli archiviati; di cio' che arrivava da Xshell resta il ricordo, cosi' un reimport non lo
+//! riporta senza chiederlo.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -16,16 +17,34 @@ use crate::passi::id_casuale;
 /// Prefisso degli identificatori creati nell'app: un import non puo' produrli.
 const PREFISSO: &str = "osf-";
 
-/// Un nodo nel cestino.
+/// Dove sta un nodo tolto dall'albero.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Luogo {
+    #[default]
+    Cestino,
+    /// Messo da parte: resta finche' l'utente non lo ripristina o lo elimina.
+    Archiviati,
+}
+
+impl Luogo {
+    fn e_cestino(&self) -> bool {
+        *self == Self::Cestino
+    }
+}
+
+/// Un nodo archiviato o eliminato.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Eliminato {
+pub struct Tolto {
     pub nodo: Nodo,
-    /// La cartella o la sessione che l'utente ha eliminato: questo nodo, o una cartella che lo conteneva.
+    /// La cartella o la sessione scelta dall'utente: questo nodo, o una cartella che lo conteneva.
     pub con: Id,
-    /// Percorso al momento dell'eliminazione.
+    /// Percorso quando e' uscito dall'albero.
     pub percorso: String,
     /// Secondi dal 1970.
     pub quando: i64,
+    #[serde(default, skip_serializing_if = "Luogo::e_cestino")]
+    pub luogo: Luogo,
 }
 
 /// Identificatore per una cartella o una sessione creata nell'app.
@@ -143,55 +162,82 @@ impl Albero {
 
     /// Mette nel cestino un nodo e tutto cio' che contiene.
     pub fn elimina(&mut self, id: &str, quando: i64) -> Result<(), Errore> {
+        self.togli(id, Luogo::Cestino, quando)
+    }
+
+    /// Mette da parte un nodo e tutto cio' che contiene.
+    pub fn archivia(&mut self, id: &str, quando: i64) -> Result<(), Errore> {
+        self.togli(id, Luogo::Archiviati, quando)
+    }
+
+    fn togli(&mut self, id: &str, luogo: Luogo, quando: i64) -> Result<(), Errore> {
         self.nodo(id)?;
-        let mut eliminati = Vec::new();
+        let mut tolti = Vec::new();
         for n in std::iter::once(id.to_owned()).chain(self.discendenti(id).into_iter().map(|n| n.id.clone())) {
-            eliminati.push((self.percorso(&n)?, n));
+            tolti.push((self.percorso(&n)?, n));
         }
-        for (percorso, n) in eliminati {
+        for (percorso, n) in tolti {
             let nodo = self.nodi.remove(&n).expect("elencato sopra");
-            let voce = Eliminato {
+            let voce = Tolto {
                 nodo,
                 con: id.to_owned(),
                 percorso,
                 quando,
+                luogo,
             };
-            self.cestino.insert(n, voce);
+            self.fuori.insert(n, voce);
         }
         Ok(())
     }
 
-    /// I nodi nel cestino.
-    pub fn eliminati(&self) -> impl Iterator<Item = &Eliminato> {
-        self.cestino.values()
+    /// Passa da un luogo all'altro cio' che era stato tolto insieme a `con`.
+    pub fn cambia_luogo(&mut self, con: &str, da: Luogo, a: Luogo, quando: i64) -> Result<(), Errore> {
+        let mut trovato = false;
+        for t in self.fuori.values_mut().filter(|t| t.con == con && t.luogo == da) {
+            (t.luogo, t.quando) = (a, quando);
+            trovato = true;
+        }
+        if trovato {
+            Ok(())
+        } else {
+            Err(Errore::NodoInesistente(con.to_owned()))
+        }
     }
 
-    pub fn nel_cestino(&self, id: &str) -> Option<&Eliminato> {
-        self.cestino.get(id)
+    /// I nodi archiviati e quelli nel cestino.
+    pub fn fuori(&self) -> impl Iterator<Item = &Tolto> {
+        self.fuori.values()
     }
 
-    /// Vero se l'utente l'ha eliminato, anche se il cestino e' stato svuotato.
-    pub fn eliminato(&self, id: &str) -> bool {
-        self.cestino.contains_key(id) || self.tolti.contains_key(id)
+    pub fn fuori_in(&self, luogo: Luogo) -> impl Iterator<Item = &Tolto> {
+        self.fuori.values().filter(move |t| t.luogo == luogo)
+    }
+
+    pub fn tolto(&self, id: &str) -> Option<&Tolto> {
+        self.fuori.get(id)
+    }
+
+    /// Vero se l'utente l'ha archiviato o eliminato, anche se il cestino e' stato svuotato.
+    pub fn assente_per_scelta(&self, id: &str) -> bool {
+        self.fuori.contains_key(id) || self.cancellati.contains_key(id)
     }
 
     /// Percorsi di cio' che arrivava da Xshell e non e' piu' nemmeno nel cestino.
-    pub(crate) fn tolti(&self) -> &BTreeMap<Id, String> {
-        &self.tolti
+    pub(crate) fn cancellati(&self) -> &BTreeMap<Id, String> {
+        &self.cancellati
     }
 
-    pub(crate) fn percorso_eliminato(&self, id: &str) -> Option<&str> {
-        let nel_cestino = self.cestino.get(id).map(|e| &e.percorso);
-        nel_cestino.or_else(|| self.tolti.get(id)).map(String::as_str)
+    pub(crate) fn percorso_di_prima(&self, id: &str) -> Option<&str> {
+        let fuori = self.fuori.get(id).map(|t| &t.percorso);
+        fuori.or_else(|| self.cancellati.get(id)).map(String::as_str)
     }
 
-    /// Riporta nell'albero tutto cio' che e' stato eliminato insieme a `con`.
-    pub fn ripristina(&mut self, con: &str) -> Result<(), Errore> {
+    /// Riporta nell'albero cio' che era stato messo in `luogo` insieme a `con`.
+    pub fn ripristina(&mut self, con: &str, luogo: Luogo) -> Result<(), Errore> {
         let ids: Vec<Id> = self
-            .cestino
-            .iter()
-            .filter(|(_, e)| e.con == con)
-            .map(|(id, _)| id.clone())
+            .fuori_in(luogo)
+            .filter(|t| t.con == con)
+            .map(|t| t.nodo.id.clone())
             .collect();
         if ids.is_empty() {
             return Err(Errore::NodoInesistente(con.to_owned()));
@@ -204,15 +250,15 @@ impl Albero {
         Ok(())
     }
 
-    /// Riporta un nodo dov'era, con le cartelle eliminate che lo contenevano. Se il nome e' stato
+    /// Riporta un nodo dov'era, con le cartelle archiviate o eliminate che lo contenevano. Se il nome e' stato
     /// ripreso nel frattempo ne prende uno libero.
     pub(crate) fn riporta(&mut self, id: &str) -> Result<(), Errore> {
-        // Toglierlo subito dal cestino ferma anche un file alterato in cui due cartelle si contengono.
-        let Some(Eliminato { mut nodo, percorso, .. }) = self.cestino.remove(id) else {
+        // Toglierlo subito dall'elenco ferma anche un file alterato in cui due cartelle si contengono.
+        let Some(Tolto { mut nodo, percorso, .. }) = self.fuori.remove(id) else {
             return self.nodo(id).map(|_| ());
         };
         if let Some(g) = &nodo.genitore {
-            nodo.genitore = if self.nodi.contains_key(g) || self.cestino.contains_key(g) {
+            nodo.genitore = if self.nodi.contains_key(g) || self.fuori.contains_key(g) {
                 self.riporta(g)?;
                 Some(g.clone())
             } else {
@@ -251,32 +297,34 @@ impl Albero {
 
     /// Cancella per sempre cio' che e' nel cestino, ricordando gli identificatori importati.
     pub fn svuota_cestino(&mut self) {
-        for (id, e) in std::mem::take(&mut self.cestino) {
-            if !nato_nell_app(&id) {
-                self.tolti.insert(id, e.percorso);
+        for (id, t) in std::mem::take(&mut self.fuori) {
+            if t.luogo != Luogo::Cestino {
+                self.fuori.insert(id, t);
+            } else if !nato_nell_app(&id) {
+                self.cancellati.insert(id, t.percorso);
             }
         }
     }
 
-    /// Prende da `altro` cestino e ricordo delle eliminazioni, tranne cio' che qui c'e' gia'.
-    pub(crate) fn eredita_cestino(&mut self, altro: &Albero) {
+    /// Prende da `altro` archiviati, cestino e ricordo delle eliminazioni, tranne cio' che qui c'e' gia'.
+    pub(crate) fn eredita_fuori(&mut self, altro: &Albero) {
         let manca = |id: &Id| !self.nodi.contains_key(id);
-        let cestino = altro.cestino.iter().filter(|(id, _)| manca(id));
-        self.cestino = cestino.map(|(id, e)| (id.clone(), e.clone())).collect();
-        let tolti = altro.tolti.iter().filter(|(id, _)| manca(id));
-        self.tolti = tolti.map(|(id, p)| (id.clone(), p.clone())).collect();
+        let fuori = altro.fuori.iter().filter(|(id, _)| manca(id));
+        self.fuori = fuori.map(|(id, t)| (id.clone(), t.clone())).collect();
+        let cancellati = altro.cancellati.iter().filter(|(id, _)| manca(id));
+        self.cancellati = cancellati.map(|(id, p)| (id.clone(), p.clone())).collect();
     }
 
-    /// Ricostruisce il cestino letto dall'archivio.
-    pub(crate) fn carica_cestino(&mut self, voci: Vec<Eliminato>, tolti: BTreeMap<Id, String>) -> Result<(), Errore> {
-        for e in voci {
-            let id = e.nodo.id.clone();
-            if self.nodi.contains_key(&id) || self.cestino.contains_key(&id) {
+    /// Ricostruisce archiviati e cestino letti dal file.
+    pub(crate) fn carica_fuori(&mut self, voci: Vec<Tolto>, cancellati: BTreeMap<Id, String>) -> Result<(), Errore> {
+        for t in voci {
+            let id = t.nodo.id.clone();
+            if self.nodi.contains_key(&id) || self.fuori.contains_key(&id) {
                 return Err(Errore::IdDuplicato(id));
             }
-            self.cestino.insert(id, e);
+            self.fuori.insert(id, t);
         }
-        self.tolti = tolti;
+        self.cancellati = cancellati;
         Ok(())
     }
 

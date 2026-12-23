@@ -273,12 +273,14 @@ void main() {
     expect(term.viewWidth, colonne);
 
     // Ctrl+A arriva al server (inizio riga); seleziona tutto e copia passano dal menu.
-    Future<void> ctrl(LogicalKeyboardKey k) async {
-      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    Future<void> con(LogicalKeyboardKey tenuto, LogicalKeyboardKey k) async {
+      await t.sendKeyDownEvent(tenuto);
       await t.sendKeyEvent(k);
-      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyUpEvent(tenuto);
       await t.pump(const Duration(milliseconds: 200));
     }
+
+    Future<void> ctrl(LogicalKeyboardKey k) => con(LogicalKeyboardKey.controlLeft, k);
 
     term.textInput('riga-\$((6*7))');
     await t.pump(const Duration(milliseconds: 300));
@@ -298,6 +300,16 @@ void main() {
       isTrue,
       reason: 'dopo il menu la tastiera torna al terminale',
     );
+
+    // Ctrl+Ins copia la selezione; senza selezione non tocca gli appunti.
+    final selezione = t.widget<TerminalView>(vista).controller!;
+    await Clipboard.setData(const ClipboardData(text: 'altro'));
+    await ctrl(LogicalKeyboardKey.insert);
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, contains('inizio-riga-42'));
+    selezione.clearSelection();
+    await Clipboard.setData(const ClipboardData(text: 'altro'));
+    await ctrl(LogicalKeyboardKey.insert);
+    expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, 'altro');
 
     // Tasto destro: una riga si incolla subito, più righe solo dopo la conferma.
     Future<void> destro() async {
@@ -337,6 +349,20 @@ void main() {
     await t.pumpAndSettle();
     term.textInput('\r');
     await schermo('tasti-43');
+    // Maiusc+Ins segue la stessa strada, conferma compresa.
+    await copiaDaFuori('echo ins-\$((40+4))');
+    await con(LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.insert);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('incolla:conferma')), findsNothing);
+    term.textInput('\r');
+    await schermo('ins-44');
+    await copiaDaFuori('echo righe-\$((1+1))\r\necho righe-\$((2+2))\r\n');
+    await con(LogicalKeyboardKey.shiftLeft, LogicalKeyboardKey.insert);
+    await t.pumpAndSettle();
+    expect(find.text('Incollare 2 righe?'), findsOneWidget);
+    await t.tap(find.text('Annulla'));
+    await t.pumpAndSettle();
+    expect(term.buffer.getText(), isNot(contains('righe-')));
     await copiaDaFuori('echo ancora-\$((1+1))\r\necho ancora-\$((2+2))\r\n');
     await ctrl(LogicalKeyboardKey.keyV);
     await t.pumpAndSettle();

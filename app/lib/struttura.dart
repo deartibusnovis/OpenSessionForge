@@ -1,4 +1,4 @@
-// Finestre per creare, rinominare, spostare ed eliminare cartelle e sessioni, e il Cestino.
+// Finestre per creare, rinominare, spostare ed eliminare cartelle e sessioni, l'Archivio e il Cestino.
 // Le finestre con un campo restano aperte finche' il valore non va bene, con il motivo.
 
 import 'package:material_ui/material_ui.dart';
@@ -403,6 +403,181 @@ String _data(int secondi) {
   return '${due(d.day)}/${due(d.month)}/${d.year} ${due(d.hour)}:${due(d.minute)}';
 }
 
+/// Riga di una voce archiviata o eliminata.
+Widget _rigaTolta(VoceTolta v, {required Key chiave, required List<String> note, required List<Widget> azioni}) =>
+    ListTile(
+      key: chiave,
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(v.cartella ? Icons.folder : Icons.terminal, size: 18, color: v.cartella ? Osf.cartella : Osf.tenue),
+      title: Text(v.percorso),
+      subtitle: Text(
+        [if (v.cartella) quanteSessioni(v.sessioni.length), ...note].join(' · '),
+        style: const TextStyle(color: Osf.tenue, fontSize: 12),
+      ),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: azioni),
+    );
+
+/// Cio' che e' stato archiviato, da ripristinare o mandare nel Cestino. `cambiato` si chiama dopo ogni
+/// modifica, gia' salvata.
+Future<void> mostraArchivio(
+  BuildContext context, {
+  required Archivio archivio,
+  required String? percorsoArchivio,
+  required VoidCallback cambiato,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _Archiviate(archivio: archivio, percorsoArchivio: percorsoArchivio, cambiato: cambiato),
+);
+
+class _Archiviate extends StatefulWidget {
+  const _Archiviate({required this.archivio, required this.percorsoArchivio, required this.cambiato});
+  final Archivio archivio;
+  final String? percorsoArchivio;
+  final VoidCallback cambiato;
+
+  @override
+  State<_Archiviate> createState() => _ArchiviateState();
+}
+
+class _ArchiviateState extends State<_Archiviate> {
+  late List<VoceTolta> _voci = widget.archivio.archiviate();
+  final _cerca = TextEditingController();
+  String? _nota;
+  String? _errore;
+
+  @override
+  void dispose() {
+    _cerca.dispose();
+    super.dispose();
+  }
+
+  void _esegui(String Function() azione) {
+    setState(() {
+      _nota = _errore = null;
+      try {
+        final fatto = azione();
+        widget.archivio.salvaLocale(percorso: widget.percorsoArchivio);
+        _nota = fatto;
+      } catch (e) {
+        _errore = testoErrore(e);
+      }
+      _voci = widget.archivio.archiviate();
+    });
+    widget.cambiato();
+  }
+
+  void _ripristina(VoceTolta v) => _esegui(() => 'Ripristinata: ${widget.archivio.ripristinaArchiviata(id: v.id)}');
+
+  Future<void> _elimina(VoceTolta v) async {
+    final si = await _confermi(
+      context,
+      chiave: 'elimina-archiviata',
+      titolo: 'Eliminare ${v.cartella ? 'la cartella ' : ''}«${v.nome}»?',
+      testo: [
+        if (v.cartella && v.sessioni.isNotEmpty) 'Contiene ${quanteSessioni(v.sessioni.length)}.',
+        'Passa nel Cestino, in File › Cestino. Le password salvate restano finché non lo svuoti.',
+      ].join('\n\n'),
+      azione: 'Elimina',
+    );
+    if (!si || !mounted) return;
+    _esegui(() {
+      widget.archivio.eliminaArchiviata(id: v.id);
+      return 'Nel Cestino: ${v.percorso}';
+    });
+  }
+
+  /// La prima sessione dentro `v` che corrisponde alla ricerca, se `v` da sola non corrisponde. `null` se
+  /// nemmeno il contenuto corrisponde, vuota se basta `v`.
+  String? _trovata(VoceTolta v, List<String> parole) {
+    bool corrisponde(String percorso) => parole.every(percorso.toLowerCase().contains);
+    if (corrisponde(v.percorso)) return '';
+    return v.sessioni.where(corrisponde).firstOrNull;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final parole = _cerca.text.toLowerCase().split(' ').where((p) => p.isNotEmpty).toList();
+    final righe = [
+      for (final v in _voci)
+        if (_trovata(v, parole) case final dentro?)
+          _rigaTolta(
+            v,
+            chiave: Key('archivio:${v.percorso}'),
+            note: ['archiviata il ${_data(v.quando)}', if (v.cartella && dentro.isNotEmpty) 'contiene $dentro'],
+            azioni: [
+              TextButton(
+                key: Key('elimina:${v.percorso}'),
+                onPressed: () => _elimina(v),
+                child: const Text('Elimina...'),
+              ),
+              TextButton(
+                key: Key('ripristina:${v.percorso}'),
+                onPressed: () => _ripristina(v),
+                child: const Text('Ripristina'),
+              ),
+            ],
+          ),
+    ];
+    return FinestraRidimensionabile(
+      chiave: 'archivio',
+      larghezza: 640,
+      altezza: 440,
+      larghezzaMin: 440,
+      altezzaMin: 280,
+      titolo: const Text('Archivio'),
+      contenuto: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('archivio:cerca'),
+            controller: _cerca,
+            autofocus: true,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              isDense: true,
+              labelText: 'Cerca per nome o cartella',
+              prefixIcon: Icon(Icons.search, size: 18),
+            ),
+          ),
+          if (_nota case final n?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                n,
+                key: const Key('archivio:nota'),
+                style: const TextStyle(color: Osf.verde),
+              ),
+            ),
+          _testoErrore(_errore),
+          const SizedBox(height: 4),
+          Expanded(
+            child: righe.isEmpty
+                ? Center(
+                    child: Text(
+                      _voci.isEmpty ? 'L\'archivio è vuoto' : 'Nessuna voce corrisponde',
+                      style: const TextStyle(color: Osf.tenue),
+                    ),
+                  )
+                : Material(
+                    type: MaterialType.transparency,
+                    child: ListView(children: righe),
+                  ),
+          ),
+        ],
+      ),
+      azioni: [
+        FilledButton(
+          key: const Key('archivio:chiudi'),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Chiudi'),
+        ),
+      ],
+    );
+  }
+}
+
 /// Cio' che e' stato eliminato, da ripristinare o cancellare per sempre. `cambiato` si chiama dopo
 /// ogni modifica, gia' salvata.
 Future<void> mostraCestino(
@@ -426,11 +601,11 @@ class _Cestino extends StatefulWidget {
 }
 
 class _CestinoState extends State<_Cestino> {
-  late List<VoceCestino> _voci = widget.archivio.cestino();
+  late List<VoceTolta> _voci = widget.archivio.cestino();
   String? _nota;
   String? _errore;
 
-  void _ripristina(VoceCestino v) {
+  void _ripristina(VoceTolta v) {
     setState(() {
       _nota = _errore = null;
       try {
@@ -446,7 +621,7 @@ class _CestinoState extends State<_Cestino> {
   }
 
   Future<void> _svuota() async {
-    final sessioni = _voci.fold(0, (n, v) => n + v.sessioni);
+    final sessioni = _voci.fold(0, (n, v) => n + v.sessioni.length);
     final f = widget.percorsoArchivio;
     final conVault = statoVault(archivio: f).esiste;
     final si = await _confermi(
@@ -513,25 +688,17 @@ class _CestinoState extends State<_Cestino> {
                   child: ListView(
                     children: [
                       for (final v in _voci)
-                        ListTile(
-                          key: Key('cestino:${v.percorso}'),
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            v.cartella ? Icons.folder : Icons.terminal,
-                            size: 18,
-                            color: v.cartella ? Osf.cartella : Osf.tenue,
-                          ),
-                          title: Text(v.percorso),
-                          subtitle: Text(
-                            [if (v.cartella) quanteSessioni(v.sessioni), 'eliminata il ${_data(v.quando)}'].join(' · '),
-                            style: const TextStyle(color: Osf.tenue, fontSize: 12),
-                          ),
-                          trailing: TextButton(
-                            key: Key('ripristina:${v.percorso}'),
-                            onPressed: () => _ripristina(v),
-                            child: const Text('Ripristina'),
-                          ),
+                        _rigaTolta(
+                          v,
+                          chiave: Key('cestino:${v.percorso}'),
+                          note: ['eliminata il ${_data(v.quando)}'],
+                          azioni: [
+                            TextButton(
+                              key: Key('ripristina:${v.percorso}'),
+                              onPressed: () => _ripristina(v),
+                              child: const Text('Ripristina'),
+                            ),
+                          ],
                         ),
                     ],
                   ),

@@ -10,7 +10,7 @@ use anyhow::{anyhow, bail, Result};
 use flutter_rust_bridge::frb;
 use osf_core::albero::{Albero, Nodo, Proprieta, Tipo, Valore};
 use osf_core::archivio;
-use osf_core::cestino::Eliminato;
+use osf_core::cestino::{Luogo, Tolto};
 use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
@@ -408,9 +408,13 @@ pub(super) fn carica_albero(archivio: &Path) -> Result<Albero> {
         .albero)
 }
 
-/// Nome di cio' che e' stato eliminato ma si puo' ripristinare.
-pub(super) fn nel_cestino(e: &Eliminato) -> String {
-    format!("{} (nel cestino)", e.percorso)
+/// Nome di cio' che e' stato archiviato o eliminato ma si puo' ripristinare.
+pub(super) fn nome_tolto(t: &Tolto) -> String {
+    let dove = match t.luogo {
+        Luogo::Cestino => "nel cestino",
+        Luogo::Archiviati => "archiviata",
+    };
+    format!("{} ({dove})", t.percorso)
 }
 
 /// Voci salvate, con il nome di chi le possiede. Richiede il vault aperto.
@@ -427,8 +431,8 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                         ("profilo", id, trovato.map(|(n, _)| n.clone()))
                     }
                     Ambito::Sessione(id) => {
-                        let eliminata = || albero.nel_cestino(id).map(nel_cestino);
-                        ("sessione", id, albero.percorso(id).ok().or_else(eliminata))
+                        let tolta = || albero.tolto(id).map(nome_tolto);
+                        ("sessione", id, albero.percorso(id).ok().or_else(tolta))
                     }
                     Ambito::Passo(id) => ("passo", id, super::passi::nome_passo(&albero, id)),
                 };

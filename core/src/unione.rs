@@ -1,12 +1,12 @@
 //! Reimport da Xshell su un archivio gia' in uso (R01, R12): si aggiunge cio' che manca, senza
 //! toccare cio' che c'e'. Gli identificatori derivano dal percorso relativo, quindi una sessione
-//! gia' importata si riconosce anche dopo modifiche fatte nell'app. Cio' che l'utente ha eliminato non
-//! torna da solo.
+//! gia' importata si riconosce anche dopo modifiche fatte nell'app. Cio' che l'utente ha archiviato o
+//! eliminato non torna da solo.
 
 use std::collections::BTreeSet;
 
 use crate::albero::{Albero, Errore, Id, Impostazione, Modifica, Nodo, Proprieta, Tipo};
-use crate::cestino::nato_nell_app;
+use crate::cestino::{Luogo, nato_nell_app};
 
 /// Cosa succede alle sessioni dell'archivio rispetto a una cartella letta di nuovo.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -17,19 +17,19 @@ pub struct Confronto {
     pub presenti: usize,
     /// Solo nell'archivio: l'unione le tiene, la sostituzione le toglie.
     pub assenti: Vec<String>,
-    /// Nella cartella letta, ma eliminate nell'app: tornano solo quelle scelte.
-    pub eliminate: Vec<Eliminata>,
+    /// Nella cartella letta, ma archiviate o eliminate nell'app: tornano solo quelle scelte.
+    pub messe_via: Vec<MessaVia>,
     /// Vero se le due parti non hanno nulla in comune: forse e' la cartella sbagliata.
     pub estranea: bool,
 }
 
-/// Una sessione eliminata nell'app che la cartella letta contiene ancora.
+/// Una sessione archiviata o eliminata nell'app che la cartella letta contiene ancora.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Eliminata {
+pub struct MessaVia {
     pub percorso: String,
     pub id: Id,
-    /// Ancora nel cestino: tornerebbe com'era nell'app, altrimenti come in Xshell.
-    pub nel_cestino: bool,
+    /// Da dove tornerebbe com'era nell'app; `None` se cancellata per sempre: tornerebbe come in Xshell.
+    pub luogo: Option<Luogo>,
 }
 
 fn e_sessione(n: &&Nodo) -> bool {
@@ -41,11 +41,11 @@ pub fn confronta(attuale: &Albero, letto: &Albero) -> Result<Confronto, Errore> 
     for n in letto.nodi().filter(e_sessione) {
         if attuale.nodo(&n.id).is_ok() {
             c.presenti += 1;
-        } else if let Some(percorso) = attuale.percorso_eliminato(&n.id) {
-            c.eliminate.push(Eliminata {
+        } else if let Some(percorso) = attuale.percorso_di_prima(&n.id) {
+            c.messe_via.push(MessaVia {
                 percorso: percorso.to_owned(),
                 id: n.id.clone(),
-                nel_cestino: attuale.nel_cestino(&n.id).is_some(),
+                luogo: attuale.tolto(&n.id).map(|t| t.luogo),
             });
         } else {
             c.nuove.push(letto.percorso(&n.id)?);
@@ -56,22 +56,23 @@ pub fn confronta(attuale: &Albero, letto: &Albero) -> Result<Confronto, Errore> 
         importate |= !nato_nell_app(&n.id);
         c.assenti.push(attuale.percorso(&n.id)?);
     }
-    c.estranea = importate && c.presenti == 0 && c.eliminate.is_empty();
+    c.estranea = importate && c.presenti == 0 && c.messe_via.is_empty();
     c.nuove.sort();
     c.assenti.sort();
-    c.eliminate.sort();
+    c.messe_via.sort();
     Ok(c)
 }
 
-/// L'archivio letto al posto dell'attuale. Nel cestino resta solo cio' che l'archivio letto non contiene.
+/// L'archivio letto al posto dell'attuale. Tra archiviati e cestino resta solo cio' che
+/// l'archivio letto non contiene.
 pub fn sostituisci(attuale: &Albero, letto: &Albero) -> Albero {
     let mut nuovo = letto.clone();
-    nuovo.eredita_cestino(attuale);
+    nuovo.eredita_fuori(attuale);
     nuovo
 }
 
 /// Nodi di `letto` da aggiungere, dall'alto verso il basso: ogni nodo trova gia' il suo genitore. Una
-/// cartella eliminata torna solo se contiene una sessione da aggiungere.
+/// cartella archiviata o eliminata torna solo se contiene una sessione da aggiungere.
 fn da_aggiungere<'a>(attuale: &Albero, letto: &'a Albero, riprendi: &[Id]) -> Result<Vec<&'a Nodo>, Errore> {
     let mut servono = BTreeSet::new();
     for n in letto.nodi().filter(|n| attuale.nodo(&n.id).is_err()) {
@@ -80,9 +81,9 @@ fn da_aggiungere<'a>(attuale: &Albero, letto: &'a Albero, riprendi: &[Id]) -> Re
             catena.push(letto.nodo(g)?);
         }
         let serve = if e_sessione(&n) {
-            !attuale.eliminato(&n.id) || riprendi.contains(&n.id)
+            !attuale.assente_per_scelta(&n.id) || riprendi.contains(&n.id)
         } else {
-            !catena.iter().any(|c| attuale.eliminato(&c.id))
+            !catena.iter().any(|c| attuale.assente_per_scelta(&c.id))
         };
         if serve {
             let livelli = catena.len();
@@ -95,14 +96,15 @@ fn da_aggiungere<'a>(attuale: &Albero, letto: &'a Albero, riprendi: &[Id]) -> Re
 /// L'archivio attuale con le cartelle e le sessioni che gli mancano. Un valore che la cartella di
 /// destinazione cambierebbe si fissa sul nodo aggiunto: una sessione nuova si collega come in Xshell.
 /// Cio' che Xshell non imposta (gateway, suffisso DNS, profilo assente) si eredita dall'archivio.
-/// Delle sessioni eliminate nell'app tornano solo quelle in `riprendi`: dal cestino, se ci sono ancora.
+/// Delle sessioni archiviate o eliminate nell'app tornano solo quelle in `riprendi`, com'erano nell'app
+/// se non sono state cancellate per sempre.
 pub fn unisci(attuale: &Albero, letto: &Albero, riprendi: &[Id]) -> Result<Albero, Errore> {
     let mut unito = attuale.clone();
     for n in da_aggiungere(attuale, letto, riprendi)? {
         if unito.nodo(&n.id).is_ok() {
             continue;
         }
-        if unito.nel_cestino(&n.id).is_some() {
+        if unito.tolto(&n.id).is_some() {
             unito.riporta(&n.id)?;
             continue;
         }

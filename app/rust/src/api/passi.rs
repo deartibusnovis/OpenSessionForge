@@ -19,8 +19,8 @@ use super::albero::{
 use super::esterni;
 use super::struttura::Annullo;
 use super::vault::{
-    carica_albero, con_vault, destinazioni, host_da_approvare, nel_cestino, stato_vault,
-    EsitoVault, HostVault, RiferimentoVault,
+    carica_albero, con_vault, destinazioni, host_da_approvare, nome_tolto, stato_vault, EsitoVault,
+    HostVault, RiferimentoVault,
 };
 use crate::esecuzione::Sequenza;
 
@@ -368,8 +368,8 @@ pub(super) fn nome_passo(albero: &Albero, id: &str) -> Option<String> {
         .find_map(|n| Some(nome(albero.percorso(&n.id).ok()?, posto(n)?)))
         .or_else(|| {
             albero
-                .eliminati()
-                .find_map(|e| Some(nome(nel_cestino(e), posto(&e.nodo)?)))
+                .fuori()
+                .find_map(|t| Some(nome(nome_tolto(t), posto(&t.nodo)?)))
         })
 }
 
