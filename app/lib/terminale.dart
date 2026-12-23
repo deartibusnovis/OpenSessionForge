@@ -180,6 +180,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     scCopia: CopySelectionTextIntent.copy,
     scIncolla: VoidCallbackIntent(_incolla),
     const SingleActivator(LogicalKeyboardKey.keyV, control: true): VoidCallbackIntent(_incolla),
+    // Senza selezione Ctrl+Ins non fa nulla e non arriva al server.
+    const SingleActivator(LogicalKeyboardKey.insert, control: true): VoidCallbackIntent(_copia),
+    const SingleActivator(LogicalKeyboardKey.insert, shift: true): VoidCallbackIntent(_incolla),
     scTutto: const SelectAllTextIntent(SelectionChangedCause.keyboard),
   };
 

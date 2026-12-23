@@ -432,7 +432,7 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
-Scorciatoie); Ctrl+V incolla, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
+Scorciatoie); Ctrl+V e Maiusc+Ins incollano, Ctrl+Ins copia, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
 i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero. «Chiudi tutte» e
 «Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni › Schede: «Chiudi l'app con l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
@@ -495,9 +495,10 @@ Limiti: il puntatore del mouse non si vede, non c'è audio, e se l'app si chiude
 
 Nel terminale SSH il testo evidenziato va negli appunti appena si rilascia il mouse; doppio clic prende la parola,
 triplo clic la riga. Le righe andate a capo solo per la larghezza della finestra si copiano come una riga sola. Un
-clic semplice o una zona vuota non toccano gli appunti.
+clic semplice o una zona vuota non toccano gli appunti. Dalla 0.1.48 anche Ctrl+Ins copia la selezione, come
+Ctrl+Maiusc+C.
 
-Il tasto destro, Ctrl+V, Ctrl+Maiusc+V e Modifica › Incolla mandano al server il testo degli appunti di sistema,
+Il tasto destro, Ctrl+V, Ctrl+Maiusc+V, Maiusc+Ins (dalla 0.1.48) e Modifica › Incolla mandano al server il testo degli appunti di sistema,
 anche copiato da altri programmi. Se il testo contiene degli a capo, l'app lo mostra e chiede conferma: ogni a capo
 vale come Invio. Nei programmi che usano il mouse (vim, htop) il tasto destro va al programma: lì si incolla con Ctrl+V.
 Copia e incolla si spengono in Strumenti › Opzioni. Ogni incolla toglie i caratteri di controllo dal testo.
