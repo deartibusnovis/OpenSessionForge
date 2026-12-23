@@ -356,10 +356,11 @@ class DatiConnessione {
   /// Utente: dal profilo di autenticazione se definito, altrimenti dalla sessione Xshell.
   final String utente;
 
-  /// Metodo suggerito: "password", "chiave", "interattiva" o "agente".
+  /// Metodo suggerito: "password", "chiave", "interattiva", "agente" o "dashlane".
   final String metodo;
 
-  /// File della chiave privata suggerito dal profilo, o con "agente" la sua impronta (vuoto se nessuno).
+  /// File della chiave privata suggerito dal profilo, con "agente" la sua impronta, con "dashlane" la nota
+  /// (vuoto se nessuno).
   final String chiave;
 
   /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
@@ -483,7 +484,7 @@ class ProfiloAuth {
   final String nome;
   final String utente;
 
-  /// "password", "chiave", "interattiva" o "agente".
+  /// "password", "chiave", "interattiva", "agente" o "dashlane".
   final String metodo;
   final String chiave;
   final int sessioni;

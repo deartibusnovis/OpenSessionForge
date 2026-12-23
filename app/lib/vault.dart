@@ -127,10 +127,11 @@ Future<UsoVault> segretoDalVault(
   }
 }
 
-/// Crea o sblocca il vault se serve. Falso se l'utente rinuncia.
-Future<bool> apriVault(BuildContext context, String? archivio) async {
+/// Crea o sblocca il vault se serve. Falso se l'utente rinuncia. Con `daSola` non chiede nulla: lancia [ServeUtente].
+Future<bool> apriVault(BuildContext context, String? archivio, {bool daSola = false}) async {
   final stato = statoVault(archivio: archivio);
   if (stato.aperto) return true;
+  if (daSola) throw _vaultChiuso;
   if (!stato.esiste) return chiediCreazione(context, archivio);
   return await chiediSblocco(context, archivio) == UsoVault.usa;
 }

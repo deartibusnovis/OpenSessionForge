@@ -16,7 +16,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use russh::client::{self, Handle, KeyboardInteractiveAuthResponse};
-use russh::keys::{HashAlg, PrivateKeyWithHashAlg, PublicKeyOrCertificate, load_openssh_certificate, load_secret_key};
+use russh::keys::{
+    HashAlg, PrivateKey, PrivateKeyWithHashAlg, PublicKeyOrCertificate, decode_secret_key, load_openssh_certificate,
+    load_secret_key,
+};
 use russh::{ChannelMsg, ChannelReadHalf, ChannelWriteHalf, MethodKind, MethodSet};
 use zeroize::Zeroizing;
 
@@ -55,6 +58,11 @@ pub enum Fattore {
         privata: PathBuf,
         passphrase: Option<Segreto>,
     },
+    /// Chiave privata gia' in memoria, nello stesso formato di un file: non passa dal disco.
+    ChiaveInMemoria {
+        privata: Segreto,
+        passphrase: Option<Segreto>,
+    },
     /// Chiave custodita da un agente SSH, scelta con la sua impronta `SHA256:...`.
     Agente {
         impronta: String,
@@ -72,7 +80,9 @@ impl Fattore {
         match self {
             Self::Password(_) => "password",
             Self::TastieraInterattiva => "keyboard-interactive",
-            Self::Chiave { .. } | Self::Agente { .. } | Self::Certificato { .. } => "publickey",
+            Self::Chiave { .. } | Self::ChiaveInMemoria { .. } | Self::Agente { .. } | Self::Certificato { .. } => {
+                "publickey"
+            }
         }
     }
 
@@ -80,7 +90,9 @@ impl Fattore {
         match self {
             Self::Password(_) => MethodKind::Password,
             Self::TastieraInterattiva => MethodKind::KeyboardInteractive,
-            Self::Chiave { .. } | Self::Agente { .. } | Self::Certificato { .. } => MethodKind::PublicKey,
+            Self::Chiave { .. } | Self::ChiaveInMemoria { .. } | Self::Agente { .. } | Self::Certificato { .. } => {
+                MethodKind::PublicKey
+            }
         }
     }
 }
@@ -423,6 +435,15 @@ fn esito_auth(r: russh::client::AuthResult) -> Esito {
     }
 }
 
+async fn con_chiave(handle: &mut Handle<Verifica>, utente: &str, chiave: PrivateKey) -> Result<Esito, ErroreSsh> {
+    let rete = |e: russh::Error| ErroreSsh::Connessione(e.to_string());
+    let hash = handle.best_supported_rsa_hash().await.map_err(rete)?.flatten();
+    let k = PrivateKeyWithHashAlg::new(Arc::new(chiave), hash);
+    Ok(esito_auth(
+        handle.authenticate_publickey(utente, k).await.map_err(rete)?,
+    ))
+}
+
 async fn autentica(
     handle: &mut Handle<Verifica>,
     utente: &str,
@@ -437,11 +458,12 @@ async fn autentica(
         Fattore::Chiave { privata, passphrase } => {
             let chiave = load_secret_key(privata, passphrase.as_ref().map(Segreto::esponi))
                 .map_err(|e| ErroreSsh::Chiave(e.to_string()))?;
-            let hash = handle.best_supported_rsa_hash().await.map_err(rete)?.flatten();
-            let k = PrivateKeyWithHashAlg::new(Arc::new(chiave), hash);
-            Ok(esito_auth(
-                handle.authenticate_publickey(utente, k).await.map_err(rete)?,
-            ))
+            con_chiave(handle, utente, chiave).await
+        }
+        Fattore::ChiaveInMemoria { privata, passphrase } => {
+            let chiave = decode_secret_key(privata.esponi(), passphrase.as_ref().map(Segreto::esponi))
+                .map_err(|e| ErroreSsh::Chiave(e.to_string()))?;
+            con_chiave(handle, utente, chiave).await
         }
         Fattore::Agente { impronta, agenti } => Ok(esito_auth(agenti.autentica(handle, utente, impronta).await?)),
         Fattore::Certificato {

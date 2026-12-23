@@ -6,8 +6,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use flutter_rust_bridge::{frb, DartFnFuture};
+use osf_core::chiavi;
 use osf_mcp::nascosti::Nascosti;
 use osf_ssh::agente::Agenti;
 use osf_ssh::{
@@ -16,6 +17,7 @@ use osf_ssh::{
 };
 use tokio::sync::{Mutex, Notify};
 
+use crate::api::esterni::NotaDashlane;
 use crate::api::mcp::SegretiNascosti;
 use crate::api::passi::{sequenza, PassiConnessione};
 use crate::api::sftp::Sftp;
@@ -35,10 +37,12 @@ pub struct ParametriSsh {
     pub passphrase: Option<String>,
     /// Impronta `SHA256:...` della chiave da usare tra quelle dell'agente SSH.
     pub agente: Option<String>,
+    /// Nota di Dashlane da cui leggere la chiave privata.
+    pub nota: Option<NotaDashlane>,
     /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
     /// copre i server solo interattivi e la MFA dopo chiave o password.
     pub interattiva: bool,
-    /// Prende dal vault la passphrase (se c'e' `chiave`) o la password, invece che da qui sopra.
+    /// Prende dal vault la passphrase (se c'e' `chiave` o `nota`) o la password, invece che da qui sopra.
     pub vault: Option<RiferimentoVault>,
     /// Passi dopo il login (R10) da eseguire appena si apre la shell.
     pub passi: Option<PassiConnessione>,
@@ -184,7 +188,7 @@ pub(crate) async fn autentica(
     let mut password = p.password.filter(|s| !s.is_empty()).map(Segreto::new);
     let mut passphrase = p.passphrase.filter(|s| !s.is_empty()).map(Segreto::new);
     if let Some(v) = p.vault {
-        if p.chiave.as_ref().is_some_and(|c| !c.is_empty()) {
+        if p.nota.is_some() || p.chiave.as_ref().is_some_and(|c| !c.is_empty()) {
             passphrase = Some(Segreto::new(v.passphrase()?.esponi()));
         } else {
             let (host, porta) = (p.host.clone(), p.porta);
@@ -200,6 +204,16 @@ pub(crate) async fn autentica(
         }
     }
     let mut fattori = Vec::new();
+    if let Some(nota) = p.nota {
+        let letta = tokio::task::spawn_blocking(move || nota.chiave()).await??;
+        if passphrase.is_none() && chiavi::testo_cifrato(letta.esponi()) {
+            bail!("Dashlane: la chiave ha una passphrase");
+        }
+        fattori.push(Fattore::ChiaveInMemoria {
+            privata: Segreto::new(letta.esponi()),
+            passphrase: passphrase.clone(),
+        });
+    }
     if let Some(impronta) = p.agente.filter(|c| !c.is_empty()) {
         fattori.push(Fattore::Agente {
             impronta,

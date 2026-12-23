@@ -32,7 +32,7 @@ List<RigaRiepilogo> righeRiepilogo(Archivio archivio, List<VoceAlbero> voci, Voc
     final origine = d.metodo == 'password' || !d.suSsh
         ? testoOrigine(riferimento(d, percorsoArchivio, passphrase: false))
         : null;
-    final accesso = origine ?? metodiProfilo[d.metodo] ?? d.metodo;
+    final accesso = origine ?? descriviMetodo(d.metodo, d.chiave);
     return [
       riga('Nome', d.nome),
       riga('Host', d.host),

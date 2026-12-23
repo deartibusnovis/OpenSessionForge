@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1423464436;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1684911059;
 
 // Section: executor
 
@@ -7190,6 +7190,41 @@ fn wire__crate__api__blocco__minimo_temporanea_impl(
         },
     )
 }
+fn wire__crate__api__esterni__note_con_chiave_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "note_con_chiave",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_archivio = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::esterni::note_con_chiave(api_archivio)?;
+                        Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__passi__nuovo_id_passo_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -9902,6 +9937,18 @@ impl SseDecode for crate::api::passi::ModoPassi {
     }
 }
 
+impl SseDecode for crate::api::esterni::NotaDashlane {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_archivio = <Option<String>>::sse_decode(deserializer);
+        let mut var_nota = <String>::sse_decode(deserializer);
+        return crate::api::esterni::NotaDashlane {
+            archivio: var_archivio,
+            nota: var_nota,
+        };
+    }
+}
+
 impl SseDecode for crate::api::aggiornamento::NovitaVersione {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -9954,6 +10001,19 @@ impl SseDecode for Option<i64> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<i64>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::esterni::NotaDashlane> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::esterni::NotaDashlane>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -10129,6 +10189,7 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
         let mut var_chiave = <Option<String>>::sse_decode(deserializer);
         let mut var_passphrase = <Option<String>>::sse_decode(deserializer);
         let mut var_agente = <Option<String>>::sse_decode(deserializer);
+        let mut var_nota = <Option<crate::api::esterni::NotaDashlane>>::sse_decode(deserializer);
         let mut var_interattiva = <bool>::sse_decode(deserializer);
         let mut var_vault = <Option<crate::api::vault::RiferimentoVault>>::sse_decode(deserializer);
         let mut var_passi = <Option<crate::api::passi::PassiConnessione>>::sse_decode(deserializer);
@@ -10141,6 +10202,7 @@ impl SseDecode for crate::api::terminale::ParametriSsh {
             chiave: var_chiave,
             passphrase: var_passphrase,
             agente: var_agente,
+            nota: var_nota,
             interattiva: var_interattiva,
             vault: var_vault,
             passi: var_passi,
@@ -10743,34 +10805,35 @@ fn pde_ffi_dispatcher_primary_impl(
             data_len,
         ),
         151 => wire__crate__api__esterni__installa_dcli_impl(port, ptr, rust_vec_len, data_len),
-        159 => wire__crate__api__mcp__ponte_mcp_impl(port, ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__hello__prepara_hello_impl(port, ptr, rust_vec_len, data_len),
-        161 => {
+        155 => wire__crate__api__esterni__note_con_chiave_impl(port, ptr, rust_vec_len, data_len),
+        160 => wire__crate__api__mcp__ponte_mcp_impl(port, ptr, rust_vec_len, data_len),
+        161 => wire__crate__api__hello__prepara_hello_impl(port, ptr, rust_vec_len, data_len),
+        162 => {
             wire__crate__api__esterni__programma_dashlane_impl(port, ptr, rust_vec_len, data_len)
         }
-        162 => wire__crate__api__mcp__registro_mcp_impl(port, ptr, rust_vec_len, data_len),
-        167 => wire__crate__api__vault__salva_nel_vault_impl(port, ptr, rust_vec_len, data_len),
-        169 => wire__crate__api__blocco__sblocca_impl(port, ptr, rust_vec_len, data_len),
-        170 => wire__crate__api__hello__sblocca_con_hello_impl(port, ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__vault__sblocca_vault_impl(port, ptr, rust_vec_len, data_len),
-        172 => wire__crate__api__aggiornamento__scarica_versione_impl(
+        163 => wire__crate__api__mcp__registro_mcp_impl(port, ptr, rust_vec_len, data_len),
+        168 => wire__crate__api__vault__salva_nel_vault_impl(port, ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__blocco__sblocca_impl(port, ptr, rust_vec_len, data_len),
+        171 => wire__crate__api__hello__sblocca_con_hello_impl(port, ptr, rust_vec_len, data_len),
+        172 => wire__crate__api__vault__sblocca_vault_impl(port, ptr, rust_vec_len, data_len),
+        173 => wire__crate__api__aggiornamento__scarica_versione_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        174 => wire__crate__api__esterni__scegli_dcli_impl(port, ptr, rust_vec_len, data_len),
-        176 => {
+        175 => wire__crate__api__esterni__scegli_dcli_impl(port, ptr, rust_vec_len, data_len),
+        177 => {
             wire__crate__api__esporta__scrivi_csv_dashlane_impl(port, ptr, rust_vec_len, data_len)
         }
-        178 => {
+        179 => {
             wire__crate__api__esterni__sincronizza_dashlane_impl(port, ptr, rust_vec_len, data_len)
         }
-        179 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
-        180 => {
+        180 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
+        181 => {
             wire__crate__api__terminale__sonda_impronta_ssh_impl(port, ptr, rust_vec_len, data_len)
         }
-        181 => wire__crate__api__esterni__stato_dashlane_impl(port, ptr, rust_vec_len, data_len),
+        182 => wire__crate__api__esterni__stato_dashlane_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -10926,25 +10989,25 @@ fn pde_ffi_dispatcher_sync_impl(
         152 => wire__crate__api__vault__minimo_principale_impl(ptr, rust_vec_len, data_len),
         153 => wire__crate__api__esterni__minimo_ricerca_dashlane_impl(ptr, rust_vec_len, data_len),
         154 => wire__crate__api__blocco__minimo_temporanea_impl(ptr, rust_vec_len, data_len),
-        155 => wire__crate__api__passi__nuovo_id_passo_impl(ptr, rust_vec_len, data_len),
-        156 => wire__crate__api__vault__origine_password_impl(ptr, rust_vec_len, data_len),
-        157 => wire__crate__api__passi__passi_sessione_impl(ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__mcp__revoca_mcp_impl(ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__albero__ricorda_chiave_impl(ptr, rust_vec_len, data_len),
-        165 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
-        166 => wire__crate__api__passi__risposte_salvate_impl(ptr, rust_vec_len, data_len),
-        168 => wire__crate__api__passi__salva_risposta_impl(ptr, rust_vec_len, data_len),
-        173 => wire__crate__api__mcp__scegli_aperte_mcp_impl(ptr, rust_vec_len, data_len),
-        175 => wire__crate__api__mcp__scollega_tutto_mcp_impl(ptr, rust_vec_len, data_len),
-        177 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
-        182 => wire__crate__api__mcp__stato_mcp_impl(ptr, rust_vec_len, data_len),
-        183 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
-        184 => wire__crate__api__mcp__togli_tutte_mcp_impl(ptr, rust_vec_len, data_len),
-        185 => wire__crate__api__vault__usi_vault_impl(ptr, rust_vec_len, data_len),
-        186 => wire__crate__api__rdp__video_disponibile_impl(ptr, rust_vec_len, data_len),
-        187 => wire__crate__api__esporta__voci_esportabili_impl(ptr, rust_vec_len, data_len),
-        188 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__passi__nuovo_id_passo_impl(ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__vault__origine_password_impl(ptr, rust_vec_len, data_len),
+        158 => wire__crate__api__passi__passi_sessione_impl(ptr, rust_vec_len, data_len),
+        159 => wire__crate__api__albero__percorso_archivio_locale_impl(ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__mcp__revoca_mcp_impl(ptr, rust_vec_len, data_len),
+        165 => wire__crate__api__albero__ricorda_chiave_impl(ptr, rust_vec_len, data_len),
+        166 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
+        167 => wire__crate__api__passi__risposte_salvate_impl(ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__passi__salva_risposta_impl(ptr, rust_vec_len, data_len),
+        174 => wire__crate__api__mcp__scegli_aperte_mcp_impl(ptr, rust_vec_len, data_len),
+        176 => wire__crate__api__mcp__scollega_tutto_mcp_impl(ptr, rust_vec_len, data_len),
+        178 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
+        183 => wire__crate__api__mcp__stato_mcp_impl(ptr, rust_vec_len, data_len),
+        184 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
+        185 => wire__crate__api__mcp__togli_tutte_mcp_impl(ptr, rust_vec_len, data_len),
+        186 => wire__crate__api__vault__usi_vault_impl(ptr, rust_vec_len, data_len),
+        187 => wire__crate__api__rdp__video_disponibile_impl(ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__esporta__voci_esportabili_impl(ptr, rust_vec_len, data_len),
+        189 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -11733,6 +11796,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::passi::ModoPassi>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::esterni::NotaDashlane {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.archivio.into_into_dart().into_dart(),
+            self.nota.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::esterni::NotaDashlane
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::esterni::NotaDashlane>
+    for crate::api::esterni::NotaDashlane
+{
+    fn into_into_dart(self) -> crate::api::esterni::NotaDashlane {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::aggiornamento::NovitaVersione {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -11812,6 +11896,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::terminale::ParametriSsh {
             self.chiave.into_into_dart().into_dart(),
             self.passphrase.into_into_dart().into_dart(),
             self.agente.into_into_dart().into_dart(),
+            self.nota.into_into_dart().into_dart(),
             self.interattiva.into_into_dart().into_dart(),
             self.vault.into_into_dart().into_dart(),
             self.passi.into_into_dart().into_dart(),
@@ -13364,6 +13449,14 @@ impl SseEncode for crate::api::passi::ModoPassi {
     }
 }
 
+impl SseEncode for crate::api::esterni::NotaDashlane {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.archivio, serializer);
+        <String>::sse_encode(self.nota, serializer);
+    }
+}
+
 impl SseEncode for crate::api::aggiornamento::NovitaVersione {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -13409,6 +13502,16 @@ impl SseEncode for Option<i64> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <i64>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::esterni::NotaDashlane> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::esterni::NotaDashlane>::sse_encode(value, serializer);
         }
     }
 }
@@ -13547,6 +13650,7 @@ impl SseEncode for crate::api::terminale::ParametriSsh {
         <Option<String>>::sse_encode(self.chiave, serializer);
         <Option<String>>::sse_encode(self.passphrase, serializer);
         <Option<String>>::sse_encode(self.agente, serializer);
+        <Option<crate::api::esterni::NotaDashlane>>::sse_encode(self.nota, serializer);
         <bool>::sse_encode(self.interattiva, serializer);
         <Option<crate::api::vault::RiferimentoVault>>::sse_encode(self.vault, serializer);
         <Option<crate::api::passi::PassiConnessione>>::sse_encode(self.passi, serializer);

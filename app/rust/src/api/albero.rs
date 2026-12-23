@@ -109,9 +109,10 @@ pub struct DatiConnessione {
     pub porta: u16,
     /// Utente: dal profilo di autenticazione se definito, altrimenti dalla sessione Xshell.
     pub utente: String,
-    /// Metodo suggerito: "password", "chiave", "interattiva" o "agente".
+    /// Metodo suggerito: "password", "chiave", "interattiva", "agente" o "dashlane".
     pub metodo: String,
-    /// File della chiave privata suggerito dal profilo, o con "agente" la sua impronta (vuoto se nessuno).
+    /// File della chiave privata suggerito dal profilo, con "agente" la sua impronta, con "dashlane" la nota
+    /// (vuoto se nessuno).
     pub chiave: String,
     /// Nome del profilo di autenticazione risolto (vuoto se nessuno).
     pub profilo: String,
@@ -183,7 +184,7 @@ fn utente_sotto(n: &Nodo, nome: &str, profilo: &Profilo) -> (String, String) {
 pub struct ProfiloAuth {
     pub nome: String,
     pub utente: String,
-    /// "password", "chiave", "interattiva" o "agente".
+    /// "password", "chiave", "interattiva", "agente" o "dashlane".
     pub metodo: String,
     pub chiave: String,
     pub sessioni: u32,
@@ -237,7 +238,9 @@ pub fn chiavi_note(archivio: Option<String>, cartella: Option<String>) -> Result
         }
     };
     let profili = carica_profili(archivio.clone())?.voci.into_iter();
-    for (nome, p) in profili.filter(|(_, p)| p.metodo != Metodo::Agente) {
+    // Con gli altri metodi `chiave` non e' un percorso.
+    let con_file = |p: &Profilo| !matches!(p.metodo, Metodo::Agente | Metodo::Dashlane);
+    for (nome, p) in profili.filter(|(_, p)| con_file(p)) {
         aggiungi(p.chiave, format!("profilo {nome}"));
     }
     for c in chiavi::recenti(&chiavi::percorso_accanto(&percorso_archivio(archivio)?)) {

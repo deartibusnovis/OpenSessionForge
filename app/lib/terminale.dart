@@ -20,6 +20,7 @@ import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/esterni.dart' show NotaDashlane;
 import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -537,12 +538,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _utente.text = c.utente;
         _password.text = c.metodo == 'password' ? c.password : '';
         _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
-        _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
+        _passphrase.text = c.conPassphrase ? c.passphrase : '';
         final errore = await _connetti(
-          vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.metodo == 'chiave') : null,
+          vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.conPassphrase) : null,
           passi: passi?.connessione(c),
           agente: c.metodo == 'agente' ? c.chiave : null,
           daSola: daSola,
+          nota: c.metodo == 'dashlane' ? NotaDashlane(archivio: widget.archivio, nota: c.chiave) : null,
         );
         connessa = errore == null;
         if (connessa) _collegata = d;
@@ -596,13 +598,14 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
   /// Con `vault` il segreto lo legge Rust; con `copiaDi` si usa quella connessione, senza accesso.
-  /// `agente` è l'impronta della chiave da chiedere all'agente SSH.
+  /// `agente` è l'impronta della chiave da chiedere all'agente SSH, `nota` la nota di Dashlane con la chiave.
   Future<Object?> _connetti({
     RiferimentoVault? vault,
     PassiConnessione? passi,
     Terminale? copiaDi,
     String? agente,
     bool daSola = false,
+    NotaDashlane? nota,
   }) async {
     var domanda = false;
     setState(() {
@@ -628,6 +631,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                 chiave: _chiave.text.trim(),
                 passphrase: _passphrase.text,
                 agente: agente,
+                nota: nota,
                 // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
                 // oppure server solo interattivi).
                 interattiva: true,

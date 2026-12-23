@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'esterni.dart';
 import 'mcp.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
@@ -179,11 +180,14 @@ class ParametriSsh {
   /// Impronta `SHA256:...` della chiave da usare tra quelle dell'agente SSH.
   final String? agente;
 
+  /// Nota di Dashlane da cui leggere la chiave privata.
+  final NotaDashlane? nota;
+
   /// Aggiunge la richiesta interattiva (keyboard-interactive) dopo gli altri fattori:
   /// copre i server solo interattivi e la MFA dopo chiave o password.
   final bool interattiva;
 
-  /// Prende dal vault la passphrase (se c'e' `chiave`) o la password, invece che da qui sopra.
+  /// Prende dal vault la passphrase (se c'e' `chiave` o `nota`) o la password, invece che da qui sopra.
   final RiferimentoVault? vault;
 
   /// Passi dopo il login (R10) da eseguire appena si apre la shell.
@@ -198,6 +202,7 @@ class ParametriSsh {
     this.chiave,
     this.passphrase,
     this.agente,
+    this.nota,
     required this.interattiva,
     this.vault,
     this.passi,
@@ -213,6 +218,7 @@ class ParametriSsh {
       chiave.hashCode ^
       passphrase.hashCode ^
       agente.hashCode ^
+      nota.hashCode ^
       interattiva.hashCode ^
       vault.hashCode ^
       passi.hashCode;
@@ -230,6 +236,7 @@ class ParametriSsh {
           chiave == other.chiave &&
           passphrase == other.passphrase &&
           agente == other.agente &&
+          nota == other.nota &&
           interattiva == other.interattiva &&
           vault == other.vault &&
           passi == other.passi;
