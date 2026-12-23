@@ -51,9 +51,11 @@ Il file è in chiaro: password principale, avviso ed eliminazione sono compito d
 - Di serie `dcli` conserva la chiave nel Gestore credenziali di Windows: finché non si esegue `dcli lock`, altri programmi
   dello stesso utente possono leggere Dashlane. OSF non può impedirlo.
 - Con `dcli configure save-master-password false` Dashlane risulta sempre bloccato e OSF non può leggerlo.
+- Se l'ultima sincronizzazione ha più di un'ora, `dcli` ne fa una prima di rispondere, e se non raggiunge Dashlane la lettura
+  fallisce. Letto nel codice della 6.2652, non provato. `dcli configure disable-auto-sync true` la spegne.
 - `dcli` si sincronizza al massimo una volta l'ora: dopo un cambio di password serve «Aggiorna da Dashlane e riprova».
 - Password e chiavi SSH in note sicure. Niente passphrase (stanno nel vault di OSF), codici OTP o chiavi in altri tipi di voce.
-- Le prove usano una finta `dcli`. Con un account vero su Windows sono provate a mano le password per SSH e RDP, non ancora
-  le chiavi.
+- Le prove usano una finta `dcli`. Con un account vero su Windows sono provate a mano le password per SSH e RDP e le
+  chiavi per SSH.
 
 Prove: `cargo test`, solo con dati sintetici. Su Windows `cargo test --test installa -- --ignored` scarica e controlla il file vero.
