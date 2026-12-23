@@ -216,7 +216,8 @@ async fn abbinamento_elenco_lettura_e_revoca() {
     let (t, errore) = c.usa("list_sessions", json!({})).await;
     assert!(!errore, "{t}");
     assert!(t.contains("nome-scheda-0") && !t.contains("nome-scheda-1"), "{t}");
-    assert!(t.contains("\"other_open_windows_not_connected\": 1"), "{t}");
+    assert!(t.contains("\"other_open_windows_without_your_access\": 1"), "{t}");
+    assert!(t.contains("Collega agente AI"), "{t}");
     let id = c.finestra().await;
     let (t, _) = c.usa("read_screen", json!({"window_id": id})).await;
     assert!(t.ends_with("lab$ id") && t.contains("cursor: 80:7"), "{t}");
@@ -308,7 +309,7 @@ async fn rifiuto_e_server_spento() {
     b.server.scollega_tutto().unwrap();
     assert!(!b.server.attivo() && !b.server.tutte());
     let (t, errore) = c.usa("list_sessions", json!({})).await;
-    assert!(errore && t.contains("non risponde"), "{t}");
+    assert!(errore && t.contains("è spento"), "{t}");
 
     // Riaperta, l'app ricorda che era spento.
     let di_nuovo = Server::nuovo(b.dir.join("agenti.json"), b.dir.join("mcp"), Box::new(app.clone())).unwrap();

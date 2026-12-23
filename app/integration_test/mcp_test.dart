@@ -101,6 +101,8 @@ void main() {
     expect(k('ai:tutte'), findsNothing);
     await tocca('ai:attivo');
     await attendi(() => k('ai:scollega-tutto').evaluate().isNotEmpty, 'server acceso');
+    // La finestra, aperta bassa a server spento, cresce: il comando da copiare non resta tagliato.
+    expect(t.getSize(k('finestra-corpo')).height, greaterThan(400));
     await chiudi();
 
     // Un rifiuto, poi 60 secondi di pausa anche per chi insiste.

@@ -1,3 +1,9 @@
+## 0.1.40 · 2026-12-23
+
+- Una sessione scollegata si vede subito: scheda, barra del titolo, bordo e contenuto del terminale diventano grigi, e sulla scheda compare una catena spezzata. Vale anche se la connessione è caduta mentre era bloccata. Il testo resta leggibile e si può copiare; i colori tornano quando la sessione è di nuovo collegata.
+- Corretto: accendendo «Accetta agenti AI» la finestra restava bassa e tagliava il comando da copiare.
+- Agenti AI: messaggi più chiari al programma quando una finestra non ha ancora l'accesso o dopo «Scollega tutto».
+
 ## 0.1.39 · 2026-12-23
 
 - Blocco per inattività: le sessioni che ereditano il tempo dalla stessa cartella hanno il cronometro in comune. Finché lavori in una restano aperte tutte, e quando ti fermi si bloccano insieme. Una sessione con un tempo suo conta da sola.

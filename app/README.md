@@ -509,7 +509,11 @@ blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
 da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
-rifà la connessione nella stessa scheda SSH o RDP. Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
+rifà la connessione nella stessa scheda SSH o RDP.
+Una sessione scollegata è tutta grigia (0.1.40): scheda, con una catena spezzata, barra del titolo, bordo e terminale, che
+resta leggibile e copiabile. In SFTP diventa grigio il pannello del server. Restano a colori i pulsanti per ricollegarsi e il
+colore dato alla scheda o al gruppo. I colori tornano solo a connessione riuscita; durante il primo collegamento non è grigia.
+Ctrl+rotella cambia il carattere della scheda, Ctrl+0 lo ripristina.
 Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensionano e ricordano la dimensione
 (`finestre.json`).
 
