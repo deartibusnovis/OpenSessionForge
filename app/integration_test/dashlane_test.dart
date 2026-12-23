@@ -288,7 +288,9 @@ void main() {
 
     await t.tap(find.text('voci'));
     await t.pumpAndSettle();
-    expect(find.textContaining('password da Dashlane, voce «Linux altro»'), findsOneWidget);
+    expect(find.textContaining('collegamento alla voce «Linux altro», la password resta in Dashlane'), findsOneWidget);
+    expect(find.text('Segreti e collegamenti'), findsOneWidget);
+    expect(find.byTooltip('Toglie collegamento e host approvati.\nLa voce in Dashlane resta.'), findsOneWidget);
     await tocca(t, 'vault-elimina:P');
     expect(vociVault(archivio: archivio), isEmpty);
     await tocca(t, 'vault:chiudi-voci');

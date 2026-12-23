@@ -3208,7 +3208,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           const VoceMenu('Blocca', id: 'vault-blocca', azione: chiudiVault)
         else
           VoceMenu('Sblocca...', id: 'vault-sblocca', azione: () => chiediSblocco(context, f)),
-        VoceMenu('Segreti salvati...', id: 'vault-voci', azione: v.esiste ? () => mostraVoci(context, f) : null),
+        VoceMenu('Segreti e collegamenti...', id: 'vault-voci', azione: v.esiste ? () => mostraVoci(context, f) : null),
         VoceMenu(
           'Cambia password principale...',
           id: 'vault-cambia',
