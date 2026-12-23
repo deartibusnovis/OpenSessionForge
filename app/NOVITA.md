@@ -1,3 +1,11 @@
+## 0.1.50 · 2026-12-23
+
+- Linguette sui bordi della finestra, come in Xshell: Sessioni a sinistra, Proprietà a destra. Prendono il posto dei pulsanti Albero e Proprietà in alto.
+- La puntina in cima al pannello lo fissa: resta aperto accanto alle sessioni, come prima. Senza puntina si apre sopra le sessioni, che non cambiano misura, e si richiude quando apri una sessione, con un clic fuori o con Esc.
+- I dettagli sotto l'elenco hanno la loro linguetta, Dettagli, in basso a sinistra. Il riquadro è alto quanto le informazioni che mostra e non si ridimensiona più in altezza. Si apre anche da solo, con Sessioni chiuso.
+- Nel menu Visualizza le voci Albero e Riepilogo ora si chiamano Sessioni e Dettagli. Ctrl+Maiusc+B apre e chiude Sessioni.
+- Dopo l'aggiornamento i pannelli che avevi aperti sono già fissati.
+
 ## 0.1.49 · 2026-12-23
 
 - Agenti AI: un programma come Claude può aprire da sé le sessioni SSH salvate, senza chiederti conferma, ma solo dove lo permetti: Proprietà di una cartella o di una sessione › accesso AI › «Può aprirle». Nell'elenco vede solo i nomi e le cartelle; le password non le vede mai.

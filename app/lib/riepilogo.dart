@@ -315,6 +315,6 @@ class _RiepilogoState extends State<Riepilogo> {
         child: Text('Seleziona una cartella o una sessione', style: TextStyle(color: Osf.tenue, fontSize: 12)),
       );
     }
-    return ListView(children: [for (final r in widget.righe) _riga(r)]);
+    return ListView(shrinkWrap: true, children: [for (final r in widget.righe) _riga(r)]);
   }
 }

@@ -53,9 +53,9 @@ void main() {
     await t.pumpAndSettle();
 
     // Visualizza: i pannelli si commutano da menu e da tastiera.
-    expect(find.byKey(const Key('nascondi-proprieta')), findsOneWidget);
+    expect(find.byKey(const Key('fissa-proprieta')), findsOneWidget);
     await menu(t, ['Visualizza', 'Proprietà']);
-    expect(find.byKey(const Key('nascondi-proprieta')), findsNothing);
+    expect(find.byKey(const Key('fissa-proprieta')), findsNothing);
     await menu(t, ['Visualizza', 'Proprietà']);
     await tasti(t, LogicalKeyboardKey.keyB, maiusc: true);
     expect(find.byKey(const Key('nodo:Azienda')), findsNothing);
@@ -223,9 +223,9 @@ void main() {
 
     await menu(t, ['Visualizza']);
     double alta(String voce) => t.getSize(find.byKey(Key('menu:$voce'))).height;
-    expect((alta('Albero'), alta('Proprietà')), (26, 26));
-    await menu(t, ['Albero']);
-    await menu(t, ['Visualizza', 'Albero']);
+    expect((alta('Sessioni'), alta('Proprietà')), (26, 26));
+    await menu(t, ['Sessioni']);
+    await menu(t, ['Visualizza', 'Sessioni']);
 
     for (final p in ['Azienda', 'Azienda/Rete']) {
       if (host.evaluate().isNotEmpty) break;
