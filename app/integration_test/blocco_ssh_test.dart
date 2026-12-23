@@ -145,7 +145,13 @@ void main() {
     for (final v in ['Copia', 'Incolla', 'Seleziona tutto']) {
       expect(voce(v).onPressed, isNull, reason: v);
     }
-    await menu(['Modifica', 'Schede']);
+    await menu(['Modifica']);
+    // Nemmeno da tastiera.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.insert);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pump(const Duration(milliseconds: 300));
+    await menu(['Schede']);
     for (final v in ['registra', 'riesegui-passi', 'blocca-sessione', 'Duplica']) {
       expect(voce(v).onPressed, isNull, reason: v);
     }

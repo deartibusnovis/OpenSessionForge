@@ -11,7 +11,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.46';
+const versioneApp = '0.1.48';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -381,8 +381,8 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
     contenuto: ListView(
       children: [
         for (final (tasti, cosa) in const [
-          ('Ctrl+Maiusc+C', 'Copia la selezione del terminale'),
-          ('Ctrl+Maiusc+V o Ctrl+V', 'Incolla nel terminale'),
+          ('Ctrl+Maiusc+C o Ctrl+Ins', 'Copia la selezione del terminale'),
+          ('Ctrl+Maiusc+V, Ctrl+V o Maiusc+Ins', 'Incolla nel terminale'),
           ('Ctrl+Maiusc+A', 'Seleziona tutto nel terminale'),
           ('Ctrl+rotella', 'Dimensione del carattere della scheda'),
           ('Ctrl+0', 'Dimensione normale del carattere'),

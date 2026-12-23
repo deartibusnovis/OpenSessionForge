@@ -1,3 +1,8 @@
+## 0.1.48 · 2026-12-23
+
+- Terminale SSH: Maiusc+Ins incolla e Ctrl+Ins copia la selezione. L'incolla è lo stesso di Ctrl+V: chiede conferma se il testo ha più righe e non parte se la sessione è bloccata.
+- Prima questi tasti arrivavano al server come sequenze di controllo. Senza una selezione, Ctrl+Ins non fa nulla.
+
 ## 0.1.46 · 2026-12-23
 
 - Schede SFTP: tasto destro sui file del server con Rinomina, Copia, Incolla ed Elimina. Da tastiera F2, Ctrl+C, Ctrl+V e Canc.
