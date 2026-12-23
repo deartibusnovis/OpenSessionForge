@@ -216,7 +216,8 @@ async fn abbinamento_elenco_lettura_e_revoca() {
     let (t, errore) = c.usa("list_sessions", json!({})).await;
     assert!(!errore, "{t}");
     assert!(t.contains("nome-scheda-0") && !t.contains("nome-scheda-1"), "{t}");
-    assert!(t.contains("\"other_open_windows_not_connected\": 1"), "{t}");
+    assert!(t.contains("\"other_open_windows_without_your_access\": 1"), "{t}");
+    assert!(t.contains("Collega agente AI"), "{t}");
     let id = c.finestra().await;
     let (t, _) = c.usa("read_screen", json!({"window_id": id})).await;
     assert!(t.ends_with("lab$ id") && t.contains("cursor: 80:7"), "{t}");

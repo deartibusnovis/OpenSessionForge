@@ -93,7 +93,7 @@ fn strumenti() -> Value {
             "name": "list_sessions",
             "title": "Elenco delle sessioni",
             "description": "Elenca le finestre SSH che l'utente ha collegato, con id, nome, sessione e stato. \
-    Delle altre dice solo quante sono: per leggerle l'utente deve collegarle nell'app.",
+    Delle altre dice solo quante sono: manca il consenso dell'utente, non la connessione al server.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": false},
             "annotations": nota,
         },
@@ -266,6 +266,10 @@ impl<W: Write + Send + 'static> Ponte<W> {
     }
 }
 
+/// Un agente vero ha letto «non collegata» come «non connessa al server»: qui si dice il gesto.
+const COME_COLLEGARE: &str = "Sono gia' aperte: manca solo il consenso a leggerle. L'utente lo da' \
+nell'app con il tasto destro sulla scheda, «Collega agente AI (sola lettura)».";
+
 /// Il testo per l'agente, e se e' un errore.
 fn racconta(r: Risposta) -> (String, bool) {
     match r {
@@ -275,7 +279,10 @@ fn racconta(r: Risposta) -> (String, bool) {
                 .iter()
                 .map(|f| json!({"window_id": f.id, "name": f.nome, "session": f.sessione, "state": f.stato}))
                 .collect();
-            let v = json!({"windows": elenco, "other_open_windows_not_connected": altre});
+            let mut v = json!({"windows": elenco, "other_open_windows_without_your_access": altre});
+            if altre > 0 {
+                v["how_to_get_access"] = COME_COLLEGARE.into();
+            }
             (serde_json::to_string_pretty(&v).unwrap_or_default(), false)
         }
         Risposta::Testo(t) => (testo(&t), false),
