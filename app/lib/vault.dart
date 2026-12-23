@@ -69,22 +69,37 @@ String? testoOrigine(RiferimentoVault rif) {
 HostVault hostDi(DatiConnessione d) =>
     HostVault(protocollo: d.suSsh ? 'SSH' : d.protocollo, host: d.host, porta: d.porta);
 
+/// Per aprire la sessione deve rispondere l'utente, ma l'ha aperta un agente AI e non si mostrano finestre:
+/// chi sta scrivendo altrove non deve trovarsi a rispondere a una domanda che non ha fatto.
+class ServeUtente implements Exception {
+  const ServeUtente(this.motivo);
+  final String motivo;
+
+  @override
+  String toString() => 'Serve l\'utente: $motivo';
+}
+
+const _vaultChiuso = ServeUtente('il vault è chiuso');
+
 /// Come procedere quando serve un segreto.
 enum UsoVault { usa, digita, annulla }
 
 /// Prova a usare il segreto salvato: chiede lo sblocco se il vault e' chiuso e la conferma se
 /// l'host non e' ancora approvato. Senza vault, o senza segreto salvato, si digita come sempre.
+/// Con `daSola` non chiede nulla: lancia [ServeUtente].
 Future<UsoVault> segretoDalVault(
   BuildContext context,
   DatiConnessione d, {
   required String? archivio,
   required bool passphrase,
+  bool daSola = false,
 }) async {
   if (!statoVault(archivio: archivio).esiste) return UsoVault.digita;
   final rif = riferimento(d, archivio, passphrase: passphrase);
   EsitoVault cerca() => cercaNelVault(rif: rif, passphrase: passphrase, destinazione: hostDi(d));
   var esito = cerca();
   if (esito == EsitoVault.chiuso) {
+    if (daSola) throw _vaultChiuso;
     final uso = await chiediSblocco(context, archivio, conDigita: true);
     if (uso != UsoVault.usa) return uso;
     esito = cerca();
@@ -95,6 +110,7 @@ Future<UsoVault> segretoDalVault(
     case EsitoVault.assente || EsitoVault.chiuso:
       return UsoVault.digita;
     case EsitoVault.daApprovare:
+      if (daSola) throw const ServeUtente('la password salvata non è ancora approvata per questo host');
       if (!context.mounted) return UsoVault.annulla;
       final uso = await chiediApprovazione(
         context,
@@ -111,10 +127,11 @@ Future<UsoVault> segretoDalVault(
   }
 }
 
-/// Crea o sblocca il vault se serve. Falso se l'utente rinuncia.
-Future<bool> apriVault(BuildContext context, String? archivio) async {
+/// Crea o sblocca il vault se serve. Falso se l'utente rinuncia. Con `daSola` non chiede nulla: lancia [ServeUtente].
+Future<bool> apriVault(BuildContext context, String? archivio, {bool daSola = false}) async {
   final stato = statoVault(archivio: archivio);
   if (stato.aperto) return true;
+  if (daSola) throw _vaultChiuso;
   if (!stato.esiste) return chiediCreazione(context, archivio);
   return await chiediSblocco(context, archivio) == UsoVault.usa;
 }

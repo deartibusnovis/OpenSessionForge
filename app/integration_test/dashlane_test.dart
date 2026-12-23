@@ -1,4 +1,4 @@
-// Password lette da Dashlane, con una finta dcli e dati sintetici: collegamento dalla connessione e dai
+// Password e chiavi SSH lette da Dashlane, con una finta dcli e dati sintetici: collegamento dalla connessione e dai
 // profili, uso, host da approvare, voce cambiata, Dashlane bloccato o assente, vault chiuso.
 // Esecuzione dalla cartella app/: flutter test integration_test/dashlane_test.dart -d linux (o windows).
 // Compila da sola la finta dcli (serve cargo).
@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/sessione.dart';
@@ -25,6 +26,13 @@ const principale = 'principale di prova';
 const rifiuto = 'FattoreRifiutato { indice: 0, metodo: "password" }';
 const idA = '11111111-1111-1111-1111-11111111111a';
 const idB = '11111111-1111-1111-1111-11111111111b';
+const idNota = '11111111-1111-1111-1111-11111111111c';
+
+/// Intestazione di una chiave cifrata o in chiaro, corpo sintetico: nessuna chiave vera.
+String chiaveFinta({required bool cifrata}) =>
+    'chiave di prova\r\n-----BEGIN OPENSSH PRIVATE KEY-----\r\n'
+    '${cifrata ? 'b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHI' : 'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQ'}\r\n'
+    'SEGRETOSINTETICO\r\n-----END OPENSSH PRIVATE KEY-----\r\n';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -39,12 +47,20 @@ void main() {
   const hostA = 'Azienda/Linux/Produzione/host-a';
   const hostB = 'Azienda/Linux/Produzione/host-b';
 
-  void finto({bool bloccato = false, bool accesso = true, int ritardo = 0}) =>
+  void finto({bool bloccato = false, bool accesso = true, int ritardo = 0, String? nota, String? notaDopoSync}) =>
       File('${cartellaDcli.path}${sep}finto.json').writeAsStringSync(
         jsonEncode({
           'accesso': accesso,
           'bloccato': bloccato,
           'ritardo_ms': ritardo,
+          'note': [
+            {'id': '{$idB}', 'title': 'Ricetta', 'content': 'SEGRETO-SINTETICO-NOTA'},
+            if (nota != null) {'id': '{$idNota}', 'title': 'Chiave lab', 'content': nota},
+          ],
+          if (notaDopoSync != null)
+            'note_dopo_sync': [
+              {'id': '{$idNota}', 'title': 'Chiave lab', 'content': notaDopoSync},
+            ],
           'voci': [
             {
               'id': '{$idA}',
@@ -74,9 +90,9 @@ void main() {
   Finder k(String chiave) => find.byKey(Key(chiave));
 
   /// dcli gira fuori dal thread dell'interfaccia: `pumpAndSettle` non lo aspetta.
-  Future<void> attendi(WidgetTester t, String chiave) async {
+  Future<void> attendi(WidgetTester t, String chiave, {bool assente = false}) async {
     final limite = DateTime.now().add(const Duration(seconds: 60));
-    while (k(chiave).evaluate().isEmpty) {
+    while (k(chiave).evaluate().isEmpty != assente) {
       if (DateTime.now().isAfter(limite)) fail('$chiave: non arrivato in 60 secondi');
       await t.pump(const Duration(milliseconds: 50));
     }
@@ -100,8 +116,16 @@ void main() {
   DatiConnessione dati(String percorso) =>
       Archivio.caricaLocale(percorso: archivio)!.connessione(percorso: percorso, archivio: archivio);
 
+  /// Il motivo per cui un accesso con `daSola` si è fermato.
+  ServeUtente? fermata;
+
   /// Avvia l'accesso; `esiti` sono le risposte simulate del server, nell'ordine.
-  Future<List<Credenziali>> avvia(WidgetTester t, DatiConnessione d, [List<Object?> esiti = const [null]]) async {
+  Future<List<Credenziali>> avvia(
+    WidgetTester t,
+    DatiConnessione d, [
+    List<Object?> esiti = const [null],
+    bool daSola = false,
+  ]) async {
     final tentativi = <Credenziali>[];
     await t.pumpWidget(
       MaterialApp(
@@ -109,16 +133,23 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (ctx) => ElevatedButton(
-              onPressed: () => accedi(
-                ctx,
-                d,
-                archivio: archivio,
-                altre: false,
-                prova: (c) async {
-                  tentativi.add(c);
-                  return esiti[tentativi.length - 1];
-                },
-              ),
+              onPressed: () async {
+                try {
+                  await accedi(
+                    ctx,
+                    d,
+                    archivio: archivio,
+                    altre: false,
+                    daSola: daSola,
+                    prova: (c) async {
+                      tentativi.add(c);
+                      return esiti[tentativi.length - 1];
+                    },
+                  );
+                } on ServeUtente catch (e) {
+                  fermata = e;
+                }
+              },
               child: const Text('avvia'),
             ),
           ),
@@ -131,7 +162,7 @@ void main() {
   }
 
   /// L'errore di una connessione vera verso una porta chiusa: la password si legge prima.
-  Future<String> connetti(DatiConnessione d, {String? host}) async {
+  Future<String> connetti(DatiConnessione d, {String? host, String? passphrase}) async {
     try {
       await Terminale.connetti(
         p: ParametriSsh(
@@ -140,7 +171,9 @@ void main() {
           improntaHost: 'SHA256:finta',
           utente: 'lab-user',
           interattiva: false,
-          vault: riferimento(d, archivio, passphrase: false),
+          passphrase: passphrase,
+          nota: d.metodo == 'dashlane' ? NotaDashlane(archivio: archivio, nota: d.chiave) : null,
+          vault: d.metodo == 'dashlane' ? null : riferimento(d, archivio, passphrase: false),
         ),
         colonne: 80,
         righe: 24,
@@ -299,6 +332,106 @@ void main() {
     final rif = RiferimentoVault(archivio: archivio, profilo: 'P', sessione: '');
     collegaDashlane(rif: rif, voce: idA, titolo: '', approvati: const []);
     expect(testoOrigine(rif), 'Password da Dashlane, voce «senza titolo»');
+  });
+
+  testWidgets('chiave SSH da una nota: scelta nel profilo, passphrase, vault chiuso', (t) async {
+    finto(notaDopoSync: chiaveFinta(cifrata: false));
+    chiamate.writeAsStringSync('');
+    final a = Archivio.caricaLocale(percorso: archivio)!;
+    await t.pumpWidget(
+      MaterialApp(
+        key: UniqueKey(),
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => gestisciProfili(ctx, a, archivio, cartellaXshell: '', onVai: (_) {}),
+              child: const Text('profili'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('profili'));
+    await t.pumpAndSettle();
+    await tocca(t, 'modifica-profilo:P');
+    await tocca(t, 'profilo:metodo');
+    await t.tap(find.text('Chiave da Dashlane').last);
+    await t.pumpAndSettle();
+
+    // La nota non c'e' ancora su questo PC: arriva con la sincronizzazione. Le altre non compaiono.
+    await tocca(t, 'profilo:scegli-nota');
+    await attendi(t, 'dashlane:nessuna-nota');
+    expect(k('dashlane:cerca'), findsNothing);
+    await tocca(t, 'dashlane:aggiorna');
+    await attendi(t, 'dashlane-voce:$idNota');
+    expect(find.text('Ricetta'), findsNothing);
+    expect(find.textContaining('SEGRETO'), findsNothing);
+    await tocca(t, 'dashlane-voce:$idNota');
+    expect(t.widget<Text>(k('profilo:nota')).data, 'Chiave lab');
+    await tocca(t, 'profilo:salva');
+    expect(find.textContaining('Chiave da Dashlane, nota «Chiave lab»'), findsOneWidget);
+    await tocca(t, 'chiudi-profili');
+
+    final d = dati(hostA);
+    expect((d.metodo, d.chiave, d.profiloManca), ('dashlane', '$idNota Chiave lab', ''));
+    // Mai proposta come file.
+    expect(chiaviNote(archivio: archivio, cartella: tmp.path), isEmpty);
+
+    // Senza passphrase non si chiede nulla.
+    expect((await avvia(t, d)).single.chiave, d.chiave);
+    expect(k('cred:connetti'), findsNothing);
+    chiamate.writeAsStringSync('');
+    expect(erroreDellaRete(await connetti(d)), isTrue);
+    expect(chiamate.readAsStringSync().trim(), 'read dl://$idNota/content');
+
+    // Cifrata: si chiede solo la passphrase, che si puo' ricordare.
+    finto(nota: chiaveFinta(cifrata: true));
+    final senza = await connetti(d);
+    expect(mancaPassphrase(senza), isTrue);
+    expect(erroreDellaRete(await connetti(d, passphrase: 'finta')), isTrue);
+    var c = await avvia(t, d, [senza, null]);
+    expect(k('cred:passphrase'), findsOneWidget);
+    expect((k('cred:utente').evaluate().length, k('cred:motivo').evaluate().length), (0, 0));
+    await t.enterText(find.descendant(of: k('cred:passphrase'), matching: find.byType(EditableText)), 'finta');
+    await tocca(t, 'cred:ricorda');
+    await tocca(t, 'cred:connetti');
+    await attendi(t, 'cred:passphrase', assente: true);
+    expect((c.last.metodo, c.last.passphrase, c.last.ricorda), ('dashlane', 'finta', true));
+    await t.runAsync(() async {
+      while (!vociVault(archivio: archivio).any((v) => v.passphrase)) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    });
+    c = await avvia(t, d);
+    expect((c.single.dalVault, c.single.passphrase), (true, ''));
+
+    // Nota svuotata o tolta: finestra completa con il motivo.
+    finto(nota: 'SEGRETO-SINTETICO senza chiave, PRIVATE KEY-----');
+    final vuota = await connetti(d);
+    expect(vuota, allOf(startsWith('Dashlane: '), contains('intera'), isNot(contains('SEGRETO'))));
+    await avvia(t, d, [vuota]);
+    expect(k('cred:motivo'), findsOneWidget);
+    expect(k('cred:dashlane-riprova'), findsOneWidget);
+    expect(t.widget<Text>(k('cred:nota')).data, 'Chiave lab');
+
+    // A vault chiuso a Dashlane non si chiede nulla.
+    finto(nota: chiaveFinta(cifrata: false));
+    chiudiVault();
+    chiamate.writeAsStringSync('');
+    expect(await connetti(d), contains('chiuso'));
+    await expectLater(noteConChiave(archivio: archivio), throwsA(anything));
+    expect(chiamate.readAsStringSync(), '');
+    // Aperta da un agente AI: si ferma e non mostra la richiesta di sblocco.
+    expect(await avvia(t, d, const [null], true), isEmpty);
+    expect(fermata?.motivo, 'il vault è chiuso');
+    expect(k('vault:principale'), findsNothing);
+    expect(await avvia(t, d), isEmpty);
+    expect(k('vault:principale'), findsOneWidget);
+    await sbloccaVault(archivio: archivio, principale: principale);
+
+    for (final f in tmp.listSync().whereType<File>()) {
+      expect(f.readAsStringSync(), isNot(contains('PRIVATE KEY')), reason: f.path);
+    }
   });
 }
 

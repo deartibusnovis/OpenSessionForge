@@ -1,3 +1,26 @@
+## 0.1.51 · 2026-12-23
+
+- Profili: nuovo metodo «Chiave da Dashlane». La chiave SSH sta in una nota sicura di Dashlane: OSF la legge quando ti connetti e la usa solo in memoria, senza scriverla su disco. Vale per SSH e SFTP.
+- Nel profilo scegli la nota da un elenco che mostra solo quelle con una chiave privata, e solo il titolo. Se l'hai appena creata, premi «Aggiorna». Nella nota va tutto il testo del file, comprese le righe BEGIN ed END.
+- Serve il vault di OSF aperto, come per le password da Dashlane. Se la chiave ha una passphrase, la chiede e può ricordarla nel vault.
+- Dopo il primo profilo con questo metodo le versioni precedenti non leggono più i profili.
+
+## 0.1.50 · 2026-12-23
+
+- Linguette sui bordi della finestra, come in Xshell: Sessioni a sinistra, Proprietà a destra. Prendono il posto dei pulsanti Albero e Proprietà in alto.
+- La puntina in cima al pannello lo fissa: resta aperto accanto alle sessioni, come prima. Senza puntina si apre sopra le sessioni, che non cambiano misura, e si richiude quando apri una sessione, con un clic fuori o con Esc.
+- I dettagli sotto l'elenco hanno la loro linguetta, Dettagli, in basso a sinistra. Il riquadro è alto quanto le informazioni che mostra e non si ridimensiona più in altezza. Si apre anche da solo, con Sessioni chiuso.
+- Nel menu Visualizza le voci Albero e Riepilogo ora si chiamano Sessioni e Dettagli. Ctrl+Maiusc+B apre e chiude Sessioni.
+- Dopo l'aggiornamento i pannelli che avevi aperti sono già fissati.
+
+## 0.1.49 · 2026-12-23
+
+- Agenti AI: un programma come Claude può aprire da sé le sessioni SSH salvate, senza chiederti conferma, ma solo dove lo permetti: Proprietà di una cartella o di una sessione › accesso AI › «Può aprirle». Nell'elenco vede solo i nomi e le cartelle; le password non le vede mai.
+- L'accesso lo fa OpenSessionForge. Se il vault è chiuso, manca la password, l'host è nuovo o il server chiede un codice, l'accesso si ferma e l'agente te lo riferisce: lo completi tu con «Riconnetti».
+- La scheda si apre in secondo piano e non ti porta via la tastiera. Un avviso dice quale sessione è stata aperta, e il registro la riporta. Al massimo 5 aperture al minuto.
+- In Strumenti › Agenti AI scegli come partono le schede aperte da un agente: sola lettura, scrittura con conferma di ogni comando, o scrittura con conferma dei soli comandi a rischio, che è il valore di serie.
+- Agenti AI: Claude Desktop compare con il suo nome nell'abbinamento, nelle conferme, tra i client abbinati e nel registro, al posto di «local-agent-mode-...». Vale anche per le voci già registrate e non serve abbinarlo di nuovo.
+
 ## 0.1.48 · 2026-12-23
 
 - Terminale SSH: Maiusc+Ins incolla e Ctrl+Ins copia la selezione. L'incolla è lo stesso di Ctrl+V: chiede conferma se il testo ha più righe e non parte se la sessione è bloccata.

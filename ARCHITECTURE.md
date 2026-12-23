@@ -12,10 +12,11 @@ Valutare Flutter per l'interfaccia e Rust per la logica condivisa. Prima di adot
 - Calcolare le differenze per ogni discendente prima di una modifica. Applicare in un'unica transazione dopo conferma e invalidare le configurazioni derivate. Le connessioni attive mantengono le impostazioni fino alla riconnessione.
 - Il profilo indica la sequenza dei fattori e i riferimenti alle credenziali. Separare i ruoli host, jump host e RD Gateway. Risolvere i segreti al momento dell'uso.
 - Con una chiave in un agente SSH il profilo conserva solo l'impronta; elenco e firma passano da `ssh/src/agente.rs`. `profili.json` è in versione 3 solo se un profilo usa l'agente.
+- Con una chiave in Dashlane il profilo conserva identificativo e titolo della nota. La chiave la legge `esterni/` e passa a `osf-ssh` come testo in memoria. `profili.json` è in versione 4 solo se un profilo usa questo metodo.
 
 ## Integrazioni da provare
 
-Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0.1.28. Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Trattare l'uso delle chiavi SSH come prova separata. Il vault locale deve funzionare anche senza Dashlane.
+Su Windows la [CLI Dashlane](https://cli.dashlane.com/install) è in uso dalla 0.1.28. Su Android e iOS provare [Autofill](https://support.dashlane.com/hc/en-us/articles/360017489860-Features-available-in-Dashlane) nei moduli dell'app. Verificare se serve selezione manuale per distinguere host diversi. Le chiavi SSH si leggono da note sicure dalla 0.1.51. Il vault locale deve funzionare anche senza Dashlane.
 
 ## Vault locale (R04)
 
@@ -29,7 +30,7 @@ Il modulo Rust `vault/` conserva i segreti in `vault.osf`, accanto all'archivio.
 
 ## Vault esterni (R04)
 
-Il modulo Rust `esterni/` legge le password da altri gestori dietro l'interfaccia `VaultEsterno` (stato, ricerca, password, sincronizzazione). Il primo è Dashlane, tramite la sua CLI. Regole e limiti sono in [esterni/README.md](esterni/README.md).
+Il modulo Rust `esterni/` legge password e chiavi SSH da altri gestori dietro l'interfaccia `VaultEsterno` (stato, ricerca, password, note con una chiave, chiave, sincronizzazione). Il primo è Dashlane, tramite la sua CLI. Regole e limiti sono in [esterni/README.md](esterni/README.md).
 
 - Il collegamento sta nel vault locale, quindi a vault chiuso o app bloccata non si chiede nulla al vault esterno. Se il vault si chiude mentre la CLI risponde, la password si scarta.
 - La password si legge a ogni connessione e resta in Rust. Nessuna cache.
@@ -68,12 +69,18 @@ Il crate `mcp/` (`osf-mcp`) espone le sessioni come server [MCP](https://modelco
 **Tappa 2, invio di comandi (0.1.41):**
 
 - Strumenti: `run_command` (una riga, poi l'attesa del prompt), `send_keys` (tasti con un nome, niente testo libero), `wait_for` (testo esatto o prompt).
-- Consenso solo per scheda e solo in memoria. Il consenso globale e quello dell'albero valgono per la lettura; dove l'albero dice «sola lettura» o «mai» la scheda non può permettere di scrivere.
+- Consenso per scheda e solo in memoria (dalla 0.1.49 le schede aperte da un agente partono con quello scelto dall'utente). Il consenso globale e quello dell'albero valgono per la lettura; dove l'albero dice «sola lettura» o «mai» la scheda non può permettere di scrivere.
 - Il percorso di un invio sta in `mcp/src/app.rs`: consenso, blocco e impedimenti; giudizio di `rischio.rs`; conferma dell'utente se serve; di nuovo i controlli; riga nel registro, senza la quale non parte nulla; scrittura. Un client che annulla o sparisce chiude la richiesta di conferma.
 - L'app scrive sul canale SSH senza passare dalla tastiera del terminale: niente diretta verso altre schede, e il testo dell'agente non si confonde con ciò che digita l'utente. Non scrive con una riga a metà, con i passi dopo il login in corso o quando il server chiede un segreto (`app/lib/mcp_invio.dart`).
 - La fine di un comando si riconosce dal ritorno del prompt, cifre a parte. In dubbio la risposta dice `still_running`.
 
-**Da decidere:** apertura e chiusura di sessioni, invio per cartella, elenco dei comandi a rischio modificabile.
+**Tappa 3, apertura di sessioni (0.1.49):**
+
+- Strumenti: `list_openable_sessions` (solo percorsi) e `open_session`. Vale solo per le sessioni SSH con «accesso AI» su «può aprirle», valore della stessa proprietà ereditabile; un'app precedente lo legge come «mai».
+- Nessuna conferma, per scelta dell'utente. In cambio: riga nel registro prima di aprire, 5 aperture al minuto, scheda in secondo piano senza prendere la tastiera, nessuna finestra di domanda. Dove servirebbe l'utente l'accesso si ferma con `ServeUtente`.
+- Le schede aperte da un agente partono con il permesso di scrittura scelto in Agenti AI, salvato in `agenti.json`. Il valore di serie conferma i soli comandi a rischio.
+
+**Da decidere:** chiusura di sessioni, invio per cartella, elenco dei comandi a rischio modificabile.
 
 ## Passaggio delle sessioni a mobile (R18)
 

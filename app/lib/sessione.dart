@@ -12,6 +12,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/profili.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
+import 'package:osf_app/src/rust/api/vault.dart' show EsitoVault, cercaNelVault;
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
 
@@ -36,7 +37,7 @@ class Credenziali {
   final String metodo;
   final String password;
 
-  /// Percorso del file, o con il metodo «agente» l'impronta della chiave.
+  /// Percorso del file, con il metodo «agente» l'impronta della chiave, con «dashlane» la nota.
   final String chiave;
   final String passphrase;
 
@@ -48,38 +49,59 @@ class Credenziali {
 
   /// Il segreto e' nel vault: qui mancano password e passphrase, le legge Rust alla connessione.
   final bool dalVault;
+
+  /// Si entra con una chiave che puo' essere cifrata: il segreto e' la passphrase.
+  bool get conPassphrase => metodo == 'chiave' || metodo == 'dashlane';
 }
 
 /// Accesso a una sessione dell'albero. Se serve un segreto si cerca prima nel vault. Se il profilo basta (chiave senza passphrase, agente o
-/// richiesta interattiva) si connette senza finestra; se manca solo il segreto chiede quello; altrimenti, e
+/// richiesta interattiva) si connette senza finestra. Una chiave in Dashlane si legge subito, a vault aperto, e
+/// la passphrase si chiede solo se risulta cifrata; se manca solo il segreto chiede quello; altrimenti, e
 /// dopo un accesso rifiutato, mostra la finestra completa. Con `altre` la mostra subito.
 /// `prova` tenta la connessione e restituisce `null` se riesce, altrimenti l'errore.
-/// Restituisce falso se l'utente annulla.
+/// Restituisce falso se l'utente annulla. Con `daSola` non chiede nulla: lancia [ServeUtente].
 Future<bool> accedi(
   BuildContext context,
   DatiConnessione d, {
   required String? archivio,
   required bool altre,
   required Future<Object?> Function(Credenziali) prova,
+  bool daSola = false,
 }) async {
   final ssh = d.suSsh;
   final completo = !altre && d.profilo.isNotEmpty && d.profiloManca.isEmpty;
   final aChiave = ssh && d.metodo == 'chiave';
   final conAgente = ssh && d.metodo == 'agente';
+  final conNota = ssh && d.metodo == 'dashlane';
   final chiaveValida = aChiave && avvisoChiave(percorso: d.chiave) == null;
   final cifrata = chiaveValida && chiaveCifrata(percorso: d.chiave);
   Credenziali? c;
   if (completo && ssh && (d.metodo == 'interattiva' || conAgente || (chiaveValida && !cifrata))) {
     c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave);
-  } else if (!altre && !conAgente && _bastaIlSegreto(d) && (!aChiave || cifrata)) {
+  } else if (completo && conNota) {
     try {
-      switch (await segretoDalVault(context, d, archivio: archivio, passphrase: aChiave)) {
+      if (!await apriVault(context, archivio, daSola: daSola)) return false;
+      final rif = riferimento(d, archivio, passphrase: true);
+      final salvata = cercaNelVault(rif: rif, passphrase: true, destinazione: hostDi(d)) == EsitoVault.pronto;
+      c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave, dalVault: salvata);
+    } on ServeUtente {
+      rethrow;
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testoErrore(e))));
+      }
+    }
+  } else if (!altre && !conAgente && !conNota && _bastaIlSegreto(d) && (!aChiave || cifrata)) {
+    try {
+      switch (await segretoDalVault(context, d, archivio: archivio, passphrase: aChiave, daSola: daSola)) {
         case UsoVault.usa:
           c = Credenziali(utente: d.utente, metodo: d.metodo, chiave: d.chiave, dalVault: true);
         case UsoVault.annulla:
           return false;
         case UsoVault.digita:
       }
+    } on ServeUtente {
+      rethrow;
     } catch (e) {
       // Un vault illeggibile non impedisce di connettersi digitando.
       if (context.mounted) {
@@ -87,11 +109,14 @@ Future<bool> accedi(
       }
     }
   }
-  var soloSegreto = completo && (!aChiave || chiaveValida);
+  // La prima volta la chiave di Dashlane si prova senza sapere se e' cifrata.
+  var primaNota = conNota && c != null;
+  var soloSegreto = completo && !conNota && (!aChiave || chiaveValida);
   Credenziali? precedenti;
   String? motivo;
   while (true) {
     if (!context.mounted) return false;
+    if (c == null && daSola) throw ServeUtente(motivo ?? 'le credenziali di questa sessione non sono salvate');
     c ??= await chiediCredenziali(
       context,
       d,
@@ -101,6 +126,9 @@ Future<bool> accedi(
       motivo: motivo,
     );
     if (c == null) return false;
+    if (ssh && c.metodo == 'dashlane') {
+      if (!context.mounted || !await apriVault(context, archivio, daSola: daSola) || !context.mounted) return false;
+    }
     final errore = await prova(c);
     if (!context.mounted) return true;
     if (errore == null) {
@@ -110,9 +138,10 @@ Future<bool> accedi(
     }
     // Rete, impronta o altro: cambiare credenziali non serve, resta il messaggio nella scheda.
     if (!accessoRifiutato(errore) && !erroreDashlane(errore)) return true;
-    motivo = testoErrore(errore, host: d.host);
+    soloSegreto = primaNota && mancaPassphrase(errore);
+    primaNota = false;
+    motivo = soloSegreto ? null : testoErrore(errore, host: d.host);
     precedenti = c;
-    soloSegreto = false;
     c = null;
   }
 }
@@ -150,7 +179,7 @@ Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Creden
       compilaProfilo(archivio: archivio, nome: d.profilo, utente: c.utente, metodo: c.metodo, chiave: c.chiave);
       profiliCambiati.value++;
     }
-    final passphrase = d.suSsh && c.metodo == 'chiave';
+    final passphrase = d.suSsh && c.conPassphrase;
     final segreto = passphrase ? c.passphrase : c.password;
     if (c.ricorda && segreto.isNotEmpty) {
       return await salvaSegreto(
@@ -169,7 +198,8 @@ Future<String?> _dopoConnessione(BuildContext context, DatiConnessione d, Creden
 }
 
 /// Restituisce l'impronta attesa: quella gia' confermata, oppure la ricevuta dal server dopo conferma.
-/// `null` se l'utente rifiuta o la sonda fallisce (l'errore va in `errore`).
+/// `null` se l'utente rifiuta o la sonda fallisce (l'errore va in `errore`). Con `daSola` un host nuovo
+/// non si conferma: lancia [ServeUtente].
 Future<String?> improntaConfermata(
   BuildContext context, {
   required String tipo,
@@ -178,6 +208,7 @@ Future<String?> improntaConfermata(
   required String? archivio,
   required Future<String> Function() sonda,
   void Function(String)? errore,
+  bool daSola = false,
 }) async {
   final nota = improntaNota(archivio: archivio, tipo: tipo, host: host, porta: porta);
   if (nota != null) return nota;
@@ -188,6 +219,7 @@ Future<String?> improntaConfermata(
     errore?.call(testoErrore(e, host: host));
     return null;
   }
+  if (daSola) throw const ServeUtente('è la prima connessione a questo host e va confermata la sua impronta');
   if (!context.mounted) return null;
   final ok = await showDialog<bool>(
     context: context,
@@ -235,7 +267,7 @@ Future<String?> improntaConfermata(
   return ricevuta;
 }
 
-/// Chiede le credenziali; `metodo` e' "password", "chiave", "interattiva" o "agente".
+/// Chiede le credenziali; `metodo` e' "password", "chiave", "interattiva", "agente" o "dashlane".
 /// Con `soloSegreto` mostra solo password o passphrase (il resto lo dice il profilo).
 /// `precedenti` e `motivo`: valori e spiegazione del tentativo appena rifiutato.
 Future<Credenziali?> chiediCredenziali(
@@ -250,7 +282,7 @@ Future<Credenziali?> chiediCredenziali(
   var ridotta = soloSegreto;
   var salvaNelProfilo = precedenti?.salvaNelProfilo ?? false;
   // Voce di Dashlane appena usata senza riuscirci.
-  final dashlane = (precedenti?.dalVault ?? false) && precedenti?.metodo != 'chiave'
+  final dashlane = precedenti != null && precedenti.dalVault && !(d.suSsh && precedenti.conPassphrase)
       ? voceCollegata(riferimento(d, archivio, passphrase: false))
       : null;
   // Se il server ha appena rifiutato il segreto del vault, quello nuovo lo sostituisce. Un
@@ -260,14 +292,17 @@ Future<Credenziali?> chiediCredenziali(
   final password = TextEditingController();
   var metodo = precedenti?.metodo ?? d.metodo;
   final chiaveNota = precedenti?.chiave ?? d.chiave;
-  final chiave = TextEditingController(text: metodo == 'agente' ? '' : chiaveNota);
+  final chiave = TextEditingController(text: metodo == 'agente' || metodo == 'dashlane' ? '' : chiaveNota);
   var agente = metodo == 'agente' ? chiaveNota : '';
+  var nota = metodo == 'dashlane' ? chiaveNota : '';
   final passphrase = TextEditingController();
   bool conChiave() => metodo == 'chiave' && d.suSsh;
   bool conAgente() => metodo == 'agente' && d.suSsh;
+  bool conNota() => metodo == 'dashlane' && d.suSsh;
+  bool conPassphrase() => conChiave() || conNota();
 
   /// C'è una password o una passphrase da scrivere.
-  bool conSegreto() => !d.suSsh || metodo == 'password' || metodo == 'chiave';
+  bool conSegreto() => !d.suSsh || metodo == 'password' || conPassphrase();
   // Il segreto si ritrova solo se la prossima volta utente, metodo e chiave saranno questi.
   // Un utente scritto nella sessione vince anche su quello appena salvato nel profilo.
   bool altroUtente() => d.utenteProprio && utente.text.trim() != d.utente;
@@ -276,7 +311,8 @@ Future<Credenziali?> chiediCredenziali(
       (_bastaIlSegreto(d) &&
           utente.text.trim() == d.utente &&
           (!d.suSsh || metodo == d.metodo) &&
-          (!conChiave() || chiave.text.trim() == d.chiave));
+          (!conChiave() || chiave.text.trim() == d.chiave) &&
+          (!conNota() || nota == d.chiave));
   // Un problema gia' visibile (chiave del profilo spostata o non valida) si dice subito.
   String? errore;
   String? avviso = conChiave() && chiave.text.isNotEmpty ? avvisoChiave(percorso: chiave.text) : null;
@@ -296,6 +332,10 @@ Future<Credenziali?> chiediCredenziali(
       aggiorna(() => avviso = 'Scegli una chiave dell\'agente.');
       return;
     }
+    if (conNota() && nota.isEmpty) {
+      aggiorna(() => avviso = 'Scegli la nota con la chiave.');
+      return;
+    }
     // Come nel profilo: il primo Connetti mostra l'avviso sulla chiave, il secondo prova comunque.
     if (conChiave() && avviso == null) {
       final a = chiave.text.trim().isEmpty
@@ -313,7 +353,11 @@ Future<Credenziali?> chiediCredenziali(
         metodo: metodo,
         password: password.text,
         // Anche in RDP, che non la usa: salvando il profilo la sua chiave deve restare.
-        chiave: metodo == 'agente' ? agente : chiave.text.trim(),
+        chiave: switch (metodo) {
+          'agente' => agente,
+          'dashlane' => nota,
+          _ => chiave.text.trim(),
+        },
         passphrase: passphrase.text,
         salvaNelProfilo: salvaNelProfilo,
         ricorda: ricorda && conSegreto() && ricordabile(),
@@ -373,6 +417,16 @@ Future<Credenziali?> chiediCredenziali(
                   alignment: Alignment.centerLeft,
                   child: RiprovaDashlane(voce: dashlane, archivio: archivio, riprova: () => conDashlane(ctx)),
                 ),
+              if (!ridotta && precedenti != null && precedenti.metodo == 'dashlane' && d.suSsh)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: RiprovaDashlane(
+                    voce: titoloNota(precedenti.chiave),
+                    nota: true,
+                    archivio: archivio,
+                    riprova: () => Navigator.pop(ctx, precedenti),
+                  ),
+                ),
               if (errore case final e?)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -404,6 +458,7 @@ Future<Credenziali?> chiediCredenziali(
                     DropdownMenuItem(value: 'password', child: Text('Password')),
                     DropdownMenuItem(value: 'chiave', child: Text('Chiave privata')),
                     DropdownMenuItem(value: 'agente', child: Text('Agente SSH')),
+                    DropdownMenuItem(value: 'dashlane', child: Text('Chiave da Dashlane')),
                     DropdownMenuItem(value: 'interattiva', child: Text('Richiesta interattiva (MFA)')),
                   ],
                   onChanged: (v) => aggiorna(() {
@@ -421,6 +476,17 @@ Future<Credenziali?> chiediCredenziali(
                     avviso = null;
                   }),
                 ),
+              if (conNota() && !ridotta)
+                CampoNota(
+                  prefisso: 'cred',
+                  nota: nota,
+                  archivio: archivio,
+                  avviso: avviso,
+                  onScelta: (v) => aggiorna(() {
+                    nota = v;
+                    avviso = null;
+                  }),
+                ),
               if (metodo == 'password' || !d.suSsh)
                 CampoTesto(
                   key: const Key('cred:password'),
@@ -430,16 +496,16 @@ Future<Credenziali?> chiediCredenziali(
                   autofocus: d.utente.isNotEmpty,
                   decoration: const InputDecoration(labelText: 'Password'),
                 ),
-              if (conChiave()) ...[
-                if (!ridotta)
-                  CampoChiave(
-                    prefisso: 'cred',
-                    controller: chiave,
-                    note: note,
-                    avviso: avviso,
-                    onCambiato: () => aggiorna(() => avviso = null),
-                    onSubmitted: (_) => conferma(ctx, aggiorna),
-                  ),
+              if (conChiave() && !ridotta)
+                CampoChiave(
+                  prefisso: 'cred',
+                  controller: chiave,
+                  note: note,
+                  avviso: avviso,
+                  onCambiato: () => aggiorna(() => avviso = null),
+                  onSubmitted: (_) => conferma(ctx, aggiorna),
+                ),
+              if (conPassphrase())
                 CampoTesto(
                   key: const Key('cred:passphrase'),
                   controller: passphrase,
@@ -448,7 +514,6 @@ Future<Credenziali?> chiediCredenziali(
                   segreto: true,
                   decoration: const InputDecoration(labelText: 'Passphrase'),
                 ),
-              ],
               if (!ridotta && d.profilo.isNotEmpty)
                 CheckboxListTile(
                   key: const Key('cred:salva-profilo'),
@@ -473,7 +538,7 @@ Future<Credenziali?> chiediCredenziali(
                     dense: true,
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: Text('Ricorda ${conChiave() ? 'la passphrase' : 'la password'} nel vault'),
+                    title: Text('Ricorda ${conPassphrase() ? 'la passphrase' : 'la password'} nel vault'),
                     subtitle: Text(
                       ricordabile() && dashlane != null
                           ? 'Sostituisce il collegamento a Dashlane, voce «$dashlane».'
@@ -517,7 +582,7 @@ Future<Credenziali?> chiediCredenziali(
           FilledButton(
             key: const Key('cred:connetti'),
             onPressed: () => conferma(ctx, aggiorna),
-            child: Text(avviso == null || conAgente() ? 'Connetti' : 'Connetti comunque'),
+            child: Text(avviso == null || conAgente() || conNota() ? 'Connetti' : 'Connetti comunque'),
           ),
         ],
       ),

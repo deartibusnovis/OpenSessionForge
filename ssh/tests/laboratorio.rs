@@ -456,6 +456,28 @@ async fn r03_metodi_e_interruzioni() {
         Err(ErroreSsh::Chiave(_))
     ));
 
+    // La stessa chiave gia' in memoria, come arriva da Dashlane.
+    let testo = std::fs::read_to_string(lab.dir.join("utente")).unwrap();
+    let Fattore::Chiave { passphrase, .. } = chiave() else {
+        unreachable!()
+    };
+    let in_memoria = |passphrase| {
+        profilo(vec![Fattore::ChiaveInMemoria {
+            privata: Segreto::new(testo.as_str()),
+            passphrase,
+        }])
+    };
+    assert_eq!(
+        whoami(&lab, porta, &in_memoria(passphrase), &mut nessuna_risposta())
+            .await
+            .unwrap(),
+        (UTENTE.into(), vec!["publickey"])
+    );
+    assert!(matches!(
+        whoami(&lab, porta, &in_memoria(None), &mut nessuna_risposta()).await,
+        Err(ErroreSsh::Chiave(_))
+    ));
+
     // 4. Certificato OpenSSH firmato dalla CA di laboratorio (nessuna authorized_keys)
     let ca = format!("TrustedUserCAKeys={}", lab.dir.join("ca.pub").display());
     let (_s, porta) = lab.sshd(

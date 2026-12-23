@@ -20,6 +20,7 @@ import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/esterni.dart' show NotaDashlane;
 import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/passi.dart';
 import 'package:osf_app/src/rust/api/terminale.dart';
@@ -78,6 +79,9 @@ class ComandiTerminale extends ComandiRegistrazione {
   /// Come va la connessione, per l'elenco che vede l'agente.
   String Function()? stato;
 
+  /// Porta la tastiera nel terminale.
+  VoidCallback? tastiera;
+
   /// Vero mentre i passi sono in esecuzione.
   final passi = ValueNotifier(false);
 }
@@ -93,6 +97,7 @@ class PaginaTerminale extends StatefulWidget {
     this.altre = false,
     this.senzaPassi = false,
     this.copiaDi,
+    this.daSola = false,
     this.connessa,
     this.onTerminata,
     this.comandi,
@@ -116,6 +121,9 @@ class PaginaTerminale extends StatefulWidget {
 
   /// Scheda duplicata: la prima volta si apre una shell sulla sua connessione, senza nuovo accesso.
   final ComandiTerminale? copiaDi;
+
+  /// Aperta da un agente AI (R17): la prima volta si collega senza chiedere nulla all'utente, o si ferma.
+  final bool daSola;
 
   /// Vero mentre la sessione è collegata: lo legge chi chiude più schede insieme.
   final ValueNotifier<bool>? connessa;
@@ -409,13 +417,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       ..rieseguiPassi = _rieseguiPassi
       ..condivisibile = _condivisibile
       ..stato = (() => _stato)
+      ..tastiera = (() => _vista.currentState?.requestKeyboard())
       ..leggi = _aspettaAi
       ..scrivi = _scriviAi
       ..scrivibile = _scrivibileAi
       ..riconnetti = _avviaDaAlbero
       ..fermaRegistrazione = _fermaRegistrazione;
     if (widget.dati != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _avviaDaAlbero(altre: widget.altre, copiaDi: widget.copiaDi));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _avviaDaAlbero(altre: widget.altre, copiaDi: widget.copiaDi, daSola: widget.daSola),
+      );
     }
   }
 
@@ -463,13 +474,15 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   /// Un tentativo già in corso, con le sue finestre aperte.
   bool _avvio = false;
 
-  Future<void> _avviaDaAlbero({bool altre = false, ComandiTerminale? copiaDi}) async {
+  Future<void> _avviaDaAlbero({bool altre = false, ComandiTerminale? copiaDi, bool daSola = false}) async {
     final avvio = widget.comandi?.inAvvio;
     if (_avvio) return;
     _avvio = true;
     avvio?.value = true;
     try {
-      await _collega(altre: altre, copiaDi: copiaDi);
+      await _collega(altre: altre, copiaDi: copiaDi, daSola: daSola);
+    } on ServeUtente catch (e) {
+      if (mounted) setState(() => _stato = '$e');
     } finally {
       _avvio = false;
       avvio?.value = false;
@@ -477,7 +490,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   }
 
   /// Sessione dall'albero: impronta (nota o confermata), credenziali, connessione.
-  Future<void> _collega({bool altre = false, ComandiTerminale? copiaDi}) async {
+  Future<void> _collega({bool altre = false, ComandiTerminale? copiaDi, bool daSola = false}) async {
     final d = widget.rileggi?.call() ?? widget.dati!;
     if (copiaDi != null && (await _apriCopia(d, copiaDi) || !mounted)) return;
     setState(() => _stato = 'Verifica host...');
@@ -489,6 +502,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       archivio: widget.archivio,
       sonda: () => sondaImprontaSsh(host: d.host, porta: d.porta),
       errore: (e) => setState(() => _stato = 'Errore: $e'),
+      daSola: daSola,
     );
     if (impronta == null || !mounted) {
       if (_stato == 'Verifica host...') setState(() => _stato = 'Annullato');
@@ -498,7 +512,9 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     try {
       passi = d.protocollo != 'SSH' || widget.senzaPassi
           ? null
-          : await preparaPassi(context, d, archivio: widget.archivio, alLogin: true);
+          : await preparaPassi(context, d, archivio: widget.archivio, alLogin: true, daSola: daSola);
+    } on ServeUtente {
+      rethrow;
     } catch (e) {
       if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e)}');
       return;
@@ -514,6 +530,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       d,
       archivio: widget.archivio,
       altre: altre,
+      daSola: daSola,
       prova: (c) async {
         _host.text = d.host;
         _porta.text = '${d.porta}';
@@ -521,11 +538,13 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         _utente.text = c.utente;
         _password.text = c.metodo == 'password' ? c.password : '';
         _chiave.text = c.metodo == 'chiave' ? c.chiave : '';
-        _passphrase.text = c.metodo == 'chiave' ? c.passphrase : '';
+        _passphrase.text = c.conPassphrase ? c.passphrase : '';
         final errore = await _connetti(
-          vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.metodo == 'chiave') : null,
+          vault: c.dalVault ? riferimento(d, widget.archivio, passphrase: c.conPassphrase) : null,
           passi: passi?.connessione(c),
           agente: c.metodo == 'agente' ? c.chiave : null,
+          daSola: daSola,
+          nota: c.metodo == 'dashlane' ? NotaDashlane(archivio: widget.archivio, nota: c.chiave) : null,
         );
         connessa = errore == null;
         if (connessa) _collegata = d;
@@ -579,13 +598,16 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   /// `null` se la connessione riesce, altrimenti l'errore (già mostrato nel titolo).
   /// Con `vault` il segreto lo legge Rust; con `copiaDi` si usa quella connessione, senza accesso.
-  /// `agente` è l'impronta della chiave da chiedere all'agente SSH.
+  /// `agente` è l'impronta della chiave da chiedere all'agente SSH, `nota` la nota di Dashlane con la chiave.
   Future<Object?> _connetti({
     RiferimentoVault? vault,
     PassiConnessione? passi,
     Terminale? copiaDi,
     String? agente,
+    bool daSola = false,
+    NotaDashlane? nota,
   }) async {
+    var domanda = false;
     setState(() {
       _passi = null;
       _connessione = true;
@@ -609,6 +631,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                 chiave: _chiave.text.trim(),
                 passphrase: _passphrase.text,
                 agente: agente,
+                nota: nota,
                 // Sempre in coda: usata solo se il server la chiede (MFA dopo chiave o password,
                 // oppure server solo interattivi).
                 interattiva: true,
@@ -618,7 +641,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
               colonne: terminal.viewWidth,
               righe: terminal.viewHeight,
               segreti: _segreti,
-              rispondi: (istruzioni, domande) => rispondiDomande(context, istruzioni, domande),
+              rispondi: (istruzioni, domande) {
+                if (!daSola) return rispondiDomande(context, istruzioni, domande);
+                domanda = true;
+                return null;
+              },
             );
       // Scheda chiusa mentre si collegava.
       if (!mounted) {
@@ -688,6 +715,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
       if (mounted && TestataRiquadro.puoPrendereTastiera(context)) _vista.currentState?.requestKeyboard();
       return null;
     } catch (e) {
+      if (domanda) throw const ServeUtente('il server chiede una risposta, per esempio un codice');
       if (mounted) setState(() => _stato = 'Errore: ${testoErrore(e, host: _host.text.trim())}');
       return e;
     } finally {
@@ -820,7 +848,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                         terminal,
                         key: _vista,
                         focusNode: _focus,
-                        autofocus: true,
+                        // Dentro una scheda nuova prenderebbe la tastiera anche se non si vede.
+                        autofocus: !widget.daSola,
                         textStyle: stileTerminale(caratteri.value.terminale, dimensione: _carattere),
                         theme: temaTerminale,
                         padding: const EdgeInsets.all(6),

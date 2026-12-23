@@ -3,6 +3,8 @@
 //! - Mai gli appunti, che per `dcli password` sono l'uscita predefinita.
 //! - La password si legge con `dcli read`, che stampa solo quel campo. La ricerca passa dal JSON,
 //!   che contiene anche password, note e codici OTP: si tengono solo i campi di [`Voce`].
+//! - Le chiavi SSH stanno in note sicure. L'elenco si filtra sul contenuto dentro `dcli`: escono solo le note
+//!   con una chiave, e di quelle si tengono identificativo e titolo.
 //! - `dcli` senza input non chiede nulla ed esce con errore: il motivo lo dice poi `dcli status`.
 
 use std::env;
@@ -15,6 +17,7 @@ use osf_vault::Segreto;
 use serde::Deserialize;
 use serde::de::IgnoredAny;
 
+use crate::chiave;
 use crate::processo::{Esito, esegui};
 use crate::{ErroreEsterno, Stato, VaultEsterno, Voce};
 
@@ -108,6 +111,13 @@ struct Credenziale {
     url: Option<Testo>,
 }
 
+/// Di una nota il contenuto si salta senza copiarlo.
+#[derive(Deserialize)]
+struct Nota {
+    id: String,
+    title: Option<Testo>,
+}
+
 fn testo(t: Option<Testo>) -> String {
     match t {
         Some(Testo::Si(s)) => s,
@@ -199,6 +209,43 @@ impl VaultEsterno for Dashlane {
             Ok(p) if !p.is_empty() && !p.contains(char::is_control) => Ok(Segreto::new(p)),
             _ => Err(ErroreEsterno::RispostaNonValida),
         }
+    }
+
+    fn note_con_chiave(&self) -> Result<Vec<Voce>, ErroreEsterno> {
+        let filtri = chiave::SEGNI.map(|s| format!("content={s}"));
+        let mut argomenti = vec!["note", "--output", "json", "--"];
+        argomenti.extend(filtri.iter().map(String::as_str));
+        let esito = self.dcli(&argomenti, self.limite)?;
+        if !esito.riuscito {
+            return Err(self.motivo(ErroreEsterno::Fallito));
+        }
+        let trovate: Vec<Nota> = serde_json::from_slice(&esito.uscita).map_err(|_| ErroreEsterno::RispostaNonValida)?;
+        let mut note: Vec<Voce> = trovate
+            .into_iter()
+            .map(|n| Voce {
+                id: n.id.trim_matches(['{', '}']).to_owned(),
+                titolo: testo(n.title).trim().to_owned(),
+                utente: String::new(),
+                url: String::new(),
+            })
+            .filter(|v| uuid(&v.id))
+            .collect();
+        note.sort_by_cached_key(|v| v.titolo.to_lowercase());
+        Ok(note)
+    }
+
+    fn chiave(&self, nota: &str) -> Result<Segreto, ErroreEsterno> {
+        if !uuid(nota) {
+            return Err(ErroreEsterno::NotaAssente);
+        }
+        let esito = self.dcli(&["read", &format!("dl://{nota}/content")], self.limite)?;
+        if !esito.riuscito {
+            return Err(self.motivo(ErroreEsterno::NotaAssente));
+        }
+        std::str::from_utf8(&esito.uscita)
+            .ok()
+            .and_then(chiave::estrai)
+            .ok_or(ErroreEsterno::SenzaChiave)
     }
 
     fn sincronizza(&self) -> Result<(), ErroreEsterno> {

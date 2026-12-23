@@ -1,5 +1,6 @@
 //! Finge `dcli` nelle prove, con la stessa uscita della 6.2652. Legge `finto.json` accanto a se':
-//! `accesso`, `bloccato`, `ritardo_ms`, `voci` e, a scelta, `dopo_sync` (le voci dopo `sync`).
+//! `accesso`, `bloccato`, `ritardo_ms`, `voci`, `note` e, a scelta, `dopo_sync` (le voci dopo `sync`) e
+//! `note_dopo_sync`.
 //! Senza `finto.json` risponde solo a `--version`, che prende da `versione`.
 //! Annota gli argomenti in `chiamate.txt`. Solo dati sintetici.
 
@@ -49,13 +50,17 @@ fn main() {
     if !accesso || bloccato {
         fallisci("User force closed the prompt with 0 null");
     }
-    let voci = stato["voci"].as_array().cloned().unwrap_or_default();
+    let elenco = |nome: &str| stato[nome].as_array().cloned().unwrap_or_default();
+    let (voci, note) = (elenco("voci"), elenco("note"));
     match comando[..] {
         ["sync"] => {
             if !stato["dopo_sync"].is_null() {
                 stato["voci"] = stato["dopo_sync"].take();
-                fs::write(&file, stato.to_string()).unwrap();
             }
+            if !stato["note_dopo_sync"].is_null() {
+                stato["note"] = stato["note_dopo_sync"].take();
+            }
+            fs::write(&file, stato.to_string()).unwrap();
             println!("\x1b[32m✔ \x1b[0mSuccessfully synced");
         }
         ["password", "--output", "json", "--", filtro] => {
@@ -71,13 +76,22 @@ fn main() {
                 .collect();
             println!("{}", json!(trovate));
         }
+        // Una nota basta che risponda a un filtro.
+        ["note", "--output", "json", "--", ref filtri @ ..] => {
+            let risponde = |n: &Value| {
+                filtri.iter().any(|f| {
+                    let (campo, testo) = f.split_once('=').unwrap();
+                    n[campo]
+                        .as_str()
+                        .is_some_and(|t| t.to_lowercase().contains(&testo.to_lowercase()))
+                })
+            };
+            println!("{}", json!(note.iter().filter(|n| risponde(n)).collect::<Vec<_>>()));
+        }
         ["read", percorso] => {
-            let id = percorso
-                .strip_prefix("dl://")
-                .and_then(|p| p.strip_suffix("/password"))
-                .unwrap();
-            match voci.iter().find(|v| v["id"] == format!("{{{id}}}")) {
-                Some(v) if v["password"].is_string() => println!("{}", v["password"].as_str().unwrap()),
+            let (id, campo) = percorso.strip_prefix("dl://").unwrap().split_once('/').unwrap();
+            match voci.iter().chain(&note).find(|v| v["id"] == format!("{{{id}}}")) {
+                Some(v) if v[campo].is_string() => println!("{}", v[campo].as_str().unwrap()),
                 Some(_) => fallisci("No matching field found"),
                 None => fallisci("No matching item found"),
             }

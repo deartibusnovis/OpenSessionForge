@@ -32,7 +32,7 @@ List<RigaRiepilogo> righeRiepilogo(Archivio archivio, List<VoceAlbero> voci, Voc
     final origine = d.metodo == 'password' || !d.suSsh
         ? testoOrigine(riferimento(d, percorsoArchivio, passphrase: false))
         : null;
-    final accesso = origine ?? metodiProfilo[d.metodo] ?? d.metodo;
+    final accesso = origine ?? descriviMetodo(d.metodo, d.chiave);
     return [
       riga('Nome', d.nome),
       riga('Host', d.host),
@@ -315,6 +315,6 @@ class _RiepilogoState extends State<Riepilogo> {
         child: Text('Seleziona una cartella o una sessione', style: TextStyle(color: Osf.tenue, fontSize: 12)),
       );
     }
-    return ListView(children: [for (final r in widget.righe) _riga(r)]);
+    return ListView(shrinkWrap: true, children: [for (final r in widget.righe) _riga(r)]);
   }
 }

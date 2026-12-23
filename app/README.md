@@ -131,7 +131,7 @@ in `ssh/src/sftp.rs`, la scheda in `app/lib/sftp.dart`.
 ## Profili di autenticazione
 
 Il pulsante con il badge nella barra in alto apre i profili: nome, utente (per RDP anche
-`DOMINIO\utente`), metodo (password, chiave, agente SSH, interattiva) e file della chiave privata. Nessun segreto:
+`DOMINIO\utente`), metodo (password, chiave, agente SSH, chiave da Dashlane, interattiva) e file della chiave privata. Nessun segreto:
 password e passphrase stanno nel vault o si chiedono alla connessione. Un profilo si assegna con la proprietà «profilo» di
 una cartella o sessione e si eredita lungo l'albero (R02); modificandola, i profili esistenti compaiono
 come suggerimenti. Alla connessione il dialogo arriva con utente, metodo e chiave del profilo. L'import
@@ -217,6 +217,25 @@ password a ogni connessione. Serve `dcli`, la CLI di Dashlane: installazione, re
   ne rimanda la chiusura; a vault chiuso l'origine non si può sapere.
 - `dashlane.txt`, accanto all'archivio, contiene il percorso di `dcli` scelto a mano.
 - Con un collegamento il vault è in versione 2, che la 0.1.27 non apre. Senza collegamenti torna alla 1.
+
+### Chiave SSH da Dashlane (0.1.51)
+
+Con il metodo «Chiave da Dashlane» la chiave privata sta in una nota sicura. OSF la legge a ogni connessione, SSH o SFTP, e
+la usa solo in memoria: non la scrive su disco e non la passa all'interfaccia. In RDP non si usa.
+
+- Preparazione: in Dashlane creare una nota sicura con tutto il testo del file della chiave, comprese le righe BEGIN ed END.
+  Nel profilo scegliere il metodo e poi la nota; «Aggiorna» scarica quelle appena create.
+- L'elenco mostra solo le note che contengono una chiave privata, e solo il titolo. `profili.json` ricorda identificativo e
+  titolo della nota, in chiaro come il percorso di un file.
+- Il vault di OSF deve essere aperto, come per le password da Dashlane. Se si chiude mentre Dashlane risponde, la connessione
+  si ferma.
+- Se la chiave ha una passphrase l'app la chiede, e «Ricorda la passphrase nel vault» la salva per il profilo.
+- Dashlane bloccato, nota tolta o chiave rifiutata: si apre la finestra di accesso con il motivo e «Aggiorna da Dashlane e
+  riprova». Non si ripiega su un altro metodo.
+- Finché il file della chiave resta sul PC, Dashlane ne contiene solo una copia in più. Prima di togliere il file controllare
+  chi altro lo usa: altri profili, Ansible, git.
+- Al primo profilo di questo tipo `profili.json` passa alla versione 4, che le versioni precedenti alla 0.1.51 non leggono.
+- `tool/prova_terminale.sh` lo prova contro un sshd vero, con una finta `dcli` e una chiave cifrata generata al momento.
 
 ### Installa dcli (0.1.33)
 
@@ -400,10 +419,10 @@ scheda. Strumenti › «Blocca app» (Ctrl+Maiusc+Alt+L) copre tutta la finestra
 Protegge da chi passa davanti al PC, non da chi può usare altri programmi con lo stesso utente di Windows: per quello c'è
 Win+L. A sola sessione bloccata l'albero resta usabile e può aprire altre sessioni: per chiudere tutto c'è «Blocca app».
 
-## Agenti AI (0.1.36, invio dalla 0.1.41)
+## Agenti AI (0.1.36, invio dalla 0.1.41, apertura dalla 0.1.49)
 
 Un client MCP sullo stesso PC, come Claude Code o Claude Desktop, legge schermo e scrollback delle finestre SSH collegate.
-Scrive solo nelle schede dove lo si permette, e non apre né chiude sessioni. Protocollo, filtro dei segreti, comandi a
+Scrive e apre sessioni solo dove lo si permette, e non ne chiude. Protocollo, filtro dei segreti, comandi a
 rischio e limiti: [mcp/README.md](../mcp/README.md).
 
 - Strumenti › «Agenti AI...» accende l'accesso, spento di serie, e mostra il comando per Claude Code e la configurazione
@@ -411,18 +430,26 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Il primo collegamento apre una richiesta con il nome che il programma dichiara. Dura 45 secondi e senza risposta vale come
   un no; dopo un rifiuto le altre si respingono da sole per un minuto.
 - Una finestra si collega dal tasto destro sulla scheda, una cartella o una sessione con la proprietà «accesso AI» (sola
-  lettura o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
+  lettura, può aprirle o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
   ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
 - «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
   segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
 - «Lascia scrivere l'agente AI...», dal tasto destro sulla scheda, permette i comandi: tutti da confermare, oppure solo quelli
-  a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» impostato nell'albero, anche
-  su «sola lettura», la voce è spenta.
+  a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» su «sola lettura» o «mai»
+  nell'albero la voce è spenta.
+- Con «accesso AI» su «può aprirle» un agente vede i percorsi delle sessioni SSH e le apre senza conferma, al massimo 5 al
+  minuto. La scheda resta in secondo piano e non prende la tastiera. Se serve l'utente (vault chiuso, credenziali non salvate
+  o rifiutate, host nuovo o da approvare, domande del server) l'accesso si ferma senza finestre (`ServeUtente` in
+  `lib/vault.dart`) e lo stato lo dice. «Riconnetti» rifà l'accesso normale.
+- Cosa si può scrivere nelle schede aperte da un agente si sceglie nella finestra Agenti AI. Di serie tutto, con conferma dei
+  comandi a rischio. Vale per le aperture successive; la singola scheda si cambia dal suo menu.
 - La conferma mostra comando, scheda, programma e motivo. Dura 45 secondi, senza risposta vale come un no.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
   password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI · scrive».
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB
   ricomincia e tiene il file precedente.
+- Dalla 0.1.49 un programma che si dichiara `local-agent-mode-...` compare come «Claude Desktop». Il file del registro tiene
+  il nome dichiarato, e la richiesta di abbinamento lo mostra sotto. È solo un'etichetta: l'app non può verificarlo.
 - Schede o app bloccate non si leggono e non si scrivono. Delle finestre non collegate l'agente sa solo quante sono.
 - `osf-mcp.exe` sta accanto all'app; i client usano la copia in `%LOCALAPPDATA%\OpenSessionForge\strumenti`, rinnovata a ogni
   avvio con l'accesso acceso, così un client aperto non ferma gli aggiornamenti.
@@ -556,8 +583,13 @@ Le schede che non ci stanno vanno a capo. Le finestre di dialogo si ridimensiona
 Tema scuro del mockup della finestra principale, fisso in `lib/tema.dart` (palette, font Inter per
 l'interfaccia e JetBrains Mono per terminale e valori, licenza SIL OFL in `assets/fonts/`). Tre pannelli:
 albero a sinistra, schede delle sessioni al centro, proprietà a destra con l'origine di ogni valore
-(locale, da cartella, predefinito). I pannelli laterali si nascondono dalla barra in alto (Albero, Proprietà) o con le doppie frecce,
-si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
+(locale, da cartella, predefinito). I pannelli si ridimensionano trascinando il bordo, e la scelta si ricorda in `ui.json` insieme alle cartelle aperte.
+
+Dalla 0.1.50 i pannelli si aprono e si chiudono dalle linguette sui bordi (`lib/linguette.dart`), come in Xshell: Sessioni
+e, in basso, Dettagli a sinistra; Proprietà a destra. La puntina in cima a Sessioni e a Proprietà li fissa accanto alle
+sessioni. Un pannello non fissato si apre sopra le sessioni, che non cambiano misura, e si richiude quando si apre una
+sessione, con un clic fuori o con Esc; al riavvio è chiuso. Dettagli è alto quanto le sue righe, fino al 40% della
+finestra, e con Sessioni chiuso si apre da solo nello stesso punto.
 Colori e misure sono fissi.
 
 Dalla 0.1.44 Opzioni è divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti

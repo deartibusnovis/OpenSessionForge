@@ -195,16 +195,11 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
 
     // Pannelli richiudibili: nascosto il pannello proprieta', la scelta si ricorda.
-    await t.tap(find.byKey(const Key('nascondi-proprieta')));
+    await t.tap(find.byKey(const Key('mostra-proprieta')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('prop:$a:porta')), findsNothing);
-    // Anche il riepilogo si nasconde, dal menu, e se ne trascina l'altezza.
-    double altezza() => t.getSize(find.byKey(const Key('riepilogo'))).height;
-    final prima = altezza();
-    await t.drag(find.byKey(const Key('maniglia-riepilogo')), const Offset(0, -40));
-    await t.pumpAndSettle();
-    expect(altezza(), greaterThan(prima));
-    for (final v in ['Visualizza', 'Riepilogo']) {
+    // Anche il riepilogo si nasconde, dal menu.
+    for (final v in ['Visualizza', 'Dettagli']) {
       await t.tap(find.byKey(Key('menu:$v')));
       await t.pumpAndSettle();
     }
@@ -213,9 +208,9 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('nascondi-proprieta')), findsNothing);
+    expect(find.byKey(const Key('fissa-proprieta')), findsNothing);
     await t.tap(find.byKey(const Key('mostra-proprieta')));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('nascondi-proprieta')), findsOneWidget);
+    expect(find.byKey(const Key('fissa-proprieta')), findsOneWidget);
   });
 }

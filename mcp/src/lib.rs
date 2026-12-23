@@ -44,6 +44,8 @@ pub const SECONDI_PREDEFINITI: u32 = 20;
 /// Un comando piu' lungo non si legge nella finestra di conferma.
 pub const COMANDO_MASSIMO: usize = 1000;
 pub const TASTI_MASSIMI: usize = 20;
+/// Quanto si aspetta che una sessione appena aperta si colleghi.
+pub const SECONDI_APERTURA: u32 = 30;
 
 /// Dal ponte all'app.
 #[derive(Serialize, Deserialize)]
@@ -85,6 +87,10 @@ pub enum Domanda {
     },
     /// Il client non aspetta piu' un invio: se non e' ancora partito non deve partire.
     Annulla { numero: String },
+    /// Le sessioni che si possono aprire, se il nome contiene `cerca`.
+    Sessioni { cerca: Option<String> },
+    /// Apre una sessione, indicata come in [`Risposta::Sessioni`].
+    Apri { sessione: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,6 +198,12 @@ pub enum Risposta {
         altre: u32,
     },
     Testo(Testo),
+    Sessioni {
+        nomi: Vec<String>,
+        /// Trovate ma non elencate.
+        restano: u32,
+    },
+    Aperta(Finestra),
     Errore(String),
 }
 

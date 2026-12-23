@@ -149,6 +149,40 @@ fn password_cambiata_dopo_la_sincronizzazione() {
 }
 
 #[test]
+fn le_note_con_una_chiave_senza_il_contenuto() {
+    // Sintetica: non e' una chiave valida.
+    let chiave = "-----BEGIN OPENSSH PRIVATE KEY-----\nU0VHUkVUTy1TSU5URVRJQ08=\n-----END OPENSSH PRIVATE KEY-----";
+    let note = json!([
+        {"id": format!("{{{ID_B}}}"), "title": "lab SSH", "content": format!("dal PC di prova\r\n{chiave}\r\n")},
+        {"id": format!("{{{ID_A}}}"), "content": "-----BEGIN RSA PRIVATE KEY-----\nSEGRETO"},
+        {"id": "{11111111-1111-1111-1111-11111111111c}", "title": "altro", "content": "SEGRETO-NOTA"},
+    ]);
+    let f = Finta::new(json!({"note": note}));
+    let d = f.dashlane();
+    let trovate = d.note_con_chiave().unwrap();
+    assert_eq!(
+        trovate
+            .iter()
+            .map(|v| (v.id.as_str(), v.titolo.as_str()))
+            .collect::<Vec<_>>(),
+        [(ID_A, ""), (ID_B, "lab SSH")]
+    );
+    assert!(!format!("{trovate:?}").contains("SEGRETO"));
+    assert_eq!(d.chiave(ID_B).unwrap().esponi(), format!("{chiave}\n"));
+    assert_eq!(d.chiave(ID_A).unwrap_err(), ErroreEsterno::SenzaChiave);
+    assert_eq!(
+        d.chiave("11111111-1111-1111-1111-11111111111d").unwrap_err(),
+        ErroreEsterno::NotaAssente
+    );
+    assert_eq!(d.chiave("--debug").unwrap_err(), ErroreEsterno::NotaAssente);
+    assert!(!f.chiamate().contains("SEGRETO") && !f.chiamate().contains("--debug"));
+
+    let f = Finta::new(json!({"bloccato": true}));
+    assert_eq!(f.dashlane().note_con_chiave(), Err(ErroreEsterno::Bloccato));
+    assert_eq!(f.dashlane().chiave(ID_A).unwrap_err(), ErroreEsterno::Bloccato);
+}
+
+#[test]
 fn un_programma_fermo_si_interrompe() {
     let f = Finta::new(json!({"ritardo_ms": 20_000}));
     let inizio = Instant::now();

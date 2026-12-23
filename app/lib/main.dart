@@ -33,6 +33,7 @@ import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
 import 'package:osf_app/invia.dart';
 import 'package:osf_app/licenze.dart';
+import 'package:osf_app/linguette.dart';
 import 'package:osf_app/login_prompts.dart';
 import 'package:osf_app/mcp.dart';
 import 'package:osf_app/menu.dart';
@@ -194,8 +195,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   bool _mostraRecenti = true;
   static const _maxRecenti = 10;
 
-  /// Pannelli laterali (mostrati e larghezze), ricordati in `ui.json`.
+  /// Pannelli laterali (mostrati, fissati e larghezze), ricordati in `ui.json`. Un pannello fissato
+  /// sta accanto alle sessioni; gli altri si aprono sopra e si richiudono da soli.
   bool _mostraAlbero = true;
+  bool _fissoAlbero = true;
+  bool _fissoProprieta = true;
+
+  /// Passando da fissati a no i pannelli conservano scorrimento e modifiche aperte.
+  final _chiaveAlbero = GlobalKey();
+  final _chiaveProprieta = GlobalKey();
 
   /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
   bool _chiudiConUltima = false;
@@ -253,9 +261,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   final _scorriAlbero = ScrollController();
 
-  /// Riepilogo sotto l'albero.
+  /// Riepilogo sotto l'albero (linguetta «Dettagli»).
   bool _mostraRiepilogo = true;
-  double _altezzaRiepilogo = 176;
+
+  /// Il riepilogo aperto da solo, con l'albero chiuso.
+  bool _soloRiepilogo = false;
   List<RigaRiepilogo> _righe = const [];
   (VoceAlbero?, List<VoceAlbero>, Map<String, ProfiloAuth>, int)? _righeDi;
 
@@ -270,6 +280,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// La scheda va in `area`; se manca, in quella della sessione o, senza, in quella che si vede.
   /// Con `copiaDi` una sessione SSH usa la connessione di quella scheda, se si puo'.
   /// Con `file` di una sessione SSH si aprono i file (SFTP) invece del terminale.
+  /// Con `daAgente` la apre un agente AI: resta in secondo piano e non chiede nulla all'utente.
   String? _apri(
     VoceAlbero v, {
     bool altre = false,
@@ -277,6 +288,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     bool file = false,
     _Area? area,
     ComandiTerminale? copiaDi,
+    bool daAgente = false,
   }) {
     final a = _archivio;
     if (a == null || v.cartella) return null;
@@ -342,6 +354,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         altre: altre,
         senzaPassi: senzaPassi,
         copiaDi: copiaDi,
+        daSola: daAgente,
         comandi: comandi,
         copiaSelezione: () => _copiaSelezione,
         incollaDestro: () => _incollaDestro,
@@ -378,11 +391,32 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final titolo = _titoloLibero(fileDiSsh ? '${d.nome} · SFTP' : d.nome);
     final assegnata = _aspettoDi(v, 'area');
     final dove = area ?? (assegnata == null ? _area : _areaDiNome(assegnata));
+    final nuova = _Scheda(
+      id,
+      titolo,
+      protocollo,
+      corpo,
+      v.percorso,
+      registratore,
+      connessa,
+      chiusa,
+      inCopia,
+      fileDiSsh,
+    );
+    if (daAgente) {
+      // L'utente può star scrivendo altrove: né vista né tastiera si spostano.
+      setState(() {
+        nuova.invioAi = _agenti.aperte;
+        dove.schede.add(nuova);
+        dove.vista.attivo.scheda ??= id;
+        _affiancaGruppi();
+      });
+      _salvaUi();
+      return id;
+    }
     if (dove != _area) _vaiAArea(dove);
     setState(() {
-      _schede.add(
-        _Scheda(id, titolo, protocollo, corpo, v.percorso, registratore, connessa, chiusa, inCopia, fileDiSsh),
-      );
+      _schede.add(nuova);
       _affiancaGruppi();
       _recenti
         ..remove(v.percorso)
@@ -390,6 +424,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (_recenti.length > _maxRecenti) _recenti = _recenti.sublist(0, _maxRecenti);
       _selezionata = v;
       _vista.mostra(id);
+      _chiudiSopra();
     });
     _tastieraAllaScheda();
     _salvaVista();
@@ -1499,8 +1534,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Cosa può scrivere un agente in questa scheda adesso. La scheda non va oltre ciò che dice l'albero:
   /// dove c'è «sola lettura» o «mai» non si scrive.
-  InvioMcp _invioAi(_Scheda s) =>
-      _collegataAi(s) && consensoDi(_voceDi(s)) == ConsensoAi.nonDetto ? s.invioAi : InvioMcp.no;
+  InvioMcp _invioAi(_Scheda s) => _collegataAi(s) && consensoDi(_voceDi(s)).siScrive ? s.invioAi : InvioMcp.no;
 
   VoceMenu _voceInvioAi(_Scheda s) {
     if (_invioAi(s) != InvioMcp.no) {
@@ -1510,7 +1544,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         azione: () => setState(() => s.invioAi = InvioMcp.no),
       );
     }
-    final si = consensoDi(_voceDi(s)) == ConsensoAi.nonDetto;
+    final si = consensoDi(_voceDi(s)).siScrive;
     return VoceMenu(
       si ? 'Lascia scrivere l\'agente AI...' : 'Agente AI: qui non può scrivere',
       id: 'ai-invio',
@@ -1581,6 +1615,35 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final t = await s!.comandi?.leggi?.call(cosa, s.titolo, puo);
     // Dopo un'attesa il consenso può essere finito.
     return puo() ? t : null;
+  }
+
+  Iterable<VoceAlbero> get _apribiliAi =>
+      _voci.where((v) => !v.cartella && v.protocollo == 'SSH' && consensoDi(v) == ConsensoAi.aperture);
+
+  /// Un agente AI apre una sessione. Si risponde quando è collegata, quando l'accesso si ferma o a tempo
+  /// scaduto: lo stato della scheda dice com'è andata.
+  Future<AperturaMcp> _apriPerAi(String percorso, Duration attesa) async {
+    final v = _apribiliAi.where((v) => v.percorso == percorso).firstOrNull;
+    if (!mounted || widget.blocco.bloccata || !_agenti.attivo || v == null) {
+      return const AperturaMcp(errore: 'Questa sessione non si può più aprire.');
+    }
+    final chiave = _apri(v, daAgente: true);
+    final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
+    if (s == null) {
+      return const AperturaMcp(errore: 'La sessione non si apre: l\'app ha mostrato il motivo all\'utente.');
+    }
+    _mostraErrore('Un agente AI ha aperto ${s.titolo}');
+    // Tutto il tentativo può durare meno di un fotogramma: si segue il segnale, non si guarda ogni tanto.
+    final finita = Completer<void>();
+    void guarda() {
+      if (!finita.isCompleted && !s.registratore!.inAvvio.value) finita.complete();
+    }
+
+    s.registratore!.inAvvio.addListener(guarda);
+    await finita.future.timeout(attesa, onTimeout: () {});
+    s.registratore!.inAvvio.removeListener(guarda);
+    if (!mounted || !_tutte.contains(s)) return const AperturaMcp(errore: 'La scheda si è chiusa.');
+    return AperturaMcp(chiave: s.chiave);
   }
 
   /// Clic su una scheda: la porta in primo piano; il secondo clic ravvicinato e' un doppio clic.
@@ -1885,8 +1948,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         _mostraProprieta = p.proprieta;
       }
       _pannelliPrima = null;
+      _chiudiSopra();
       if (modo == SchermoIntero.app) {
-        _pannelliPrima = (albero: _mostraAlbero, proprieta: _mostraProprieta);
+        _pannelliPrima = _pannelliFissi;
         _mostraAlbero = _mostraProprieta = false;
       }
       _intero = modo;
@@ -1903,6 +1967,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (!mounted || _tutte.isEmpty || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
     if (_schedaAttiva case final s?) {
       s.fuoco.requestFocus();
+      // Aperta da un agente AI: il terminale non ha ancora avuto la tastiera.
+      if (s.fuoco.focusedChild == null) s.comandi?.tastiera?.call();
     } else {
       // Riquadro vuoto: i tasti non devono finire nella sessione di prima.
       _nessunaScheda.requestFocus();
@@ -1997,8 +2063,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Scorciatoie dell'app, prima che il tasto arrivi al terminale. In una scheda RDP attiva vanno
-  /// tutte al desktop remoto, tranne le due dello schermo intero; con una finestra di dialogo
-  /// aperta non fanno nulla.
+  /// tutte al desktop remoto, tranne le due dello schermo intero ed Esc finché c'è un pannello
+  /// aperto sopra; con una finestra di dialogo aperta non fanno nulla.
   KeyEventResult _scorciatoia(KeyEvent e) {
     if (widget.blocco.bloccata) return KeyEventResult.ignored;
     if (_attivita() || (_schedaAttiva?.fuoco.hasFocus ?? false) && _attivita(_schedaAttiva)) {
@@ -2027,10 +2093,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       scInteroSessione: () => _commutaIntero(SchermoIntero.sessione),
     });
     if (intero == KeyEventResult.handled) return intero;
+    final scrive = primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+    // In un campo di testo Esc annulla la modifica.
+    if (_pannelloSopra && !scrive) {
+      final chiuso = prova({const SingleActivator(LogicalKeyboardKey.escape): _abbandonaPannelli});
+      if (chiuso == KeyEventResult.handled) return chiuso;
+    }
     final scheda = _schedaAttiva;
     if (scheda != null && scheda.protocollo == 'RDP' && scheda.fuoco.hasFocus) return KeyEventResult.ignored;
     // In un campo di testo Ctrl+Maiusc+frecce seleziona le parole.
-    final scrive = primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
     if (_vista.divisa && _intero != SchermoIntero.sessione && !scrive) {
       final spostato = prova({
         for (final MapEntry(key: lato, value: tasti) in scRiquadro.entries) tasti: () => _riquadroAccanto(lato),
@@ -2143,7 +2214,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         'Visualizza',
         figli: [
           VoceMenu(
-            'Albero',
+            'Sessioni',
             spunta: _mostraAlbero,
             scorciatoia: scAlbero,
             azione: () => _pannelli(albero: !_mostraAlbero),
@@ -2153,14 +2224,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             spunta: _mostraProprieta,
             azione: () => _pannelli(proprieta: !_mostraProprieta),
           ),
-          VoceMenu(
-            'Riepilogo',
-            spunta: _mostraRiepilogo,
-            azione: () {
-              setState(() => _mostraRiepilogo = !_mostraRiepilogo);
-              _salvaUi();
-            },
-          ),
+          VoceMenu('Dettagli', spunta: _riepilogoInVista, azione: _archivio == null ? null : _commutaRiepilogo),
           VoceMenu(
             'Componi e invia',
             id: 'componi',
@@ -2624,6 +2688,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           leggi: _leggiAi,
           conferma: _confermaAi,
           scrivi: _scriviAi,
+          apribili: () => [for (final v in _apribiliAi) v.percorso],
+          apri: _apriPerAi,
         )
         .catchError((Object e) {
           if (mounted) _mostraErrore('Agenti AI: ${testoErrore(e)}');
@@ -2669,6 +2735,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       caratteri.value = caratteriDaJson(dati['caratteri']);
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
+      // Prima della 0.1.50 non c'erano: chi era aperto resta aperto, e quindi fissato.
+      _fissoAlbero = dati['alberoFisso'] as bool? ?? _mostraAlbero;
       if (_tutte.isEmpty) _leggiAree(dati);
       _schedeBloccate = dati['schedeBloccate'] as bool? ?? false;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
@@ -2684,8 +2752,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _versioneSaltata = dati['versioneSaltata'] as String?;
       _mostraRecenti = dati['mostraRecenti'] as bool? ?? true;
       _mostraProprieta = dati['proprieta'] as bool? ?? true;
+      _fissoProprieta = dati['proprietaFisso'] as bool? ?? _mostraProprieta;
       _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
-      _altezzaRiepilogo = (dati['altezzaRiepilogo'] as num? ?? 176).toDouble().clamp(60, 500);
       _altezzaComponi = (dati['altezzaComponi'] as num? ?? 240).toDouble().clamp(190, 600);
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
@@ -2725,7 +2793,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _fileUi.writeAsStringSync(
         jsonEncode({
           'aperte': _aperte.toList()..sort(),
-          'albero': _pannelliPrima?.albero ?? _mostraAlbero,
+          'albero': (_pannelliPrima ?? _pannelliFissi).albero,
+          'alberoFisso': _fissoAlbero,
           'ultimaDisposizione': ?_aree.first.ultimaVista,
           'ultimiAspetti': _aree.first.ultimiAspetti,
           'aree': [
@@ -2751,11 +2820,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'vaultDopo': _vaultDopo,
           'caratteri': caratteriInJson(caratteri.value),
           'hello': helloAttivo.value,
-          'proprieta': _pannelliPrima?.proprieta ?? _mostraProprieta,
+          'proprieta': (_pannelliPrima ?? _pannelliFissi).proprieta,
+          'proprietaFisso': _fissoProprieta,
           'larghezzaAlbero': _larghezzaAlbero.round(),
           'altezzaComponi': _altezzaComponi.round(),
           'riepilogo': _mostraRiepilogo,
-          'altezzaRiepilogo': _altezzaRiepilogo.round(),
           'larghezzaProprieta': _larghezzaProprieta.round(),
         }),
       );
@@ -2967,6 +3036,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (voce == null) return;
     setState(() {
       _mostraAlbero = true;
+      _soloRiepilogo = false;
       _aperte.addAll(_antenati(percorso));
       _selezionata = voce;
     });
@@ -3100,31 +3170,105 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, vincoli) {
-              // Finestra stretta: i pannelli laterali cedono spazio, il centro resta usabile.
-              final chiesto = (_mostraAlbero ? _larghezzaAlbero : 0) + (_mostraProprieta ? _larghezzaProprieta : 0);
+              final (albero, proprieta) = (_mostraAlbero && !sola, _mostraProprieta && !sola);
+              final bordo = _intero == null ? BordoLinguette.larghezza : 0.0;
+              // Finestra stretta: i pannelli laterali cedono spazio, il centro resta usabile. Le linguette
+              // stanno nella parte del centro: i pannelli sono larghi quanto prima che ci fossero.
+              final chiesto =
+                  (albero && _fissoAlbero ? _larghezzaAlbero : 0) +
+                  (proprieta && _fissoProprieta ? _larghezzaProprieta : 0);
               final libero = (vincoli.maxWidth - 260).clamp(0.0, double.infinity);
               final scala = chiesto > libero ? libero / chiesto : 1.0;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              final massimo = (vincoli.maxWidth - bordo * 2 - 40).clamp(0.0, double.infinity);
+              double sopra(double larghezza) => larghezza > massimo ? massimo : larghezza;
+              final pannelloAlbero = KeyedSubtree(key: _chiaveAlbero, child: _pannelloAlbero());
+              final pannelloProprieta = KeyedSubtree(key: _chiaveProprieta, child: _pannelloProprieta());
+              final manigliaAlbero = _Maniglia(
+                key: const Key('maniglia-albero'),
+                onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
+                onFine: _salvaUi,
+              );
+              final manigliaProprieta = _Maniglia(
+                key: const Key('maniglia-proprieta'),
+                onTrascina: (dx) => setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
+                onFine: _salvaUi,
+              );
+              return Stack(
                 children: [
-                  if (_mostraAlbero && !sola) ...[
-                    SizedBox(width: _larghezzaAlbero * scala, child: _pannelloAlbero()),
-                    _Maniglia(
-                      key: const Key('maniglia-albero'),
-                      onTrascina: (dx) => setState(() => _larghezzaAlbero = (_larghezzaAlbero + dx).clamp(200, 600)),
-                      onFine: _salvaUi,
+                  Positioned.fill(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_intero == null) _linguetteSinistra(),
+                        if (albero && _fissoAlbero) ...[
+                          SizedBox(width: _larghezzaAlbero * scala, child: pannelloAlbero),
+                          manigliaAlbero,
+                        ],
+                        Expanded(
+                          child: Listener(
+                            // Il clic arriva anche a cio' che sta sotto, come una scheda da scegliere.
+                            onPointerDown: (_) {
+                              if (_pannelloSopra) setState(_chiudiSopra);
+                            },
+                            child: _centro(),
+                          ),
+                        ),
+                        if (proprieta && _fissoProprieta) ...[
+                          manigliaProprieta,
+                          SizedBox(width: _larghezzaProprieta * scala, child: pannelloProprieta),
+                        ],
+                        if (_intero == null) _linguettaDestra(),
+                      ],
                     ),
-                  ],
-                  Expanded(child: _centro()),
-                  if (_mostraProprieta && !sola) ...[
-                    _Maniglia(
-                      key: const Key('maniglia-proprieta'),
-                      onTrascina: (dx) =>
-                          setState(() => _larghezzaProprieta = (_larghezzaProprieta - dx).clamp(240, 640)),
-                      onFine: _salvaUi,
+                  ),
+                  if (albero && !_fissoAlbero)
+                    Positioned(
+                      left: bordo,
+                      top: 0,
+                      bottom: 0,
+                      child: PannelloSopra(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SizedBox(width: sopra(_larghezzaAlbero), child: pannelloAlbero),
+                            manigliaAlbero,
+                          ],
+                        ),
+                      ),
                     ),
-                    SizedBox(width: _larghezzaProprieta * scala, child: _pannelloProprieta()),
-                  ],
+                  if (_soloRiepilogo && !albero && !sola && _archivio != null)
+                    Positioned(
+                      left: bordo,
+                      bottom: 0,
+                      width: sopra(_larghezzaAlbero),
+                      child: PannelloSopra(
+                        child: DecoratedBox(
+                          position: DecorationPosition.foreground,
+                          decoration: const BoxDecoration(
+                            border: Border(right: BorderSide(color: Osf.bordo)),
+                          ),
+                          child: ColoredBox(
+                            color: Osf.pannello,
+                            child: Column(mainAxisSize: MainAxisSize.min, children: _sezioneRiepilogo()),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (proprieta && !_fissoProprieta)
+                    Positioned(
+                      right: bordo,
+                      top: 0,
+                      bottom: 0,
+                      child: PannelloSopra(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            manigliaProprieta,
+                            SizedBox(width: sopra(_larghezzaProprieta), child: pannelloProprieta),
+                          ],
+                        ),
+                      ),
+                    ),
                 ],
               );
             },
@@ -3135,24 +3279,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
-  /// Barra in alto: pannelli, titolo, import e prove di laboratorio.
+  /// Barra in alto: avviso di nuova versione, profili, vault e prove di laboratorio.
   Widget _barraStrumenti() {
-    Widget interruttore(String testo, bool attivo, VoidCallback premi, Key chiave) {
-      return Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: OutlinedButton(
-          key: chiave,
-          onPressed: premi,
-          style: OutlinedButton.styleFrom(
-            backgroundColor: attivo ? Osf.selezione : Osf.rialzato,
-            foregroundColor: attivo ? Osf.accento : Osf.attenuato,
-            side: BorderSide(color: attivo ? Osf.focus.withValues(alpha: 0.6) : Osf.bordoForte),
-          ),
-          child: Text(testo),
-        ),
-      );
-    }
-
     final a = _archivio;
     return Container(
       height: 48,
@@ -3170,19 +3298,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               const SizedBox(width: 10),
               // Nome e versione stanno nel titolo della finestra: qui compare solo l'avviso di una nuova.
               AvvisoVersione(installata: versioneApp, controllo: _versioni, breve: !largo),
-              const SizedBox(width: 6),
-              interruttore(
-                'Albero',
-                _mostraAlbero,
-                () => _pannelli(albero: !_mostraAlbero),
-                const Key('mostra-albero'),
-              ),
-              interruttore(
-                'Proprietà',
-                _mostraProprieta,
-                () => _pannelli(proprieta: !_mostraProprieta),
-                const Key('mostra-proprieta'),
-              ),
               const Spacer(),
               IconButton(
                 key: const Key('apri-profili'),
@@ -3298,12 +3413,68 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     setState(() {
       _mostraAlbero = albero ?? _mostraAlbero;
       _mostraProprieta = proprieta ?? _mostraProprieta;
+      if (albero != null) _soloRiepilogo = false;
     });
     _salvaUi();
   }
 
+  /// Quelli da ritrovare al riavvio e dopo lo schermo intero: gli altri si chiudono da soli.
+  ({bool albero, bool proprieta}) get _pannelliFissi =>
+      (albero: _mostraAlbero && _fissoAlbero, proprieta: _mostraProprieta && _fissoProprieta);
+
+  /// C'e' un pannello aperto sopra le sessioni.
+  bool get _pannelloSopra =>
+      _soloRiepilogo || (_mostraAlbero && !_fissoAlbero) || (_mostraProprieta && !_fissoProprieta);
+
+  /// Chiude i pannelli non fissati. Da chiamare dentro `setState`.
+  void _chiudiSopra() {
+    _soloRiepilogo = false;
+    _mostraAlbero = _mostraAlbero && _fissoAlbero;
+    _mostraProprieta = _mostraProprieta && _fissoProprieta;
+  }
+
+  void _abbandonaPannelli() {
+    setState(_chiudiSopra);
+    _tastieraAllaScheda();
+  }
+
+  bool get _riepilogoInVista => _mostraAlbero ? _mostraRiepilogo : _soloRiepilogo;
+
+  void _commutaRiepilogo() {
+    setState(() => _mostraAlbero ? _mostraRiepilogo = !_mostraRiepilogo : _soloRiepilogo = !_soloRiepilogo);
+    _salvaUi();
+  }
+
+  Widget _linguetteSinistra() => BordoLinguette(
+    sinistra: true,
+    alto: [
+      (
+        chiave: const Key('mostra-albero'),
+        testo: 'Sessioni',
+        aperta: _mostraAlbero,
+        premi: () => _pannelli(albero: !_mostraAlbero),
+      ),
+    ],
+    basso: [
+      if (_archivio != null)
+        (chiave: const Key('mostra-riepilogo'), testo: 'Dettagli', aperta: _riepilogoInVista, premi: _commutaRiepilogo),
+    ],
+  );
+
+  Widget _linguettaDestra() => BordoLinguette(
+    sinistra: false,
+    alto: [
+      (
+        chiave: const Key('mostra-proprieta'),
+        testo: 'Proprietà',
+        aperta: _mostraProprieta,
+        premi: () => _pannelli(proprieta: !_mostraProprieta),
+      ),
+    ],
+  );
+
   /// Intestazione dei pannelli laterali (maiuscoletto 11px, come nel mockup).
-  Widget _intestazione(String testo, {required VoidCallback chiudi, required Key chiave, bool sinistra = true}) {
+  Widget _intestazione(String testo, {required bool fisso, required VoidCallback onFissa, required Key chiave}) {
     return Container(
       height: 34,
       padding: const EdgeInsets.only(left: 12, right: 4),
@@ -3322,12 +3493,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           IconButton(
             key: chiave,
-            tooltip: 'Nascondi',
+            tooltip: fisso ? 'Fissato: resta aperto' : 'Fissa il pannello',
+            isSelected: fisso,
             iconSize: 16,
             constraints: const BoxConstraints.tightFor(width: 26, height: 26),
             padding: EdgeInsets.zero,
-            icon: Icon(sinistra ? Icons.keyboard_double_arrow_left : Icons.keyboard_double_arrow_right),
-            onPressed: chiudi,
+            // Come in Xshell: la puntina e' coricata finche' il pannello non e' fissato.
+            icon: fisso
+                ? const Icon(Icons.push_pin, color: Osf.accento)
+                : const RotatedBox(quarterTurns: 1, child: Icon(Icons.push_pin_outlined)),
+            onPressed: () {
+              setState(onFissa);
+              _salvaUi();
+            },
           ),
         ],
       ),
@@ -3342,28 +3520,30 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         children: [
           _intestazione(
             _archivio == null ? 'Sessioni' : 'Sessioni · ${_archivio!.sessioni()}',
-            chiudi: () => _pannelli(albero: false),
-            chiave: const Key('nascondi-albero'),
+            fisso: _fissoAlbero,
+            onFissa: () => _fissoAlbero = !_fissoAlbero,
+            chiave: const Key('fissa-albero'),
           ),
           _sezioneRecenti(),
           Expanded(child: _albero()),
-          if (_mostraRiepilogo && _archivio != null) ...[
-            _Maniglia(
-              key: const Key('maniglia-riepilogo'),
-              orizzontale: true,
-              onTrascina: (dy) => setState(() => _altezzaRiepilogo = (_altezzaRiepilogo - dy).clamp(60, 500)),
-              onFine: _salvaUi,
-            ),
-            // Finestra bassa: l'albero conserva almeno meta' dello spazio.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
-              child: SizedBox(height: _altezzaRiepilogo, child: _riepilogo()),
-            ),
-          ],
+          if (_mostraRiepilogo && _archivio != null) ..._sezioneRiepilogo(),
         ],
       ),
     );
   }
+
+  /// Riepilogo con la riga che lo separa da cio' che sta sopra. E' alto quanto il contenuto; in una
+  /// finestra bassa scorre, e l'albero conserva almeno meta' dello spazio.
+  List<Widget> _sezioneRiepilogo() => [
+    const ColoredBox(
+      color: Osf.sfondo,
+      child: Padding(padding: EdgeInsets.symmetric(vertical: 2), child: Divider()),
+    ),
+    ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+      child: _riepilogo(),
+    ),
+  ];
 
   /// Le righe del riepilogo della selezione, usate anche in cima alle proprieta'. Si ricalcolano
   /// solo se cambiano la selezione, l'albero, i profili o il vault: leggono i profili dal disco.
@@ -3539,9 +3719,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         children: [
           _intestazione(
             'Proprietà',
-            chiudi: () => _pannelli(proprieta: false),
-            chiave: const Key('nascondi-proprieta'),
-            sinistra: false,
+            fisso: _fissoProprieta,
+            onFissa: () => _fissoProprieta = !_fissoProprieta,
+            chiave: const Key('fissa-proprieta'),
           ),
           Expanded(child: _dettaglio()),
           if (_archivio case final a?)
@@ -3807,6 +3987,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final voci = _visibili;
     final guide = _guide(voci);
     final elenco = ListView.builder(
+      // Richiuso e riaperto, l'albero torna dov'era.
+      key: const PageStorageKey('albero'),
       controller: _scorriAlbero,
       padding: const EdgeInsets.symmetric(vertical: 4),
       itemCount: voci.length,

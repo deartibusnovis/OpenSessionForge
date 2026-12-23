@@ -17,12 +17,20 @@ const metodiProfilo = {
   'password': 'Password',
   'chiave': 'Chiave privata',
   'agente': 'Agente SSH',
+  'dashlane': 'Chiave da Dashlane',
   'interattiva': 'Interattiva (MFA)',
 };
+
+/// Il metodo e, se la chiave sta in Dashlane, il titolo della nota.
+String descriviMetodo(String metodo, String chiave) => [
+  metodiProfilo[metodo] ?? metodo,
+  if (metodo == 'dashlane' && chiave.isNotEmpty) 'nota «${titoloNota(chiave)}»',
+].join(', ');
 
 IconData iconaMetodo(String metodo) => switch (metodo) {
   'chiave' => Icons.key,
   'agente' => Icons.vpn_key,
+  'dashlane' => Icons.cloud_outlined,
   'interattiva' => Icons.phonelink_lock,
   _ => Icons.password,
 };
@@ -30,7 +38,7 @@ IconData iconaMetodo(String metodo) => switch (metodo) {
 /// Utente, tipo di accesso e cosa manca, su una riga.
 String descriviProfilo(ProfiloAuth p) => [
   if (p.utente.isNotEmpty) p.utente,
-  metodiProfilo[p.metodo] ?? p.metodo,
+  descriviMetodo(p.metodo, p.chiave),
   if (p.manca.isNotEmpty) 'manca ${p.manca}',
 ].join(' · ');
 
@@ -302,8 +310,9 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p, Strin
   final nome = TextEditingController(text: p?.nome ?? '');
   final utente = TextEditingController(text: p?.utente ?? '');
   var metodo = p?.metodo ?? 'password';
-  final chiave = TextEditingController(text: metodo == 'agente' ? '' : p?.chiave ?? '');
+  final chiave = TextEditingController(text: metodo == 'agente' || metodo == 'dashlane' ? '' : p?.chiave ?? '');
   var agente = metodo == 'agente' ? p?.chiave ?? '' : '';
+  var nota = metodo == 'dashlane' ? p?.chiave ?? '' : '';
   // Avviso sul file della chiave: il primo Salva lo mostra, il secondo salva comunque (la chiave
   // può stare su un disco non collegato in questo momento).
   String? avviso;
@@ -315,7 +324,11 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p, Strin
         return;
       }
     }
-    final quale = metodo == 'agente' ? agente : chiave.text.trim();
+    final quale = switch (metodo) {
+      'agente' => agente,
+      'dashlane' => nota,
+      _ => chiave.text.trim(),
+    };
     Navigator.pop(ctx, _DatiProfilo(nome.text.trim(), utente.text.trim(), metodo, quale));
   }
 
@@ -379,6 +392,13 @@ Future<_DatiProfilo?> _chiediProfilo(BuildContext context, ProfiloAuth? p, Strin
                 ),
               if (metodo == 'agente')
                 CampoAgente(prefisso: 'profilo', impronta: agente, onScelta: (v) => aggiorna(() => agente = v)),
+              if (metodo == 'dashlane')
+                CampoNota(
+                  prefisso: 'profilo',
+                  nota: nota,
+                  archivio: archivio,
+                  onScelta: (v) => aggiorna(() => nota = v),
+                ),
               const Text('Il profilo non salva password né passphrase.', style: TextStyle(color: Osf.tenue)),
             ]),
           ),

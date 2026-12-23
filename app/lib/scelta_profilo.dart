@@ -153,7 +153,7 @@ class _SceltaProfiloState extends State<_SceltaProfilo> {
     final salvato = switch (p.metodo) {
       'password' when segreti.contains(false) && _daDashlane.contains(p.nome) => 'password da Dashlane',
       'password' when segreti.contains(false) => 'password nel vault',
-      'chiave' when segreti.contains(true) => 'passphrase nel vault',
+      'chiave' || 'dashlane' when segreti.contains(true) => 'passphrase nel vault',
       _ => null,
     };
     return _riga(

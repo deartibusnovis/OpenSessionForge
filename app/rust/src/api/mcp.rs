@@ -99,6 +99,26 @@ pub enum InvioMcp {
     Rischio,
 }
 
+impl From<InvioMcp> for Invio {
+    fn from(i: InvioMcp) -> Self {
+        match i {
+            InvioMcp::No => Self::No,
+            InvioMcp::Conferma => Self::Conferma,
+            InvioMcp::Rischio => Self::Rischio,
+        }
+    }
+}
+
+impl From<Invio> for InvioMcp {
+    fn from(i: Invio) -> Self {
+        match i {
+            Invio::No => Self::No,
+            Invio::Conferma => Self::Conferma,
+            Invio::Rischio => Self::Rischio,
+        }
+    }
+}
+
 /// Cio' che un agente scrive, gia' permesso e nel registro.
 pub struct ScritturaMcp {
     /// Con l'Invio finale, per un comando.
@@ -121,6 +141,14 @@ pub struct ConfermaMcp {
     pub azione: String,
     /// Perche' sembra a rischio; manca se si conferma tutto.
     pub motivo: Option<String>,
+}
+
+/// Uno dei due.
+pub struct AperturaMcp {
+    /// Chiave della scheda aperta, collegata o no.
+    pub chiave: Option<String>,
+    /// Per l'agente.
+    pub errore: Option<String>,
 }
 
 pub struct EventoMcp {
@@ -199,21 +227,25 @@ pub struct StatoMcp {
     pub attivo: bool,
     /// Consenso globale: tutte le sessioni SSH.
     pub tutte: bool,
+    /// Cosa si puo' scrivere nelle schede aperte da un agente.
+    pub aperte: InvioMcp,
     pub client: Vec<ClientMcp>,
 }
 
 /// Le funzioni di Dart viste dal server.
 #[frb(ignore)]
-struct VersoDart<A, F, L, C, X, I> {
+struct VersoDart<A, F, L, C, X, I, E, O> {
     abbina: A,
     finestre: F,
     leggi: L,
     conferma: C,
     chiudi_conferma: X,
     invia: I,
+    apribili: E,
+    apri: O,
 }
 
-impl<A, F, L, C, X, I> Interfaccia for VersoDart<A, F, L, C, X, I>
+impl<A, F, L, C, X, I, E, O> Interfaccia for VersoDart<A, F, L, C, X, I, E, O>
 where
     A: Fn(String) -> DartFnFuture<bool> + Send + Sync + 'static,
     F: Fn() -> DartFnFuture<Vec<FinestraMcp>> + Send + Sync + 'static,
@@ -221,6 +253,8 @@ where
     C: Fn(String, ConfermaMcp) -> DartFnFuture<bool> + Send + Sync + 'static,
     X: Fn() -> DartFnFuture<()> + Send + Sync + 'static,
     I: Fn(String, ScritturaMcp) -> DartFnFuture<EsitoMcp> + Send + Sync + 'static,
+    E: Fn() -> DartFnFuture<Vec<String>> + Send + Sync + 'static,
+    O: Fn(String, u32) -> DartFnFuture<AperturaMcp> + Send + Sync + 'static,
 {
     fn abbina(&self, nome: String) -> Futuro<bool> {
         (self.abbina)(nome)
@@ -237,11 +271,7 @@ where
                     sessione: f.sessione,
                     stato: f.stato,
                     leggibile: f.leggibile,
-                    invio: match f.invio {
-                        InvioMcp::No => Invio::No,
-                        InvioMcp::Conferma => Invio::Conferma,
-                        InvioMcp::Rischio => Invio::Rischio,
-                    },
+                    invio: f.invio.into(),
                     impedimento: f.impedimento,
                     riga_a_meta: f.riga_a_meta,
                     schermo_intero: f.schermo_intero,
@@ -317,6 +347,19 @@ where
         })
     }
 
+    fn apribili(&self) -> Futuro<Vec<String>> {
+        (self.apribili)()
+    }
+
+    fn apri(&self, sessione: String, secondi: u32) -> Futuro<Result<String, String>> {
+        let f = (self.apri)(sessione, secondi);
+        Box::pin(async move {
+            let a = f.await;
+            a.chiave
+                .ok_or_else(|| a.errore.unwrap_or_else(|| "apertura non riuscita".into()))
+        })
+    }
+
     fn bloccata(&self, chiave: Option<&str>) -> bool {
         blocco::bloccata(chiave.unwrap_or(APP))
     }
@@ -346,6 +389,8 @@ pub async fn avvia_mcp(
     conferma: impl Fn(String, ConfermaMcp) -> DartFnFuture<bool> + Send + Sync + 'static,
     chiudi_conferma: impl Fn() -> DartFnFuture<()> + Send + Sync + 'static,
     invia: impl Fn(String, ScritturaMcp) -> DartFnFuture<EsitoMcp> + Send + Sync + 'static,
+    apribili: impl Fn() -> DartFnFuture<Vec<String>> + Send + Sync + 'static,
+    apri: impl Fn(String, u32) -> DartFnFuture<AperturaMcp> + Send + Sync + 'static,
 ) -> Result<()> {
     let file = percorso_archivio(archivio)?.with_file_name("agenti.json");
     let cartella = cartella
@@ -359,6 +404,8 @@ pub async fn avvia_mcp(
         conferma,
         chiudi_conferma,
         invia,
+        apribili,
+        apri,
     };
     let nuovo = Server::nuovo(file, cartella, Box::new(interfaccia))?;
     let vecchio = posto().replace(nuovo.clone());
@@ -376,6 +423,7 @@ pub fn stato_mcp() -> StatoMcp {
         Some(s) => StatoMcp {
             attivo: s.attivo(),
             tutte: s.tutte(),
+            aperte: s.aperte().into(),
             client: s
                 .client()
                 .into_iter()
@@ -390,6 +438,7 @@ pub fn stato_mcp() -> StatoMcp {
         None => StatoMcp {
             attivo: false,
             tutte: false,
+            aperte: InvioMcp::No,
             client: Vec::new(),
         },
     }
@@ -414,6 +463,12 @@ pub fn consenti_tutte_mcp(archivio: Option<String>, password: String) -> Result<
 #[frb(sync)]
 pub fn togli_tutte_mcp() -> Result<()> {
     Ok(server()?.consenti_tutte(false)?)
+}
+
+/// Cosa si puo' scrivere nelle schede che un agente aprira': quelle gia' aperte non cambiano.
+#[frb(sync)]
+pub fn scegli_aperte_mcp(invio: InvioMcp) -> Result<()> {
+    Ok(server()?.scegli_aperte(invio.into())?)
 }
 
 #[frb(sync)]
@@ -528,6 +583,15 @@ mod tests {
                 Box::pin(async {
                     EsitoMcp {
                         testo: None,
+                        errore: None,
+                    }
+                })
+            },
+            || Box::pin(async { Vec::new() }),
+            |_, _| {
+                Box::pin(async {
+                    AperturaMcp {
+                        chiave: None,
                         errore: None,
                     }
                 })
