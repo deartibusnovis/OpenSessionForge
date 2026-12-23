@@ -88,8 +88,9 @@ mod tests {
             .unwrap();
         aggiungi(&file, &e(2)).unwrap();
         // Piena: la prossima riga apre un file nuovo.
-        let pieno = std::fs::OpenOptions::new().append(true).open(&file).unwrap();
+        let pieno = std::fs::OpenOptions::new().write(true).open(&file).unwrap();
         pieno.set_len(MASSIMO + 1).unwrap();
+        drop(pieno);
         aggiungi(&file, &e(3)).unwrap();
         let quando = |m| ultimi(&file, m).unwrap().iter().map(|e| e.quando).collect::<Vec<_>>();
         assert_eq!(quando(1), [3]);
