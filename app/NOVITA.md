@@ -1,3 +1,8 @@
+## 0.1.44 · 2026-12-23
+
+- Opzioni è più bassa e larga, divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti. I campi stanno affiancati e non serve scorrere. «Salva» vale per tutte le schede insieme.
+- Ogni carattere sta su una riga con la sua dimensione e l'anteprima. Le scelte già salvate restano.
+
 ## 0.1.42 · 2026-12-23
 
 - Schede SFTP: invertite le frecce sui pulsanti. «Copia sul server» ora punta in basso, «Copia sul PC» in alto. La copia funziona come prima.

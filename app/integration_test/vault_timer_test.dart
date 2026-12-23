@@ -47,7 +47,7 @@ void main() {
         await t.tap(k('menu:$v'));
         await t.pumpAndSettle();
       }
-      await t.ensureVisible(k('opzione:vault-dopo'));
+      await t.tap(k('opzioni:scheda:sicurezza'));
       await t.pumpAndSettle();
     }
 

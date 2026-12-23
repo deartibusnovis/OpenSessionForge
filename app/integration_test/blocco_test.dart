@@ -65,6 +65,8 @@ void main() {
 
     // Senza vault il blocco automatico non si può scegliere, quello a mano chiede una password.
     await menu(t, ['Strumenti', 'Opzioni...']);
+    await t.tap(k('opzioni:scheda:sicurezza'));
+    await t.pumpAndSettle();
     expect(t.widget<DropdownButtonFormField<int>>(k('opzione:blocco-dopo')).onChanged, isNull);
     await t.tap(find.text('Annulla'));
     await t.pumpAndSettle();
@@ -107,7 +109,8 @@ void main() {
     // Con il vault: blocco immediato, vault chiuso, si riapre con la principale.
     await creaVault(archivio: archivio, principale: 'principale-di-prova');
     await menu(t, ['Strumenti', 'Opzioni...']);
-    await t.ensureVisible(k('opzione:blocco-dopo'));
+    await t.tap(k('opzioni:scheda:sicurezza'));
+    await t.pumpAndSettle();
     await t.tap(k('opzione:blocco-dopo'));
     await t.pumpAndSettle();
     await t.tap(find.text('Dopo 5 minuti').last);

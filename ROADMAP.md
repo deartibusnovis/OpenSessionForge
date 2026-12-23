@@ -59,7 +59,7 @@ Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia l
 
 ## Opzioni come in Xshell
 
-Da fare (R21), non ancora pianificato in una versione. Riferimento: finestra delle opzioni di Xshell 8, una scheda per volta. Stato verificato nel codice il 22 dicembre 2026. «In uso» indica le scelte attive in Xshell, da cui partire per i valori proposti.
+Da fare (R21), non ancora pianificato in una versione. La finestra Opzioni è già a schede dalla 0.1.44: le voci qui sotto entrano lì. Riferimento: finestra delle opzioni di Xshell 8, una scheda per volta. Stato verificato nel codice il 22 dicembre 2026. «In uso» indica le scelte attive in Xshell, da cui partire per i valori proposti.
 
 ### Generali e avvio (scheda «General»)
 
