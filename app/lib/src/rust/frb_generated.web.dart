@@ -219,6 +219,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AnteprimaComandi dco_decode_anteprima_comandi(dynamic raw);
+
+  @protected
   AnteprimaLoginPrompts dco_decode_anteprima_login_prompts(dynamic raw);
 
   @protected
@@ -374,6 +377,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InsiemeDaSalvare dco_decode_insieme_da_salvare(dynamic raw);
 
   @protected
+  InsiemeXshell dco_decode_insieme_xshell(dynamic raw);
+
+  @protected
   InvioMcp dco_decode_invio_mcp(dynamic raw);
 
   @protected
@@ -426,6 +432,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<InsiemeDaSalvare> dco_decode_list_insieme_da_salvare(dynamic raw);
+
+  @protected
+  List<InsiemeXshell> dco_decode_list_insieme_xshell(dynamic raw);
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
@@ -805,6 +814,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AnteprimaComandi sse_decode_anteprima_comandi(SseDeserializer deserializer);
+
+  @protected
   AnteprimaLoginPrompts sse_decode_anteprima_login_prompts(SseDeserializer deserializer);
 
   @protected
@@ -960,6 +972,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   InsiemeDaSalvare sse_decode_insieme_da_salvare(SseDeserializer deserializer);
 
   @protected
+  InsiemeXshell sse_decode_insieme_xshell(SseDeserializer deserializer);
+
+  @protected
   InvioMcp sse_decode_invio_mcp(SseDeserializer deserializer);
 
   @protected
@@ -1012,6 +1027,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<InsiemeDaSalvare> sse_decode_list_insieme_da_salvare(SseDeserializer deserializer);
+
+  @protected
+  List<InsiemeXshell> sse_decode_list_insieme_xshell(SseDeserializer deserializer);
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -1476,6 +1494,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_anteprima_comandi(AnteprimaComandi self, SseSerializer serializer);
+
+  @protected
   void sse_encode_anteprima_login_prompts(AnteprimaLoginPrompts self, SseSerializer serializer);
 
   @protected
@@ -1632,6 +1653,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_insieme_da_salvare(InsiemeDaSalvare self, SseSerializer serializer);
 
   @protected
+  void sse_encode_insieme_xshell(InsiemeXshell self, SseSerializer serializer);
+
+  @protected
   void sse_encode_invio_mcp(InvioMcp self, SseSerializer serializer);
 
   @protected
@@ -1684,6 +1708,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_insieme_da_salvare(List<InsiemeDaSalvare> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_insieme_xshell(List<InsiemeXshell> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_list_prim_u_8_strict(List<Uint8List> self, SseSerializer serializer);

@@ -1,4 +1,5 @@
 *.xsh binary
+*.qbl binary
 # Script eseguiti in container Linux: sempre LF anche su checkout Windows
 *.sh text eol=lf
 app/tool/xrdp-lab/xsession text eol=lf

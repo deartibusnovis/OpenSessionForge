@@ -4,7 +4,7 @@
 //! albero di cartelle e sessioni con ereditarieta' delle proprieta' (`albero`)
 //! e importazione con promozione dei valori comuni (`import`), creazione ed eliminazione (`cestino`).
 //! Archivio locale in JSON senza segreti (`archivio`), profili di autenticazione (`profili`) e
-//! passi dopo il login (`passi`, importati da Xshell con `import_passi`), Quick Commands (`comandi`). Dipendenze: serde e getrandom.
+//! passi dopo il login (`passi`, importati da Xshell con `import_passi`), Quick Commands (`comandi`, da Xshell con `import_comandi`). Dipendenze: serde e getrandom.
 
 pub mod albero;
 pub mod archivio;
@@ -13,6 +13,7 @@ pub mod chiavi;
 pub mod comandi;
 pub mod dati;
 pub mod import;
+pub mod import_comandi;
 pub mod import_passi;
 pub mod impronte;
 pub mod passi;

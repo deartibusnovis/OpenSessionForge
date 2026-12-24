@@ -88,6 +88,9 @@ abstract class Archivio implements RustOpaqueInterface {
     required String portata,
   });
 
+  /// Cosa porterebbe l'import da Xshell. `cartella`: quella delle sessioni; gli insiemi le stanno accanto.
+  AnteprimaComandi anteprimaComandiXshell({String? archivio, required String cartella});
+
   /// Effetto dell'import con la lista sulle cartelle `scelti` (identificativi dei gruppi).
   AnteprimaLoginPrompts anteprimaLoginPrompts({required LoginPrompts prompts, required List<String> scelti});
 
@@ -176,6 +179,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Importa in sola lettura una cartella `Sessions` di Xshell 8.
   static Archivio importa({required String percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioImporta(percorso: percorso);
+
+  /// Copia gli insiemi e, con `assegna`, li imposta dove li usa Xshell. Se qualcosa non va non cambia nulla.
+  void importaComandiXshell({String? archivio, required String cartella, required bool assegna});
 
   void importaLoginPrompts({required LoginPrompts prompts, required List<String> scelti});
 

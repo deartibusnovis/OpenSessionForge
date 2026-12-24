@@ -1062,7 +1062,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (a == null) return;
     // Riletti adesso: l'uso degli insiemi segue le modifiche all'albero.
     _leggiInsiemi(a);
-    final salvato = await modificaInsiemi(
+    final esito = await modificaInsiemi(
       context,
       insiemi: _insiemi,
       insieme: insieme,
@@ -1077,11 +1077,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         }
       },
     );
-    if (!salvato || !mounted) return;
+    if (esito == EsitoInsiemi.annullato || !mounted) return;
     setState(() {
       _leggiInsiemi(a);
       _rileggiVoci(a);
     });
+    if (esito == EsitoInsiemi.importa) await _importaComandi(a);
+  }
+
+  Future<void> _importaComandi(Archivio a) async {
+    final fatto = await importaComandiXshell(
+      context,
+      a,
+      cartella: _cartellaXshell,
+      percorsoArchivio: widget.percorsoArchivio,
+    );
+    if (!fatto || !mounted) return;
+    _leggiInsiemi(a);
+    _rileggi();
   }
 
   /// Menu della barra: l'insieme solo per questa scheda, la finestra di modifica, la barra stessa.
@@ -2723,6 +2736,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 'Login Prompts da Xshell...',
                 id: 'login-prompts',
                 azione: a == null ? null : () => _importaPrompts(a),
+              ),
+              VoceMenu(
+                'Quick Commands da Xshell...',
+                id: 'importa-comandi',
+                azione: a == null ? null : () => _importaComandi(a),
               ),
             ],
           ),

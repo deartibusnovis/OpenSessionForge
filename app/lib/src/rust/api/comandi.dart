@@ -7,8 +7,31 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `file`, `leggi`
+// These functions are ignored because they are not marked as `pub`: `file`, `leggi_xshell`, `leggi`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Import`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`
+
+class AnteprimaComandi {
+  final List<InsiemeXshell> insiemi;
+
+  /// Cartelle e sessioni a cui dare l'insieme, come «percorso → insieme».
+  final List<String> assegnazioni;
+  final List<String> note;
+
+  const AnteprimaComandi({required this.insiemi, required this.assegnazioni, required this.note});
+
+  @override
+  int get hashCode => insiemi.hashCode ^ assegnazioni.hashCode ^ note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AnteprimaComandi &&
+          runtimeType == other.runtimeType &&
+          insiemi == other.insiemi &&
+          assegnazioni == other.assegnazioni &&
+          note == other.note;
+}
 
 class ComandoRapido {
   final String nome;
@@ -93,4 +116,27 @@ class InsiemeDaSalvare {
           vecchio == other.vecchio &&
           nome == other.nome &&
           comandi == other.comandi;
+}
+
+/// Un insieme di Xshell da importare, senza i testi dei comandi.
+class InsiemeXshell {
+  final String nome;
+  final List<String> comandi;
+
+  /// C'e' gia' uguale nell'app.
+  final bool presente;
+
+  const InsiemeXshell({required this.nome, required this.comandi, required this.presente});
+
+  @override
+  int get hashCode => nome.hashCode ^ comandi.hashCode ^ presente.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is InsiemeXshell &&
+          runtimeType == other.runtimeType &&
+          nome == other.nome &&
+          comandi == other.comandi &&
+          presente == other.presente;
 }

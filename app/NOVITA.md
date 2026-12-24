@@ -4,6 +4,7 @@
 - L'insieme si imposta su una cartella e vale per tutto il contenuto, oppure su una sola sessione: è la proprietà «quick commands». La barra segue la scheda attiva; dal nome a sinistra se ne sceglie un altro solo per quella scheda.
 - Ogni comando ha la sua destinazione: scheda attiva, gruppo, stesso colore o tutta l'area. Verso più schede si conferma la prima volta e quando cambia chi riceve; a richiesta, ogni volta.
 - Ctrl+F1 ... Ctrl+F12 lanciano i primi dodici. Si spengono in Opzioni › Terminale, se servono al server.
+- File › Importa › «Quick Commands da Xshell...» porta gli insiemi di Xshell e li imposta sulle cartelle e sessioni che li usano, con anteprima. I file di Xshell non si toccano.
 - I comandi stanno in chiaro sul disco: non metterci password. Dopo il primo insieme impostato le versioni precedenti non leggono più l'archivio.
 
 ## 0.1.58 · 2026-12-24

@@ -8,6 +8,7 @@ import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/invia.dart';
 import 'package:osf_app/sessione.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/comandi.dart';
 import 'package:osf_app/tema.dart';
 
@@ -282,9 +283,12 @@ Future<SceltaAspetto?> scegliInsieme(
 
 String quantiComandi(int n) => n == 1 ? '1 comando' : '$n comandi';
 
+/// Come si chiude la finestra degli insiemi.
+enum EsitoInsiemi { annullato, salvato, importa }
+
 /// Finestra con tutti gli insiemi. `salva` li scrive e solleva l'errore da mostrare. Si apre su
-/// `insieme` e sul comando `indice`, uno nuovo con `nuovo`. Vero se si è salvato.
-Future<bool> modificaInsiemi(
+/// `insieme` e sul comando `indice`, uno nuovo con `nuovo`. «Importa da Xshell» prima salva.
+Future<EsitoInsiemi> modificaInsiemi(
   BuildContext context, {
   required List<InsiemeComandi> insiemi,
   required void Function(List<InsiemeDaSalvare>) salva,
@@ -292,12 +296,133 @@ Future<bool> modificaInsiemi(
   int? indice,
   bool nuovo = false,
 }) async =>
-    await showDialog<bool>(
+    await showDialog<EsitoInsiemi>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _ModificaInsiemi(insiemi: insiemi, salva: salva, insieme: insieme, indice: indice, nuovo: nuovo),
     ) ??
-    false;
+    EsitoInsiemi.annullato;
+
+/// Import degli insiemi di Xshell, con anteprima. Vero se è cambiato qualcosa.
+Future<bool> importaComandiXshell(
+  BuildContext context,
+  Archivio archivio, {
+  required String cartella,
+  required String? percorsoArchivio,
+}) async {
+  final AnteprimaComandi anteprima;
+  try {
+    anteprima = archivio.anteprimaComandiXshell(archivio: percorsoArchivio, cartella: cartella);
+  } catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testoErrore(e))));
+    return false;
+  }
+  return await showDialog<bool>(
+        context: context,
+        builder: (_) => _ImportaComandi(
+          anteprima: anteprima,
+          importa: (assegna) =>
+              archivio.importaComandiXshell(archivio: percorsoArchivio, cartella: cartella, assegna: assegna),
+        ),
+      ) ??
+      false;
+}
+
+class _ImportaComandi extends StatefulWidget {
+  const _ImportaComandi({required this.anteprima, required this.importa});
+  final AnteprimaComandi anteprima;
+  final void Function(bool assegna) importa;
+
+  @override
+  State<_ImportaComandi> createState() => _ImportaComandiState();
+}
+
+class _ImportaComandiState extends State<_ImportaComandi> {
+  late bool _assegna = widget.anteprima.assegnazioni.isNotEmpty;
+  String? _errore;
+
+  void _importa() {
+    try {
+      widget.importa(_assegna);
+    } catch (e) {
+      return setState(() => _errore = testoErrore(e));
+    }
+    Navigator.pop(context, true);
+  }
+
+  Widget _titolo(String t) => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 4),
+    child: Text(t, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.anteprima;
+    const piccolo = TextStyle(fontSize: 12, color: Osf.attenuato);
+    return FinestraRidimensionabile(
+      chiave: 'importa-comandi',
+      larghezza: 600,
+      altezza: 520,
+      larghezzaMin: 420,
+      altezzaMin: 320,
+      titolo: const Text('Importa i Quick Commands di Xshell'),
+      contenuto: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'I file di Xshell non vengono modificati. I testi restano in chiaro: '
+              'se un comando contiene una password, toglila dopo l\'import.',
+              style: TextStyle(fontSize: 12, color: Osf.tenue),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  _titolo('Insiemi'),
+                  if (a.insiemi.isEmpty) const Text('Nessun insieme da importare.', style: piccolo),
+                  for (final i in a.insiemi)
+                    Text(
+                      '${i.nome} · ${i.presente ? 'già presente' : quantiComandi(i.comandi.length)}: ${i.comandi.join(', ')}',
+                      key: Key('importa-insieme:${i.nome}'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  if (a.assegnazioni.isNotEmpty) ...[
+                    CheckboxListTile(
+                      key: const Key('importa-comandi:assegna'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _assegna,
+                      title: const Text('Impostali dove li usa Xshell'),
+                      subtitle: const Text('Sulla cartella, se tutte le sue sessioni SSH hanno lo stesso.'),
+                      onChanged: (v) => setState(() => _assegna = v!),
+                    ),
+                    if (_assegna)
+                      for (final v in a.assegnazioni) Text(v, style: piccolo),
+                  ],
+                  if (a.note.isNotEmpty) ...[
+                    _titolo('Da controllare'),
+                    for (final n in a.note) Text(n, style: piccolo),
+                  ],
+                ],
+              ),
+            ),
+            if (_errore case final e?) Text(e, style: const TextStyle(color: Osf.errore)),
+          ],
+        ),
+      ),
+      azioni: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('importa-comandi:importa'),
+          onPressed: a.insiemi.any((i) => !i.presente) || _assegna ? _importa : null,
+          child: const Text('Importa'),
+        ),
+      ],
+    );
+  }
+}
 
 class _Comando {
   _Comando([ComandoRapido? c])
@@ -430,16 +555,19 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
     _comando = i.comandi.isEmpty ? null : i.comandi[n.clamp(0, i.comandi.length - 1)];
   });
 
-  void _salva() {
+  void _salva([EsitoInsiemi esito = EsitoInsiemi.salvato]) {
+    // Quello proposto a finestra vuota non serve a chi importa.
+    final vuoto = esito == EsitoInsiemi.importa && widget.insiemi.isEmpty;
+    final insiemi = _insiemi.where((i) => !vuoto || i.comandi.isNotEmpty);
     try {
       widget.salva([
-        for (final i in _insiemi)
+        for (final i in insiemi)
           InsiemeDaSalvare(vecchio: i.vecchio, nome: i.nome.text, comandi: [for (final c in i.comandi) c.dati]),
       ]);
     } catch (e) {
       return setState(() => _errore = testoErrore(e));
     }
-    Navigator.pop(context, true);
+    Navigator.pop(context, esito);
   }
 
   Widget _titolo(String testo, String chiave, String tooltip, VoidCallback? aggiungi) => Row(
@@ -487,6 +615,17 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
             for (final i in _insiemi)
               _riga(Key('insiemi:${i.nome.text}'), i.nome, 'Senza nome', i == _insieme, () => _scegli(i)),
           ],
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Tooltip(
+          message: 'Prima salva le modifiche di questa finestra',
+          child: TextButton(
+            key: const Key('insiemi:importa'),
+            onPressed: () => _salva(EsitoInsiemi.importa),
+            child: const Text('Importa da Xshell'),
+          ),
         ),
       ),
     ],
@@ -652,8 +791,8 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
         ),
       ),
       azioni: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Annulla')),
-        FilledButton(key: const Key('insiemi:salva'), onPressed: _salva, child: const Text('Salva')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(key: const Key('insiemi:salva'), onPressed: () => _salva(), child: const Text('Salva')),
       ],
     );
   }

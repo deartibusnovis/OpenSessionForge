@@ -163,4 +163,41 @@ void main() {
     expect(k('quick-commands'), findsNothing);
     expect((jsonDecode(File('${tmp.path}${sep}ui.json').readAsStringSync()) as Map)['barraComandi'], isFalse);
   });
+
+  testWidgets('import da Xshell, assegnato a cartelle e sessioni', (t) async {
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final altro = Directory('${tmp.path}${sep}import')..createSync();
+    final archivio = '${altro.path}${sep}archivio.json';
+    final cartella = [Directory(percorsoLab).parent.path, 'QuickCommands', 'Sessions'].join(sep);
+    Archivio.importa(percorso: cartella).salvaLocale(percorso: archivio);
+    await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: cartella, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+
+    Future<void> tocca(String chiave) async {
+      await t.tap(k(chiave));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    // Dalla finestra degli insiemi; quello proposto a finestra vuota non resta.
+    await tocca('menu:Strumenti');
+    await tocca('menu:comandi');
+    await tocca('insiemi:importa');
+    expect(t.widget<Text>(k('importa-insieme:Base')).data, 'Base · 3 comandi: Disco, Due righe, Senza Invio');
+    expect(find.text('Azienda/Linux → Base'), findsOneWidget);
+    expect(find.text('Azienda/Rete/sw-a → Rete'), findsOneWidget);
+    await tocca('importa-comandi:importa');
+    var a = Archivio.caricaLocale(percorso: archivio)!;
+    expect([for (final i in a.insiemiComandi(archivio: archivio)) (i.nome, i.sessioni)], [('Base', 2), ('Rete', 1)]);
+
+    // Una seconda volta non c'è nulla da fare.
+    await tocca('menu:File');
+    await tocca('menu:Importa');
+    await tocca('menu:importa-comandi');
+    expect(find.textContaining('già presente'), findsNWidgets(2));
+    expect(t.widget<FilledButton>(k('importa-comandi:importa')).onPressed, isNull);
+  });
 }

@@ -3,7 +3,8 @@
 use anyhow::{anyhow, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_core::comandi::{self, Comando, InsiemeModificato, Insiemi, InviaA};
-use osf_core::Proprieta;
+use osf_core::import_comandi::{self, Proposta};
+use osf_core::{Modifica, Proprieta};
 
 use super::albero::{percorso_archivio, Archivio};
 
@@ -34,6 +35,28 @@ pub struct InsiemeDaSalvare {
     pub vecchio: Option<String>,
     pub nome: String,
     pub comandi: Vec<ComandoRapido>,
+}
+
+/// Un insieme di Xshell da importare, senza i testi dei comandi.
+pub struct InsiemeXshell {
+    pub nome: String,
+    pub comandi: Vec<String>,
+    /// C'e' gia' uguale nell'app.
+    pub presente: bool,
+}
+
+pub struct AnteprimaComandi {
+    pub insiemi: Vec<InsiemeXshell>,
+    /// Cartelle e sessioni a cui dare l'insieme, come «percorso → insieme».
+    pub assegnazioni: Vec<String>,
+    pub note: Vec<String>,
+}
+
+struct Import {
+    prima: Insiemi,
+    proposte: Vec<Proposta>,
+    modifiche: Vec<Modifica>,
+    note: Vec<String>,
 }
 
 fn file(archivio: Option<String>) -> Result<std::path::PathBuf> {
@@ -119,5 +142,102 @@ impl Archivio {
             self.annullabile = None;
         }
         Ok(())
+    }
+
+    /// Cosa porterebbe l'import da Xshell. `cartella`: quella delle sessioni; gli insiemi le stanno accanto.
+    #[frb(sync)]
+    pub fn anteprima_comandi_xshell(
+        &self,
+        archivio: Option<String>,
+        cartella: String,
+    ) -> Result<AnteprimaComandi> {
+        let i = self.leggi_xshell(archivio, &cartella)?;
+        let mut assegnazioni = i
+            .modifiche
+            .iter()
+            .map(|m| match m {
+                Modifica::Imposta {
+                    nodo,
+                    impostazione: osf_core::Impostazione::Fissa(osf_core::Valore::Testo(nome)),
+                    ..
+                } => Ok(format!(
+                    "{} → {nome}",
+                    self.albero.percorso(nodo).map_err(|e| anyhow!("{e}"))?
+                )),
+                _ => Err(anyhow!("assegnazione inattesa")),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        assegnazioni.sort();
+        Ok(AnteprimaComandi {
+            insiemi: i
+                .proposte
+                .into_iter()
+                .map(|p| InsiemeXshell {
+                    nome: p.nome,
+                    comandi: p.comandi.into_iter().map(|c| c.nome).collect(),
+                    presente: p.presente,
+                })
+                .collect(),
+            assegnazioni,
+            note: i.note,
+        })
+    }
+
+    /// Copia gli insiemi e, con `assegna`, li imposta dove li usa Xshell. Se qualcosa non va non cambia nulla.
+    #[frb(sync)]
+    pub fn importa_comandi_xshell(
+        &mut self,
+        archivio: Option<String>,
+        cartella: String,
+        assegna: bool,
+    ) -> Result<()> {
+        let i = self.leggi_xshell(archivio.clone(), &cartella)?;
+        let file = file(archivio.clone())?;
+        let mut dopo = i.prima.clone();
+        dopo.voci
+            .extend(i.proposte.into_iter().map(|p| (p.nome, p.comandi)));
+        dopo.salva(&file).map_err(|e| anyhow!("{e}"))?;
+        if !assegna || i.modifiche.is_empty() {
+            return Ok(());
+        }
+        let albero = self.albero.clone();
+        let fatto = self
+            .applica_modifiche("import dei Quick Commands".to_owned(), &i.modifiche)
+            .and_then(|()| self.salva_locale(archivio));
+        if let Err(e) = fatto {
+            self.albero = albero;
+            self.annullabile = None;
+            i.prima.salva(&file).map_err(|e| anyhow!("{e}"))?;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    fn leggi_xshell(&self, archivio: Option<String>, cartella: &str) -> Result<Import> {
+        let radice = import_comandi::cartella_insiemi(std::path::Path::new(cartella))
+            .with_context(|| {
+                format!("Nessuna cartella «QuickButton Files» accanto a {cartella}")
+            })?;
+        let letti = import_comandi::leggi_cartella(&radice)?;
+        let prima = Insiemi::carica(&file(archivio)?).map_err(|e| anyhow!("{e}"))?;
+        let proposte = import_comandi::proponi(&prima, &letti.insiemi);
+        let (modifiche, mancanti) = import_comandi::assegna(&self.albero, &proposte);
+        let mut note = letti.note;
+        if mancanti > 0 {
+            note.push(format!(
+                "{mancanti} {} a un insieme che non c'è tra quelli importati",
+                if mancanti == 1 {
+                    "sessione rimanda"
+                } else {
+                    "sessioni rimandano"
+                }
+            ));
+        }
+        Ok(Import {
+            prima,
+            proposte,
+            modifiche,
+            note,
+        })
     }
 }

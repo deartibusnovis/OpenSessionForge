@@ -118,7 +118,7 @@ fn nome_valido(n: &str) -> bool {
     !n.is_empty() && n.trim() == n && n.chars().count() <= NOME_MAX && !n.chars().any(char::is_control)
 }
 
-fn controlla(insieme: &str, c: &Comando) -> Result<(), String> {
+pub(crate) fn controlla(insieme: &str, c: &Comando) -> Result<(), String> {
     if !nome_valido(&c.nome) {
         return Err(format!(
             "In «{insieme}» un comando ha un nome non valido: servono da 1 a {NOME_MAX} caratteri."
