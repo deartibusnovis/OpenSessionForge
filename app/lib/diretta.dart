@@ -4,6 +4,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/tema.dart';
 import 'package:xterm/xterm.dart';
@@ -140,8 +141,8 @@ class Diretta extends ChangeNotifier {
   }
 }
 
-/// Striscia sempre in vista mentre si digita in diretta: chi riceve e come fermarsi.
-class BarraDiretta extends StatelessWidget {
+/// Striscia sempre in vista mentre si digita in diretta: quante sessioni ricevono, quali e come fermarsi.
+class BarraDiretta extends StatefulWidget {
   const BarraDiretta({
     super.key,
     required this.nomi,
@@ -159,39 +160,168 @@ class BarraDiretta extends StatelessWidget {
   final bool compone;
   final VoidCallback onFerma;
 
+  @override
+  State<BarraDiretta> createState() => _BarraDirettaState();
+}
+
+class _BarraDirettaState extends State<BarraDiretta> {
   static const _sfondo = Color(0xFF8E1519);
 
+  final _menu = MenuController();
+
+  bool _escUsato = false;
+
   @override
-  Widget build(BuildContext context) => Container(
-    key: const Key('diretta'),
-    height: 30,
-    color: inPausa || compone ? Osf.rialzato : _sfondo,
-    padding: const EdgeInsets.only(left: 10, right: 4),
-    child: Row(
-      children: [
-        Icon(inPausa || compone ? Icons.pause : Icons.keyboard, size: 16, color: Colors.white),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Tooltip(
-            message: nomi.join('\n'),
-            child: Text(
-              compone
-                  ? 'Diretta in pausa: stai scrivendo nel riquadro. Fai clic in un terminale per continuare'
-                  : inPausa
-                  ? 'Diretta in pausa: questa scheda non è nell\'elenco (${nomi.join(', ')})'
-                  : 'Scrivi in diretta su ${nomi.length} sessioni: ${nomi.join(', ')}',
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_esc);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_esc);
+    super.dispose();
+  }
+
+  /// La tastiera è nel terminale: Esc deve chiudere l'elenco, non arrivare a tutte le sessioni.
+  KeyEventResult _esc(KeyEvent e) {
+    if (e.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) {
+      _escUsato = _menu.isOpen;
+      if (_escUsato) _menu.close();
+    }
+    return _escUsato ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// Senza prendere la tastiera, che resta al terminale. Un TextButton la prenderebbe comunque al clic.
+  Widget _pulsante(Widget contenuto) => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      key: const Key('diretta:elenco'),
+      canRequestFocus: false,
+      borderRadius: BorderRadius.circular(Osf.raggio),
+      onTap: () => _menu.isOpen ? _menu.close() : _menu.open(),
+      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4), child: contenuto),
+    ),
+  );
+
+  /// I nomi sotto la barra, in un riquadro che scorre.
+  Widget _elenco(BuildContext context, RawMenuOverlayInfo info) {
+    final sotto = info.anchorRect.bottom + 4;
+    return Positioned(
+      left: info.anchorRect.left,
+      top: sotto,
+      child: TapRegion(
+        groupId: info.tapRegionGroupId,
+        onTapOutside: (_) => _menu.close(),
+        child: Material(
+          color: Osf.pannello,
+          elevation: 8,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(Osf.raggio),
+            side: const BorderSide(color: Osf.bordoMenu),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: 220,
+              maxWidth: 420,
+              maxHeight: (info.overlaySize.height - sotto - 8).clamp(0, 360),
+            ),
+            child: SingleChildScrollView(
+              primary: false,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (i, nome) in widget.nomi.indexed)
+                    Padding(
+                      key: Key('diretta:riceve:$i'),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                      child: Text(nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-        TextButton(
-          key: const Key('diretta:ferma'),
-          style: TextButton.styleFrom(foregroundColor: Colors.white, visualDensity: VisualDensity.compact),
-          onPressed: onFerma,
-          child: const Text('Ferma (Ctrl+Maiusc+I)'),
-        ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ferma = widget.inPausa || widget.compone;
+    final sessioni = '${widget.nomi.length} sessioni';
+    return Container(
+      key: const Key('diretta'),
+      height: 36,
+      color: ferma ? Osf.rialzato : _sfondo,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              // Non MenuAnchor: aprendosi porterebbe via la tastiera al terminale.
+              child: RawMenuAnchor(
+                controller: _menu,
+                onOpen: () => setState(() {}),
+                onClose: () {
+                  if (mounted) setState(() {});
+                },
+                overlayBuilder: _elenco,
+                child: Tooltip(
+                  message: _menu.isOpen ? '' : 'Mostra le sessioni che ricevono',
+                  child: _pulsante(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(ferma ? Icons.pause : Icons.keyboard, size: 16, color: Colors.white),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            widget.compone
+                                ? 'Diretta su $sessioni in pausa: stai scrivendo nel riquadro. '
+                                      'Fai clic in un terminale per continuare'
+                                : widget.inPausa
+                                ? 'Diretta su $sessioni in pausa: questa scheda non è nell\'elenco'
+                                : 'Scrivi in diretta su $sessioni',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _menu.isOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                          size: 20,
+                          color: Colors.white,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.icon(
+            key: const Key('diretta:ferma'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: _sfondo,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(0, 28),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: const TextStyle(fontFamily: Osf.ui, fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+            onPressed: widget.onFerma,
+            icon: const Icon(Icons.stop, size: 18),
+            label: const Text('Ferma invio (Ctrl+Maiusc+I)'),
+          ),
+        ],
+      ),
+    );
+  }
 }

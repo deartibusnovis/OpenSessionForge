@@ -1,3 +1,9 @@
+## 0.1.57 · 2026-12-24
+
+- Digitazione in diretta: per uscire c'è un pulsante bianco «Ferma invio» sulla barra rossa. Ctrl+Maiusc+I vale ancora.
+- La barra dice solo quante sessioni ricevono. La freccia apre l'elenco dei nomi; Esc o un clic fuori lo chiudono. Mentre è aperto la tastiera resta al terminale, quindi ciò che scrivi continua ad andare a tutte.
+- «Digita in diretta» chiude il riquadro «Scrivi o incolla qui», che non ricompare più quando fermi l'invio. Il testo che c'era non parte e non si perde: lo ritrovi riaprendo il riquadro con Ctrl+Maiusc+I, finché non chiudi l'app.
+
 ## 0.1.53 · 2026-12-23
 
 - Una sessione si sposta trascinandola su un'altra cartella dell'elenco. La cartella d'arrivo si evidenzia; se è chiusa e ti fermi un attimo sopra, si apre. Vicino ai bordi l'elenco scorre, ed Esc lascia tutto com'era.
