@@ -2,6 +2,10 @@
 
 Gestore open source di connessioni remote per Windows, Android e iOS. Il client Windows è un prototipo in uso di prova dalla versione 0.1.0: importa le sessioni di Xshell e apre SSH e RDP. Android e iOS non sono ancora disponibili.
 
+**In English:** OpenSessionForge is an open source (Apache-2.0) remote connection manager for Windows. It opens SSH, SFTP and RDP
+sessions, organises them in a tree with inheritable profiles, imports Xshell sessions without changing them, and keeps
+credentials in a local encrypted vault. [Download the latest release](https://github.com/deartibusnovis/OpenSessionForge-releases/releases/latest).
+
 ## Obiettivo
 
 Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve poter cambiare il profilo di una cartella, controllare quali host erediteranno la modifica e conservare le eccezioni locali. Xshell resta in produzione durante lo sviluppo.
@@ -27,6 +31,11 @@ Gestire da telefono e PC le sessioni oggi organizzate in Xshell 8. L'utente deve
 `accesso/` esegue i passi dopo il login (R10) nell'app, vedi [accesso/README.md](accesso/README.md).
 
 `app/` contiene il guscio Flutter collegato al core con flutter_rust_bridge (spike). Vedi [app/README.md](app/README.md).
+
+## Code signing policy
+
+Le versioni pubblicate non sono ancora firmate. Ruoli, file da firmare e informativa sulla privacy sono in
+[Code signing policy](CODE_SIGNING.md), in inglese.
 
 ## Stato delle decisioni
 
