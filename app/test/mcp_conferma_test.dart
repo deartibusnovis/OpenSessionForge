@@ -1,0 +1,48 @@
+// La finestra che chiede se un comando può partire. Esecuzione: flutter test test/mcp_conferma_test.dart
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/mcp.dart';
+import 'package:osf_app/src/rust/api/mcp.dart';
+
+void main() {
+  const dieci = Key('ai:invia-dieci');
+
+  Future<RispostaComando? Function()> apri(WidgetTester t, {required bool sempre}) async {
+    RispostaComando? risposta;
+    final cosa = ConfermaMcp(client: 'prova', azione: 'comando', motivo: 'motivo', sempre: sempre);
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (c) => TextButton(
+            onPressed: () async => risposta = await confermaComando(c, cosa, finestra: 'uno', sessione: 'Lab/uno'),
+            child: const Text('apri'),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('apri'));
+    await t.pump();
+    return () => risposta;
+  }
+
+  testWidgets('consenti per 10 minuti, ma non con un clic già partito', (t) async {
+    final risposta = await apri(t, sempre: false);
+    await t.tap(find.byKey(dieci));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(dieci), findsOneWidget);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(dieci));
+    await t.pumpAndSettle();
+    expect(risposta(), RispostaComando.siPerUnPo);
+  });
+
+  testWidgets('per una cancellazione si conferma solo quella; senza risposta è un no', (t) async {
+    final risposta = await apri(t, sempre: true);
+    expect(find.byKey(dieci), findsNothing);
+    expect(find.text('Un comando così si conferma ogni volta.'), findsOneWidget);
+    await t.pump(attesaAbbinamento);
+    await t.pumpAndSettle();
+    expect(risposta(), RispostaComando.no);
+  });
+}

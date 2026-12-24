@@ -19,6 +19,9 @@ const RISPOSTA: &str = "risponde a una domanda del programma";
 const FILE: &str = "scrive su un file";
 const CRONOLOGIA: &str = "richiama un comando dalla cronologia";
 const INTERO: &str = "va a un programma a schermo intero";
+const CONTENITORE: &str = "esegue un comando dentro un container";
+const MACCHINA: &str = "esegue un comando dentro una macchina virtuale";
+const RIGA: &str = "preme Invio: esegue ciò che c'è già sulla riga";
 
 /// Comandi rischiosi con qualunque argomento.
 const SEMPRE: &[(&str, &[&str])] = &[
@@ -317,23 +320,153 @@ const PREFISSI: &[&str] = &[
     "watch", "setsid", "strace", "then", "do", "else", "if", "while", "until", "!",
 ];
 
-/// Perche' va confermato; `None` se non sembra fare danni.
-pub fn motivo(azione: &Azione, schermo_intero: bool) -> Option<&'static str> {
+/// Programmi che con `exec` lanciano un altro comando altrove.
+const CON_EXEC: &[(&str, &[&str])] = &[
+    (
+        CONTENITORE,
+        &[
+            "pct",
+            "docker",
+            "docker-compose",
+            "podman",
+            "nerdctl",
+            "ctr",
+            "crictl",
+            "kubectl",
+            "oc",
+        ],
+    ),
+    (MACCHINA, &["qm"]),
+];
+
+/// Parole che, ovunque stiano in un comando gia' a rischio, dicono che cancella. Valgono anche come
+/// opzioni (`--delete`, `-delete`) quelle di [`OPZIONI`]. Copie e spostamenti restano fuori, come le
+/// scritture su file.
+const DISTRUGGE: &[&str] = &[
+    "rm",
+    "rmdir",
+    "rmi",
+    "unlink",
+    "shred",
+    "truncate",
+    "delete",
+    "del",
+    "destroy",
+    "undefine",
+    "drop",
+    "erase",
+    "remove",
+    "purge",
+    "autoremove",
+    "uninstall",
+    "prune",
+    "clean",
+    "reset",
+    "rollback",
+    "restore",
+    "userdel",
+    "groupdel",
+    "deluser",
+    "factoryreset",
+];
+const OPZIONI: &[&str] = &["delete", "remove", "purge", "erase"];
+/// Anche dentro altri programmi, come in `systemctl hibernate`.
+const FERMA: &[&str] = &["suspend", "hibernate", "rescue", "emergency", "isolate"];
+/// Per questi programmi `stop` spegne una macchina.
+const MACCHINE: &[&str] = &["qm", "pct", "pvesh", "virsh", "ha-manager"];
+
+/// Perche' un'azione va confermata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Giudizio {
+    pub motivo: &'static str,
+    /// Si chiede anche dove l'utente ha tolto le conferme per qualche minuto: cancella, tocca i dischi,
+    /// spegne, o esegue una riga che non si vede.
+    pub sempre: bool,
+}
+
+/// `None` se non sembra fare danni.
+pub fn giudizio(azione: &Azione, schermo_intero: bool) -> Option<Giudizio> {
     match azione {
-        Azione::Comando(c) => comando(c).or(schermo_intero.then_some(INTERO)),
-        Azione::Tasti(t) => t.iter().find_map(|t| match t {
-            Tasto::Enter => Some("preme Invio: esegue ciò che c'è già sulla riga"),
-            Tasto::Y => Some(RISPOSTA),
-            Tasto::CtrlD => Some("chiude il programma o la sessione"),
-            _ => None,
-        }),
+        Azione::Comando(c) => {
+            let motivo = comando(c).or(schermo_intero.then_some(INTERO))?;
+            Some(match distrugge(&c.to_lowercase()) {
+                // Questi dicono gia' di cosa si tratta.
+                Some(_) if [PACCHETTI, APPARATO, DATABASE, CRONOLOGIA].contains(&motivo) => {
+                    Giudizio { motivo, sempre: true }
+                }
+                Some(motivo) => Giudizio { motivo, sempre: true },
+                None => Giudizio {
+                    motivo,
+                    sempre: [CRONOLOGIA, RIGA].contains(&motivo),
+                },
+            })
+        }
+        Azione::Tasti(t) => {
+            // L'Invio conta piu' degli altri: puo' eseguire un comando richiamato con le frecce.
+            if t.contains(&Tasto::Enter) {
+                return Some(Giudizio {
+                    motivo: RIGA,
+                    sempre: true,
+                });
+            }
+            let motivo = t.iter().find_map(|t| match t {
+                Tasto::Y => Some(RISPOSTA),
+                Tasto::CtrlD => Some("chiude il programma o la sessione"),
+                _ => None,
+            })?;
+            Some(Giudizio { motivo, sempre: false })
+        }
     }
+}
+
+/// Guarda tutte le parole, non solo i nomi dei comandi: `pct exec 100 -- sh -c 'rm x'` cancella. Serve
+/// solo su cio' che e' gia' a rischio, quindi un file che si chiama `rm` costa al massimo un clic.
+fn distrugge(c: &str) -> Option<&'static str> {
+    const TAGLI: &str = ";|&(){}[]`=,<>";
+    let grezze = || {
+        c.split(|x: char| x.is_whitespace() || TAGLI.contains(x))
+            .filter(|p| !p.is_empty())
+    };
+    let parole: Vec<String> = grezze().map(nudo).collect();
+    let ha = |quali: &[&str]| parole.iter().any(|p| quali.contains(&p.as_str()));
+    let di_sempre = |motivo: &str| {
+        SEMPRE
+            .iter()
+            .any(|(m, nomi)| *m == motivo && parole.iter().any(|p| nomi.contains(&p.as_str())))
+    };
+    let disco = |p: &str| {
+        let p = p.trim_matches(['\'', '"']);
+        p.starts_with("/dev/")
+            && ![
+                "null", "zero", "random", "urandom", "stdin", "stdout", "stderr", "tty", "shm", "pts", "fd",
+            ]
+            .contains(&p.split('/').nth(2).unwrap_or_default())
+    };
+    if di_sempre(DISCHI) || parole.iter().any(|p| p.starts_with("mkfs")) || grezze().any(disco) {
+        return Some(DISCHI);
+    }
+    // Su un apparato `reload` riavvia; dopo `systemctl` no.
+    let reload = c
+        .split([';', '|', '&', '\n'])
+        .any(|p| p.split_whitespace().next().is_some_and(|p| nudo(p) == "reload"));
+    if di_sempre(RIAVVIA) || ha(FERMA) || reload || ha(MACCHINE) && ha(&["stop"]) {
+        return Some(RIAVVIA);
+    }
+    let opzione = |p: &String| {
+        let o = p.trim_start_matches('-');
+        o.len() < p.len() && OPZIONI.iter().any(|x| o.starts_with(x))
+    };
+    let cancella = ha(DISTRUGGE)
+        || parole.iter().any(|p| opzione(p) || p.starts_with("flush"))
+        || ha(&["down"]) && ha(&["-v", "--volumes"])
+        || ha(&["crontab"]) && ha(&["-r"]);
+    cancella.then_some(CANCELLA)
 }
 
 fn comando(c: &str) -> Option<&'static str> {
     let c = c.trim().to_lowercase();
     if c.is_empty() {
-        return Some("preme Invio: esegue ciò che c'è già sulla riga");
+        return Some(RIGA);
     }
     let sola = c.trim_end_matches(['.', '!']);
     if [
@@ -454,6 +587,16 @@ fn giudica(nome: &str, argomenti: &[&str]) -> Option<&'static str> {
         return Some(SCRIPT);
     }
     let ha = |f: &dyn Fn(&str) -> bool| argomenti.iter().any(|a| f(&nudo(a)));
+    if let Some(dove) = cerca(CON_EXEC)
+        && ha(&|a| a == "exec")
+    {
+        // Se si vede cosa parte di la', e' quello che conta.
+        let dentro = argomenti.iter().position(|a| *a == "--");
+        return dentro
+            .and_then(|i| pezzo(&argomenti[i + 1..].join(" ")))
+            .filter(|m| *m != SCRIPT)
+            .or(Some(dove));
+    }
     if let Some(m) = cerca(CON_VERBI)
         && ha(&|a| VERBI.contains(&a) || a.starts_with("--force") || a.starts_with("--vacuum") || a == "--rotate")
     {
@@ -545,8 +688,12 @@ fn giudica(nome: &str, argomenti: &[&str]) -> Option<&'static str> {
 mod tests {
     use super::*;
 
+    fn giudica_comando(c: &str) -> Option<Giudizio> {
+        giudizio(&Azione::Comando(c.into()), false)
+    }
+
     fn chiede(c: &str) -> bool {
-        motivo(&Azione::Comando(c.into()), false).is_some()
+        giudica_comando(c).is_some()
     }
 
     #[test]
@@ -665,15 +812,98 @@ mod tests {
             "top -b -n1",
             "curl -s http://host.example.invalid",
         ] {
-            assert!(!chiede(c), "{c}: {:?}", motivo(&Azione::Comando(c.into()), false));
+            assert!(!chiede(c), "{c}: {:?}", giudica_comando(c));
         }
     }
 
     #[test]
     fn tasti_e_schermo_intero() {
-        let t = |t: &[Tasto]| motivo(&Azione::Tasti(t.to_vec()), false).is_some();
+        let t = |t: &[Tasto]| giudizio(&Azione::Tasti(t.to_vec()), false).is_some();
         assert!(t(&[Tasto::Up, Tasto::Enter]) && t(&[Tasto::Y]) && t(&[Tasto::CtrlD]));
         assert!(!t(&[Tasto::CtrlC]) && !t(&[Tasto::Q]) && !t(&[Tasto::PageDown]));
-        assert!(motivo(&Azione::Comando("ls".into()), true).is_some());
+        assert!(giudizio(&Azione::Comando("ls".into()), true).is_some());
+        let sempre = |t: &[Tasto]| giudizio(&Azione::Tasti(t.to_vec()), false).unwrap().sempre;
+        assert!(sempre(&[Tasto::Y, Tasto::Enter]) && !sempre(&[Tasto::Y]));
+    }
+
+    #[test]
+    fn dentro_container_e_macchine() {
+        for (c, atteso) in [
+            (
+                "for c in 1 2; do echo \"== $c\"; sudo pct exec $c -- sh -c 'hostname; ssh-keygen -lf x'; done",
+                CONTENITORE,
+            ),
+            ("pct exec 100 -- uptime", CONTENITORE),
+            ("docker exec -it web ls", CONTENITORE),
+            ("qm guest exec 100 -- uptime", MACCHINA),
+            ("pct exec 100 -- systemctl restart x", SERVIZI),
+            ("pct exec 100 -- rm -rf /x", CANCELLA),
+            ("pct exec 100 -- sh -c 'cd /x && rm y'", CANCELLA),
+            ("pct stop 100", RIAVVIA),
+            ("docker restart web", SERVIZI),
+        ] {
+            assert_eq!(giudica_comando(c).unwrap().motivo, atteso, "{c}");
+        }
+    }
+
+    #[test]
+    fn da_chiedere_anche_senza_conferme() {
+        for c in [
+            "rm x",
+            "sudo rm x",
+            "bash -c 'rm x'",
+            "ls | xargs rm",
+            "python3 -c 'subprocess.run([\"rm\", \"x\"])'",
+            "a=rm; $a x",
+            "find . -delete",
+            "find . -exec rm {} +",
+            "rsync -a --delete a b",
+            "docker rm -f x",
+            "docker compose down -v",
+            "docker volume prune",
+            "kubectl delete pod x",
+            "qm destroy 100",
+            "zfs destroy lab/x",
+            "zfs rollback lab/x@1",
+            "git reset --hard",
+            "git clean -fd",
+            "apt-get purge x",
+            "crontab -r",
+            "DROP TABLE x;",
+            "write erase",
+            "dd if=/dev/zero of=x",
+            "echo x > /dev/sdz",
+            "cp x /dev/sdz",
+            "mkfs.ext4 x",
+            "umount /x",
+            "reboot",
+            "systemctl poweroff",
+            "ssh x reboot",
+            "reload",
+            "qm stop 100",
+            "pct shutdown 100",
+            "!!",
+            "",
+        ] {
+            assert!(giudica_comando(c).unwrap().sempre, "{c}");
+        }
+        for c in [
+            "pct exec 100 -- sh -c 'hostname; ssh-keygen -lf /etc/ssh/x.pub'",
+            "docker run --rm x",
+            "docker stop x",
+            "systemctl restart x",
+            "systemctl reload x",
+            "apt-get install x",
+            "cp a b",
+            "mv a b",
+            "echo x > y 2>/dev/null",
+            "chmod 600 x",
+            "bash x.sh",
+            "python3 -c 'print(1)'",
+            "conf t",
+            "yes",
+        ] {
+            assert!(!giudica_comando(c).unwrap().sempre, "{c}");
+        }
     }
 }

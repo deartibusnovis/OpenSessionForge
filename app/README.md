@@ -436,7 +436,7 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Una finestra si collega dal tasto destro sulla scheda, una cartella o una sessione con la proprietà «accesso AI» (sola
   lettura, può aprirle o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
   ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
-- «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
+- Il segno «AI» (sola lettura) o «AI attiva» (può scrivere) compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
   segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
 - «Lascia scrivere l'agente AI...», dal tasto destro sulla scheda, permette i comandi: tutti da confermare, oppure solo quelli
   a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» su «sola lettura» o «mai»
@@ -448,8 +448,11 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Cosa si può scrivere nelle schede aperte da un agente si sceglie nella finestra Agenti AI. Di serie tutto, con conferma dei
   comandi a rischio. Vale per le aperture successive; la singola scheda si cambia dal suo menu.
 - La conferma mostra comando, scheda, programma e motivo. Dura 45 secondi, senza risposta vale come un no.
+- Dalla 0.1.54 «Consenti per 10 minuti», nella conferma, sospende le richieste in quella scheda. Cancellazioni, dischi, riavvii e
+  spegnimenti si confermano comunque, come cronologia e Invio da solo. Il segno sulla scheda dice fino a che ora; si torna a confermare prima dal tasto
+  destro, con un blocco, se cade la connessione o togliendo il permesso di scrivere. Il tempo passato con il PC sospeso conta.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
-  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI · scrive».
+  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI attiva».
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB
   ricomincia e tiene il file precedente.
 - Dalla 0.1.49 un programma che si dichiara `local-agent-mode-...` compare come «Claude Desktop». Il file del registro tiene

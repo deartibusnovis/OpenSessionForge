@@ -335,6 +335,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     connessa.addListener(() {
       final s = _tutte.where((s) => s.chiave == id).firstOrNull;
       s?.caduta = !connessa.value && !_schede.contains(s);
+      if (!connessa.value) s?.senzaConferma = null;
       if (connessa.value) {
         s?.haContenuto = true;
         _inattivita.tocca(id, _orologio.adesso());
@@ -1401,6 +1402,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     // Anche quelle delle altre aree, che restano collegate.
     for (final s in _tutte) {
       s.chiusa.value = s.bloccata || widget.blocco.bloccata;
+      // Chi blocca se ne va: al ritorno i comandi si confermano di nuovo.
+      if (s.chiusa.value) s.senzaConferma = null;
     }
     widget.blocco.bloccata ? _fermaDiretta('app bloccata') : _controllaDiretta();
   }
@@ -1508,7 +1511,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (s.protocollo == 'SSH') ...[_voceSftp(s), _voceRiesegui(s)],
     _voceBlocca(s),
     _voceTempo(s),
-    if (s.comandi != null) ...[_voceAgente(s), _voceInvioAi(s)],
+    if (s.comandi != null) ...[
+      _voceAgente(s),
+      _voceInvioAi(s),
+      if (_senzaConferma(s) != null)
+        VoceMenu(
+          'Torna a confermare i comandi dell\'agente AI',
+          id: 'ai-conferma',
+          azione: () => setState(() => s.senzaConferma = null),
+        ),
+    ],
     VoceMenu(
       'Invia a...',
       id: 'invia',
@@ -1563,6 +1575,22 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// dove c'è «sola lettura» o «mai» non si scrive.
   InvioMcp _invioAi(_Scheda s) => _collegataAi(s) && consensoDi(_voceDi(s)).siScrive ? s.invioAi : InvioMcp.no;
 
+  /// Fino a che ora in questa scheda le conferme sono sospese; `null` se si chiedono.
+  String? _senzaConferma(_Scheda s) {
+    final t = s.senzaConferma;
+    return t != null && _invioAi(s) != InvioMcp.no && _orologio.adesso() < t.fine ? t.ora : null;
+  }
+
+  void _finisciSenzaConferma(Duration ora) {
+    final finite = _tutte.where((s) => s.senzaConferma != null && ora >= s.senzaConferma!.fine).toList();
+    if (finite.isEmpty || !mounted) return;
+    setState(() {
+      for (final s in finite) {
+        s.senzaConferma = null;
+      }
+    });
+  }
+
   VoceMenu _voceInvioAi(_Scheda s) {
     if (_invioAi(s) != InvioMcp.no) {
       return VoceMenu(
@@ -1593,7 +1621,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Future<bool> _confermaAi(String chiave, ConfermaMcp cosa) async {
     final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
     if (!mounted || s == null || widget.blocco.bloccata || _invioAi(s) == InvioMcp.no) return false;
-    return confermaComando(context, cosa, finestra: s.titolo, sessione: s.percorso);
+    final r = await confermaComando(context, cosa, finestra: s.titolo, sessione: s.percorso);
+    // Mentre si decideva la scheda può essersi chiusa, scollegata o bloccata.
+    if (r == RispostaComando.siPerUnPo && mounted && _tutte.contains(s) && !s.chiusa.value && s.connessa.value) {
+      final fine = DateTime.now().add(durataSenzaConferma);
+      String due(int n) => '$n'.padLeft(2, '0');
+      setState(
+        () => s.senzaConferma = (
+          fine: _orologio.adesso() + durataSenzaConferma,
+          ora: '${due(fine.hour)}:${due(fine.minute)}',
+        ),
+      );
+    }
+    return r != RispostaComando.no;
   }
 
   Future<EsitoMcp> _scriviAi(String chiave, ScritturaMcp cosa) async {
@@ -1629,6 +1669,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           stato: c.stato?.call() ?? '',
           leggibile: _collegataAi(s),
           invio: _invioAi(s),
+          senzaConferma: _senzaConferma(s) != null,
           impedimento: c.scrivibile?.call().impedimento,
           rigaAMeta: c.scrivibile?.call().rigaAMeta ?? false,
           schermoIntero: c.scrivibile?.call().schermoIntero ?? false,
@@ -2536,6 +2577,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                               child: SegnoAgente(
                                 key: Key('ai:${sc.titolo}'),
                                 invio: _invioAi(sc),
+                                liberaFino: _senzaConferma(sc),
                                 onScollega: () => _scollegaAi(sc),
                               ),
                             ),
@@ -2726,7 +2768,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     widget.blocco
       ..onAttivita = _attivita
       ..addListener(_cambiatoBloccoApp);
-    _controlloBlocco = Timer.periodic(const Duration(seconds: 1), (_) => _bloccaScadute(_orologio.adesso()));
+    _controlloBlocco = Timer.periodic(const Duration(seconds: 1), (_) {
+      final ora = _orologio.adesso();
+      _finisciSenzaConferma(ora);
+      _bloccaScadute(ora);
+    });
     vaultCambiato.addListener(_aggiornaVault);
     helloAttivo.addListener(_cambiatoHello);
     profiliCambiati.addListener(_rileggi);
@@ -3914,8 +3960,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           right: 20,
                           child: SegnoAgente(
                             key: Key('intero-ai:${sc.titolo}'),
-                            esteso: true,
                             invio: _invioAi(sc),
+                            liberaFino: _senzaConferma(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -3928,8 +3974,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                         child: Center(
                           child: SegnoAgente(
                             key: Key('riquadro-ai:${sc.titolo}'),
-                            esteso: true,
                             invio: _invioAi(sc),
+                            liberaFino: _senzaConferma(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -4669,7 +4715,15 @@ class _Scheda {
   bool? ai;
 
   /// Cosa ci può scrivere: si decide solo qui, scheda per scheda, e finisce con lei.
-  InvioMcp invioAi = InvioMcp.no;
+  InvioMcp get invioAi => _invioAi;
+  InvioMcp _invioAi = InvioMcp.no;
+  set invioAi(InvioMcp i) {
+    _invioAi = i;
+    senzaConferma = null;
+  }
+
+  /// L'utente ha sospeso le conferme: fino a quando, sull'orologio dell'app e come ora da mostrare.
+  ({Duration fine, String ora})? senzaConferma;
 
   /// La connessione e' caduta mentre la sua area era nascosta.
   bool caduta = false;

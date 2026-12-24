@@ -6016,11 +6016,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ConfermaMcp dco_decode_conferma_mcp(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3) throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 4) throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
     return ConfermaMcp(
       client: dco_decode_String(arr[0]),
       azione: dco_decode_String(arr[1]),
       motivo: dco_decode_opt_String(arr[2]),
+      sempre: dco_decode_bool(arr[3]),
     );
   }
 
@@ -6215,7 +6216,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FinestraMcp dco_decode_finestra_mcp(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9) throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10) throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return FinestraMcp(
       chiave: dco_decode_String(arr[0]),
       nome: dco_decode_String(arr[1]),
@@ -6223,9 +6224,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       stato: dco_decode_String(arr[3]),
       leggibile: dco_decode_bool(arr[4]),
       invio: dco_decode_invio_mcp(arr[5]),
-      impedimento: dco_decode_opt_String(arr[6]),
-      rigaAMeta: dco_decode_bool(arr[7]),
-      schermoIntero: dco_decode_bool(arr[8]),
+      senzaConferma: dco_decode_bool(arr[6]),
+      impedimento: dco_decode_opt_String(arr[7]),
+      rigaAMeta: dco_decode_bool(arr[8]),
+      schermoIntero: dco_decode_bool(arr[9]),
     );
   }
 
@@ -7479,7 +7481,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_client = sse_decode_String(deserializer);
     var var_azione = sse_decode_String(deserializer);
     var var_motivo = sse_decode_opt_String(deserializer);
-    return ConfermaMcp(client: var_client, azione: var_azione, motivo: var_motivo);
+    var var_sempre = sse_decode_bool(deserializer);
+    return ConfermaMcp(client: var_client, azione: var_azione, motivo: var_motivo, sempre: var_sempre);
   }
 
   @protected
@@ -7699,6 +7702,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_stato = sse_decode_String(deserializer);
     var var_leggibile = sse_decode_bool(deserializer);
     var var_invio = sse_decode_invio_mcp(deserializer);
+    var var_senzaConferma = sse_decode_bool(deserializer);
     var var_impedimento = sse_decode_opt_String(deserializer);
     var var_rigaAMeta = sse_decode_bool(deserializer);
     var var_schermoIntero = sse_decode_bool(deserializer);
@@ -7709,6 +7713,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       stato: var_stato,
       leggibile: var_leggibile,
       invio: var_invio,
+      senzaConferma: var_senzaConferma,
       impedimento: var_impedimento,
       rigaAMeta: var_rigaAMeta,
       schermoIntero: var_schermoIntero,
@@ -9369,6 +9374,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.client, serializer);
     sse_encode_String(self.azione, serializer);
     sse_encode_opt_String(self.motivo, serializer);
+    sse_encode_bool(self.sempre, serializer);
   }
 
   @protected
@@ -9527,6 +9533,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.stato, serializer);
     sse_encode_bool(self.leggibile, serializer);
     sse_encode_invio_mcp(self.invio, serializer);
+    sse_encode_bool(self.senzaConferma, serializer);
     sse_encode_opt_String(self.impedimento, serializer);
     sse_encode_bool(self.rigaAMeta, serializer);
     sse_encode_bool(self.schermoIntero, serializer);
