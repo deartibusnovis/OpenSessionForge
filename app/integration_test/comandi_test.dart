@@ -188,10 +188,10 @@ void main() {
     await tocca('insiemi:importa');
     expect(t.widget<Text>(k('importa-insieme:Base')).data, 'Base · 3 comandi: Disco, Due righe, Senza Invio');
     expect(find.text('Azienda/Linux → Base'), findsOneWidget);
-    expect(find.text('Azienda/Rete/sw-a → Rete'), findsOneWidget);
+    expect(find.text('Azienda/Rete/sw-a → Lab'), findsOneWidget);
     await tocca('importa-comandi:importa');
     var a = Archivio.caricaLocale(percorso: archivio)!;
-    expect([for (final i in a.insiemiComandi(archivio: archivio)) (i.nome, i.sessioni)], [('Base', 2), ('Rete', 1)]);
+    expect([for (final i in a.insiemiComandi(archivio: archivio)) (i.nome, i.sessioni)], [('Base', 2), ('Lab', 1)]);
 
     // Una seconda volta non c'è nulla da fare.
     await tocca('menu:File');

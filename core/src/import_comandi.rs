@@ -4,6 +4,7 @@
 //! Formato verificato sui nomi delle chiavi e sui codici, non sui testi: stesso INI dei `.xsh`, con `[Info]` (`Count`) e
 //! `[QuickButton]` (`Button_N_Name`, `_Type`, `_Action`, `_Param`, `_Dest`). Osservati solo
 //! `Type=1` (manda un testo) e `Dest=0` (scheda attiva): gli altri tipi non si importano, si segnalano.
+//! La sessione rimanda a una sottocartella (`\\nome`): i suoi `.qbl` sono i gruppi, comprimibili, dello stesso insieme.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -95,11 +96,21 @@ pub fn leggi_cartella(radice: &Path) -> io::Result<Letti> {
             out.note.push(format!("{senza}: nessun comando da importare"));
             continue;
         }
-        out.insiemi.push(InsiemeLetto {
-            chiave: chiave(&rel),
-            nome: senza.rsplit('\\').next().unwrap_or(senza).to_owned(),
-            comandi,
-        });
+        // Un file sciolto e' un insieme; quelli di una sottocartella ne formano uno solo, con il suo nome.
+        let insieme = senza.rsplit_once('\\').map_or(senza, |(cartella, _)| cartella);
+        let chiave = chiave(insieme);
+        match out
+            .insiemi
+            .iter_mut()
+            .find(|i| i.chiave == chiave && senza.contains('\\'))
+        {
+            Some(i) => i.comandi.extend(comandi),
+            None => out.insiemi.push(InsiemeLetto {
+                chiave,
+                nome: insieme.rsplit('\\').next().unwrap_or(insieme).to_owned(),
+                comandi,
+            }),
+        }
     }
     Ok(out)
 }
@@ -144,6 +155,12 @@ fn leggi_documento(doc: &Documento, insieme: &str, note: &mut Vec<String>) -> Ve
             ));
             continue;
         }
+        if c.testo.contains('\t') {
+            // Nella shell un Tab completa il nome invece di rientrare la riga.
+            note.push(format!(
+                "{insieme}, comando {riga}: contiene una tabulazione, controllalo"
+            ));
+        }
         if campo("Dest").trim() != "0" {
             note.push(format!(
                 "{insieme}, comando {riga}: destinazione da scegliere, per ora la scheda attiva"
@@ -165,25 +182,37 @@ fn accorcia(nome: &str) -> String {
         .to_owned()
 }
 
-/// Il testo com'e' nel file e se finisce con Invio. Le barre rovesciate sono raddoppiate nel file; nel testo
-/// `\r`, `\n` e `\t` sono sequenze di Xshell, le altre barre restano com'erano.
-fn testo(grezzo: &str) -> (String, bool) {
-    let mut t = String::with_capacity(grezzo.len());
-    let file = grezzo.replace("\\\\", "\\");
-    let mut c = file.chars().peekable();
+/// Toglie un livello di sequenze con la barra rovesciata; quelle che non conosce restano com'erano.
+fn sciogli(t: &str) -> String {
+    let mut out = String::with_capacity(t.len());
+    let mut c = t.chars().peekable();
     while let Some(x) = c.next() {
-        let speciale = match (x, c.peek()) {
+        let sciolto = match (x, c.peek()) {
             ('\\', Some('r')) => Some('\r'),
             ('\\', Some('n')) => Some('\n'),
             ('\\', Some('t')) => Some('\t'),
-            ('\\', Some('\\')) => Some('\\'),
+            ('\\', Some(y @ ('\\' | '"' | '\''))) => Some(*y),
             _ => None,
         };
-        if speciale.is_some() {
+        if sciolto.is_some() {
             c.next();
         }
-        t.push(speciale.unwrap_or(x));
+        out.push(sciolto.unwrap_or(x));
     }
+    out
+}
+
+/// Il testo com'e' nel file e se finisce con Invio. I livelli sono due: quello del file (un a capo scritto nel
+/// riquadro di Xshell e' `\r\n`, una barra e' `\\`) e quello di Xshell, dove l'utente scrive `\n` per Invio.
+/// Nei file veri la barra e' raddoppiata solo davanti a `n`; `\\[`, `\\u`, `\\.` di uno script restano com'erano.
+/// Il secondo livello tocca solo gli a capo: `\"` in uno script deve restare `\"`.
+fn testo(grezzo: &str) -> (String, bool) {
+    let t = sciogli(grezzo)
+        .replace("\\\\", "\0")
+        .replace("\\r", "\r")
+        .replace("\\n", "\n")
+        .replace("\\t", "\t")
+        .replace('\0', "\\");
     let t = t.replace("\r\n", "\n").replace('\r', "\n");
     match t.strip_suffix('\n') {
         Some(s) => (s.to_owned(), true),
@@ -235,7 +264,10 @@ pub fn assegna(albero: &Albero, proposte: &[Proposta]) -> (Vec<Modifica>, usize)
     let mut voluti: BTreeMap<&str, Option<&str>> = BTreeMap::new();
     for n in albero.nodi().filter(|n| n.tipo == Tipo::Sessione(Protocollo::Ssh)) {
         let rimando = chiave(n.di_xshell("USERINTERFACE", "QuickCommandSet"));
-        let nome = nomi.get(rimando.as_str()).copied();
+        let nome = nomi
+            .get(rimando.as_str())
+            .or_else(|| nomi.get(rimando.rsplit_once('\\')?.0))
+            .copied();
         if nome.is_none() && !rimando.is_empty() {
             mancanti += 1;
         }
@@ -280,6 +312,12 @@ mod tests {
             (r"a\\nb", "a\nb", false),
             (r"a\\rb\\r", "a\nb", true),
             ("uptime", "uptime", false),
+            (r#"if a\r\n  echo \"b\"\r\n\r\nfi\\n"#, "if a\n  echo \"b\"\n\nfi", true),
+            (
+                r"PS1='\[\033[1m\]\u@\h:\w'\r\ns/\./\//\\n",
+                "PS1='\\[\\033[1m\\]\\u@\\h:\\w'\ns/\\./\\//",
+                true,
+            ),
             (r"C:\\\\new\\n", r"C:\new", true),
             (r"grep '\\.log'\\n", r"grep '\.log'", true),
         ] {

@@ -442,7 +442,8 @@ nasconde da Visualizza › Pannelli.
   sessioni lo seguono; uno in uso non si elimina. Con almeno un insieme impostato l'archivio passa alla versione 13, che le
   app precedenti non leggono.
 - File › Importa › «Quick Commands da Xshell...» (anche da «Importa da Xshell» nella finestra degli insiemi) legge i `.qbl` di
-  `QuickButton Files`, accanto alla cartella delle sessioni, senza modificarli. L'anteprima mostra insiemi, nomi dei comandi e
+  `QuickButton Files`, accanto alla cartella delle sessioni, senza modificarli: un file sciolto è un insieme, quelli di una
+  sottocartella ne formano uno solo, con il nome della sottocartella. L'anteprima mostra insiemi, nomi dei comandi e
   dove finiscono: sulla cartella se tutte le sue sessioni SSH usano lo stesso, altrimenti sulla singola sessione. Un valore già
   impostato non cambia e ripetere l'import non duplica. I pulsanti che non mandano un testo (per esempio gli script) si
   segnalano e non si importano; la destinazione diversa da «scheda attiva» si sceglie a mano.

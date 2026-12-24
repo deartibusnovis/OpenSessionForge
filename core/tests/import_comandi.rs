@@ -35,13 +35,19 @@ fn insiemi_nomi_e_note() {
         .iter()
         .map(|i| (i.nome.as_str(), i.comandi.len()))
         .collect();
-    assert_eq!(nomi, [("Base", 3), ("Rete", 1)]);
+    assert_eq!(
+        nomi,
+        [("Base", 3), ("Lab", 2)],
+        "i file di una sottocartella formano un insieme solo"
+    );
     let righe = &letti.insiemi[0].comandi[1];
     assert_eq!((righe.testo.as_str(), righe.invio), ("cd /var/log\nls -l", true));
     assert!(
         !letti.insiemi[0].comandi[2].invio,
         "senza a capo il testo resta sulla riga"
     );
+    let prompt = &letti.insiemi[1].comandi[1];
+    assert_eq!(prompt.testo, "PS1='\\[\\033[1m\\]\\u@\\h:\\w'\nclear");
     // Lo script, la destinazione sconosciuta e l'insieme vuoto si dicono; i testi no.
     assert_eq!(letti.note.len(), 3, "{:?}", letti.note);
     assert!(
@@ -60,7 +66,7 @@ fn insiemi_nomi_e_note() {
     assert!(proponi(&presenti, &letti.insiemi).iter().all(|p| p.presente));
     presenti.voci.get_mut("Base").unwrap().pop();
     let nomi: Vec<_> = proponi(&presenti, &letti.insiemi).into_iter().map(|p| p.nome).collect();
-    assert_eq!(nomi, ["Base (2)", "Rete"]);
+    assert_eq!(nomi, ["Base (2)", "Lab"]);
 }
 
 #[test]
@@ -73,7 +79,7 @@ fn assegnati_dove_li_usa_xshell() {
     let (m, mancanti) = assegna(&a, &proposte);
     assert_eq!(
         assegnate(&a, &m),
-        [coppia("Azienda/Linux", "Base"), coppia("Azienda/Rete/sw-a", "Rete")]
+        [coppia("Azienda/Linux", "Base"), coppia("Azienda/Rete/sw-a", "Lab")]
     );
     assert_eq!(mancanti, 1);
 
@@ -90,7 +96,7 @@ fn assegnati_dove_li_usa_xshell() {
         assegnate(&a, &m),
         [
             coppia("Azienda/Linux/lin-b", "Base"),
-            coppia("Azienda/Rete/sw-a", "Rete")
+            coppia("Azienda/Rete/sw-a", "Lab")
         ]
     );
     a.applica(&m).unwrap();

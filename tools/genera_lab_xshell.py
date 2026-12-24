@@ -144,9 +144,10 @@ def genera_quick_commands() -> None:
     insieme("Base", ("Disco", r"df -h\\n", "1", "0"), ("Due righe", r"cd /var/log\\nls -l\\r\\n", "1", "0"),
             ("Senza Invio", "sudo systemctl restart ", "1", "0"), ("Script", r"C:\\lab\\prova.js", "2", "0"))
     insieme("Lab/Rete", ("Porte", r"ss -tlnp\\n", "1", "3"))
+    insieme("Lab/Script", ("Prompt", r"PS1='\[\033[1m\]\u@\h:\w'\r\nclear\\n", "1", "0"))
     insieme("Vuoto")
     for rel, rimando in (("Azienda/Linux/lin-a", r"\Base"), ("Azienda/Linux/lin-b", r"\Base"),
-                         ("Azienda/Rete/sw-a", r"\Lab\Rete"), ("Azienda/Rete/sw-b", ""),
+                         ("Azienda/Rete/sw-a", r"\Lab"), ("Azienda/Rete/sw-b", ""),
                          ("Azienda/Altro/orfana", r"\Sparito")):
         s = sessione(f"{rel.rsplit('/', 1)[1]}.example.invalid", 22, None, "R07 Quick Commands")
         s["USERINTERFACE"]["QuickCommandSet"] = rimando

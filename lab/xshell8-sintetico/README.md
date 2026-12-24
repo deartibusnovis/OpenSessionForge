@@ -39,7 +39,9 @@ PASSWORD, più campi PKCS, GSSAPI e validità). Le sessioni li richiamano con `U
 
 ## Quick Commands (`QuickButton Files`)
 
-Gli insiemi stanno in `Documents\NetSarang Computer\8\Xshell\QuickButton Files`, anche in sottocartelle, un file `.qbl` per
-insieme: stesso INI dei `.xsh`, con `[Info]` (Version, Count, Expanded) e `[QuickButton]` (`Button_N_Name`, `_Desc`, `_Type`,
+I comandi stanno in `Documents\NetSarang Computer\8\Xshell\QuickButton Files`, anche in sottocartelle, in file
+`.qbl`: stesso INI dei `.xsh`, con `[Info]` (Version, Count, Expanded) e `[QuickButton]` (`Button_N_Name`, `_Desc`, `_Type`,
 `_Action`, `_Param`, `_Dest`, `_Icon`). Verificati nomi delle chiavi e codici osservati: `Type=1` con il testo in `Action`,
-`Dest=0`. La sessione rimanda all'insieme in `USERINTERFACE/QuickCommandSet`, senza estensione.
+`Dest=0`. La sessione rimanda alla sottocartella in
+`USERINTERFACE/QuickCommandSet` (`\nome`). In `Action` l'Invio finale è `\\n`, gli a capo di uno script sono `\r\n` e le altre
+barre rovesciate sono semplici.
