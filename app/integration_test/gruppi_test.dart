@@ -178,7 +178,7 @@ void main() {
       await tocca(t, 'chiudi:$s');
     }
     expect(barra(t), isEmpty);
-    await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Riapri ultima disposizione']);
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'log']);
     expect(bordo(t, 'log'), tinte['viola']);
     expect((jsonDecode(ui.readAsStringSync()) as Map)['ultimiAspetti'], [

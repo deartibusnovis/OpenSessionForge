@@ -2042,8 +2042,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Le voci per duplicare una scheda; per SSH anche con una connessione indipendente.
-  List<VoceMenu> _vociDuplica(_Scheda? s, {MenuSerializableShortcut? scorciatoia}) => [
-    VoceMenu('Duplica', scorciatoia: scorciatoia, azione: s == null || s.bloccata ? null : () => _duplicaScheda(s)),
+  List<VoceMenu> _vociDuplica(_Scheda? s) => [
+    VoceMenu('Duplica', azione: s == null || s.bloccata ? null : () => _duplicaScheda(s)),
     if (s?.comandi != null)
       VoceMenu(
         'Duplica con nuova connessione',
@@ -2051,6 +2051,26 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         azione: s!.bloccata ? null : () => _duplicaScheda(s, true),
       ),
   ];
+
+  /// «Duplica» nella barra dei menu. Solo una scheda SSH può usare la connessione che c'è già: per
+  /// le altre è una voce sola.
+  VoceMenu _menuDuplica(_Scheda? s) {
+    VoceMenu voce(String testo, String id) => VoceMenu(
+      testo,
+      id: id,
+      scorciatoia: scDuplica,
+      azione: s == null || s.bloccata ? null : () => _duplicaScheda(s),
+    );
+    if (s?.comandi == null) return voce('Duplica', 'duplica');
+    return VoceMenu(
+      'Duplica',
+      id: 'duplica-scheda',
+      figli: [
+        voce('Stessa connessione', 'duplica'),
+        VoceMenu('Nuova connessione', id: 'duplica-nuova', azione: s!.bloccata ? null : () => _duplicaScheda(s, true)),
+      ],
+    );
+  }
 
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
@@ -2245,46 +2265,61 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         'Visualizza',
         figli: [
           VoceMenu(
-            'Sessioni',
-            spunta: _mostraAlbero,
-            scorciatoia: scAlbero,
-            azione: () => _pannelli(albero: !_mostraAlbero),
+            'Pannelli',
+            figli: [
+              VoceMenu(
+                'Sessioni',
+                spunta: _mostraAlbero,
+                scorciatoia: scAlbero,
+                azione: () => _pannelli(albero: !_mostraAlbero),
+              ),
+              VoceMenu('Dettagli', spunta: _riepilogoInVista, azione: a == null ? null : _commutaRiepilogo),
+              VoceMenu(
+                'Proprietà',
+                spunta: _mostraProprieta,
+                azione: () => _pannelli(proprieta: !_mostraProprieta),
+              ),
+              VoceMenu(
+                'Recenti',
+                spunta: _mostraRecenti,
+                azione: () {
+                  setState(() => _mostraRecenti = !_mostraRecenti);
+                  _salvaUi();
+                },
+              ),
+              VoceMenu(
+                'Componi e invia',
+                id: 'componi',
+                spunta: _mostraComponi,
+                azione: _mostraComponi ? _chiudiComponi : (_schede.isEmpty ? null : _apriComponi),
+              ),
+            ],
           ),
           VoceMenu(
-            'Proprietà',
-            spunta: _mostraProprieta,
-            azione: () => _pannelli(proprieta: !_mostraProprieta),
-          ),
-          VoceMenu('Dettagli', spunta: _riepilogoInVista, azione: _archivio == null ? null : _commutaRiepilogo),
-          VoceMenu(
-            'Componi e invia',
-            id: 'componi',
-            spunta: _mostraComponi,
-            azione: _mostraComponi ? _chiudiComponi : (_schede.isEmpty ? null : _apriComponi),
-          ),
-          VoceMenu(
-            'Recenti',
-            spunta: _mostraRecenti,
-            azione: () {
-              setState(() => _mostraRecenti = !_mostraRecenti);
-              _salvaUi();
-            },
-          ),
-          VoceMenu(
-            'Dividi a destra',
-            scorciatoia: scDividiDestra,
-            azione: _schede.isEmpty ? null : () => _dividi(Lato.destra),
-          ),
-          VoceMenu(
-            'Dividi sotto',
-            scorciatoia: scDividiSotto,
-            azione: _schede.isEmpty ? null : () => _dividi(Lato.sotto),
-          ),
-          VoceMenu('Griglia', scorciatoia: scGriglia, azione: _schede.length < 2 ? null : () => _griglia()),
-          VoceMenu('Riquadro singolo', azione: _vista.divisa ? () => _cambiaVista(_vista.singolo) : null),
-          VoceMenu(
-            'Riapri ultima disposizione',
-            azione: _ultimaVista == null || _archivio == null ? null : _riapriVista,
+            'Disposizione',
+            figli: [
+              VoceMenu(
+                'Dividi a destra',
+                scorciatoia: scDividiDestra,
+                azione: _schede.isEmpty ? null : () => _dividi(Lato.destra),
+              ),
+              VoceMenu(
+                'Dividi sotto',
+                scorciatoia: scDividiSotto,
+                azione: _schede.isEmpty ? null : () => _dividi(Lato.sotto),
+              ),
+              VoceMenu('Griglia', scorciatoia: scGriglia, azione: _schede.length < 2 ? null : () => _griglia()),
+              VoceMenu('Riquadro singolo', azione: _vista.divisa ? () => _cambiaVista(_vista.singolo) : null),
+              VoceMenu('Riapri ultima disposizione', azione: _ultimaVista == null || a == null ? null : _riapriVista),
+              VoceMenu(
+                'Blocca schede',
+                spunta: _schedeBloccate,
+                azione: () {
+                  setState(() => _schedeBloccate = !_schedeBloccate);
+                  _salvaUi();
+                },
+              ),
+            ],
           ),
           VoceMenu(
             'Area di lavoro',
@@ -2303,33 +2338,36 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ],
           ),
           VoceMenu(
-            'Blocca schede',
-            spunta: _schedeBloccate,
-            azione: () {
-              setState(() => _schedeBloccate = !_schedeBloccate);
-              _salvaUi();
-            },
+            'Schermo intero',
+            id: 'intero',
+            figli: [
+              VoceMenu(
+                'Tutta l\'app',
+                id: 'intero-app',
+                spunta: _intero == SchermoIntero.app,
+                scorciatoia: scInteroApp,
+                azione: () => _commutaIntero(SchermoIntero.app),
+              ),
+              VoceMenu(
+                'Sessione attiva',
+                id: 'intero-sessione',
+                spunta: _intero == SchermoIntero.sessione,
+                scorciatoia: scInteroSessione,
+                azione: scheda == null ? null : () => _commutaIntero(SchermoIntero.sessione),
+              ),
+            ],
           ),
           VoceMenu(
-            'Schermo intero, tutta l\'app',
-            id: 'intero-app',
-            spunta: _intero == SchermoIntero.app,
-            scorciatoia: scInteroApp,
-            azione: () => _commutaIntero(SchermoIntero.app),
-          ),
-          VoceMenu(
-            'Schermo intero, sessione attiva',
-            id: 'intero-sessione',
-            spunta: _intero == SchermoIntero.sessione,
-            scorciatoia: scInteroSessione,
-            azione: scheda == null ? null : () => _commutaIntero(SchermoIntero.sessione),
-          ),
-          VoceMenu('Ingrandisci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(1))),
-          VoceMenu('Riduci carattere', azione: sulTerminale(t == null ? null : () => t.zoom?.call(-1))),
-          VoceMenu(
-            'Dimensione normale',
-            scorciatoia: scZoomNormale,
-            azione: sulTerminale(t == null ? null : () => t.zoom?.call(0)),
+            'Carattere',
+            figli: [
+              VoceMenu('Ingrandisci', azione: sulTerminale(t == null ? null : () => t.zoom?.call(1))),
+              VoceMenu('Riduci', azione: sulTerminale(t == null ? null : () => t.zoom?.call(-1))),
+              VoceMenu(
+                'Dimensione normale',
+                scorciatoia: scZoomNormale,
+                azione: sulTerminale(t == null ? null : () => t.zoom?.call(0)),
+              ),
+            ],
           ),
         ],
       ),
@@ -2352,30 +2390,47 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       VoceMenu(
         'Schede',
         figli: [
-          _voceRiconnetti(scheda),
+          VoceMenu('Connessione', figli: [_voceRiconnetti(scheda), _voceSftp(scheda), _voceRiesegui(scheda)]),
           _voceRegistra(scheda),
-          _voceSftp(scheda),
-          _voceRiesegui(scheda),
           _voceBlocca(scheda),
+          // Fermare la digitazione in diretta resta a un clic: non va in un sottomenu.
           VoceMenu(
             _diretta.attiva ? 'Ferma la digitazione in diretta' : 'Invia a...',
             id: 'invia',
             scorciatoia: scInvia,
             azione: _diretta.attiva ? _fermaDiretta : (_schede.isEmpty ? null : _apriComponi),
           ),
+          _menuDuplica(scheda),
           VoceMenu(
-            'Successiva',
-            scorciatoia: scSuccessiva,
-            azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
+            'Vai a',
+            id: 'vai-a',
+            figli: [
+              VoceMenu(
+                'Successiva',
+                scorciatoia: scSuccessiva,
+                azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
+              ),
+              VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
+            ],
           ),
-          VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
-          ..._vociDuplica(scheda, scorciatoia: scDuplica),
-          VoceMenu('Chiudi', scorciatoia: scChiudi, azione: scheda == null ? null : () => _chiudiScheda(_attiva)),
           VoceMenu(
-            'Chiudi le altre',
-            azione: scheda == null || _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
+            'Chiudi',
+            id: 'chiudi-schede',
+            figli: [
+              VoceMenu(
+                'Questa scheda',
+                id: 'chiudi-questa',
+                scorciatoia: scChiudi,
+                azione: scheda == null ? null : () => _chiudiScheda(_attiva),
+              ),
+              VoceMenu(
+                'Le altre',
+                id: 'chiudi-altre',
+                azione: scheda == null || _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(scheda)),
+              ),
+              VoceMenu('Tutte', id: 'chiudi-tutte', azione: _schede.isEmpty ? null : () => _chiudiSchede([..._schede])),
+            ],
           ),
-          VoceMenu('Chiudi tutte', azione: _schede.isEmpty ? null : () => _chiudiSchede([..._schede])),
           VoceMenu(
             archiviate == 0 ? 'Archivio' : 'Archivio ($archiviate)...',
             id: 'archivio',

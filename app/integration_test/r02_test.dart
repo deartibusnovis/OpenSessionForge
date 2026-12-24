@@ -199,7 +199,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('prop:$a:porta')), findsNothing);
     // Anche il riepilogo si nasconde, dal menu.
-    for (final v in ['Visualizza', 'Dettagli']) {
+    for (final v in ['Visualizza', 'Pannelli', 'Dettagli']) {
       await t.tap(find.byKey(Key('menu:$v')));
       await t.pumpAndSettle();
     }

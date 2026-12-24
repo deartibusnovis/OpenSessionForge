@@ -145,10 +145,25 @@ Molto dopo: serve quando ci sarà l'app Android, insieme al passaggio con QR (R1
 | Riaggancio da un secondo dispositivo | Stessa shell, e si vede chi è collegato |
 | Pulizia | Chiudendo la scheda si sceglie se terminare la shell o lasciarla. Le shell rimaste si elencano e si chiudono |
 
+## Esportazione verso Xshell
+
+A priorità bassissima: niente di avviato e nessuna voce nel menu File. Porterebbe le sessioni da OpenSessionForge a Xshell 8, con File › Esporta › «Sessioni per Xshell».
+
+**Come.** Per ogni sessione importata l'app conserva il contenuto originale del file `.xsh`: si riparte da lì e si riscrivono solo i campi cambiati, così colori, font e opzioni di Xshell non si perdono. Si scrive sempre in una cartella nuova, mai sopra le sessioni di Xshell in uso, dopo un'anteprima di ciò che si perde.
+
+| Cosa | Nell'esportazione |
+|---|---|
+| Cartelle, nome, host, porta, protocollo, utente, descrizione, riferimento al profilo | Passano. I valori ereditati si scrivono in ogni sessione, perché Xshell non ha profili ereditabili |
+| Password e risposte segrete dei passi | Non passano: si reinseriscono in Xshell |
+| Passi dopo il login senza segreti | Da provare |
+| Chiave da Dashlane, agente SSH, gateway RDP, aree di lavoro, accesso degli agenti AI | Non passano: nessun equivalente noto in Xshell |
+
+**Prova decisiva:** aprire in Xshell 8 alcuni file esportati dal laboratorio sintetico.
+
 ## Primo esperimento ripetibile
 
 Preparare una cartella di laboratorio con due sessioni fittizie, un override di porta e un profilo senza segreti. Eseguire il caso R02, ripetere l'importazione, confrontare i file sorgente e registrare il risultato. Estendere poi a nomi duplicati in cartelle diverse e a campi sconosciuti.
 
 ## Ritorno a Xshell
 
-Conservare gli originali e una copia verificata. Durante il pilota registrare le modifiche apportate solo in OpenSessionForge. In caso di errore sospendere la sincronizzazione, tornare a Xshell e riconciliare manualmente le differenze. L'esportazione inversa resta da validare.
+Conservare gli originali e una copia verificata. Durante il pilota registrare le modifiche apportate solo in OpenSessionForge. In caso di errore sospendere la sincronizzazione, tornare a Xshell e riconciliare manualmente le differenze. L'esportazione inversa resta da validare: vedi «Esportazione verso Xshell».

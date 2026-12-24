@@ -27,7 +27,7 @@ vuoto). Le modifiche alle proprietà si salvano subito.
 
 Sotto l'albero il riepilogo mostra i valori effettivi dell'elemento selezionato: nome, host, utente, protocollo,
 porta, accesso e descrizione; per una cartella, il numero di sessioni e i valori impostati lì. Tasto destro per
-copiare. L'altezza si trascina e il pannello si nasconde da Visualizza › Riepilogo.
+copiare. Il pannello si nasconde da Visualizza › Pannelli › Dettagli.
 
 Dalla 0.1.11 un clic modifica il valore sul posto: Invio salva, Esc annulla, e un valore non valido resta nel campo
 con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell non cambiano.
@@ -98,7 +98,7 @@ La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
 Una scheda SFTP ha due pannelli: il PC a sinistra, il server a destra (uno sopra l'altro se il riquadro è stretto). Si apre
 in tre modi:
 
-- da una scheda SSH, con «Apri SFTP» nel tasto destro o nel menu Schede: usa la connessione già autenticata. Se il server
+- da una scheda SSH, con «Apri SFTP» nel tasto destro o in Schede › Connessione: usa la connessione già autenticata. Se il server
   non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
 - da una sessione SSH dell'albero, tasto destro › «Apri SFTP»: una connessione sua;
 - da una sessione di tipo SFTP, che si ottiene cambiando Protocollo nel riepilogo. L'archivio passa alla versione 8, che le
@@ -290,7 +290,7 @@ Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sost
 
 ## Riquadri, griglia e schermo intero (0.1.13)
 
-Tutto sta nel menu Visualizza (R11). Ogni riquadro mostra una sessione e si può dividere ancora; la barra delle
+Tutto sta in Visualizza › Disposizione e Visualizza › Schermo intero (R11). Ogni riquadro mostra una sessione e si può dividere ancora; la barra delle
 schede resta unica, e quelle visibili hanno il bordo blu.
 
 - «Dividi a destra» (Ctrl+Maiusc+E) e «Dividi sotto» (Ctrl+Maiusc+O) aprono un riquadro vuoto: si sceglie una scheda
@@ -364,7 +364,7 @@ suo tasto destro può nascondere il selettore.
 
 ## Componi e invia (0.1.17, riquadro dalla 0.1.22)
 
-Ctrl+Maiusc+I, Visualizza › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un riquadro sotto i
+Ctrl+Maiusc+I, Visualizza › Pannelli › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un riquadro sotto i
 terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
 
 - Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
@@ -460,6 +460,12 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Con due copie dell'app aperte risponde l'ultima avviata o accesa.
 
 ## Menu, scorciatoie e opzioni (0.1.4)
+
+Dalla 0.1.58 le voci simili di Visualizza e Schede stanno insieme in un sottomenu; le scorciatoie non cambiano:
+
+- Visualizza: Pannelli, Disposizione, Area di lavoro, Schermo intero, Carattere;
+- Schede: Connessione, Gruppo, Duplica, Vai a e Chiudi. Registrazione, blocco, «Invia a» e Archivio restano a un clic,
+  come «Ferma la digitazione in diretta», che prende il posto di «Invia a» finché si scrive in più sessioni.
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
@@ -573,7 +579,7 @@ si controlla dall'intestazione: se manca, è pubblico o ha un formato non ricono
 blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
-da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
+da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e in Schede › Connessione,
 rifà la connessione nella stessa scheda SSH o RDP.
 Una sessione scollegata è tutta grigia (0.1.40): scheda, con una catena spezzata, barra del titolo, bordo e terminale, che
 resta leggibile e copiabile. In SFTP diventa grigio il pannello del server. Restano a colori i pulsanti per ricollegarsi e il

@@ -97,7 +97,7 @@ void main() {
     await apri(t, '$linux/host-a');
     await apri(t, '$linux/host-b');
     expect(aree(t), isEmpty);
-    await menu(t, ['Visualizza', 'Griglia']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Griglia']);
     expect(visibili(t), {'host-a', 'host-b'});
     final aperte = pagine(t);
 
@@ -168,7 +168,7 @@ void main() {
     await t.enterText(find.byKey(const Key('invia:testo')), 'testo-in-corso');
     await tocca(t, 'componi:chiudi');
     expect(find.byKey(const Key('componi')), findsNothing);
-    await menu(t, ['Visualizza', 'componi']);
+    await menu(t, ['Visualizza', 'Pannelli', 'componi']);
     expect(find.text('testo-in-corso'), findsOneWidget);
     await tocca(t, 'componi:chiudi');
     for (final f in Directory(File(archivio).parent.path).listSync(recursive: true).whereType<File>()) {
@@ -190,7 +190,7 @@ void main() {
     // Eliminata, le sue schede passano alla prima che resta.
     await destro(t, 'area:Principale', 'area-menu:elimina');
     expect(aree(t), ['Casa', 'Ufficio']);
-    await menu(t, ['Visualizza', 'Griglia']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Griglia']);
     expect(visibili(t), {'host-a (2)', 'host-b', 'host-a'});
     await tocca(t, 'area:Ufficio');
     await menu(t, ['Visualizza', 'aree', 'area:Casa']);
@@ -202,7 +202,7 @@ void main() {
     await attendi(t);
     expect(aree(t), ['Casa', 'Ufficio']);
     expect(schede(t), isEmpty);
-    await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Riapri ultima disposizione']);
     expect(visibili(t), hasLength(3));
     expect(salvato()['areaAttiva'], 'Casa');
   });

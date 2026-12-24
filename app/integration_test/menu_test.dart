@@ -54,9 +54,9 @@ void main() {
 
     // Visualizza: i pannelli si commutano da menu e da tastiera.
     expect(find.byKey(const Key('fissa-proprieta')), findsOneWidget);
-    await menu(t, ['Visualizza', 'Proprietà']);
+    await menu(t, ['Visualizza', 'Pannelli', 'Proprietà']);
     expect(find.byKey(const Key('fissa-proprieta')), findsNothing);
-    await menu(t, ['Visualizza', 'Proprietà']);
+    await menu(t, ['Visualizza', 'Pannelli', 'Proprietà']);
     await tasti(t, LogicalKeyboardKey.keyB, maiusc: true);
     expect(find.byKey(const Key('nodo:Azienda')), findsNothing);
     await tasti(t, LogicalKeyboardKey.keyB, maiusc: true);
@@ -142,7 +142,7 @@ void main() {
     await menu(t, ['Finestra', 'vai:host-a']);
 
     // Opzione spenta: chiudere l'ultima scheda lascia aperta l'app.
-    await menu(t, ['Schede', 'Chiudi le altre']);
+    await menu(t, ['Schede', 'chiudi-schede', 'chiudi-altre']);
     expect(find.byKey(const Key('scheda:host-a (2)')), findsNothing);
     await tasti(t, LogicalKeyboardKey.keyW, maiusc: true);
     expect(find.byKey(const Key('scheda:host-a')), findsNothing);
@@ -154,7 +154,7 @@ void main() {
       await t.pump(const Duration(seconds: 1));
     }
     expect(find.byKey(const Key('scheda:host-a (2)')), findsOneWidget);
-    await menu(t, ['Schede', 'Chiudi tutte']);
+    await menu(t, ['Schede', 'chiudi-schede', 'chiudi-tutte']);
     expect(find.byKey(const Key('conferma-chiudi-schede')), findsNothing);
     expect(find.byKey(const Key('scheda:host-a')), findsNothing);
     expect(uscite, 0);
@@ -221,11 +221,11 @@ void main() {
     await t.tap(find.byKey(const Key('conferma-import')));
     await t.pumpAndSettle();
 
-    await menu(t, ['Visualizza']);
+    await menu(t, ['Visualizza', 'Pannelli']);
     double alta(String voce) => t.getSize(find.byKey(Key('menu:$voce'))).height;
     expect((alta('Sessioni'), alta('Proprietà')), (26, 26));
     await menu(t, ['Sessioni']);
-    await menu(t, ['Visualizza', 'Sessioni']);
+    await menu(t, ['Visualizza', 'Pannelli', 'Sessioni']);
 
     for (final p in ['Azienda', 'Azienda/Rete']) {
       if (host.evaluate().isNotEmpty) break;
@@ -281,14 +281,14 @@ void main() {
     expect(t.widget<TerminalView>(find.byType(TerminalView)).textStyle.fontFamily, fisso);
     expect(t.getSize(host).height, 27);
     expect(caratteriDaJson((jsonDecode(salvate()) as Map)['caratteri']).terminale.famiglia, fisso);
-    await menu(t, ['Visualizza']);
+    await menu(t, ['Visualizza', 'Pannelli']);
     expect(alta('Proprietà'), 32);
 
     // Lo zoom resta della scheda; la dimensione normale e' quella di Opzioni.
     double terminale() => t.widget<TerminalView>(find.byType(TerminalView)).textStyle.fontSize;
-    await menu(t, ['Ingrandisci carattere']);
+    await menu(t, ['Carattere', 'Ingrandisci']);
     expect(terminale(), 14.5);
-    await menu(t, ['Visualizza', 'Dimensione normale']);
+    await menu(t, ['Visualizza', 'Carattere', 'Dimensione normale']);
     expect(terminale(), 13.5);
   });
 }
