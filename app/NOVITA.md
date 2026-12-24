@@ -1,3 +1,36 @@
+## 0.1.58 · 2026-12-24
+
+- Menu Visualizza più corto: le voci simili stanno insieme in Pannelli, Disposizione, Area di lavoro, Schermo intero e Carattere.
+- Menu Schede, allo stesso modo: Connessione, Gruppo, Duplica, Vai a e Chiudi. «Gruppo» prima mancava: porta la scheda attiva in un gruppo e ha i comandi per tutto il gruppo, gli stessi del tasto destro sulla scheda.
+- Registra, Blocca sessione, «Invia a» e Archivio restano a un clic, come «Ferma la digitazione in diretta» mentre scrivi in più sessioni. Le scorciatoie da tastiera non cambiano.
+
+## 0.1.57 · 2026-12-24
+
+- Digitazione in diretta: per uscire c'è un pulsante bianco «Ferma invio» sulla barra rossa. Ctrl+Maiusc+I vale ancora.
+- La barra dice solo quante sessioni ricevono. La freccia apre l'elenco dei nomi; Esc o un clic fuori lo chiudono. Mentre è aperto la tastiera resta al terminale, quindi ciò che scrivi continua ad andare a tutte.
+- «Digita in diretta» chiude il riquadro «Scrivi o incolla qui», che non ricompare più quando fermi l'invio. Il testo che c'era non parte e non si perde: lo ritrovi riaprendo il riquadro con Ctrl+Maiusc+I, finché non chiudi l'app.
+
+## 0.1.56 · 2026-12-24
+
+- Proprietà: si vedono solo le righe con un valore. Quelle vuote stanno in fondo sotto «Altro», con il loro numero: la freccia le apre e le richiude, e la scelta si ricorda.
+- Appena dai un valore a una riga di «Altro», esce e si mette tra quelle in vista; se lo togli, torna sotto. Un valore tolto apposta su una sessione o una cartella resta in vista.
+
+## 0.1.55 · 2026-12-24
+
+- «Disattiva host» dal tasto destro su una sessione o su una cartella: gli host diventano grigi e non si collegano, nemmeno da un agente AI. Le schede già aperte restano collegate, ma non si riconnettono. «Attiva host» li riporta; in una cartella disattivata se ne può riattivare uno solo.
+- «Apri tutti gli hosts» dal tasto destro su una cartella: apre uno dopo l'altro tutti gli host che contiene, anche nelle sottocartelle, tranne quelli disattivati e quelli già aperti. «Ferma», in basso, interrompe. Sopra i 10 chiede conferma.
+- Un clic su un host dell'elenco porta alla sua scheda aperta, che lampeggia tre volte. Se le schede sono più di una, ogni clic passa alla successiva. Il doppio clic apre sempre una scheda nuova.
+- Tasto destro sulla scheda: «Nome» ora è «Rinomina». «Ordinamento» mette le schede in ordine alfabetico o dall'ultima usata; la freccia dice il verso e un secondo clic lo inverte. «Gruppo» ha un sottomenu con i gruppi, «Nuovo gruppo» e le azioni sul gruppo.
+- Dopo il primo host disattivato le versioni precedenti non leggono più l'archivio.
+
+## 0.1.54 · 2026-12-24
+
+- Agenti AI: nella finestra che chiede se un comando può partire c'è «Consenti per 10 minuti». Parte quello e poi, solo in quella scheda, anche i prossimi, senza chiedere. Vale per tutti i client abbinati.
+- Cancellazioni, dischi, riavvii e spegnimenti si confermano comunque, ogni volta. Lo stesso per i comandi richiamati dalla cronologia e per Invio da solo, perché non si vede cosa eseguono.
+- Il segno sulla scheda dice fino a che ora vale. Finisce prima se blocchi la scheda o l'app, se cade la connessione, se togli all'agente il permesso di scrivere, o dal tasto destro › «Torna a confermare i comandi dell'agente AI». Nel registro questi comandi sono «consentito per 10 minuti e inviato».
+- Il segno sulle schede è più corto: «AI» se l'agente legge soltanto, «AI attiva» se può scrivere. Passandoci sopra dice cosa può fare.
+- L'avviso su `pct exec`, `docker exec` e simili ora dice «esegue un comando dentro un container», e non più che ferma o cambia servizi. Se il comando dentro il container è a rischio, dice perché.
+
 ## 0.1.53 · 2026-12-23
 
 - Una sessione si sposta trascinandola su un'altra cartella dell'elenco. La cartella d'arrivo si evidenzia; se è chiusa e ti fermi un attimo sopra, si apre. Vicino ai bordi l'elenco scorre, ed Esc lascia tutto com'era.

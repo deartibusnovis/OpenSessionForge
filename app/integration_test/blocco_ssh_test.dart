@@ -19,6 +19,7 @@ import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
 
 import 'albero_ssh_test.dart' show xsh;
+import 'riga_proprieta.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -152,7 +153,15 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await t.pump(const Duration(milliseconds: 300));
     await menu(['Schede']);
-    for (final v in ['registra', 'riesegui-passi', 'blocca-sessione', 'Duplica']) {
+    for (final v in ['registra', 'blocca-sessione']) {
+      expect(voce(v).onPressed, isNull, reason: v);
+    }
+    for (final (sotto, v) in [
+      ('Connessione', 'riesegui-passi'),
+      ('duplica-scheda', 'duplica'),
+      ('duplica-scheda', 'duplica-nuova'),
+    ]) {
+      if (k('menu:$v').evaluate().isEmpty) await menu([sotto]);
       expect(voce(v).onPressed, isNull, reason: v);
     }
     // «Invia a» la mostra tra chi resta fuori.
@@ -185,7 +194,7 @@ void main() {
     await creaVault(archivio: archivio, principale: 'principale-di-prova');
     await t.tap(k('nodo:Lab'));
     await t.pump(const Duration(milliseconds: 400));
-    await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+    await inVistaProprieta(t, 'modifica:$proprietaBlocco');
     await t.pumpAndSettle();
     await t.tap(k('modifica:$proprietaBlocco'));
     await t.pumpAndSettle();
@@ -292,6 +301,10 @@ void main() {
     // Il tempo ereditato dalla cartella è in comune: chi lavora in «uno» tiene aperta anche «due».
     bool bloccataDue() => k('bloccata:due').evaluate().isNotEmpty;
     Future<void> lavoraInUno() async {
+      // Un clic su «due» nell'elenco porta alla sua scheda: prima si torna su «uno».
+      await t.tap(k('nodo:Lab/uno'));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
       await t.tap(find.byWidgetPredicate((w) => w is TerminalView && w.terminal == term));
       await t.pump(const Duration(milliseconds: 400));
     }
@@ -318,7 +331,7 @@ void main() {
     // Con un tempo suo «due» conta da sola.
     await t.tap(k('nodo:Lab/due'));
     await t.pump(const Duration(milliseconds: 400));
-    await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+    await inVistaProprieta(t, 'modifica:$proprietaBlocco');
     await t.pumpAndSettle();
     await t.tap(k('modifica:$proprietaBlocco'));
     await t.pumpAndSettle();
@@ -384,6 +397,9 @@ void main() {
 
     // Salvato sulla sessione è lo stesso valore di Proprietà.
     String proprio() => t.widget<Text>(k('valore:Lab/due:$proprietaBlocco')).data!;
+    await t.tap(k('nodo:Lab/due'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
     expect(proprio(), '1 minuto');
     await menuTempo('due');
     expect(riga('salva'), 'Salva sulla sessione: 15 minuti');
@@ -404,7 +420,7 @@ void main() {
       await t.tap(k('nodo:$dove'));
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();
-      await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+      await inVistaProprieta(t, 'modifica:$proprietaBlocco');
       await t.pumpAndSettle();
       await t.tap(k('modifica:$proprietaBlocco'));
       await t.pumpAndSettle();

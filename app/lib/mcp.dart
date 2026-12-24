@@ -44,6 +44,9 @@ ConsensoAi consensoDi(VoceAlbero? v) {
   };
 }
 
+/// Quanto dura «Consenti per 10 minuti» su una scheda.
+const durataSenzaConferma = Duration(minutes: 10);
+
 /// Una finestra può collegarsi da sé o staccarsi, ma non scavalca il «mai» dell'albero.
 bool aiPuoLeggere(ConsensoAi albero, {required bool? scheda, required bool tutte}) =>
     albero != ConsensoAi.mai && (scheda ?? (tutte || albero != ConsensoAi.nonDetto));
@@ -224,29 +227,31 @@ class AgentiAi extends ChangeNotifier {
   }
 }
 
-/// «AI collegata» su una scheda o un riquadro; un clic scollega subito.
+/// «AI» se un agente legge soltanto, «AI attiva» se può scrivere, su una scheda o un riquadro; un clic scollega subito.
 class SegnoAgente extends StatelessWidget {
-  const SegnoAgente({super.key, required this.onScollega, this.esteso = false, this.invio = InvioMcp.no});
+  const SegnoAgente({super.key, required this.onScollega, this.invio = InvioMcp.no, this.liberaFino});
 
   final VoidCallback onScollega;
-
-  /// Con la scritta intera, dove c'è posto.
-  final bool esteso;
 
   /// Se può scrivere il segno cambia colore e testo.
   final InvioMcp invio;
 
+  /// Ora fino a cui scrive senza conferme, se l'utente le ha sospese.
+  final String? liberaFino;
+
   @override
   Widget build(BuildContext context) {
     final scrive = invio != InvioMcp.no;
+    final libera = scrive ? liberaFino : null;
     final colore = scrive ? Osf.sovrascritto : Osf.accento;
     final cosa = switch (invio) {
+      _ when libera != null => 'fino alle $libera scrive senza conferme, salvo cancellazioni, dischi e spegnimenti',
       InvioMcp.no => 'può leggere schermo e scrollback',
       InvioMcp.conferma => 'legge, e scrive ciò che confermi',
       InvioMcp.rischio => 'legge e scrive; confermi solo i comandi a rischio',
     };
     return Tooltip(
-      message: 'AI collegata: $cosa. Clic per scollegare',
+      message: '${scrive ? 'AI attiva' : 'AI collegata, sola lettura'}: $cosa. Clic per scollegare',
       child: InkWell(
         onTap: onScollega,
         borderRadius: BorderRadius.circular(4),
@@ -258,7 +263,7 @@ class SegnoAgente extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
-            '${esteso ? 'AI collegata' : 'AI'}${scrive ? ' · scrive' : ''}',
+            '${scrive ? 'AI attiva' : 'AI'}${libera == null ? '' : ' · libera fino alle $libera'}',
             style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: colore),
           ),
         ),
@@ -289,12 +294,15 @@ class _Abbinamento extends StatefulWidget {
   State<_Abbinamento> createState() => _AbbinamentoState();
 }
 
-/// Una domanda che arriva da sé, a cui si risponde sì o no entro un tempo.
-mixin _Domanda<W extends StatefulWidget> on State<W> {
+/// Una domanda che arriva da sé, a cui si risponde entro un tempo.
+mixin _Domanda<W extends StatefulWidget, R> on State<W> {
+  /// Vale anche per chi non risponde.
+  R get _rifiuto;
+
   /// Compare mentre si sta facendo altro: un clic già partito non deve accettare.
   bool _pronto = false;
   late final Timer _attesa = Timer(const Duration(seconds: 1), () => setState(() => _pronto = true));
-  late final Timer _scadenza = Timer(attesaAbbinamento, () => _chiudi(false));
+  late final Timer _scadenza = Timer(attesaAbbinamento, () => _chiudi(_rifiuto));
 
   @override
   void initState() {
@@ -310,15 +318,18 @@ mixin _Domanda<W extends StatefulWidget> on State<W> {
     super.dispose();
   }
 
-  void _chiudi(bool si) {
+  void _chiudi(R risposta) {
     final rotta = ModalRoute.of(context);
     if (rotta == null || !rotta.isActive) return;
     // Sopra può esserci un'altra finestra: si chiude questa, non quella.
-    rotta.isCurrent ? Navigator.pop(context, si) : Navigator.of(context).removeRoute(rotta, si);
+    rotta.isCurrent ? Navigator.pop(context, risposta) : Navigator.of(context).removeRoute(rotta, risposta);
   }
 }
 
-class _AbbinamentoState extends State<_Abbinamento> with _Domanda {
+class _AbbinamentoState extends State<_Abbinamento> with _Domanda<_Abbinamento, bool> {
+  @override
+  bool get _rifiuto => false;
+
   @override
   Widget build(BuildContext context) => PopScope(
     // Esc premuto in vim non deve rispondere qui.
@@ -368,19 +379,27 @@ class _AbbinamentoState extends State<_Abbinamento> with _Domanda {
   );
 }
 
+enum RispostaComando {
+  no,
+  si,
+
+  /// Sì, e per [durataSenzaConferma] in questa scheda non si chiede più.
+  siPerUnPo,
+}
+
 /// Chiede se un comando può partire. Senza risposta si chiude da sé e vale come un no.
-Future<bool> confermaComando(
+Future<RispostaComando> confermaComando(
   BuildContext context,
   ConfermaMcp cosa, {
   required String finestra,
   required String sessione,
 }) async =>
-    await showDialog<bool>(
+    await showDialog<RispostaComando>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _Conferma(cosa, finestra: finestra, sessione: sessione),
     ) ??
-    false;
+    RispostaComando.no;
 
 class _Conferma extends StatefulWidget {
   const _Conferma(this.cosa, {required this.finestra, required this.sessione});
@@ -392,12 +411,15 @@ class _Conferma extends StatefulWidget {
   State<_Conferma> createState() => _ConfermaState();
 }
 
-class _ConfermaState extends State<_Conferma> with _Domanda {
+class _ConfermaState extends State<_Conferma> with _Domanda<_Conferma, RispostaComando> {
+  @override
+  RispostaComando get _rifiuto => RispostaComando.no;
+
   /// Rust ne apre una alla volta.
   static _ConfermaState? _aperta;
 
   /// L'agente non aspetta più: la domanda non ha più senso.
-  static void chiudiAperta() => _aperta?._chiudi(false);
+  static void chiudiAperta() => _aperta?._chiudi(RispostaComando.no);
 
   @override
   void initState() {
@@ -417,7 +439,7 @@ class _ConfermaState extends State<_Conferma> with _Domanda {
     child: FinestraRidimensionabile(
       chiave: 'ai-conferma',
       larghezza: 560,
-      altezza: 330,
+      altezza: 370,
       larghezzaMin: 400,
       altezzaMin: 260,
       titolo: Text('L\'agente AI vuole scrivere in ${widget.finestra}'),
@@ -455,6 +477,14 @@ class _ConfermaState extends State<_Conferma> with _Domanda {
                   ),
                 ],
               ),
+            Text(
+              widget.cosa.sempre
+                  ? 'Un comando così si conferma ogni volta.'
+                  : 'Con «Consenti per 10 minuti» parte questo e poi, solo in questa scheda, anche i prossimi. '
+                        'Cancellazioni, dischi e spegnimenti li confermi comunque.',
+              key: const Key('ai:nota-tempo'),
+              style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
+            ),
             const Text(
               'Senza risposta entro 45 secondi non parte nulla.',
               style: TextStyle(color: Osf.attenuato, fontSize: 12.5),
@@ -463,10 +493,20 @@ class _ConfermaState extends State<_Conferma> with _Domanda {
         ),
       ),
       azioni: [
-        TextButton(key: const Key('ai:non-inviare'), onPressed: () => _chiudi(false), child: const Text('Non inviare')),
+        TextButton(
+          key: const Key('ai:non-inviare'),
+          onPressed: () => _chiudi(RispostaComando.no),
+          child: const Text('Non inviare'),
+        ),
+        if (!widget.cosa.sempre)
+          TextButton(
+            key: const Key('ai:invia-dieci'),
+            onPressed: _pronto ? () => _chiudi(RispostaComando.siPerUnPo) : null,
+            child: const Text('Consenti per 10 minuti'),
+          ),
         FilledButton(
           key: const Key('ai:invia'),
-          onPressed: _pronto ? () => _chiudi(true) : null,
+          onPressed: _pronto ? () => _chiudi(RispostaComando.si) : null,
           child: const Text('Invia'),
         ),
       ],

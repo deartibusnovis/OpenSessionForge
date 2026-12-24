@@ -104,7 +104,7 @@ void main() {
     await t.tap(find.byKey(const Key('conferma-import')));
     await attendi(t);
     // Piu' spazio ai riquadri.
-    await menu(t, ['Visualizza', 'Proprietà']);
+    await menu(t, ['Visualizza', 'Pannelli', 'Proprietà']);
 
     const a = 'Azienda/Linux/Produzione/host-a';
     const b = 'Azienda/Linux/Produzione/host-b';
@@ -202,11 +202,11 @@ void main() {
     // Riordino nella barra, poi con le schede bloccate niente trascinamento.
     await trascina(t, 'srv-rdp', t.getTopLeft(find.byKey(const Key('scheda:host-a'))) + const Offset(3, 15));
     expect(barra(t), ['srv-rdp', 'host-a', 'host-b']);
-    await menu(t, ['Visualizza', 'Blocca schede']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Blocca schede']);
     expect(barra(t), isEmpty);
     expect(find.byKey(const Key('trascina-riquadro:host-a')), findsNothing);
     expect(salvato()['schedeBloccate'], isTrue);
-    await menu(t, ['Visualizza', 'Blocca schede']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Blocca schede']);
 
     // Schermo intero della sessione: resta solo quella. Si esce dalla barra e dalla tastiera.
     await t.tap(find.byKey(const Key('intero:host-b')));
@@ -252,7 +252,7 @@ void main() {
     expect(find.byKey(const Key('nodo:Azienda')), findsOneWidget);
 
     // Riquadro singolo, griglia, chiusura: il vicino prende lo spazio.
-    await menu(t, ['Visualizza', 'Riquadro singolo']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Riquadro singolo']);
     expect(riquadro(t, 'host-b')!.size, intero.size);
     expect(riquadro(t, 'host-a'), isNull);
     await tasti(t, LogicalKeyboardKey.keyG);
@@ -283,7 +283,7 @@ void main() {
       expect(barra(t), isNot(contains(x.split(':').last)));
     }
     expect(barra(t), isEmpty);
-    await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Riapri ultima disposizione']);
     expect({for (final s in barra(t)) s: riquadro(t, s)}, prima);
   });
 }

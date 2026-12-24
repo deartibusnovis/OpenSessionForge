@@ -27,7 +27,7 @@ vuoto). Le modifiche alle proprietà si salvano subito.
 
 Sotto l'albero il riepilogo mostra i valori effettivi dell'elemento selezionato: nome, host, utente, protocollo,
 porta, accesso e descrizione; per una cartella, il numero di sessioni e i valori impostati lì. Tasto destro per
-copiare. L'altezza si trascina e il pannello si nasconde da Visualizza › Riepilogo.
+copiare. Il pannello si nasconde da Visualizza › Pannelli › Dettagli.
 
 Dalla 0.1.11 un clic modifica il valore sul posto: Invio salva, Esc annulla, e un valore non valido resta nel campo
 con il motivo. «Annulla» vale come per le altre modifiche. I file di Xshell non cambiano.
@@ -80,6 +80,19 @@ sono «Nuova sessione», «Nuova cartella» e «Cestino». «Annulla» vale anch
   precedenti non leggono. Con una voce archiviata passa alla 11.
 - «Esporta per Dashlane» lascia fuori le sessioni archiviate e quelle nel Cestino.
 
+### Disattivare un host (0.1.55)
+
+«Disattiva host», dal tasto destro su una sessione o una cartella, la lascia nell'elenco in grigio e ne impedisce ogni
+collegamento: doppio clic, menu, Recenti, SFTP, «Apri tutti gli hosts», riapertura dell'ultima disposizione e agenti AI.
+
+- È la proprietà ereditabile `stato` (R02), quindi vale per tutto il contenuto di una cartella. «Attiva host» su una sola
+  sessione fa eccezione; disattivando di nuovo la cartella le eccezioni si tolgono. Riattivando la cartella, gli host
+  disattivati uno per uno restano disattivati.
+- Una scheda già aperta resta collegata, ma non si riconnette e non si duplica. Il controllo si ripete subito prima di ogni
+  collegamento (`SessioneDisattivata` in `lib/vault.dart`).
+- «Annulla» vale come per le altre modifiche. Con almeno uno stato impostato l'archivio passa alla versione 12, che le app
+  precedenti non leggono.
+
 ## Aprire le sessioni
 
 Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH, RDP o SFTP. Al primo collegamento
@@ -93,13 +106,23 @@ della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
 La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
 
+Dalla 0.1.55:
+
+- Un clic su un host, nell'albero o in Recenti, porta alla sua scheda aperta, anche in un'altra area. La scheda lampeggia tre
+  volte e resta evidenziata poco più di un secondo; con le animazioni di sistema spente è solo evidenziata. Con più schede
+  dello stesso host ogni clic passa alla successiva. Il doppio clic apre sempre una scheda nuova.
+- «Apri tutti gli hosts (N)», dal tasto destro su una cartella, apre in sequenza gli host che contiene, sottocartelle
+  comprese, tranne quelli disattivati e quelli che hanno già una scheda. La prima prende il posto davanti, le altre si aprono
+  dietro; ognuna aspetta che la precedente abbia finito l'accesso, domande comprese. «Ferma», nella barra in basso,
+  interrompe la sequenza e lascia le schede già aperte. Sopra i 10 host chiede conferma.
+
 ## File con SFTP (0.1.29)
 
 Una scheda SFTP ha due pannelli: il PC a sinistra, il server a destra (uno sopra l'altro se il riquadro è stretto). Si apre
 in tre modi:
 
-- da una scheda SSH, con «Apri SFTP» nel tasto destro o nel menu Schede: usa la connessione già autenticata. Se il server
-  non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
+- da una scheda SSH, con «Apri SFTP» nel tasto destro o in Schede › Connessione: usa la connessione già autenticata. Se
+  il server non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
 - da una sessione SSH dell'albero, tasto destro › «Apri SFTP»: una connessione sua;
 - da una sessione di tipo SFTP, che si ottiene cambiando Protocollo nel riepilogo. L'archivio passa alla versione 8, che le
   app precedenti non leggono, e torna alla 7 o meno quando di sessioni SFTP non ce ne sono più.
@@ -290,8 +313,8 @@ Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sost
 
 ## Riquadri, griglia e schermo intero (0.1.13)
 
-Tutto sta nel menu Visualizza (R11). Ogni riquadro mostra una sessione e si può dividere ancora; la barra delle
-schede resta unica, e quelle visibili hanno il bordo blu.
+Tutto sta in Visualizza › Disposizione e Visualizza › Schermo intero (R11). Ogni riquadro mostra una sessione e si può
+dividere ancora; la barra delle schede resta unica, e quelle visibili hanno il bordo blu.
 
 - «Dividi a destra» (Ctrl+Maiusc+E) e «Dividi sotto» (Ctrl+Maiusc+O) aprono un riquadro vuoto: si sceglie una scheda
   già aperta o si fa doppio clic nell'albero. Anche con il tasto destro su una scheda («Affianca a destra»,
@@ -336,7 +359,12 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 - Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
   solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
   «Blocca gruppo» e «Chiudi il gruppo».
-- Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
+- «Gruppo», dal tasto destro su una scheda, apre accanto al menu i gruppi esistenti con la spunta su quello attuale, «Nuovo
+  gruppo...» e, se la scheda è in un gruppo, le stesse azioni dell'etichetta (0.1.55).
+- «Ordinamento», nello stesso menu, riordina una volta le schede dell'area che si vede: «Alfabetico» (i numeri contano come
+  numeri, `web-2` prima di `web-10`) o «Recente» (dall'ultima usata). La freccia dice il verso; scegliendo un ordine che c'è
+  già lo si inverte. I gruppi restano uniti e le schede nuove vanno in fondo (0.1.55).
+- Il tasto destro su una scheda cambia nome («Rinomina...»), colore e gruppo di quella sola scheda; «Come la sessione» torna
   all'ereditato. La sessione nell'albero non cambia.
 - «Colore» ha una freccia a destra che apre i colori accanto al menu, con la spunta su quello scelto (0.1.21). Una scheda
   duplicata tiene nome, colore e gruppo dati alla scheda di partenza.
@@ -364,8 +392,8 @@ suo tasto destro può nascondere il selettore.
 
 ## Componi e invia (0.1.17, riquadro dalla 0.1.22)
 
-Ctrl+Maiusc+I, Visualizza › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un riquadro sotto i
-terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
+Ctrl+Maiusc+I, Visualizza › Pannelli › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un
+riquadro sotto i terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
 
 - Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
   parte solo quella. Il testo resta nel riquadro anche chiudendolo, fino alla chiusura dell'app, e non finisce mai su disco.
@@ -380,12 +408,13 @@ terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina
 ### Digitazione in diretta (0.1.22)
 
 Con almeno due sessioni che ricevono, «Digita in diretta...» manda a tutte ogni tasto e ogni incolla, dopo una conferma. Il
-riquadro si riduce e la tastiera passa al terminale (0.1.26); il testo già composto non parte e torna con il riquadro
-quando la diretta si ferma.
+riquadro si chiude e la tastiera passa al terminale. Dalla 0.1.57 non ricompare quando la diretta si ferma: il testo già
+composto non parte e si ritrova riaprendolo con Ctrl+Maiusc+I.
 
-- Una barra rossa con i nomi resta sopra i terminali, anche a schermo intero; schede e riquadri che ricevono hanno
-  un'icona rossa. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».
-- Si ferma con Ctrl+Maiusc+I o «Ferma», cambiando area, bloccando l'app o dopo 5 minuti senza tasti. Chi cade, si blocca o
+- Una barra rossa con il numero di sessioni resta sopra i terminali, anche a schermo intero; schede e riquadri che
+  ricevono hanno un'icona rossa. La freccia apre l'elenco dei nomi (0.1.57), che non toglie la tastiera al terminale: Esc
+  lo chiude senza arrivare alle sessioni, gli altri tasti si ripetono come sempre. In una scheda fuori elenco si scrive solo lì e la barra dice «in pausa».
+- Si ferma con Ctrl+Maiusc+I o «Ferma invio», cambiando area, bloccando l'app o dopo 5 minuti senza tasti. Chi cade, si blocca o
   cambia area esce e non rientra da solo; le schede nuove non si aggiungono. Con una sola sessione la diretta finisce.
 - Si ripetono i tasti e non i byte: ogni terminale li traduce per il programma che ha davanti (`app/lib/diretta.dart`).
   Mouse, rotella e risposte automatiche non si ripetono.
@@ -436,7 +465,7 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Una finestra si collega dal tasto destro sulla scheda, una cartella o una sessione con la proprietà «accesso AI» (sola
   lettura, può aprirle o mai), tutte le sessioni SSH dalla finestra Agenti AI con la password principale. La scelta sulla scheda vince,
   ma non scavalca «mai». Con la proprietà impostata l'archivio passa alla versione 10.
-- «AI collegata» compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
+- Il segno «AI» (sola lettura) o «AI attiva» (può scrivere) compare sulla scheda e sul riquadro, anche a schermo intero: un clic scollega. Una copia della scheda
   segue l'albero e il consenso globale, non la scelta fatta su quella di partenza.
 - «Lascia scrivere l'agente AI...», dal tasto destro sulla scheda, permette i comandi: tutti da confermare, oppure solo quelli
   a rischio. Vale per quella scheda finché è aperta e gli agenti sono accesi. Con «accesso AI» su «sola lettura» o «mai»
@@ -448,8 +477,11 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Cosa si può scrivere nelle schede aperte da un agente si sceglie nella finestra Agenti AI. Di serie tutto, con conferma dei
   comandi a rischio. Vale per le aperture successive; la singola scheda si cambia dal suo menu.
 - La conferma mostra comando, scheda, programma e motivo. Dura 45 secondi, senza risposta vale come un no.
+- Dalla 0.1.54 «Consenti per 10 minuti», nella conferma, sospende le richieste in quella scheda. Cancellazioni, dischi, riavvii e
+  spegnimenti si confermano comunque, come cronologia e Invio da solo. Il segno sulla scheda dice fino a che ora; si torna a confermare prima dal tasto
+  destro, con un blocco, se cade la connessione o togliendo il permesso di scrivere. Il tempo passato con il PC sospeso conta.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
-  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI · scrive».
+  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI attiva».
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB
   ricomincia e tiene il file precedente.
 - Dalla 0.1.49 un programma che si dichiara `local-agent-mode-...` compare come «Claude Desktop». Il file del registro tiene
@@ -460,6 +492,12 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Con due copie dell'app aperte risponde l'ultima avviata o accesa.
 
 ## Menu, scorciatoie e opzioni (0.1.4)
+
+Dalla 0.1.58 le voci simili di Visualizza e Schede stanno insieme in un sottomenu; le scorciatoie non cambiano:
+
+- Visualizza: Pannelli, Disposizione, Area di lavoro, Schermo intero, Carattere;
+- Schede: Connessione, Gruppo, Duplica, Vai a e Chiudi. Registrazione, blocco, «Invia a» e Archivio restano a un clic,
+  come «Ferma la digitazione in diretta», che prende il posto di «Invia a» finché si scrive in più sessioni.
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
@@ -573,7 +611,7 @@ si controlla dall'intestazione: se manca, è pubblico o ha un formato non ricono
 blocca il salvataggio.
 
 Quando la shell termina (`exit`, Ctrl+D) la scheda si chiude; se cade la connessione, o se la shell termina
-da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e nel menu Schede,
+da sola entro 2 secondi, resta aperta con l'output. «Riconnetti», nel tasto destro sulla scheda e in Schede › Connessione,
 rifà la connessione nella stessa scheda SSH o RDP.
 Una sessione scollegata è tutta grigia (0.1.40): scheda, con una catena spezzata, barra del titolo, bordo e terminale, che
 resta leggibile e copiabile. In SFTP diventa grigio il pannello del server. Restano a colori i pulsanti per ricollegarsi e il
@@ -595,6 +633,11 @@ sessioni. Un pannello non fissato si apre sopra le sessioni, che non cambiano mi
 sessione, con un clic fuori o con Esc; al riavvio è chiuso. Dettagli è alto quanto le sue righe, fino al 40% della
 finestra, e con Sessioni chiuso si apre da solo nello stesso punto.
 Colori e misure sono fissi.
+
+Dalla 0.1.56 nelle proprietà si vedono solo le righe con un valore, proprio o ereditato. Le altre stanno in fondo sotto
+«Altro» (`lib/altro.dart`), chiuso di serie, con il loro numero; aperto o chiuso si ricorda in `ui.json` (`altroAperto`).
+Una riga esce da «Altro» appena riceve un valore. «Non applicabile», «come in Opzioni» e «non impostato» contano come
+vuote; un valore tolto apposta, sulla voce o su una cartella sopra, resta in vista con la sua origine.
 
 Dalla 0.1.44 Opzioni è divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti
 (`chiediOpzioni` in `lib/menu.dart`). I campi stanno affiancati e in una finestra stretta vanno uno sotto l'altro. Una

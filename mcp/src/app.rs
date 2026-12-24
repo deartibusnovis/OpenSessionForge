@@ -48,6 +48,8 @@ pub struct FinestraApp {
     pub leggibile: bool,
     /// Cosa puo' scriverci un agente. Conta solo se e' leggibile.
     pub invio: Invio,
+    /// Per qualche minuto l'utente non vuole conferme qui, salvo che per cio' che si chiede sempre.
+    pub senza_conferma: bool,
     /// Perche' adesso non ci si puo' scrivere, consenso a parte.
     pub impedimento: Option<String>,
     /// I tasti di un agente hanno lasciato qualcosa sulla riga: un comando vi si attaccherebbe.
@@ -61,6 +63,8 @@ pub struct DaConfermare {
     pub azione: String,
     /// Perche' sembra a rischio; manca se si conferma tutto.
     pub motivo: Option<String>,
+    /// Si chiede ogni volta: togliere le conferme per qualche minuto non basterebbe.
+    pub sempre: bool,
 }
 
 /// Cio' che serve dall'interfaccia. I consensi si chiedono a ogni richiesta: nulla resta in copia qui.
@@ -694,13 +698,16 @@ impl Server {
         };
         let segna = |esito: &str| registro::aggiungi(&self.registro(), &evento(esito));
 
-        let motivo = rischio::motivo(&azione, f.schermo_intero);
-        let da_confermare = f.invio == Invio::Conferma || motivo.is_some();
+        let giudizio = rischio::giudizio(&azione, f.schermo_intero);
+        let sempre = giudizio.is_some_and(|g| g.sempre);
+        let delicata = f.invio == Invio::Conferma || giudizio.is_some();
+        let da_confermare = delicata && (sempre || !f.senza_conferma);
         if da_confermare {
             let cosa = DaConfermare {
                 client: client.clone(),
                 azione: azione.descrizione(),
-                motivo: motivo.map(str::to_owned),
+                motivo: giudizio.map(|g| g.motivo.to_owned()),
+                sempre,
             };
             if let Err((esito, testo)) = self.decide(&f.chiave, cosa, &mut annullata).await {
                 if !esito.is_empty() {
@@ -730,6 +737,8 @@ impl Server {
         // Prima si scrive nel registro: senza una traccia non parte nulla.
         if segna(if da_confermare {
             "confermato e inviato"
+        } else if delicata {
+            "consentito per 10 minuti e inviato"
         } else {
             "inviato"
         })

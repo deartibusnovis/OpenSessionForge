@@ -39,6 +39,9 @@ abstract final class Osf {
   /// Sfondo di una sessione scollegata: quello che diventa `centro` dentro `Spento`.
   static const spento = Color(0xFF222222);
   static const spentoAttivo = Color(0xFF333333);
+
+  /// Voce dell'elenco disattivata.
+  static const disattivato = Color(0xFF6F7786);
   static const grigio = Color(0xFF9E9E9E);
 
   static const ui = 'Inter';

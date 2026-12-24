@@ -17,6 +17,7 @@ import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
 import 'client_mcp.dart';
+import 'riga_proprieta.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -164,7 +165,7 @@ void main() {
     await t.tap(k('nodo:$linux'));
     await calma();
     Future<void> accesso(String valore) async {
-      await t.dragUntilVisible(k('modifica:accesso AI'), k('pannello-proprieta'), const Offset(0, -80));
+      await inVistaProprieta(t, 'modifica:accesso AI');
       await tocca('modifica:accesso AI');
       await tocca('ai:$valore');
       await tocca('applica');

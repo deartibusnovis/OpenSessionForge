@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/blocco.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/mcp.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -21,6 +22,7 @@ import 'package:osf_app/vault.dart';
 import 'package:xterm/xterm.dart';
 
 import 'client_mcp.dart';
+import 'riga_proprieta.dart';
 
 /// Sessione sintetica (UTF-16 LE con BOM), nessun segreto.
 Uint8List xsh() {
@@ -57,6 +59,9 @@ void main() {
   Finder k(String chiave) => find.byKey(Key(chiave));
 
   testWidgets('un agente legge una sessione vera', (t) async {
+    var avanti = Duration.zero;
+    creaOrologio = () => Orologio(sistema: () => DateTime.now().add(avanti));
+    addTearDown(() => creaOrologio = Orologio.new);
     t.view
       ..physicalSize = const Size(1440, 1000)
       ..devicePixelRatio = 1;
@@ -259,7 +264,7 @@ void main() {
 
     await menuScheda('uno', 'ai-invio');
     await tocca('ai:permetti');
-    expect(find.descendant(of: k('ai:uno'), matching: find.text('AI · scrive')), findsOneWidget);
+    expect(find.descendant(of: k('ai:uno'), matching: find.text('AI attiva')), findsOneWidget);
 
     // Conferma ogni comando.
     e = await esegui('echo fatto-\$((40+2))', conferma: 'ai:invia');
@@ -281,6 +286,26 @@ void main() {
     expect(e.testo, isNot(contains('still_running')));
     e = await esegui('rmdir /tmp/osf-non-esiste', conferma: 'ai:invia');
     expect(e.testo, contains('osf-non-esiste'));
+
+    // Conferme sospese per 10 minuti, solo qui: il prossimo a rischio parte da sé, cancellare no.
+    final segno = find.descendant(of: k('ai:uno'), matching: find.textContaining('fino alle'));
+    e = await esegui('sh -c "echo primo-\$((1+1))"', conferma: 'ai:invia-dieci');
+    expect(e.testo, contains('primo-2'));
+    expect(segno, findsOneWidget);
+    e = await esegui('sh -c "echo secondo-\$((1+2))"');
+    expect(e.testo, contains('secondo-3'));
+    e = await esegui('rmdir /tmp/osf-non-esiste', conferma: 'ai:invia');
+    expect(e.errore, isFalse, reason: e.testo);
+    await menuScheda('uno', 'ai-conferma');
+    expect(segno, findsNothing);
+    e = await esegui('sh -c "echo terzo-\$((1+3))"', conferma: 'ai:invia-dieci');
+    expect(segno, findsOneWidget);
+    // Finisce da sé, anche se il PC ha dormito.
+    avanti = durataSenzaConferma;
+    await t.pump(const Duration(seconds: 2));
+    expect(segno, findsNothing);
+    e = await esegui('sh -c "echo quarto-\$((1+4))"', conferma: 'ai:invia');
+    expect(e.testo, contains('quarto-5'));
 
     // Un comando lungo: si aspetta, si cerca un testo, si ferma.
     e = await esegui('sleep 3; echo sveglia-\$((1+4)); sleep 60', secondi: 1);
@@ -362,7 +387,7 @@ void main() {
     // Un agente apre la sessione da sé: senza password salvata si ferma e lo dice, senza finestre.
     await t.tap(k('nodo:Lab/uno'));
     await calma();
-    await t.dragUntilVisible(k('modifica:accesso AI'), k('pannello-proprieta'), const Offset(0, -80));
+    await inVistaProprieta(t, 'modifica:accesso AI');
     await tocca('modifica:accesso AI');
     await tocca('ai:apertura');
     await tocca('applica');

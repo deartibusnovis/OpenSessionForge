@@ -431,8 +431,8 @@ Future<bool> _confermaDiretta(BuildContext context, List<Destinatario> chi, {req
           const Text('Ogni tasto e ogni incolla va subito a tutte, finché non fermi la diretta.'),
           const SizedBox(height: 6),
           Text(
-            'Il riquadro si riduce e scrivi in uno dei terminali.'
-            '${conTesto ? ' Il testo già composto non parte e lo ritrovi quando la fermi.' : ''}',
+            'Questo riquadro si chiude e scrivi in uno dei terminali.'
+            '${conTesto ? ' Il testo già scritto non parte: fermata la diretta, lo ritrovi con Ctrl+Maiusc+I.' : ''}',
           ),
           const SizedBox(height: 6),
           const Text(

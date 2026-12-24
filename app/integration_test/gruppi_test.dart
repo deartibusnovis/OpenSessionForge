@@ -147,19 +147,32 @@ void main() {
     expect(find.byKey(const Key('intero:srv-ssh')), findsNothing);
 
     // Nome, colore e gruppo di una sola scheda: la sessione nell'albero non cambia.
-    await destro(t, 'scheda:host-b', 'scheda-menu:Nome...');
+    await destro(t, 'scheda:host-b', 'scheda-menu:Rinomina...');
     await t.enterText(find.byKey(const Key('campo-nome')), 'log');
     await t.pump();
     await tocca(t, 'conferma-nome');
     await destro(t, 'scheda:log', 'scheda-menu:colore');
     await tocca(t, 'colore:viola');
-    await destro(t, 'scheda:log', 'scheda-menu:Gruppo...');
-    await tocca(t, 'nome:nessuno');
+    await destro(t, 'scheda:log', 'scheda-menu:gruppo');
+    await tocca(t, 'scheda-menu:gruppo:nessuno');
     expect(barra(t), ['srv-ssh', 'gruppo:Produzione', 'host-a', 'log']);
     expect(bordo(t, 'log'), tinte['viola']);
     expect(bordo(t, 'host-a'), tinte['rosso']);
     expect(find.textContaining('log · '), findsOneWidget);
     expect(find.byKey(const Key('nodo:$linux/host-b')), findsOneWidget);
+
+    // Dalla barra dei menu, per la scheda attiva: stesse voci, e i comandi del gruppo solo se ne ha uno.
+    await tocca(t, 'scheda:log');
+    await menu(t, ['Schede', 'gruppo-scheda']);
+    expect(find.byKey(const Key('menu:blocca-gruppo')), findsNothing);
+    await menu(t, ['gruppo:nome:Produzione']);
+    await menu(t, ['Schede', 'gruppo-scheda']);
+    expect(find.byKey(const Key('menu:blocca-gruppo')), findsOneWidget);
+    await menu(t, ['gruppo:nessuno']);
+    await menu(t, ['Schede', 'gruppo-scheda']);
+    expect(find.byKey(const Key('menu:blocca-gruppo')), findsNothing);
+    await menu(t, ['Schede']);
+    expect(find.byKey(const Key('menu:gruppo-scheda')), findsNothing);
 
     // I colori si aprono accanto alla voce, senza coprirla; un clic fuori chiude tutto.
     await destro(t, 'scheda:log', 'scheda-menu:colore');
@@ -178,7 +191,7 @@ void main() {
       await tocca(t, 'chiudi:$s');
     }
     expect(barra(t), isEmpty);
-    await menu(t, ['Visualizza', 'Riapri ultima disposizione']);
+    await menu(t, ['Visualizza', 'Disposizione', 'Riapri ultima disposizione']);
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'log']);
     expect(bordo(t, 'log'), tinte['viola']);
     expect((jsonDecode(ui.readAsStringSync()) as Map)['ultimiAspetti'], [
@@ -193,12 +206,12 @@ void main() {
     await tocca(t, 'chiudi:log (2)');
 
     // Tornata alla sessione, la scheda riprende nome, colore e gruppo ereditati.
-    await destro(t, 'scheda:log', 'scheda-menu:Nome...');
+    await destro(t, 'scheda:log', 'scheda-menu:Rinomina...');
     await tocca(t, 'nome:eredita');
     await destro(t, 'scheda:host-b', 'scheda-menu:colore');
     await tocca(t, 'colore:eredita');
-    await destro(t, 'scheda:host-b', 'scheda-menu:Gruppo...');
-    await tocca(t, 'nome:eredita');
+    await destro(t, 'scheda:host-b', 'scheda-menu:gruppo');
+    await tocca(t, 'scheda-menu:gruppo:eredita');
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b']);
     expect(bordo(t, 'host-b'), tinte['rosso']);
 

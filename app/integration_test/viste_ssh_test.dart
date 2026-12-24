@@ -183,7 +183,7 @@ void main() {
     await calma(t);
     await t.tap(find.byKey(const Key('conferma-diretta')));
     await calma(t);
-    expect(find.text('Scrivi in diretta su 2 sessioni: uno, due'), findsOneWidget);
+    expect(find.text('Scrivi in diretta su 2 sessioni'), findsOneWidget);
     for (final nome in ['uno', 'due']) {
       expect(find.byKey(Key('in-diretta:$nome')), findsOneWidget);
     }
@@ -191,6 +191,14 @@ void main() {
     expect(find.byKey(const Key('componi')), findsNothing);
     expect(scrive(0) != scrive(1), isTrue, reason: 'la tastiera è in un terminale');
     final attivo = scrive(0) ? 0 : 1;
+    // L'elenco di chi riceve si apre senza togliere la tastiera al terminale; Esc lo chiude.
+    await t.tap(find.byKey(const Key('diretta:elenco')));
+    await calma(t);
+    expect(find.byKey(const Key('diretta:riceve:1')), findsOneWidget);
+    expect(scrive(attivo), isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await calma(t);
+    expect(find.byKey(const Key('diretta:riceve:1')), findsNothing);
     t.testTextInput.enterText(r'echo "diretta:$((40+3))"');
     await t.sendKeyEvent(LogicalKeyboardKey.enter);
     await finche(t, () => contiene(0, 'diretta:43') && contiene(1, 'diretta:43'), 'tasti a due sessioni');
@@ -206,9 +214,12 @@ void main() {
     await calma(t);
     expect(contiene(1 - attivo, 'sola:'), isFalse);
 
-    // Fermata la diretta il riquadro torna com'era, ma la tastiera resta al terminale.
-    expect(find.text(r'echo "ricevuto:$((40+2))"'), findsOneWidget);
+    // Fermata la diretta il riquadro non torna da solo; riaprendolo c'è ancora il testo.
+    expect(find.byKey(const Key('componi')), findsNothing);
     expect(scrive(attivo), isTrue);
+    await tasti(t, LogicalKeyboardKey.keyI);
+    await calma(t);
+    expect(find.text(r'echo "ricevuto:$((40+2))"'), findsOneWidget);
 
     // Di nuovo in diretta: se una delle due esce, si ferma.
     await t.tap(find.byKey(const Key('invia:diretta')));

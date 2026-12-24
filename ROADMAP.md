@@ -2,7 +2,7 @@
 
 Le fasi descrivono risultati attesi.
 
-Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04), nell'app dalla 0.1.6, e con i passi dopo il login (R10), nell'app dalla 0.1.8. Riquadri divisi e schermo intero (R11) nell'app dalla 0.1.13, nomi, colori e gruppi delle schede (parte di R13) dalla 0.1.15, aree di lavoro dalla 0.1.16, invio a più sessioni dalla 0.1.17, con riquadro per comporre e digitazione in diretta dalla 0.1.22. Desktop RDP alla risoluzione del riquadro dalla 0.1.23. Blocco di sessione e app, a mano o per inattività (parte di R15) dalla 0.1.18, di un'area o di un gruppo di schede dalla 0.1.26, con un tempo diverso per scheda e uno predefinito dalla 0.1.45; manca la modalità collega. Riapertura del vault con Windows Hello (parte di R15) dalla 0.1.30, provata a mano su Windows. Chiavi SSH custodite da un agente (OpenSSH o Pageant) dalla 0.1.37, da provare a mano su Windows; chiavi su token FIDO2 e PIV ancora da fare. Password lette da Dashlane (R04) su Windows dalla 0.1.28, provate con un account vero in SSH e in RDP. Esportazione in CSV verso Dashlane dalla 0.1.32: importazione provata in un account vero con dati sintetici, finestra di esportazione ancora da provare a mano. Installazione di `dcli` dall'app dalla 0.1.33. Chiavi SSH lette da note sicure di Dashlane dalla 0.1.51, provate con un account vero. Sessioni SFTP con copia nei due sensi (parte di R08) dalla 0.1.29, rinomina, eliminazione e copia dentro il server dalla 0.1.46; mancano nuova cartella, trascinamento, ripresa e SCP. Creazione, duplicazione, spostamento ed eliminazione di sessioni e cartelle, con Cestino, dalla 0.1.31; archivio per metterle da parte dalla 0.1.47, sessioni trascinabili in un'altra cartella dalla 0.1.53. Caratteri di menu, elenco e terminali a scelta (parte di R16) dalla 0.1.38. Della fase 1 restano aperti RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
+Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.0. Fase 3 avviata con il vault locale (R04), nell'app dalla 0.1.6, e con i passi dopo il login (R10), nell'app dalla 0.1.8. Riquadri divisi e schermo intero (R11) nell'app dalla 0.1.13, nomi, colori e gruppi delle schede (parte di R13) dalla 0.1.15, aree di lavoro dalla 0.1.16, invio a più sessioni dalla 0.1.17, con riquadro per comporre e digitazione in diretta dalla 0.1.22. Desktop RDP alla risoluzione del riquadro dalla 0.1.23. Blocco di sessione e app, a mano o per inattività (parte di R15) dalla 0.1.18, di un'area o di un gruppo di schede dalla 0.1.26, con un tempo diverso per scheda e uno predefinito dalla 0.1.45; manca la modalità collega. Riapertura del vault con Windows Hello (parte di R15) dalla 0.1.30, provata a mano su Windows. Chiavi SSH custodite da un agente (OpenSSH o Pageant) dalla 0.1.37, da provare a mano su Windows; chiavi su token FIDO2 e PIV ancora da fare. Password lette da Dashlane (R04) su Windows dalla 0.1.28, provate con un account vero in SSH e in RDP. Esportazione in CSV verso Dashlane dalla 0.1.32: importazione provata in un account vero con dati sintetici, finestra di esportazione ancora da provare a mano. Installazione di `dcli` dall'app dalla 0.1.33. Chiavi SSH lette da note sicure di Dashlane dalla 0.1.51, provate con un account vero. Sessioni SFTP con copia nei due sensi (parte di R08) dalla 0.1.29, rinomina, eliminazione e copia dentro il server dalla 0.1.46; mancano nuova cartella, trascinamento, ripresa e SCP. Creazione, duplicazione, spostamento ed eliminazione di sessioni e cartelle, con Cestino, dalla 0.1.31; archivio per metterle da parte dalla 0.1.47, sessioni trascinabili in un'altra cartella dalla 0.1.53. Host disattivabili, apertura in sequenza di una cartella e clic che porta alla scheda aperta dalla 0.1.55. Caratteri di menu, elenco e terminali a scelta (parte di R16) dalla 0.1.38. Della fase 1 restano aperti RD Gateway e le prove su Android e iOS: evidenze in [docs/spike/stack-flutter-rust.md](docs/spike/stack-flutter-rust.md) (R02 superato sul core Rust con dati sintetici).
 
 | Fase | Attività | Condizione per avanzare |
 |---|---|---|
@@ -17,7 +17,7 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 ## Agenti AI (R17)
 
 - Tappa 1, sola lettura: dalla 0.1.36.
-- Tappa 2, invio di comandi: dalla 0.1.41. Consenso per scheda, conferma di tutto o dei soli comandi a rischio, registro.
+- Tappa 2, invio di comandi: dalla 0.1.41. Consenso per scheda, conferma di tutto o dei soli comandi a rischio, registro. Dalla 0.1.54 le conferme si possono sospendere per 10 minuti in una scheda, salvo cancellazioni, dischi e spegnimenti.
 - Tappa 3, apertura di sessioni: dalla 0.1.49. Solo dove «accesso AI» lo permette, senza conferma.
 - Da decidere: chiusura di sessioni da parte dell'agente, invio permesso per cartella, elenco dei comandi a rischio modificabile ed ereditabile.
 
@@ -152,10 +152,25 @@ Molto dopo: serve quando ci sarà l'app Android, insieme al passaggio con QR (R1
 | Riaggancio da un secondo dispositivo | Stessa shell, e si vede chi è collegato |
 | Pulizia | Chiudendo la scheda si sceglie se terminare la shell o lasciarla. Le shell rimaste si elencano e si chiudono |
 
+## Esportazione verso Xshell
+
+A priorità bassissima: niente di avviato e nessuna voce nel menu File. Porterebbe le sessioni da OpenSessionForge a Xshell 8, con File › Esporta › «Sessioni per Xshell».
+
+**Come.** Per ogni sessione importata l'app conserva il contenuto originale del file `.xsh`: si riparte da lì e si riscrivono solo i campi cambiati, così colori, font e opzioni di Xshell non si perdono. Si scrive sempre in una cartella nuova, mai sopra le sessioni di Xshell in uso, dopo un'anteprima di ciò che si perde.
+
+| Cosa | Nell'esportazione |
+|---|---|
+| Cartelle, nome, host, porta, protocollo, utente, descrizione, riferimento al profilo | Passano. I valori ereditati si scrivono in ogni sessione, perché Xshell non ha profili ereditabili |
+| Password e risposte segrete dei passi | Non passano: si reinseriscono in Xshell |
+| Passi dopo il login senza segreti | Da provare |
+| Chiave da Dashlane, agente SSH, gateway RDP, aree di lavoro, accesso degli agenti AI | Non passano: nessun equivalente noto in Xshell |
+
+**Prova decisiva:** aprire in Xshell 8 alcuni file esportati dal laboratorio sintetico.
+
 ## Primo esperimento ripetibile
 
 Preparare una cartella di laboratorio con due sessioni fittizie, un override di porta e un profilo senza segreti. Eseguire il caso R02, ripetere l'importazione, confrontare i file sorgente e registrare il risultato. Estendere poi a nomi duplicati in cartelle diverse e a campi sconosciuti.
 
 ## Ritorno a Xshell
 
-Conservare gli originali e una copia verificata. Durante il pilota registrare le modifiche apportate solo in OpenSessionForge. In caso di errore sospendere la sincronizzazione, tornare a Xshell e riconciliare manualmente le differenze. L'esportazione inversa resta da validare.
+Conservare gli originali e una copia verificata. Durante il pilota registrare le modifiche apportate solo in OpenSessionForge. In caso di errore sospendere la sincronizzazione, tornare a Xshell e riconciliare manualmente le differenze. L'esportazione inversa resta da validare: vedi «Esportazione verso Xshell».

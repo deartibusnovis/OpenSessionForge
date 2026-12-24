@@ -24,6 +24,7 @@ struct Finta {
     blocca_leggendo: bool,
     lette: u32,
     invio: Invio,
+    senza_conferma: bool,
     impedimento: Option<String>,
     riga_a_meta: bool,
     /// Risposta alla conferma; `None` = l'utente non c'e'.
@@ -60,9 +61,15 @@ impl Interfaccia for App {
     }
 
     fn finestre(&self) -> Futuro<Vec<FinestraApp>> {
-        let (leggibile, invio, impedimento, riga_a_meta) = {
+        let (leggibile, invio, senza_conferma, impedimento, riga_a_meta) = {
             let f = self.0.lock().unwrap();
-            (!f.senza_consenso, f.invio, f.impedimento.clone(), f.riga_a_meta)
+            (
+                !f.senza_consenso,
+                f.invio,
+                f.senza_conferma,
+                f.impedimento.clone(),
+                f.riga_a_meta,
+            )
         };
         let f = |chiave: &str, leggibile| FinestraApp {
             chiave: chiave.into(),
@@ -71,6 +78,7 @@ impl Interfaccia for App {
             stato: "collegata".into(),
             leggibile,
             invio,
+            senza_conferma,
             impedimento: impedimento.clone(),
             riga_a_meta,
             schermo_intero: false,
@@ -515,6 +523,40 @@ async fn invio_con_consenso_conferma_e_registro() {
     let (t, errore) = c.usa("run_command", comando("uptime")).await;
     assert!(errore && t.contains("registro"), "{t}");
     assert_eq!(inviate().len(), 2);
+}
+
+#[tokio::test]
+async fn conferme_sospese() {
+    let app = App::con(|f| {
+        f.invio = Invio::Rischio;
+        f.senza_conferma = true;
+        f.conferma = Some(true);
+    });
+    let b = banco(&app);
+    let mut c = Client::vecchio(&b).await;
+    let id = c.finestra().await;
+    let comando = |testo: &str| json!({"window_id": id, "command": testo});
+    let chieste = || app.0.lock().unwrap().chieste.len();
+    for (testo, domande) in [
+        ("uptime", 0),
+        ("pct exec 100 -- uptime", 0),
+        // Cancellare si conferma comunque.
+        ("pct exec 100 -- rm x", 1),
+    ] {
+        let (t, errore) = c.usa("run_command", comando(testo)).await;
+        assert!(!errore && chieste() == domande, "{testo}: {t}");
+    }
+    // Vale anche dove si conferma tutto; finita la sospensione si torna a chiedere.
+    app.0.lock().unwrap().invio = Invio::Conferma;
+    c.usa("run_command", comando("uptime")).await;
+    assert_eq!(chieste(), 1);
+    app.0.lock().unwrap().senza_conferma = false;
+    c.usa("run_command", comando("uptime")).await;
+    assert_eq!(chieste(), 2);
+    let esiti: Vec<_> = b.server.eventi(9).unwrap().into_iter().rev().map(|e| e.esito).collect();
+    let sospesa = "consentito per 10 minuti e inviato";
+    let confermato = "confermato e inviato";
+    assert_eq!(esiti, ["inviato", sospesa, confermato, sospesa, confermato]);
 }
 
 #[tokio::test]

@@ -411,7 +411,7 @@ void main() {
     expect(testo.split('\n').first, contains('printf'), reason: 'la prima riga ha il comando intero');
 
     // Chiudi tutte con una connessione attiva: conferma con il numero; annullando resta tutto.
-    for (final v in ['Schede', 'Chiudi tutte']) {
+    for (final v in ['Schede', 'chiudi-schede', 'chiudi-tutte']) {
       await t.tap(find.byKey(Key('menu:$v')));
       await t.pumpAndSettle();
     }
@@ -443,7 +443,7 @@ void main() {
     await t.pumpAndSettle();
 
     term = await diretta();
-    for (final k in ['menu:Schede', 'menu:Chiudi tutte', 'conferma-chiudi-schede']) {
+    for (final k in ['menu:Schede', 'menu:chiudi-schede', 'menu:chiudi-tutte', 'conferma-chiudi-schede']) {
       await t.tap(find.byKey(Key(k)));
       await t.pumpAndSettle();
     }

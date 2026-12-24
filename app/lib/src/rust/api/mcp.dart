@@ -151,10 +151,13 @@ class ConfermaMcp {
   /// Perche' sembra a rischio; manca se si conferma tutto.
   final String? motivo;
 
-  const ConfermaMcp({required this.client, required this.azione, this.motivo});
+  /// Si chiede ogni volta, anche dove le conferme sono sospese.
+  final bool sempre;
+
+  const ConfermaMcp({required this.client, required this.azione, this.motivo, required this.sempre});
 
   @override
-  int get hashCode => client.hashCode ^ azione.hashCode ^ motivo.hashCode;
+  int get hashCode => client.hashCode ^ azione.hashCode ^ motivo.hashCode ^ sempre.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -163,7 +166,8 @@ class ConfermaMcp {
           runtimeType == other.runtimeType &&
           client == other.client &&
           azione == other.azione &&
-          motivo == other.motivo;
+          motivo == other.motivo &&
+          sempre == other.sempre;
 }
 
 /// Uno dei due.
@@ -230,6 +234,9 @@ class FinestraMcp {
   final bool leggibile;
   final InvioMcp invio;
 
+  /// Per qualche minuto l'utente non vuole conferme qui, salvo che per cio' che si chiede sempre.
+  final bool senzaConferma;
+
   /// Perche' adesso non ci si puo' scrivere, consenso a parte.
   final String? impedimento;
 
@@ -244,6 +251,7 @@ class FinestraMcp {
     required this.stato,
     required this.leggibile,
     required this.invio,
+    required this.senzaConferma,
     this.impedimento,
     required this.rigaAMeta,
     required this.schermoIntero,
@@ -257,6 +265,7 @@ class FinestraMcp {
       stato.hashCode ^
       leggibile.hashCode ^
       invio.hashCode ^
+      senzaConferma.hashCode ^
       impedimento.hashCode ^
       rigaAMeta.hashCode ^
       schermoIntero.hashCode;
@@ -272,6 +281,7 @@ class FinestraMcp {
           stato == other.stato &&
           leggibile == other.leggibile &&
           invio == other.invio &&
+          senzaConferma == other.senzaConferma &&
           impedimento == other.impedimento &&
           rigaAMeta == other.rigaAMeta &&
           schermoIntero == other.schermoIntero;
