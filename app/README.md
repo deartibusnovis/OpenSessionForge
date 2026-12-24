@@ -80,6 +80,19 @@ sono «Nuova sessione», «Nuova cartella» e «Cestino». «Annulla» vale anch
   precedenti non leggono. Con una voce archiviata passa alla 11.
 - «Esporta per Dashlane» lascia fuori le sessioni archiviate e quelle nel Cestino.
 
+### Disattivare un host (0.1.55)
+
+«Disattiva host», dal tasto destro su una sessione o una cartella, la lascia nell'elenco in grigio e ne impedisce ogni
+collegamento: doppio clic, menu, Recenti, SFTP, «Apri tutti gli hosts», riapertura dell'ultima disposizione e agenti AI.
+
+- È la proprietà ereditabile `stato` (R02), quindi vale per tutto il contenuto di una cartella. «Attiva host» su una sola
+  sessione fa eccezione; disattivando di nuovo la cartella le eccezioni si tolgono. Riattivando la cartella, gli host
+  disattivati uno per uno restano disattivati.
+- Una scheda già aperta resta collegata, ma non si riconnette e non si duplica. Il controllo si ripete subito prima di ogni
+  collegamento (`SessioneDisattivata` in `lib/vault.dart`).
+- «Annulla» vale come per le altre modifiche. Con almeno uno stato impostato l'archivio passa alla versione 12, che le app
+  precedenti non leggono.
+
 ## Aprire le sessioni
 
 Doppio clic su una sessione dell'albero (o il pulsante ▶) apre una scheda SSH, RDP o SFTP. Al primo collegamento
@@ -92,6 +105,16 @@ Un clic su un nodo dell'albero ne mostra subito le proprietà; un clic su una sc
 della sessione di quella scheda. La sezione «Recenti» in cima all'albero tiene le ultime 10 sessioni
 aperte (solo il percorso nell'albero, nessun segreto, in `ui.json`): doppio clic o ▶ per riaprirle.
 La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
+
+Dalla 0.1.55:
+
+- Un clic su un host, nell'albero o in Recenti, porta alla sua scheda aperta, anche in un'altra area. La scheda lampeggia tre
+  volte e resta evidenziata poco più di un secondo; con le animazioni di sistema spente è solo evidenziata. Con più schede
+  dello stesso host ogni clic passa alla successiva. Il doppio clic apre sempre una scheda nuova.
+- «Apri tutti gli hosts (N)», dal tasto destro su una cartella, apre in sequenza gli host che contiene, sottocartelle
+  comprese, tranne quelli disattivati e quelli che hanno già una scheda. La prima prende il posto davanti, le altre si aprono
+  dietro; ognuna aspetta che la precedente abbia finito l'accesso, domande comprese. «Ferma», nella barra in basso,
+  interrompe la sequenza e lascia le schede già aperte. Sopra i 10 host chiede conferma.
 
 ## File con SFTP (0.1.29)
 
@@ -336,7 +359,12 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 - Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
   solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
   «Blocca gruppo» e «Chiudi il gruppo».
-- Il tasto destro su una scheda cambia nome, colore e gruppo di quella sola scheda; «Come la sessione» torna
+- «Gruppo», dal tasto destro su una scheda, apre accanto al menu i gruppi esistenti con la spunta su quello attuale, «Nuovo
+  gruppo...» e, se la scheda è in un gruppo, le stesse azioni dell'etichetta (0.1.55).
+- «Ordinamento», nello stesso menu, riordina una volta le schede dell'area che si vede: «Alfabetico» (i numeri contano come
+  numeri, `web-2` prima di `web-10`) o «Recente» (dall'ultima usata). La freccia dice il verso; scegliendo un ordine che c'è
+  già lo si inverte. I gruppi restano uniti e le schede nuove vanno in fondo (0.1.55).
+- Il tasto destro su una scheda cambia nome («Rinomina...»), colore e gruppo di quella sola scheda; «Come la sessione» torna
   all'ereditato. La sessione nell'albero non cambia.
 - «Colore» ha una freccia a destra che apre i colori accanto al menu, con la spunta su quello scelto (0.1.21). Una scheda
   duplicata tiene nome, colore e gruppo dati alla scheda di partenza.

@@ -46,7 +46,13 @@ pub enum Proprieta {
     /// [`AI_APERTURA`].
     /// Disattivata = mai, nemmeno con il consenso globale.
     AccessoAi,
+    /// Se la sessione si puo' collegare: [`STATO_ATTIVO`], che vale anche dentro una cartella disattivata, o
+    /// [`STATO_DISATTIVATO`]. Senza valore e' attiva.
+    Stato,
 }
+
+pub const STATO_ATTIVO: &str = "attivo";
+pub const STATO_DISATTIVATO: &str = "disattivato";
 
 pub const AI_SOLA_LETTURA: &str = "sola lettura";
 /// Come la sola lettura, e un agente puo' anche aprire la sessione da se'.
@@ -58,7 +64,7 @@ pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 11] = [
+    pub const TUTTE: [Proprieta; 12] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
@@ -70,6 +76,7 @@ impl Proprieta {
         Self::Area,
         Self::BloccoInattivita,
         Self::AccessoAi,
+        Self::Stato,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
@@ -468,6 +475,39 @@ impl Albero {
                 impostazione: Impostazione::Eredita,
             })
             .collect()
+    }
+
+    /// Vero se la sessione o la cartella e' disattivata, da se' o da una cartella sopra.
+    pub fn disattivato(&self, id: &str) -> Result<bool, Errore> {
+        let stato = self.risolvi(id, Proprieta::Stato)?.valore;
+        Ok(stato == Some(Valore::Testo(STATO_DISATTIVATO.into())))
+    }
+
+    /// Modifiche che attivano o disattivano `id` e cio' che contiene. Disattivando una cartella cadono le
+    /// eccezioni attive al suo interno; riattivandola, cio' che era disattivato da se' resta com'e'.
+    pub fn cambia_stato(&self, id: &str, attivo: bool) -> Result<Vec<Modifica>, Errore> {
+        let imposta = |nodo: &str, impostazione| Modifica::Imposta {
+            nodo: nodo.to_owned(),
+            proprieta: Proprieta::Stato,
+            impostazione,
+        };
+        let acceso = Impostazione::Fissa(Valore::Testo(STATO_ATTIVO.into()));
+        let sopra = match &self.nodo(id)?.genitore {
+            Some(g) => self.disattivato(g)?,
+            None => false,
+        };
+        let proprio = match (attivo, sopra) {
+            (true, true) => acceso.clone(),
+            (false, false) => Impostazione::Fissa(Valore::Testo(STATO_DISATTIVATO.into())),
+            _ => Impostazione::Eredita,
+        };
+        let mut modifiche = vec![imposta(id, proprio)];
+        if !attivo {
+            let eccezioni = self.discendenti(id);
+            let eccezioni = eccezioni.iter().filter(|n| *n.impostazione(Proprieta::Stato) == acceso);
+            modifiche.extend(eccezioni.map(|n| imposta(&n.id, Impostazione::Eredita)));
+        }
+        Ok(modifiche)
     }
 
     /// Come [`Albero::propaga`], per la lista dei passi dopo il login.

@@ -134,6 +134,19 @@ impl Archivio {
         self.applica_modifiche(format!("spostamento di {da}"), &m)
     }
 
+    /// Attiva o disattiva una sessione, o una cartella con tutto il contenuto: disattivata non si collega.
+    #[frb(sync)]
+    pub fn cambia_stato(&mut self, id: String, attivo: bool) -> Result<()> {
+        let m = self.albero.cambia_stato(&id, attivo)?;
+        let cosa = if attivo {
+            "attivazione"
+        } else {
+            "disattivazione"
+        };
+        let descrizione = format!("{cosa} di {}", self.albero.percorso(&id)?);
+        self.applica_modifiche(descrizione, &m)
+    }
+
     /// Mette nel cestino una sessione, o una cartella con tutto il contenuto.
     #[frb(sync)]
     pub fn elimina(&mut self, id: String) -> Result<()> {

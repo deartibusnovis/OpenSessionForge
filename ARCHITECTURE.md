@@ -42,6 +42,8 @@ Host, utente e descrizione scritti nell'app stanno in `Nodo::propri`, separati d
 
 Un nodo sta nell'albero, tra gli archiviati o nel cestino (`core/src/cestino.rs`), in un posto solo, e conserva l'identificatore: ripristinandolo ritrova i suoi segreti. Archiviati e cestino sono lo stesso elenco, distinto dal campo `luogo` (formato 11); un'archiviata si cancella solo passando dal cestino. Svuotando il cestino resta l'elenco `tolti`, identificatore e percorso di ciò che arrivava da Xshell, perché un reimport non lo riporti senza chiederlo. I nodi creati nell'app hanno il prefisso `osf-`, che un import non può produrre. I segreti si tolgono dal vault prima di svuotare; a vault chiuso non si svuota.
 
+Un host disattivato ha la proprietà ereditabile `Stato` con valore `disattivato` (0.1.55, formato 12, scritto solo se usato). `Albero::cambia_stato` cambia un nodo o una cartella in un solo passo annullabile. L'app la rilegge subito prima di ogni collegamento, anche per gli agenti AI: è un freno dell'interfaccia contro gli sbagli, non un controllo di accesso.
+
 ## Passi dopo il login (R10)
 
 Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole e limiti sono in [accesso/README.md](accesso/README.md).

@@ -15,6 +15,14 @@
 - Proprietà: si vedono solo le righe con un valore. Quelle vuote stanno in fondo sotto «Altro», con il loro numero: la freccia le apre e le richiude, e la scelta si ricorda.
 - Appena dai un valore a una riga di «Altro», esce e si mette tra quelle in vista; se lo togli, torna sotto. Un valore tolto apposta su una sessione o una cartella resta in vista.
 
+## 0.1.55 · 2026-12-24
+
+- «Disattiva host» dal tasto destro su una sessione o su una cartella: gli host diventano grigi e non si collegano, nemmeno da un agente AI. Le schede già aperte restano collegate, ma non si riconnettono. «Attiva host» li riporta; in una cartella disattivata se ne può riattivare uno solo.
+- «Apri tutti gli hosts» dal tasto destro su una cartella: apre uno dopo l'altro tutti gli host che contiene, anche nelle sottocartelle, tranne quelli disattivati e quelli già aperti. «Ferma», in basso, interrompe. Sopra i 10 chiede conferma.
+- Un clic su un host dell'elenco porta alla sua scheda aperta, che lampeggia tre volte. Se le schede sono più di una, ogni clic passa alla successiva. Il doppio clic apre sempre una scheda nuova.
+- Tasto destro sulla scheda: «Nome» ora è «Rinomina». «Ordinamento» mette le schede in ordine alfabetico o dall'ultima usata; la freccia dice il verso e un secondo clic lo inverte. «Gruppo» ha un sottomenu con i gruppi, «Nuovo gruppo» e le azioni sul gruppo.
+- Dopo il primo host disattivato le versioni precedenti non leggono più l'archivio.
+
 ## 0.1.54 · 2026-12-24
 
 - Agenti AI: nella finestra che chiede se un comando può partire c'è «Consenti per 10 minuti». Parte quello e poi, solo in quella scheda, anche i prossimi, senza chiedere. Vale per tutti i client abbinati.

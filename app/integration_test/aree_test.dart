@@ -57,9 +57,8 @@ void main() {
   }
 
   Future<void> apri(WidgetTester t, String percorso) async {
-    await t.tap(find.byKey(Key('nodo:$percorso')));
-    await attendi(t);
-    await tocca(t, 'apri:$percorso');
+    // Dal menu: il clic singolo su un host gia' aperto porta alla sua scheda, anche in un'altra area.
+    await destro(t, 'nodo:$percorso', 'menu:connetti');
   }
 
   List<String> conPrefisso(WidgetTester t, String prefisso) => [

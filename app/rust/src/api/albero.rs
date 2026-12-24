@@ -7,7 +7,7 @@ use flutter_rust_bridge::frb;
 use osf_core::albero::MINUTI_BLOCCO;
 use osf_core::albero::{
     host_completo, Portata, Variazione, AI_APERTURA, AI_SOLA_LETTURA, APPUNTI_DUE_VERSI,
-    APPUNTI_VERSO_SERVER,
+    APPUNTI_VERSO_SERVER, STATO_ATTIVO, STATO_DISATTIVATO,
 };
 use osf_core::cestino::Luogo;
 use osf_core::dati::{self, Campo};
@@ -988,6 +988,7 @@ impl Archivio {
             "area" => Proprieta::Area,
             "blocco per inattività" => Proprieta::BloccoInattivita,
             "accesso AI" => Proprieta::AccessoAi,
+            "stato" => Proprieta::Stato,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -1015,6 +1016,9 @@ impl Archivio {
                 }
                 Proprieta::AccessoAi if v != AI_SOLA_LETTURA && v != AI_APERTURA => {
                     bail!("accesso AI: {v} non e' tra le scelte")
+                }
+                Proprieta::Stato if v != STATO_ATTIVO && v != STATO_DISATTIVATO => {
+                    bail!("stato: {v} non e' tra le scelte")
                 }
                 _ => Impostazione::Fissa(Valore::Testo(v)),
             },
@@ -1098,6 +1102,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::Area => "area",
         Proprieta::BloccoInattivita => "blocco per inattività",
         Proprieta::AccessoAi => "accesso AI",
+        Proprieta::Stato => "stato",
     }
 }
 

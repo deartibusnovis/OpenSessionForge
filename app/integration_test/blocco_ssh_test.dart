@@ -153,7 +153,15 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await t.pump(const Duration(milliseconds: 300));
     await menu(['Schede']);
-    for (final v in ['registra', 'riesegui-passi', 'blocca-sessione', 'Duplica']) {
+    for (final v in ['registra', 'blocca-sessione']) {
+      expect(voce(v).onPressed, isNull, reason: v);
+    }
+    for (final (sotto, v) in [
+      ('Connessione', 'riesegui-passi'),
+      ('duplica-scheda', 'duplica'),
+      ('duplica-scheda', 'duplica-nuova'),
+    ]) {
+      if (k('menu:$v').evaluate().isEmpty) await menu([sotto]);
       expect(voce(v).onPressed, isNull, reason: v);
     }
     // «Invia a» la mostra tra chi resta fuori.
