@@ -22,7 +22,7 @@ use crate::cestino::{Luogo, Tolto};
 /// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08), la 9 il cestino, la 10 l'accesso degli
 /// agenti AI (R17), la 11 le voci archiviate. Ogni numero e' di una sola aggiunta:
 /// un'app che non la conosce rifiuta il file.
-pub const VERSIONE: u32 = 11;
+pub const VERSIONE: u32 = 12;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -134,7 +134,9 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
     let nel_cestino = |p: Proprieta| cestino.iter().any(|e| !e.nodo.impostazione(p).eredita());
-    let versione = if cestino.iter().any(|t| t.luogo == Luogo::Archiviati) {
+    let versione = if usa(Proprieta::Stato) || nel_cestino(Proprieta::Stato) {
+        12
+    } else if cestino.iter().any(|t| t.luogo == Luogo::Archiviati) {
         11
     } else if usa(Proprieta::AccessoAi) || nel_cestino(Proprieta::AccessoAi) {
         10

@@ -69,6 +69,14 @@ String? testoOrigine(RiferimentoVault rif) {
 HostVault hostDi(DatiConnessione d) =>
     HostVault(protocollo: d.suSsh ? 'SSH' : d.protocollo, host: d.host, porta: d.porta);
 
+/// La sessione è stata disattivata nell'elenco: non ci si collega.
+class SessioneDisattivata implements Exception {
+  const SessioneDisattivata();
+
+  @override
+  String toString() => 'Host disattivato: per collegarti attivalo dall\'elenco, tasto destro › Attiva host';
+}
+
 /// Per aprire la sessione deve rispondere l'utente, ma l'ha aperta un agente AI e non si mostrano finestre:
 /// chi sta scrivendo altrove non deve trovarsi a rispondere a una domanda che non ha fatto.
 class ServeUtente implements Exception {

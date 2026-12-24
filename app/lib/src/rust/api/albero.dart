@@ -119,6 +119,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Le voci archiviate, dalla piu' recente.
   List<VoceTolta> archiviate();
 
+  /// Attiva o disattiva una sessione, o una cartella con tutto il contenuto: disattivata non si collega.
+  void cambiaStato({required String id, required bool attivo});
+
   /// Carica l'archivio locale; `None` se non esiste ancora.
   static Archivio? caricaLocale({String? percorso}) =>
       RustLib.instance.api.crateApiAlberoArchivioCaricaLocale(percorso: percorso);

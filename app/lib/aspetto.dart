@@ -7,6 +7,7 @@ import 'package:osf_app/blocco.dart';
 import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/mcp.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/tema.dart';
 
 /// Le tinte dei colori ammessi dal core (`dati::COLORI`), leggibili sul tema scuro.
@@ -22,7 +23,13 @@ const tinte = {
 };
 
 /// Proprietà dell'albero che riguardano le schede e non la connessione.
-const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco, proprietaAi};
+const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco, proprietaAi, proprietaStato};
+
+/// Proprietà che dice se una sessione, o una cartella con il contenuto, si può collegare.
+const proprietaStato = 'stato';
+
+bool disattivata(VoceAlbero? v) =>
+    v?.proprieta.any((p) => p.nome == proprietaStato && p.valore == 'disattivato') ?? false;
 
 /// Lunghezza massima del nome di un gruppo, di un'area o di una scheda, come nel core.
 const nomeMax = 40;
@@ -119,6 +126,19 @@ Future<SceltaAspetto?> scegliGruppo(
       (chiave: 'eredita', testo: eredita, valore: null),
       (chiave: 'nessuno', testo: 'Nessun gruppo', valore: ''),
     ],
+  ),
+);
+
+/// Chiede il nome di un gruppo nuovo per una sola scheda.
+Future<SceltaAspetto?> nuovoGruppo(BuildContext context, {required String titolo}) => showDialog<SceltaAspetto>(
+  context: context,
+  builder: (_) => FinestraNome(
+    chiave: 'nuovo-gruppo',
+    titolo: titolo,
+    etichetta: 'Nome del gruppo',
+    iniziale: '',
+    noti: const [],
+    azioni: const [],
   ),
 );
 

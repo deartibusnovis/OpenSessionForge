@@ -190,6 +190,8 @@ class _PaginaSftpState extends State<PaginaSftp> {
     avvio?.value = true;
     try {
       await _collega(altre: altre, copiaDi: copiaDi);
+    } on SessioneDisattivata catch (e) {
+      if (mounted) setState(() => _stato = '$e');
     } finally {
       _avvio = false;
       avvio?.value = false;

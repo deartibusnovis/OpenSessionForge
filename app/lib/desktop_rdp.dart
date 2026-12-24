@@ -183,6 +183,8 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
     avvio?.value = true;
     try {
       await _collega(altre: altre);
+    } on SessioneDisattivata catch (e) {
+      if (mounted) setState(() => _stato = '$e');
     } finally {
       _avvio = false;
       avvio?.value = false;

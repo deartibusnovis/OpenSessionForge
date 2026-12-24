@@ -147,14 +147,14 @@ void main() {
     expect(find.byKey(const Key('intero:srv-ssh')), findsNothing);
 
     // Nome, colore e gruppo di una sola scheda: la sessione nell'albero non cambia.
-    await destro(t, 'scheda:host-b', 'scheda-menu:Nome...');
+    await destro(t, 'scheda:host-b', 'scheda-menu:Rinomina...');
     await t.enterText(find.byKey(const Key('campo-nome')), 'log');
     await t.pump();
     await tocca(t, 'conferma-nome');
     await destro(t, 'scheda:log', 'scheda-menu:colore');
     await tocca(t, 'colore:viola');
-    await destro(t, 'scheda:log', 'scheda-menu:Gruppo...');
-    await tocca(t, 'nome:nessuno');
+    await destro(t, 'scheda:log', 'scheda-menu:gruppo');
+    await tocca(t, 'scheda-menu:gruppo:nessuno');
     expect(barra(t), ['srv-ssh', 'gruppo:Produzione', 'host-a', 'log']);
     expect(bordo(t, 'log'), tinte['viola']);
     expect(bordo(t, 'host-a'), tinte['rosso']);
@@ -193,12 +193,12 @@ void main() {
     await tocca(t, 'chiudi:log (2)');
 
     // Tornata alla sessione, la scheda riprende nome, colore e gruppo ereditati.
-    await destro(t, 'scheda:log', 'scheda-menu:Nome...');
+    await destro(t, 'scheda:log', 'scheda-menu:Rinomina...');
     await tocca(t, 'nome:eredita');
     await destro(t, 'scheda:host-b', 'scheda-menu:colore');
     await tocca(t, 'colore:eredita');
-    await destro(t, 'scheda:host-b', 'scheda-menu:Gruppo...');
-    await tocca(t, 'nome:eredita');
+    await destro(t, 'scheda:host-b', 'scheda-menu:gruppo');
+    await tocca(t, 'scheda-menu:gruppo:eredita');
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b']);
     expect(bordo(t, 'host-b'), tinte['rosso']);
 
