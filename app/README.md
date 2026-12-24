@@ -605,6 +605,11 @@ sessione, con un clic fuori o con Esc; al riavvio è chiuso. Dettagli è alto qu
 finestra, e con Sessioni chiuso si apre da solo nello stesso punto.
 Colori e misure sono fissi.
 
+Dalla 0.1.56 nelle proprietà si vedono solo le righe con un valore, proprio o ereditato. Le altre stanno in fondo sotto
+«Altro» (`lib/altro.dart`), chiuso di serie, con il loro numero; aperto o chiuso si ricorda in `ui.json` (`altroAperto`).
+Una riga esce da «Altro» appena riceve un valore. «Non applicabile», «come in Opzioni» e «non impostato» contano come
+vuote; un valore tolto apposta, sulla voce o su una cartella sopra, resta in vista con la sua origine.
+
 Dalla 0.1.44 Opzioni è divisa in schede per tipologia: Schede, Terminale, Blocco e sicurezza, Caratteri, Aggiornamenti
 (`chiediOpzioni` in `lib/menu.dart`). I campi stanno affiancati e in una finestra stretta vanno uno sotto l'altro. Una
 nuova opzione si aggiunge all'elenco della sua scheda.

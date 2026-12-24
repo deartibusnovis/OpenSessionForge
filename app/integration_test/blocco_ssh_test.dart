@@ -19,6 +19,7 @@ import 'package:osf_app/terminale.dart';
 import 'package:xterm/xterm.dart';
 
 import 'albero_ssh_test.dart' show xsh;
+import 'riga_proprieta.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -185,7 +186,7 @@ void main() {
     await creaVault(archivio: archivio, principale: 'principale-di-prova');
     await t.tap(k('nodo:Lab'));
     await t.pump(const Duration(milliseconds: 400));
-    await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+    await inVistaProprieta(t, 'modifica:$proprietaBlocco');
     await t.pumpAndSettle();
     await t.tap(k('modifica:$proprietaBlocco'));
     await t.pumpAndSettle();
@@ -318,7 +319,7 @@ void main() {
     // Con un tempo suo «due» conta da sola.
     await t.tap(k('nodo:Lab/due'));
     await t.pump(const Duration(milliseconds: 400));
-    await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+    await inVistaProprieta(t, 'modifica:$proprietaBlocco');
     await t.pumpAndSettle();
     await t.tap(k('modifica:$proprietaBlocco'));
     await t.pumpAndSettle();
@@ -404,7 +405,7 @@ void main() {
       await t.tap(k('nodo:$dove'));
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();
-      await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+      await inVistaProprieta(t, 'modifica:$proprietaBlocco');
       await t.pumpAndSettle();
       await t.tap(k('modifica:$proprietaBlocco'));
       await t.pumpAndSettle();

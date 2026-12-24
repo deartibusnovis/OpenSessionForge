@@ -1,3 +1,8 @@
+## 0.1.56 · 2026-12-24
+
+- Proprietà: si vedono solo le righe con un valore. Quelle vuote stanno in fondo sotto «Altro», con il loro numero: la freccia le apre e le richiude, e la scelta si ricorda.
+- Appena dai un valore a una riga di «Altro», esce e si mette tra quelle in vista; se lo togli, torna sotto. Un valore tolto apposta su una sessione o una cartella resta in vista.
+
 ## 0.1.54 · 2026-12-24
 
 - Agenti AI: nella finestra che chiede se un comando può partire c'è «Consenti per 10 minuti». Parte quello e poi, solo in quella scheda, anche i prossimi, senza chiedere. Vale per tutti i client abbinati.
