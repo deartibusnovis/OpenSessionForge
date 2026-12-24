@@ -60,6 +60,11 @@ comandi a rischio). Sceglie se confermare tutto o solo ciò che sembra a rischio
 - dopo la conferma si ricontrolla tutto, poi si scrive nel registro, poi si invia. Senza registro non parte nulla;
 - se il client annulla o si chiude, la richiesta sullo schermo sparisce.
 
+Dalla richiesta l'utente può sospendere le conferme per 10 minuti, solo in quella scheda e per tutti i client abbinati. Si chiedono
+comunque per ciò che cancella, tocca i dischi, riavvia o spegne, e dove non si vede cosa parte (cronologia, Invio da solo): qui
+`rischio.rs` guarda tutte le parole del comando, anche dentro `sh -c '...'` o `pct exec ... --`. Copie, spostamenti e scritture su
+file passano, anche se possono sovrascrivere. La sospensione finisce prima con il blocco, la connessione caduta o il permesso tolto.
+
 Sono a rischio cancellazioni e copie, riavvii, dischi, servizi, pacchetti, permessi, firewall, scritture su file, script e
 interpreti, configurazione di apparati, modifiche a database, cronologia (`!!`), risposte come `yes`, Invio da solo, e tutto ciò
 che va a un programma a schermo intero. L'elenco è in `src/rischio.rs`, con i casi di prova.
@@ -78,6 +83,7 @@ L'elenco vale per la scheda finché è aperta, passa alle sue copie e contiene s
 
 - L'elenco dei comandi a rischio aiuta contro gli sbagli, non contro chi vuole aggirarlo: un alias, uno script dal nome innocuo o
   un comando dentro un programma interattivo passano. Dove conta, conferma ogni comando.
+- Con le conferme sospese vale lo stesso limite: uno script che cancella passa, se il comando non lo fa vedere.
 - Il ritorno del prompt è una stima: se un programma stampa qualcosa di identico la risposta può arrivare prima della fine.
 - Il registro contiene i comandi in chiaro, con ciò che l'agente ci ha messo.
 - Segreti sotto i 4 caratteri, o trasformati (base64, URL, maiuscole), non si riconoscono.

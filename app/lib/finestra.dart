@@ -190,7 +190,8 @@ class _FinestraRidimensionabileState extends State<FinestraRidimensionabile> {
         if (widget.azioni.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-            child: Row(mainAxisAlignment: MainAxisAlignment.end, children: widget.azioni),
+            // Va a capo se la finestra è stretta o i caratteri sono grandi.
+            child: Wrap(alignment: WrapAlignment.end, runSpacing: 4, children: widget.azioni),
           ),
       ],
     );

@@ -9127,10 +9127,12 @@ impl SseDecode for crate::api::mcp::ConfermaMcp {
         let mut var_client = <String>::sse_decode(deserializer);
         let mut var_azione = <String>::sse_decode(deserializer);
         let mut var_motivo = <Option<String>>::sse_decode(deserializer);
+        let mut var_sempre = <bool>::sse_decode(deserializer);
         return crate::api::mcp::ConfermaMcp {
             client: var_client,
             azione: var_azione,
             motivo: var_motivo,
+            sempre: var_sempre,
         };
     }
 }
@@ -9416,6 +9418,7 @@ impl SseDecode for crate::api::mcp::FinestraMcp {
         let mut var_stato = <String>::sse_decode(deserializer);
         let mut var_leggibile = <bool>::sse_decode(deserializer);
         let mut var_invio = <crate::api::mcp::InvioMcp>::sse_decode(deserializer);
+        let mut var_senzaConferma = <bool>::sse_decode(deserializer);
         let mut var_impedimento = <Option<String>>::sse_decode(deserializer);
         let mut var_rigaAMeta = <bool>::sse_decode(deserializer);
         let mut var_schermoIntero = <bool>::sse_decode(deserializer);
@@ -9426,6 +9429,7 @@ impl SseDecode for crate::api::mcp::FinestraMcp {
             stato: var_stato,
             leggibile: var_leggibile,
             invio: var_invio,
+            senza_conferma: var_senzaConferma,
             impedimento: var_impedimento,
             riga_a_meta: var_rigaAMeta,
             schermo_intero: var_schermoIntero,
@@ -11290,6 +11294,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::mcp::ConfermaMcp {
             self.client.into_into_dart().into_dart(),
             self.azione.into_into_dart().into_dart(),
             self.motivo.into_into_dart().into_dart(),
+            self.sempre.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -11654,6 +11659,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::mcp::FinestraMcp {
             self.stato.into_into_dart().into_dart(),
             self.leggibile.into_into_dart().into_dart(),
             self.invio.into_into_dart().into_dart(),
+            self.senza_conferma.into_into_dart().into_dart(),
             self.impedimento.into_into_dart().into_dart(),
             self.riga_a_meta.into_into_dart().into_dart(),
             self.schermo_intero.into_into_dart().into_dart(),
@@ -12833,6 +12839,7 @@ impl SseEncode for crate::api::mcp::ConfermaMcp {
         <String>::sse_encode(self.client, serializer);
         <String>::sse_encode(self.azione, serializer);
         <Option<String>>::sse_encode(self.motivo, serializer);
+        <bool>::sse_encode(self.sempre, serializer);
     }
 }
 
@@ -13034,6 +13041,7 @@ impl SseEncode for crate::api::mcp::FinestraMcp {
         <String>::sse_encode(self.stato, serializer);
         <bool>::sse_encode(self.leggibile, serializer);
         <crate::api::mcp::InvioMcp>::sse_encode(self.invio, serializer);
+        <bool>::sse_encode(self.senza_conferma, serializer);
         <Option<String>>::sse_encode(self.impedimento, serializer);
         <bool>::sse_encode(self.riga_a_meta, serializer);
         <bool>::sse_encode(self.schermo_intero, serializer);

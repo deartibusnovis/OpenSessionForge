@@ -83,6 +83,8 @@ pub struct FinestraMcp {
     pub stato: String,
     pub leggibile: bool,
     pub invio: InvioMcp,
+    /// Per qualche minuto l'utente non vuole conferme qui, salvo che per cio' che si chiede sempre.
+    pub senza_conferma: bool,
     /// Perche' adesso non ci si puo' scrivere, consenso a parte.
     pub impedimento: Option<String>,
     /// I tasti di un agente hanno lasciato qualcosa sulla riga: un comando vi si attaccherebbe.
@@ -141,6 +143,8 @@ pub struct ConfermaMcp {
     pub azione: String,
     /// Perche' sembra a rischio; manca se si conferma tutto.
     pub motivo: Option<String>,
+    /// Si chiede ogni volta, anche dove le conferme sono sospese.
+    pub sempre: bool,
 }
 
 /// Uno dei due.
@@ -272,6 +276,7 @@ where
                     stato: f.stato,
                     leggibile: f.leggibile,
                     invio: f.invio.into(),
+                    senza_conferma: f.senza_conferma,
                     impedimento: f.impedimento,
                     riga_a_meta: f.riga_a_meta,
                     schermo_intero: f.schermo_intero,
@@ -313,6 +318,7 @@ where
             client: cosa.client,
             azione: cosa.azione,
             motivo: cosa.motivo,
+            sempre: cosa.sempre,
         };
         (self.conferma)(chiave, cosa)
     }

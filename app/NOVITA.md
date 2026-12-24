@@ -1,3 +1,11 @@
+## 0.1.54 · 2026-12-24
+
+- Agenti AI: nella finestra che chiede se un comando può partire c'è «Consenti per 10 minuti». Parte quello e poi, solo in quella scheda, anche i prossimi, senza chiedere. Vale per tutti i client abbinati.
+- Cancellazioni, dischi, riavvii e spegnimenti si confermano comunque, ogni volta. Lo stesso per i comandi richiamati dalla cronologia e per Invio da solo, perché non si vede cosa eseguono.
+- Il segno sulla scheda dice fino a che ora vale. Finisce prima se blocchi la scheda o l'app, se cade la connessione, se togli all'agente il permesso di scrivere, o dal tasto destro › «Torna a confermare i comandi dell'agente AI». Nel registro questi comandi sono «consentito per 10 minuti e inviato».
+- Il segno sulle schede è più corto: «AI» se l'agente legge soltanto, «AI attiva» se può scrivere. Passandoci sopra dice cosa può fare.
+- L'avviso su `pct exec`, `docker exec` e simili ora dice «esegue un comando dentro un container», e non più che ferma o cambia servizi. Se il comando dentro il container è a rischio, dice perché.
+
 ## 0.1.53 · 2026-12-23
 
 - Una sessione si sposta trascinandola su un'altra cartella dell'elenco. La cartella d'arrivo si evidenzia; se è chiusa e ti fermi un attimo sopra, si apre. Vicino ai bordi l'elenco scorre, ed Esc lascia tutto com'era.

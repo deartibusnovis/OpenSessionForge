@@ -72,6 +72,7 @@ Il crate `mcp/` (`osf-mcp`) espone le sessioni come server [MCP](https://modelco
 - Consenso per scheda e solo in memoria (dalla 0.1.49 le schede aperte da un agente partono con quello scelto dall'utente). Il consenso globale e quello dell'albero valgono per la lettura; dove l'albero dice «sola lettura» o «mai» la scheda non può permettere di scrivere.
 - Il percorso di un invio sta in `mcp/src/app.rs`: consenso, blocco e impedimenti; giudizio di `rischio.rs`; conferma dell'utente se serve; di nuovo i controlli; riga nel registro, senza la quale non parte nulla; scrittura. Un client che annulla o sparisce chiude la richiesta di conferma.
 - L'app scrive sul canale SSH senza passare dalla tastiera del terminale: niente diretta verso altre schede, e il testo dell'agente non si confonde con ciò che digita l'utente. Non scrive con una riga a metà, con i passi dopo il login in corso o quando il server chiede un segreto (`app/lib/mcp_invio.dart`).
+- Dalla 0.1.54 l'utente può sospendere le conferme per 10 minuti in una scheda. Lo stato sta nell'interfaccia, in memoria, come gli altri consensi; il server lo rilegge a ogni invio e chiede comunque ciò che `rischio.rs` segna come `sempre` (cancellazioni, dischi, spegnimenti, comandi che non si vedono).
 - La fine di un comando si riconosce dal ritorno del prompt, cifre a parte. In dubbio la risposta dice `still_running`.
 
 **Tappa 3, apertura di sessioni (0.1.49):**
