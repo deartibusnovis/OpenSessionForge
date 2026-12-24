@@ -98,8 +98,8 @@ La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
 Una scheda SFTP ha due pannelli: il PC a sinistra, il server a destra (uno sopra l'altro se il riquadro è stretto). Si apre
 in tre modi:
 
-- da una scheda SSH, con «Apri SFTP» nel tasto destro o in Schede › Connessione: usa la connessione già autenticata. Se il server
-  non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
+- da una scheda SSH, con «Apri SFTP» nel tasto destro o in Schede › Connessione: usa la connessione già autenticata. Se
+  il server non accetta un altro canale si passa all'accesso normale; se SFTP è spento lo dice e si ferma;
 - da una sessione SSH dell'albero, tasto destro › «Apri SFTP»: una connessione sua;
 - da una sessione di tipo SFTP, che si ottiene cambiando Protocollo nel riepilogo. L'archivio passa alla versione 8, che le
   app precedenti non leggono, e torna alla 7 o meno quando di sessioni SFTP non ce ne sono più.
@@ -290,8 +290,8 @@ Si imposta nelle proprietà, voce «passi dopo il login»; la lista propria sost
 
 ## Riquadri, griglia e schermo intero (0.1.13)
 
-Tutto sta in Visualizza › Disposizione e Visualizza › Schermo intero (R11). Ogni riquadro mostra una sessione e si può dividere ancora; la barra delle
-schede resta unica, e quelle visibili hanno il bordo blu.
+Tutto sta in Visualizza › Disposizione e Visualizza › Schermo intero (R11). Ogni riquadro mostra una sessione e si può
+dividere ancora; la barra delle schede resta unica, e quelle visibili hanno il bordo blu.
 
 - «Dividi a destra» (Ctrl+Maiusc+E) e «Dividi sotto» (Ctrl+Maiusc+O) aprono un riquadro vuoto: si sceglie una scheda
   già aperta o si fa doppio clic nell'albero. Anche con il tasto destro su una scheda («Affianca a destra»,
@@ -364,8 +364,8 @@ suo tasto destro può nascondere il selettore.
 
 ## Componi e invia (0.1.17, riquadro dalla 0.1.22)
 
-Ctrl+Maiusc+I, Visualizza › Pannelli › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un riquadro sotto i
-terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
+Ctrl+Maiusc+I, Visualizza › Pannelli › «Componi e invia» o il tasto destro su una scheda o su un gruppo aprono un
+riquadro sotto i terminali per mandare lo stesso testo a più sessioni SSH. L'altezza si trascina e si ricorda.
 
 - Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
   parte solo quella. Il testo resta nel riquadro anche chiudendolo, fino alla chiusura dell'app, e non finisce mai su disco.

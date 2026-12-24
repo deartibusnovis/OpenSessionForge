@@ -1,3 +1,9 @@
+## 0.1.58 · 2026-12-24
+
+- Menu Visualizza più corto: le voci simili stanno insieme in Pannelli, Disposizione, Area di lavoro, Schermo intero e Carattere.
+- Menu Schede, allo stesso modo: Connessione, Gruppo, Duplica, Vai a e Chiudi. «Gruppo» prima mancava: porta la scheda attiva in un gruppo e ha i comandi per tutto il gruppo, gli stessi del tasto destro sulla scheda.
+- Registra, Blocca sessione, «Invia a» e Archivio restano a un clic, come «Ferma la digitazione in diretta» mentre scrivi in più sessioni. Le scorciatoie da tastiera non cambiano.
+
 ## 0.1.57 · 2026-12-24
 
 - Digitazione in diretta: per uscire c'è un pulsante bianco «Ferma invio» sulla barra rossa. Ctrl+Maiusc+I vale ancora.
