@@ -48,6 +48,45 @@ Future<SceltaAspetto?> scegliAreaAlbero(
   ),
 );
 
+/// Voce «Area di lavoro» del tasto destro sull'albero: `attuale` è la scelta propria (`null` = eredita,
+/// `''` = nessuna), `effettivo` quella che vale adesso. `nuova` è ciò che restituisce «Nuova area...».
+VoceTendina<T> voceAreaAlbero<T>({
+  Key? key,
+  required List<String> aree,
+  required String? attuale,
+  required String? effettivo,
+  required T Function(SceltaAspetto scelta) valore,
+  required T nuova,
+  required double height,
+}) {
+  RigaTendina<T> riga(String chiave, String? area, String testo, {Widget? segno, bool stacco = false}) => RigaTendina(
+    'area-albero:$chiave',
+    testo,
+    valore: valore((valore: area)),
+    scelta: area == attuale,
+    segno: segno,
+    stacco: stacco,
+  );
+  return VoceTendina(
+    key: key,
+    testo: 'Area di lavoro',
+    height: height,
+    larghezza: 340,
+    segno: effettivo == null || effettivo.isEmpty ? null : SegnoTendina(effettivo),
+    righe: [
+      riga(
+        'eredita',
+        null,
+        'Eredita dalla cartella sopra',
+        segno: const Icon(Icons.subdirectory_arrow_right, size: 16),
+      ),
+      riga('nessuna', '', 'Nessuna: si apre nell\'area che si vede', segno: const Icon(Icons.block, size: 16)),
+      for (final (i, a) in aree.indexed) riga('nome:$a', a, a, stacco: i == 0),
+      RigaTendina('area-albero:nuova', 'Nuova area...', valore: nuova, stacco: true),
+    ],
+  );
+}
+
 /// Le aree sopra la barra delle schede. Una scheda trascinata su un'area ci si sposta.
 class SelettoreAree extends StatelessWidget {
   const SelettoreAree({

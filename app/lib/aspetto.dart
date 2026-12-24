@@ -335,6 +335,22 @@ class RigaTendina<T> {
   final bool stacco;
 }
 
+/// Il valore di adesso, a destra del testo di una [VoceTendina].
+class SegnoTendina extends StatelessWidget {
+  const SegnoTendina(this.testo, {super.key});
+  final String testo;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 110),
+    child: Text(
+      testo,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Osf.tenue, fontSize: 12),
+    ),
+  );
+}
+
 /// Voce di un menu del tasto destro con la freccia a destra: apre lì accanto le sue righe, e un clic
 /// su una chiude tutto e restituisce il suo valore.
 class VoceTendina<T> extends PopupMenuEntry<T> {

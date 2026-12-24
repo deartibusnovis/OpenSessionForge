@@ -383,9 +383,21 @@ suo tasto destro può nascondere il selettore.
   le schede passano alla prima area che resta.
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
-- «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
-  come le altre (R02). Senza, si apre nell'area che si vede. Un'area collegata all'albero non si elimina.
-- Una scheda si sposta trascinandola sull'area, o con «Sposta in un'altra area...» dal tasto destro.
+- «Area di lavoro» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
+  come le altre (R02). Senza, si apre nell'area che si vede. Un'area collegata all'albero non si elimina. Dalla 0.1.60 è
+  un sottomenu: ereditata, nessuna, le aree che ci sono e «Nuova area...»; la modifica passa dall'anteprima come prima.
+- Una scheda si sposta trascinandola sull'area, o dal sottomenu «Area di lavoro» del suo tasto destro (0.1.60), con la
+  spunta su quella dove sta e «Nuova area...».
+- Dalla 0.1.60 le schede già aperte seguono l'area della loro sessione quando cambia (collegamento a una cartella o a una
+  sessione, sessione spostata in un'altra cartella), senza scollegarsi:
+  - una scheda spostata a mano resta dov'è, finché non la si riporta nell'area della sua sessione. Lo stesso vale per
+    una scheda duplicata o riaperta con la disposizione fuori da quell'area;
+  - la vista cambia area solo se si sposta la scheda in primo piano, che resta davanti con la tastiera. I riquadri divisi
+    non si ricreano nell'area di arrivo;
+  - «Annulla» riporta le schede dov'erano. Un'area creata con il collegamento resta, vuota;
+  - tolto il collegamento, le schede restano dove sono;
+  - chi cambia area esce dalla digitazione in diretta e non rientra da solo. Se la vista segue la scheda in primo piano,
+    la diretta si ferma.
 - Griglia, «Chiudi tutte» e «Riapri ultima disposizione» valgono per la sola area che si vede. Nomi e disposizioni stanno in
   `ui.json`; l'avvio non apre nulla da solo.
 - Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.

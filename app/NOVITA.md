@@ -1,3 +1,11 @@
+## 0.1.60 · 2026-12-25
+
+- Collegando una cartella o una sessione a un'area di lavoro, le schede già aperte di quegli host ci passano subito, senza scollegarsi. Prima valeva solo per quelle aperte dopo.
+- Le schede che hai spostato a mano restano dove le hai messe. Se si sposta la scheda che stai guardando, la vista la segue; altrimenti resta dov'è.
+- «Annulla» riporta le schede dov'erano. Togliendo il collegamento, invece, restano dove sono.
+- Tasto destro su una scheda: «Area di lavoro» è un sottomenu con le aree che ci sono, la spunta su quella attuale e «Nuova area...». Prende il posto di «Sposta in un'altra area...».
+- Lo stesso sottomenu c'è sul tasto destro di cartelle e sessioni.
+
 ## 0.1.59 · 2026-12-24
 
 - Quick Commands: una barra sotto i terminali con i comandi pronti da un clic, raccolti in insiemi con un nome (per esempio Linux, Rete, Web). Si creano in Strumenti › «Quick Commands...» e la barra compare con il primo insieme.
