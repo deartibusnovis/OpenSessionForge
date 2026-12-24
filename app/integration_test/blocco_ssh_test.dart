@@ -301,6 +301,10 @@ void main() {
     // Il tempo ereditato dalla cartella è in comune: chi lavora in «uno» tiene aperta anche «due».
     bool bloccataDue() => k('bloccata:due').evaluate().isNotEmpty;
     Future<void> lavoraInUno() async {
+      // Un clic su «due» nell'elenco porta alla sua scheda: prima si torna su «uno».
+      await t.tap(k('nodo:Lab/uno'));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
       await t.tap(find.byWidgetPredicate((w) => w is TerminalView && w.terminal == term));
       await t.pump(const Duration(milliseconds: 400));
     }
@@ -393,6 +397,9 @@ void main() {
 
     // Salvato sulla sessione è lo stesso valore di Proprietà.
     String proprio() => t.widget<Text>(k('valore:Lab/due:$proprietaBlocco')).data!;
+    await t.tap(k('nodo:Lab/due'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pumpAndSettle();
     expect(proprio(), '1 minuto');
     await menuTempo('due');
     expect(riga('salva'), 'Salva sulla sessione: 15 minuti');
