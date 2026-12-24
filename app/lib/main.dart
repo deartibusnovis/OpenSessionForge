@@ -241,9 +241,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final _composizione = Composizione();
   final _agenti = AgentiAi();
   bool _mostraComponi = false;
-
-  /// Riquadro ridotto dalla diretta, da rimostrare quando finisce.
-  bool _componiDopo = false;
   double _altezzaComponi = 240;
   Timer? _controlloBlocco;
 
@@ -842,7 +839,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   void _chiudiComponi() {
-    setState(() => _mostraComponi = _componiDopo = false);
+    setState(() => _mostraComponi = false);
     // Riaperto, il primo invio a più sessioni si conferma di nuovo.
     _composizione
       ..confermate = {}
@@ -887,11 +884,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     ];
     if (chi.length < 2) return _mostraErrore('Per la diretta servono almeno due sessioni collegate.');
     _diretta.avvia([for (final s in chi) s.chiave]);
-    // Si scrive nei terminali: il riquadro si toglie di mezzo e torna com'era quando la diretta finisce.
-    if (_mostraComponi) {
-      _chiudiComponi();
-      _componiDopo = true;
-    }
+    // Si scrive nei terminali: il riquadro si chiude e non torna da solo. Il testo resta per quando si riapre.
+    if (_mostraComponi) _chiudiComponi();
     _direttaInPausa ? _vaiAScheda(_schede.indexOf(chi.first)) : _tastieraAllaScheda();
   }
 
@@ -2747,12 +2741,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         if (mounted) _mostraErrore('Digitazione in diretta fermata: 5 minuti senza tasti.');
       }
       ..addListener(() {
-        if (!mounted) return;
-        setState(() {
-          if (_diretta.attiva || !_componiDopo) return;
-          _componiDopo = false;
-          _mostraComponi = true;
-        });
+        if (mounted) setState(() {});
       });
     _agenti.addListener(() {
       if (!mounted) return;
