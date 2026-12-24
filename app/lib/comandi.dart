@@ -1,0 +1,799 @@
+// Quick Commands (R07): la barra sotto i terminali con l'insieme della scheda attiva, la scelta
+// dell'insieme per una cartella o sessione e la finestra per modificare gli insiemi.
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/aspetto.dart';
+import 'package:osf_app/finestra.dart';
+import 'package:osf_app/invia.dart';
+import 'package:osf_app/sessione.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/comandi.dart';
+import 'package:osf_app/tema.dart';
+
+/// Proprietà dell'albero con il nome dell'insieme da mostrare.
+const proprietaComandi = 'quick commands';
+
+/// Tasti funzione usati, con Ctrl, per i primi comandi dell'insieme.
+const tastiComandi = [
+  LogicalKeyboardKey.f1,
+  LogicalKeyboardKey.f2,
+  LogicalKeyboardKey.f3,
+  LogicalKeyboardKey.f4,
+  LogicalKeyboardKey.f5,
+  LogicalKeyboardKey.f6,
+  LogicalKeyboardKey.f7,
+  LogicalKeyboardKey.f8,
+  LogicalKeyboardKey.f9,
+  LogicalKeyboardKey.f10,
+  LogicalKeyboardKey.f11,
+  LogicalKeyboardKey.f12,
+];
+
+/// Destinazione di un comando: come si sceglie, come si legge sul pulsante, a quale ambito di «Invia a» equivale.
+const destinazioni = {
+  'attiva': (scelta: 'Solo la scheda attiva', nota: '', ambito: Ambito.una),
+  'gruppo': (scelta: 'Gruppo della scheda attiva', nota: 'al gruppo', ambito: Ambito.gruppo),
+  'colore': (scelta: 'Schede dello stesso colore', nota: 'al colore', ambito: Ambito.colore),
+  'area': (scelta: 'Tutte quelle dell\'area', nota: 'a tutte', ambito: Ambito.tutte),
+};
+
+/// Barra con i comandi dell'insieme della scheda attiva. Alta sempre uguale: cambiando scheda i
+/// terminali non cambiano misura. I comandi che non ci stanno si raggiungono con la rotella.
+class BarraComandi extends StatelessWidget {
+  const BarraComandi({
+    super.key,
+    required this.insieme,
+    required this.comandi,
+    required this.motivo,
+    required this.scorciatoie,
+    required this.onInsieme,
+    required this.onComando,
+    required this.onMenu,
+    required this.onNuovo,
+  });
+
+  static const altezza = 36.0;
+
+  /// Nome dell'insieme, `null` se la scheda non ne ha uno.
+  final String? insieme;
+
+  /// `null` se l'insieme indicato non esiste più.
+  final List<ComandoRapido>? comandi;
+
+  /// Perché adesso i comandi sono spenti; `null` = accesi.
+  final String? motivo;
+  final bool scorciatoie;
+  final ValueChanged<Offset> onInsieme;
+  final ValueChanged<ComandoRapido> onComando;
+  final void Function(int, Offset) onMenu;
+  final VoidCallback? onNuovo;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const Key('quick-commands'),
+    height: altezza,
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    decoration: const BoxDecoration(
+      color: Osf.pannello,
+      border: Border(top: BorderSide(color: Osf.bordo)),
+    ),
+    child: Row(
+      children: [
+        Builder(
+          builder: (ctx) => Tooltip(
+            message: 'Quick Commands: scegli l\'insieme per questa scheda',
+            child: TextButton(
+              key: const Key('quick-insieme'),
+              style: _stile(Osf.bluSfondo, Osf.bordoForte, Osf.accento),
+              onPressed: () {
+                final r = ctx.findRenderObject()! as RenderBox;
+                onInsieme(r.localToGlobal(Offset.zero));
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(insieme ?? 'Nessun insieme', overflow: TextOverflow.ellipsis),
+                  ),
+                  const Icon(Icons.arrow_drop_up, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(child: _comandi()),
+        IconButton(
+          key: const Key('quick-nuovo'),
+          tooltip: 'Aggiungi un comando',
+          iconSize: 16,
+          visualDensity: VisualDensity.compact,
+          onPressed: onNuovo,
+          icon: const Icon(Icons.add),
+        ),
+      ],
+    ),
+  );
+
+  Widget _comandi() {
+    final voci = comandi;
+    if (voci == null || voci.isEmpty) {
+      return Text(
+        voci == null
+            ? 'L\'insieme «$insieme» non esiste più: scegline un altro.'
+            : insieme == null
+            ? 'Scegli un insieme, o impostalo su cartella o sessione in Proprietà › quick commands.'
+            : 'Nessun comando: aggiungine uno con +.',
+        key: const Key('quick-vuoto'),
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Osf.tenue, fontSize: 12),
+      );
+    }
+    return _Scorrevole(
+      children: [
+        for (final (i, c) in voci.indexed)
+          Padding(
+            padding: const EdgeInsets.only(right: 5),
+            child: Center(child: _pulsante(i, c)),
+          ),
+      ],
+    );
+  }
+
+  Widget _pulsante(int i, ComandoRapido c) {
+    final nota = [
+      if (destinazioni[c.inviaA]?.nota case final n? when n.isNotEmpty) n,
+      if (c.conferma) 'chiede',
+      if (scorciatoie && i < tastiComandi.length) 'Ctrl+F${i + 1}',
+    ].join(' · ');
+    return GestureDetector(
+      onSecondaryTapUp: (e) => onMenu(i, e.globalPosition),
+      child: Tooltip(
+        message: motivo ?? anteprimaComando(c.testo),
+        child: TextButton(
+          key: Key('quick:${c.nome}'),
+          style: _stile(Osf.rialzato, c.inviaA == 'attiva' ? Osf.bordoForte : Osf.sovrascritto, Osf.testo),
+          onPressed: motivo == null ? () => onComando(c) : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(c.nome),
+              if (nota.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Text(
+                  nota,
+                  style: const TextStyle(fontSize: 11, color: Osf.attenuato, fontWeight: FontWeight.w400),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  static ButtonStyle _stile(Color sfondo, Color bordo, Color testo) => TextButton.styleFrom(
+    backgroundColor: sfondo,
+    foregroundColor: testo,
+    side: BorderSide(color: bordo),
+    minimumSize: const Size(0, 26),
+    padding: const EdgeInsets.symmetric(horizontal: 9),
+    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textStyle: const TextStyle(fontFamily: Osf.ui, fontSize: 12.5, fontWeight: FontWeight.w500),
+  );
+}
+
+/// Le prime righe del testo, per il suggerimento sul pulsante.
+String anteprimaComando(String testo) {
+  final righe = testo.trimRight().split('\n');
+  final prime = [for (final r in righe.take(8)) r.length > 100 ? '${r.substring(0, 100)}…' : r];
+  return [...prime, if (righe.length > 8) '… altre ${righe.length - 8} righe'].join('\n');
+}
+
+/// Riga che scorre in orizzontale anche con la rotella verticale.
+class _Scorrevole extends StatefulWidget {
+  const _Scorrevole({required this.children});
+  final List<Widget> children;
+
+  @override
+  State<_Scorrevole> createState() => _ScorrevoleState();
+}
+
+class _ScorrevoleState extends State<_Scorrevole> {
+  final _scorri = ScrollController();
+
+  @override
+  void dispose() {
+    _scorri.dispose();
+    super.dispose();
+  }
+
+  void _rotella(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || !_scorri.hasClients) return;
+    final delta = e.scrollDelta.dy != 0 ? e.scrollDelta.dy : e.scrollDelta.dx;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+      final p = _scorri.position;
+      _scorri.jumpTo((p.pixels + delta).clamp(p.minScrollExtent, p.maxScrollExtent));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: _rotella,
+    child: ListView(
+      key: const Key('quick-elenco'),
+      controller: _scorri,
+      scrollDirection: Axis.horizontal,
+      children: widget.children,
+    ),
+  );
+}
+
+/// Sceglie l'insieme di una cartella o sessione: `valore` `null` = eredita, `''` = nessuno.
+Future<SceltaAspetto?> scegliInsieme(
+  BuildContext context, {
+  required String titolo,
+  required String? attuale,
+  required List<InsiemeComandi> insiemi,
+}) {
+  Widget voce(BuildContext ctx, String chiave, String? valore, String testo, {String? nota}) => ListTile(
+    key: Key('insieme:$chiave'),
+    dense: true,
+    selected: valore == attuale,
+    selectedTileColor: Osf.selezione,
+    selectedColor: Osf.testo,
+    title: Text(testo),
+    subtitle: nota == null ? null : Text(nota),
+    trailing: valore == attuale ? const Icon(Icons.check, size: 16, color: Osf.accento) : null,
+    onTap: () => Navigator.pop(ctx, (valore: valore)),
+  );
+  return showDialog<SceltaAspetto>(
+    context: context,
+    builder: (ctx) => FinestraRidimensionabile(
+      chiave: 'scegli-insieme',
+      larghezza: 420,
+      altezza: 400,
+      altezzaMin: 240,
+      titolo: Text(titolo),
+      contenuto: Material(
+        type: MaterialType.transparency,
+        child: ListView(
+          children: [
+            voce(ctx, 'eredita', null, 'Eredita dalla cartella sopra'),
+            voce(ctx, 'nessuno', '', 'Nessun insieme'),
+            for (final i in insiemi) voce(ctx, 'nome:${i.nome}', i.nome, i.nome, nota: quantiComandi(i.comandi.length)),
+            if (insiemi.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Non c\'è ancora un insieme: crealo in Strumenti › Quick Commands.',
+                  style: TextStyle(color: Osf.tenue),
+                ),
+              ),
+          ],
+        ),
+      ),
+      azioni: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla'))],
+    ),
+  );
+}
+
+String quantiComandi(int n) => n == 1 ? '1 comando' : '$n comandi';
+
+/// Come si chiude la finestra degli insiemi.
+enum EsitoInsiemi { annullato, salvato, importa }
+
+/// Finestra con tutti gli insiemi. `salva` li scrive e solleva l'errore da mostrare. Si apre su
+/// `insieme` e sul comando `indice`, uno nuovo con `nuovo`. «Importa da Xshell» prima salva.
+Future<EsitoInsiemi> modificaInsiemi(
+  BuildContext context, {
+  required List<InsiemeComandi> insiemi,
+  required void Function(List<InsiemeDaSalvare>) salva,
+  String? insieme,
+  int? indice,
+  bool nuovo = false,
+}) async =>
+    await showDialog<EsitoInsiemi>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ModificaInsiemi(insiemi: insiemi, salva: salva, insieme: insieme, indice: indice, nuovo: nuovo),
+    ) ??
+    EsitoInsiemi.annullato;
+
+/// Import degli insiemi di Xshell, con anteprima. Vero se è cambiato qualcosa.
+Future<bool> importaComandiXshell(
+  BuildContext context,
+  Archivio archivio, {
+  required String cartella,
+  required String? percorsoArchivio,
+}) async {
+  final AnteprimaComandi anteprima;
+  try {
+    anteprima = archivio.anteprimaComandiXshell(archivio: percorsoArchivio, cartella: cartella);
+  } catch (e) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(testoErrore(e))));
+    return false;
+  }
+  return await showDialog<bool>(
+        context: context,
+        builder: (_) => _ImportaComandi(
+          anteprima: anteprima,
+          importa: (assegna) =>
+              archivio.importaComandiXshell(archivio: percorsoArchivio, cartella: cartella, assegna: assegna),
+        ),
+      ) ??
+      false;
+}
+
+class _ImportaComandi extends StatefulWidget {
+  const _ImportaComandi({required this.anteprima, required this.importa});
+  final AnteprimaComandi anteprima;
+  final void Function(bool assegna) importa;
+
+  @override
+  State<_ImportaComandi> createState() => _ImportaComandiState();
+}
+
+class _ImportaComandiState extends State<_ImportaComandi> {
+  late bool _assegna = widget.anteprima.assegnazioni.isNotEmpty;
+  String? _errore;
+
+  void _importa() {
+    try {
+      widget.importa(_assegna);
+    } catch (e) {
+      return setState(() => _errore = testoErrore(e));
+    }
+    Navigator.pop(context, true);
+  }
+
+  Widget _titolo(String t) => Padding(
+    padding: const EdgeInsets.only(top: 12, bottom: 4),
+    child: Text(t, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.anteprima;
+    const piccolo = TextStyle(fontSize: 12, color: Osf.attenuato);
+    return FinestraRidimensionabile(
+      chiave: 'importa-comandi',
+      larghezza: 600,
+      altezza: 520,
+      larghezzaMin: 420,
+      altezzaMin: 320,
+      titolo: const Text('Importa i Quick Commands di Xshell'),
+      contenuto: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'I file di Xshell non vengono modificati. I testi restano in chiaro: '
+              'se un comando contiene una password, toglila dopo l\'import.',
+              style: TextStyle(fontSize: 12, color: Osf.tenue),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  _titolo('Insiemi'),
+                  if (a.insiemi.isEmpty) const Text('Nessun insieme da importare.', style: piccolo),
+                  for (final i in a.insiemi)
+                    Text(
+                      '${i.nome} · ${i.presente ? 'già presente' : quantiComandi(i.comandi.length)}: ${i.comandi.join(', ')}',
+                      key: Key('importa-insieme:${i.nome}'),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  if (a.assegnazioni.isNotEmpty) ...[
+                    CheckboxListTile(
+                      key: const Key('importa-comandi:assegna'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _assegna,
+                      title: const Text('Impostali dove li usa Xshell'),
+                      subtitle: const Text('Sulla cartella, se tutte le sue sessioni SSH hanno lo stesso.'),
+                      onChanged: (v) => setState(() => _assegna = v!),
+                    ),
+                    if (_assegna)
+                      for (final v in a.assegnazioni) Text(v, style: piccolo),
+                  ],
+                  if (a.note.isNotEmpty) ...[
+                    _titolo('Da controllare'),
+                    for (final n in a.note) Text(n, style: piccolo),
+                  ],
+                ],
+              ),
+            ),
+            if (_errore case final e?) Text(e, style: const TextStyle(color: Osf.errore)),
+          ],
+        ),
+      ),
+      azioni: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('importa-comandi:importa'),
+          onPressed: a.insiemi.any((i) => !i.presente) || _assegna ? _importa : null,
+          child: const Text('Importa'),
+        ),
+      ],
+    );
+  }
+}
+
+class _Comando {
+  _Comando([ComandoRapido? c])
+    : nome = TextEditingController(text: c?.nome ?? ''),
+      testo = TextEditingController(text: c?.testo ?? ''),
+      inviaA = c?.inviaA ?? 'attiva',
+      invio = c?.invio ?? true,
+      conferma = c?.conferma ?? false;
+
+  final TextEditingController nome;
+  final TextEditingController testo;
+  String inviaA;
+  bool invio;
+  bool conferma;
+
+  ComandoRapido get dati =>
+      ComandoRapido(nome: nome.text, testo: testo.text, inviaA: inviaA, invio: invio, conferma: conferma);
+
+  void dispose() {
+    nome.dispose();
+    testo.dispose();
+  }
+}
+
+class _Insieme {
+  _Insieme(
+    String iniziale, {
+    this.vecchio,
+    this.usatoDa = const [],
+    this.sessioni = 0,
+    List<ComandoRapido> da = const [],
+  }) : nome = TextEditingController(text: iniziale),
+       comandi = [for (final c in da) _Comando(c)];
+
+  final String? vecchio;
+  final TextEditingController nome;
+  final List<_Comando> comandi;
+  final List<String> usatoDa;
+  final int sessioni;
+
+  void dispose() {
+    nome.dispose();
+    for (final c in comandi) {
+      c.dispose();
+    }
+  }
+}
+
+class _ModificaInsiemi extends StatefulWidget {
+  const _ModificaInsiemi({
+    required this.insiemi,
+    required this.salva,
+    required this.insieme,
+    required this.indice,
+    required this.nuovo,
+  });
+
+  final List<InsiemeComandi> insiemi;
+  final void Function(List<InsiemeDaSalvare>) salva;
+  final String? insieme;
+  final int? indice;
+  final bool nuovo;
+
+  @override
+  State<_ModificaInsiemi> createState() => _ModificaInsiemiState();
+}
+
+class _ModificaInsiemiState extends State<_ModificaInsiemi> {
+  late final _insiemi = [
+    for (final i in widget.insiemi)
+      _Insieme(i.nome, vecchio: i.nome, usatoDa: i.impostatoSu, sessioni: i.sessioni, da: i.comandi),
+  ];
+
+  /// Tolti dall'elenco: i campi si liberano alla chiusura, quando nessuno li mostra più.
+  final _toltiInsiemi = <_Insieme>[];
+  final _toltiComandi = <_Comando>[];
+  _Insieme? _insieme;
+  _Comando? _comando;
+  String? _errore;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_insiemi.isEmpty) _insiemi.add(_Insieme('Generale'));
+    final i = _insiemi.where((i) => i.vecchio == widget.insieme).firstOrNull ?? _insiemi.first;
+    if (widget.nuovo) i.comandi.add(_Comando());
+    _insieme = i;
+    _comando = widget.nuovo ? i.comandi.last : i.comandi.elementAtOrNull(widget.indice ?? 0);
+  }
+
+  @override
+  void dispose() {
+    for (final i in [..._insiemi, ..._toltiInsiemi]) {
+      i.dispose();
+    }
+    for (final c in _toltiComandi) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _scegli(_Insieme? i) => setState(() {
+    _insieme = i;
+    _comando = i?.comandi.firstOrNull;
+  });
+
+  void _nuovoInsieme() {
+    final presi = {for (final i in _insiemi) i.nome.text.trim()};
+    var nome = 'Nuovo insieme';
+    for (var n = 2; presi.contains(nome); n++) {
+      nome = 'Nuovo insieme ($n)';
+    }
+    final i = _Insieme(nome);
+    _insiemi.add(i);
+    _scegli(i);
+  }
+
+  void _togliInsieme(_Insieme i) {
+    _insiemi.remove(i);
+    _toltiInsiemi.add(i);
+    _scegli(_insiemi.firstOrNull);
+  }
+
+  void _nuovoComando(_Insieme i) => setState(() => i.comandi.add(_comando = _Comando()));
+
+  void _togliComando(_Insieme i, _Comando c) => setState(() {
+    final n = i.comandi.indexOf(c);
+    i.comandi.remove(c);
+    _toltiComandi.add(c);
+    _comando = i.comandi.isEmpty ? null : i.comandi[n.clamp(0, i.comandi.length - 1)];
+  });
+
+  void _salva([EsitoInsiemi esito = EsitoInsiemi.salvato]) {
+    // Quello proposto a finestra vuota non serve a chi importa.
+    final vuoto = esito == EsitoInsiemi.importa && widget.insiemi.isEmpty;
+    final insiemi = _insiemi.where((i) => !vuoto || i.comandi.isNotEmpty);
+    try {
+      widget.salva([
+        for (final i in insiemi)
+          InsiemeDaSalvare(vecchio: i.vecchio, nome: i.nome.text, comandi: [for (final c in i.comandi) c.dati]),
+      ]);
+    } catch (e) {
+      return setState(() => _errore = testoErrore(e));
+    }
+    Navigator.pop(context, esito);
+  }
+
+  Widget _titolo(String testo, String chiave, String tooltip, VoidCallback? aggiungi) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          testo,
+          style: const TextStyle(color: Osf.attenuato, fontWeight: FontWeight.w600),
+        ),
+      ),
+      IconButton(
+        key: Key(chiave),
+        tooltip: tooltip,
+        iconSize: 16,
+        visualDensity: VisualDensity.compact,
+        onPressed: aggiungi,
+        icon: const Icon(Icons.add),
+      ),
+    ],
+  );
+
+  Widget _riga(Key chiave, TextEditingController nome, String vuoto, bool scelta, VoidCallback onTap) =>
+      ListenableBuilder(
+        key: chiave,
+        listenable: nome,
+        builder: (_, _) => ListTile(
+          dense: true,
+          visualDensity: VisualDensity.compact,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          selected: scelta,
+          selectedTileColor: Osf.selezione,
+          selectedColor: Osf.testo,
+          title: Text(nome.text.trim().isEmpty ? vuoto : nome.text, overflow: TextOverflow.ellipsis),
+          onTap: onTap,
+        ),
+      );
+
+  Widget _colonnaInsiemi() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _titolo('Insiemi', 'insiemi:nuovo', 'Nuovo insieme', _nuovoInsieme),
+      Expanded(
+        child: ListView(
+          children: [
+            for (final i in _insiemi)
+              _riga(Key('insiemi:${i.nome.text}'), i.nome, 'Senza nome', i == _insieme, () => _scegli(i)),
+          ],
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Tooltip(
+          message: 'Prima salva le modifiche di questa finestra',
+          child: TextButton(
+            key: const Key('insiemi:importa'),
+            onPressed: () => _salva(EsitoInsiemi.importa),
+            child: const Text('Importa da Xshell'),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _colonnaComandi(_Insieme i) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 6),
+      TextField(
+        key: const Key('insieme:nome'),
+        controller: i.nome,
+        inputFormatters: [LengthLimitingTextInputFormatter(nomeMax)],
+        decoration: const InputDecoration(labelText: 'Nome dell\'insieme'),
+      ),
+      const SizedBox(height: 4),
+      _titolo('Comandi', 'comandi:nuovo', 'Nuovo comando', () => _nuovoComando(i)),
+      Expanded(
+        child: i.comandi.isEmpty
+            ? const Text('Nessun comando', style: TextStyle(color: Osf.tenue))
+            : ReorderableListView(
+                buildDefaultDragHandles: false,
+                onReorderItem: (da, a) => setState(() => i.comandi.insert(a, i.comandi.removeAt(da))),
+                children: [
+                  for (final (n, c) in i.comandi.indexed)
+                    ReorderableDragStartListener(
+                      key: ObjectKey(c),
+                      index: n,
+                      child: _riga(
+                        Key('comandi:$n'),
+                        c.nome,
+                        'Nuovo comando',
+                        c == _comando,
+                        () => setState(() => _comando = c),
+                      ),
+                    ),
+                ],
+              ),
+      ),
+      Text(
+        i.usatoDa.isEmpty
+            ? 'Non è impostato su nessuna cartella o sessione.'
+            : 'Impostato su ${i.usatoDa.take(3).join(', ')}${i.usatoDa.length > 3 ? ' e altri ${i.usatoDa.length - 3}' : ''}. '
+                  'Lo ${i.sessioni == 1 ? 'usa 1 sessione' : 'usano ${i.sessioni} sessioni'}.',
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Osf.tenue, fontSize: 12),
+      ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Tooltip(
+          message: i.usatoDa.isEmpty ? '' : 'Prima scegli un altro insieme dove è impostato',
+          child: TextButton(
+            key: const Key('insieme:elimina'),
+            onPressed: i.usatoDa.isEmpty ? () => _togliInsieme(i) : null,
+            child: const Text('Elimina insieme'),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _campi(_Insieme i, _Comando c) => ListView(
+    key: ObjectKey(c),
+    children: [
+      const SizedBox(height: 6),
+      TextField(
+        key: const Key('comando:nome'),
+        controller: c.nome,
+        autofocus: true,
+        inputFormatters: [LengthLimitingTextInputFormatter(nomeMax)],
+        decoration: const InputDecoration(labelText: 'Nome'),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        key: const Key('comando:testo'),
+        controller: c.testo,
+        minLines: 4,
+        maxLines: 10,
+        style: const TextStyle(fontFamily: Osf.mono, fontSize: 13),
+        decoration: const InputDecoration(labelText: 'Testo da inviare, anche su più righe', alignLabelWithHint: true),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Il testo resta in chiaro sul disco: non scrivere password.',
+        style: TextStyle(color: Osf.sovrascritto, fontSize: 12),
+      ),
+      const SizedBox(height: 12),
+      DropdownButtonFormField<String>(
+        key: const Key('comando:invia-a'),
+        initialValue: c.inviaA,
+        isExpanded: true,
+        style: const TextStyle(fontFamily: Osf.ui, fontSize: 13, color: Osf.testo),
+        decoration: const InputDecoration(labelText: 'Invia a'),
+        items: [
+          for (final MapEntry(:key, :value) in destinazioni.entries)
+            DropdownMenuItem(value: key, child: Text(value.scelta)),
+        ],
+        onChanged: (v) => setState(() => c.inviaA = v!),
+      ),
+      const SizedBox(height: 4),
+      _spunta('comando:invio', 'Premi Invio alla fine', c.invio, (v) => c.invio = v),
+      _spunta('comando:conferma', 'Chiedi conferma ogni volta', c.conferma, (v) => c.conferma = v),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          key: const Key('comando:elimina'),
+          onPressed: () => _togliComando(i, c),
+          child: const Text('Elimina comando'),
+        ),
+      ),
+    ],
+  );
+
+  Widget _spunta(String chiave, String testo, bool valore, ValueChanged<bool> cambia) => CheckboxListTile(
+    key: Key(chiave),
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    value: valore,
+    title: Text(testo),
+    onChanged: (v) => setState(() => cambia(v!)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final (i, c) = (_insieme, _comando);
+    const riga = VerticalDivider(width: 21);
+    return FinestraRidimensionabile(
+      chiave: 'quick-commands',
+      larghezza: 900,
+      altezza: 600,
+      larghezzaMin: 660,
+      altezzaMin: 420,
+      titolo: const Text('Quick Commands'),
+      contenuto: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(width: 160, child: _colonnaInsiemi()),
+                  riga,
+                  SizedBox(width: 230, child: i == null ? null : _colonnaComandi(i)),
+                  riga,
+                  Expanded(child: i == null || c == null ? const SizedBox() : _campi(i, c)),
+                ],
+              ),
+            ),
+            if (_errore case final e?)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  e,
+                  key: const Key('insiemi:errore'),
+                  style: const TextStyle(color: Osf.errore),
+                ),
+              ),
+          ],
+        ),
+      ),
+      azioni: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(key: const Key('insiemi:salva'), onPressed: () => _salva(), child: const Text('Salva')),
+      ],
+    );
+  }
+}

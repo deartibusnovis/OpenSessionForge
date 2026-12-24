@@ -23,6 +23,8 @@ Rigenerare con `python tools/genera_lab_xshell.py`. Con `--troppo-grande` si cre
 | LoginPrompts/Azienda/Linux/lin-cieca | R10, risposta nascosta senza testo atteso |
 | LoginPrompts/Azienda/Rete/sw-a, sw-b | R10, sequenza `enable` di un apparato |
 | LoginPrompts/Azienda/Rete/srv-rdp | R10, sessione RDP: nessun passo |
+| QuickCommands/Sessions | R07, sessioni che rimandano a un insieme: cartella uniforme, mista, rimando a un insieme sparito |
+| QuickCommands/QuickButton Files | R07, insiemi `.qbl`, anche in sottocartella e vuoti |
 | casi-limite/campi-sconosciuti.xsh | Chiavi e sezioni ignote da conservare e segnalare |
 | casi-limite/malformato.xsh | Sezione non chiusa e riga senza `=` |
 
@@ -34,3 +36,12 @@ un file `<nome profilo>.xcrf` per profilo: UTF-16 LE con BOM, INI con `Version` 
 PASSWORD, più campi PKCS, GSSAPI e validità). Le sessioni li richiamano con `UseAuthProfile=1` e
 `AuthProfile=<nome>`. Il laboratorio ha `P.xcrf` (password, con la password sintetica marcata
 `SEGRETO-SINTETICO-P`, che l'import non deve mai portare fuori) e `Q.xcrf` (chiave `lab-chiave`).
+
+## Quick Commands (`QuickButton Files`)
+
+I comandi stanno in `Documents\NetSarang Computer\8\Xshell\QuickButton Files`, anche in sottocartelle, in file
+`.qbl`: stesso INI dei `.xsh`, con `[Info]` (Version, Count, Expanded) e `[QuickButton]` (`Button_N_Name`, `_Desc`, `_Type`,
+`_Action`, `_Param`, `_Dest`, `_Icon`). Verificati nomi delle chiavi e codici osservati: `Type=1` con il testo in `Action`,
+`Dest=0`. La sessione rimanda alla sottocartella in
+`USERINTERFACE/QuickCommandSet` (`\nome`). In `Action` l'Invio finale è `\\n`, gli a capo di uno script sono `\r\n` e le altre
+barre rovesciate sono semplici.

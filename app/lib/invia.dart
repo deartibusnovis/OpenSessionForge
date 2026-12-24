@@ -141,7 +141,7 @@ class _RiquadroComponiState extends State<RiquadroComponi> {
     final chiavi = {for (final d in chi) d.chiave};
     if (_c.ambito != Ambito.una && !setEquals(chiavi, _c.confermate)) {
       _chiede = true;
-      final si = await _conferma(context, testo: testo, conInvio: conInvio, chi: chi);
+      final si = await confermaInvio(context, testo: testo, conInvio: conInvio, chi: chi);
       _chiede = false;
       if (!si || !mounted) return;
       _c.confermate = chiavi;
@@ -458,12 +458,14 @@ Future<bool> _confermaDiretta(BuildContext context, List<Destinatario> chi, {req
   return si ?? false;
 }
 
-/// Ultimo sguardo a testo e destinatari. La tastiera parte da «Annulla»: un Invio di troppo non invia.
-Future<bool> _conferma(
+/// Ultimo sguardo a testo e destinatari, anche di un Quick Command (`comando`); chi ha un motivo non riceve.
+/// La tastiera parte da «Annulla»: un Invio di troppo non invia.
+Future<bool> confermaInvio(
   BuildContext context, {
   required String testo,
   required bool conInvio,
   required List<Destinatario> chi,
+  String? comando,
 }) async {
   final righe = '\r'.allMatches(testo).length + 1;
   final si = await showDialog<bool>(
@@ -473,7 +475,7 @@ Future<bool> _conferma(
       larghezza: 520,
       altezza: 420,
       altezzaMin: 320,
-      titolo: Text('Inviare a ${_sessioni(chi.length)}?'),
+      titolo: Text('Inviare ${comando == null ? '' : '«$comando» '}a ${_sessioni(chi.where((d) => d.motivo == null).length)}?'),
       contenuto: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -11,6 +11,7 @@ const _partenza = (
   doppioClic: DoppioClic.chiedi,
   copiaSelezione: true,
   incollaDestro: true,
+  tastiComandi: true,
   avvisaVersioni: true,
   bloccoDopo: 0,
   sessioniDopo: 0,
@@ -80,6 +81,7 @@ void main() {
     await t.tap(k('opzione:chiudi-con-ultima'));
     await vai(t, 'terminale');
     await t.tap(k('opzione:incolla-destro'));
+    await t.tap(k('opzione:tasti-comandi'));
     await vai(t, 'sicurezza');
     await t.tap(k('opzione:sessioni-dopo'));
     await t.pumpAndSettle();
@@ -101,6 +103,7 @@ void main() {
       doppioClic: DoppioClic.chiedi,
       copiaSelezione: true,
       incollaDestro: false,
+      tastiComandi: false,
       avvisaVersioni: false,
       bloccoDopo: 0,
       sessioniDopo: 15,

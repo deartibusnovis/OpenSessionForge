@@ -23,7 +23,7 @@ const tinte = {
 };
 
 /// Proprietà dell'albero che riguardano le schede e non la connessione.
-const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco, proprietaAi, proprietaStato};
+const proprietaScheda = {'colore', 'gruppo', 'area', proprietaBlocco, proprietaAi, proprietaStato, 'quick commands'};
 
 /// Proprietà che dice se una sessione, o una cartella con il contenuto, si può collegare.
 const proprietaStato = 'stato';

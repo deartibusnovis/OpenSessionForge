@@ -13,7 +13,7 @@ Legenda priorità: M (must), S (should), C (could), X (esclusa per ora). Lacuna:
 | Profili di autenticazione | CONNECTION:AUTHENTICATION (UseAuthProfile, AuthProfile) | M | M | M | da verificare | R02, R03 |
 | Autenticazione a chiave | CONNECTION:AUTHENTICATION (UserKey, Passphrase) | M | M | M | da verificare | R03 |
 | Expect/Send | CONNECTION:AUTHENTICATION (ExpectSend_*) | M | M | M | da verificare | R10 |
-| Quick Commands | USERINTERFACE (QuickCommandSet) | M | S | S | da verificare | R07 |
+| Quick Commands | USERINTERFACE (QuickCommandSet), `QuickButton Files\*.qbl` | M | S | S | Windows dalla 0.1.59: testi e insieme per sessione. Non importati: script, icone, destinazioni diverse dalla scheda attiva | R07 |
 | Highlight Sets | HIGHLIGHT (HighlightSet) | S | S | S | da verificare | R07 |
 | Tastiera (keymap, Alt/Meta) | TERMINAL (KeyMap, UseLAltAsMeta...) | M | M | M | da verificare | R05 |
 | Schede | — (globale) | M | S | S | da verificare | |

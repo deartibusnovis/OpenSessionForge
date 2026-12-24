@@ -128,6 +128,32 @@ def sessione_rdp(host: str, descrizione: str) -> dict[str, dict[str, str]]:
     }
 
 
+def genera_quick_commands() -> None:
+    """R07: insiemi `.qbl` e sessioni che li usano. Le barre rovesciate nel file sono raddoppiate."""
+    radice = LOGIN.parent / "QuickCommands"
+    def insieme(rel: str, *comandi: tuple[str, str, str, str]) -> None:
+        bottoni = {}
+        for i, (nome, azione, tipo, dest) in enumerate(comandi):
+            bottoni |= {f"Button_{i}_Name": nome, f"Button_{i}_Desc": "", f"Button_{i}_Type": tipo,
+                        f"Button_{i}_Action": azione, f"Button_{i}_Param": "", f"Button_{i}_Dest": dest,
+                        f"Button_{i}_Icon": "1"}
+        sezioni = {"Info": {"Version": "8.0", "Count": str(len(comandi)), "Expanded": "1"}}
+        if comandi:
+            sezioni["QuickButton"] = bottoni
+        scrivi(radice / "QuickButton Files" / f"{rel}.qbl", serializza(sezioni))
+    insieme("Base", ("Disco", r"df -h\\n", "1", "0"), ("Due righe", r"cd /var/log\\nls -l\\r\\n", "1", "0"),
+            ("Senza Invio", "sudo systemctl restart ", "1", "0"), ("Script", r"C:\\lab\\prova.js", "2", "0"))
+    insieme("Lab/Rete", ("Porte", r"ss -tlnp\\n", "1", "3"))
+    insieme("Lab/Script", ("Prompt", r"PS1='\[\033[1m\]\u@\h:\w'\r\nclear\\n", "1", "0"))
+    insieme("Vuoto")
+    for rel, rimando in (("Azienda/Linux/lin-a", r"\Base"), ("Azienda/Linux/lin-b", r"\Base"),
+                         ("Azienda/Rete/sw-a", r"\Lab"), ("Azienda/Rete/sw-b", ""),
+                         ("Azienda/Altro/orfana", r"\Sparito")):
+        s = sessione(f"{rel.rsplit('/', 1)[1]}.example.invalid", 22, None, "R07 Quick Commands")
+        s["USERINTERFACE"]["QuickCommandSet"] = rimando
+        scrivi(radice / "Sessions" / f"{rel}.xsh", serializza(s))
+
+
 def serializza(sezioni: dict[str, dict[str, str]]) -> str:
     righe: list[str] = []
     for nome, chiavi in sezioni.items():
@@ -155,6 +181,7 @@ def genera(troppo_grande: bool) -> None:
            serializza(sessione("sw-a.example.invalid", 22, None, "Omonimo in altra cartella")))
 
     genera_login_prompts()
+    genera_quick_commands()
 
     # Campi e sezioni sconosciuti: vanno conservati e segnalati, non persi.
     ignoti = sessione("host-c.example.invalid", 22, None, "Campi sconosciuti")

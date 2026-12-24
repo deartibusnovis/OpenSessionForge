@@ -20,9 +20,10 @@ use crate::cestino::{Luogo, Tolto};
 /// Versione piu' recente del formato. La 2 aggiunge i passi dopo il login (R10), la 3 i dati scritti nell'app
 /// al posto di quelli importati, la 4 gli appunti RDP, la 5 colore e gruppo delle schede, la 6 l'area di lavoro
 /// (R13), la 7 il blocco per inattivita' (R15), la 8 le sessioni SFTP (R08), la 9 il cestino, la 10 l'accesso degli
-/// agenti AI (R17), la 11 le voci archiviate. Ogni numero e' di una sola aggiunta:
+/// agenti AI (R17), la 11 le voci archiviate, la 12 le sessioni disattivate, la 13 i
+/// Quick Commands (R07). Ogni numero e' di una sola aggiunta:
 /// un'app che non la conosce rifiuta il file.
-pub const VERSIONE: u32 = 12;
+pub const VERSIONE: u32 = 13;
 
 /// Solo la versione, per sapere cosa si sta per sovrascrivere.
 #[derive(Deserialize)]
@@ -134,7 +135,9 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
     let nel_cestino = |p: Proprieta| cestino.iter().any(|e| !e.nodo.impostazione(p).eredita());
-    let versione = if usa(Proprieta::Stato) || nel_cestino(Proprieta::Stato) {
+    let versione = if usa(Proprieta::QuickCommands) || nel_cestino(Proprieta::QuickCommands) {
+        13
+    } else if usa(Proprieta::Stato) || nel_cestino(Proprieta::Stato) {
         12
     } else if cestino.iter().any(|t| t.luogo == Luogo::Archiviati) {
         11

@@ -9,6 +9,7 @@
 import 'api/aggiornamento.dart';
 import 'api/albero.dart';
 import 'api/blocco.dart';
+import 'api/comandi.dart';
 import 'api/esporta.dart';
 import 'api/esterni.dart';
 import 'api/hello.dart';
@@ -218,6 +219,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AnteprimaComandi dco_decode_anteprima_comandi(dynamic raw);
+
+  @protected
   AnteprimaLoginPrompts dco_decode_anteprima_login_prompts(dynamic raw);
 
   @protected
@@ -292,6 +296,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientMcp dco_decode_client_mcp(dynamic raw);
 
   @protected
+  ComandoRapido dco_decode_comando_rapido(dynamic raw);
+
+  @protected
   ConfermaMcp dco_decode_conferma_mcp(dynamic raw);
 
   @protected
@@ -364,6 +371,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  InsiemeComandi dco_decode_insieme_comandi(dynamic raw);
+
+  @protected
+  InsiemeDaSalvare dco_decode_insieme_da_salvare(dynamic raw);
+
+  @protected
+  InsiemeXshell dco_decode_insieme_xshell(dynamic raw);
+
+  @protected
   InvioMcp dco_decode_invio_mcp(dynamic raw);
 
   @protected
@@ -383,6 +399,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ClientMcp> dco_decode_list_client_mcp(dynamic raw);
+
+  @protected
+  List<ComandoRapido> dco_decode_list_comando_rapido(dynamic raw);
 
   @protected
   List<ConflittoFile> dco_decode_list_conflitto_file(dynamic raw);
@@ -407,6 +426,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HostVault> dco_decode_list_host_vault(dynamic raw);
+
+  @protected
+  List<InsiemeComandi> dco_decode_list_insieme_comandi(dynamic raw);
+
+  @protected
+  List<InsiemeDaSalvare> dco_decode_list_insieme_da_salvare(dynamic raw);
+
+  @protected
+  List<InsiemeXshell> dco_decode_list_insieme_xshell(dynamic raw);
 
   @protected
   List<Uint8List> dco_decode_list_list_prim_u_8_strict(dynamic raw);
@@ -786,6 +814,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AnteprimaComandi sse_decode_anteprima_comandi(SseDeserializer deserializer);
+
+  @protected
   AnteprimaLoginPrompts sse_decode_anteprima_login_prompts(SseDeserializer deserializer);
 
   @protected
@@ -860,6 +891,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClientMcp sse_decode_client_mcp(SseDeserializer deserializer);
 
   @protected
+  ComandoRapido sse_decode_comando_rapido(SseDeserializer deserializer);
+
+  @protected
   ConfermaMcp sse_decode_conferma_mcp(SseDeserializer deserializer);
 
   @protected
@@ -932,6 +966,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  InsiemeComandi sse_decode_insieme_comandi(SseDeserializer deserializer);
+
+  @protected
+  InsiemeDaSalvare sse_decode_insieme_da_salvare(SseDeserializer deserializer);
+
+  @protected
+  InsiemeXshell sse_decode_insieme_xshell(SseDeserializer deserializer);
+
+  @protected
   InvioMcp sse_decode_invio_mcp(SseDeserializer deserializer);
 
   @protected
@@ -951,6 +994,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ClientMcp> sse_decode_list_client_mcp(SseDeserializer deserializer);
+
+  @protected
+  List<ComandoRapido> sse_decode_list_comando_rapido(SseDeserializer deserializer);
 
   @protected
   List<ConflittoFile> sse_decode_list_conflitto_file(SseDeserializer deserializer);
@@ -975,6 +1021,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HostVault> sse_decode_list_host_vault(SseDeserializer deserializer);
+
+  @protected
+  List<InsiemeComandi> sse_decode_list_insieme_comandi(SseDeserializer deserializer);
+
+  @protected
+  List<InsiemeDaSalvare> sse_decode_list_insieme_da_salvare(SseDeserializer deserializer);
+
+  @protected
+  List<InsiemeXshell> sse_decode_list_insieme_xshell(SseDeserializer deserializer);
 
   @protected
   List<Uint8List> sse_decode_list_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -1439,6 +1494,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_anteprima_comandi(AnteprimaComandi self, SseSerializer serializer);
+
+  @protected
   void sse_encode_anteprima_login_prompts(AnteprimaLoginPrompts self, SseSerializer serializer);
 
   @protected
@@ -1514,6 +1572,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_client_mcp(ClientMcp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_comando_rapido(ComandoRapido self, SseSerializer serializer);
+
+  @protected
   void sse_encode_conferma_mcp(ConfermaMcp self, SseSerializer serializer);
 
   @protected
@@ -1586,6 +1647,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_insieme_comandi(InsiemeComandi self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_insieme_da_salvare(InsiemeDaSalvare self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_insieme_xshell(InsiemeXshell self, SseSerializer serializer);
+
+  @protected
   void sse_encode_invio_mcp(InvioMcp self, SseSerializer serializer);
 
   @protected
@@ -1605,6 +1675,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_client_mcp(List<ClientMcp> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_comando_rapido(List<ComandoRapido> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_conflitto_file(List<ConflittoFile> self, SseSerializer serializer);
@@ -1629,6 +1702,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_host_vault(List<HostVault> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_insieme_comandi(List<InsiemeComandi> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_insieme_da_salvare(List<InsiemeDaSalvare> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_insieme_xshell(List<InsiemeXshell> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_list_prim_u_8_strict(List<Uint8List> self, SseSerializer serializer);
