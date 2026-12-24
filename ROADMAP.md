@@ -36,6 +36,13 @@ Opzioni verificate il 22 dicembre 2026:
 
 Nessuna firma toglie subito gli avvisi: la reputazione di SmartScreen si costruisce nel tempo. Ordine di lavoro: pubblicare una versione con l'installer, chiedere a SignPath, valutare Certum se rifiuta. La firma va inserita tra `rilascio.ps1` e `installer.ps1`, poi su installer e disinstallatore.
 
+Stato al 24 dicembre 2026: dalla 0.1.40 le versioni pubblicate hanno l'installer, quindi la domanda a SignPath si può inviare. La [Code signing policy](CODE_SIGNING.md) è pronta. Restano da fare, se la domanda è accettata:
+
+- compilare e firmare in questo repo: SignPath [confronta il repository della build](https://docs.signpath.io/origin-verification) con quello del progetto, mentre oggi la versione si compila nel repo delle release;
+- nome e versione del prodotto anche in `osf-aggiorna.exe` e `osf-mcp.exe`, perché le condizioni li chiedono in ogni file firmato.
+
+Un altro progetto racconta che SignPath gli ha chiesto [citazioni esterne indipendenti](https://zenn.dev/shm_7ec/articles/signpath-oss-code-signing?locale=en) e poi ha rifiutato: è il rischio principale anche qui.
+
 ## Versione Linux
 
 Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia le condizioni delle fasi. Stato verificato nel codice il 22 dicembre 2026.
