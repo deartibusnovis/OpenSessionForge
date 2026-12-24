@@ -88,7 +88,7 @@ pub fn controlla_valore(p: Proprieta, v: &Valore) -> Result<(), String> {
     let motivo = match (p, v) {
         (Proprieta::Colore, Valore::Testo(t)) if COLORI.contains(&t.as_str()) => return Ok(()),
         (Proprieta::Colore, _) => format!("Colore sconosciuto. Scegli fra: {}.", COLORI.join(", ")),
-        (Proprieta::Gruppo | Proprieta::Area, Valore::Testo(t)) => {
+        (Proprieta::Gruppo | Proprieta::Area | Proprieta::QuickCommands, Valore::Testo(t)) => {
             if !t.is_empty() && t.trim() == t && t.chars().count() <= NOME_MAX && !t.chars().any(char::is_control) {
                 return Ok(());
             }

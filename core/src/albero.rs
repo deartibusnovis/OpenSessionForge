@@ -49,6 +49,8 @@ pub enum Proprieta {
     /// Se la sessione si puo' collegare: [`STATO_ATTIVO`], che vale anche dentro una cartella disattivata, o
     /// [`STATO_DISATTIVATO`]. Senza valore e' attiva.
     Stato,
+    /// Nome dell'insieme di Quick Commands (R07) mostrato nella barra, solo SSH.
+    QuickCommands,
 }
 
 pub const STATO_ATTIVO: &str = "attivo";
@@ -64,7 +66,7 @@ pub const APPUNTI_VERSO_SERVER: &str = "solo dal PC al server";
 pub const MINUTI_BLOCCO: [i64; 3] = [1, 5, 15];
 
 impl Proprieta {
-    pub const TUTTE: [Proprieta; 12] = [
+    pub const TUTTE: [Proprieta; 13] = [
         Self::Porta,
         Self::Profilo,
         Self::Timeout,
@@ -77,12 +79,13 @@ impl Proprieta {
         Self::BloccoInattivita,
         Self::AccessoAi,
         Self::Stato,
+        Self::QuickCommands,
     ];
 
     pub fn applicabile(self, tipo: &Tipo) -> bool {
         match (self, tipo) {
             (Self::Gateway | Self::Appunti, Tipo::Sessione(p)) => *p == Protocollo::Rdp,
-            (Self::AccessoAi, Tipo::Sessione(p)) => *p == Protocollo::Ssh,
+            (Self::AccessoAi | Self::QuickCommands, Tipo::Sessione(p)) => *p == Protocollo::Ssh,
             _ => true,
         }
     }
@@ -565,13 +568,18 @@ impl Albero {
     /// Sostituisce il testo `vecchio` con `nuovo` nelle impostazioni locali di `p` (rinomina di
     /// un profilo), anche tra archiviati e cestino. Restituisce il numero di nodi modificati.
     pub fn sostituisci_testo(&mut self, p: Proprieta, vecchio: &str, nuovo: &str) -> usize {
+        self.sostituisci_testi(p, &BTreeMap::from([(vecchio.to_owned(), nuovo.to_owned())]))
+    }
+
+    /// Come [`Albero::sostituisci_testo`] per piu' nomi insieme, che cosi' si possono anche scambiare.
+    pub fn sostituisci_testi(&mut self, p: Proprieta, nomi: &BTreeMap<String, String>) -> usize {
         let mut n = 0;
         let fuori = self.fuori.values_mut().map(|t| &mut t.nodo);
         for nodo in self.nodi.values_mut().chain(fuori) {
             if let Some(Impostazione::Fissa(Valore::Testo(t))) = nodo.proprieta.get_mut(&p)
-                && t == vecchio
+                && let Some(nuovo) = nomi.get(t)
             {
-                *t = nuovo.to_owned();
+                *t = nuovo.clone();
                 nodo.revisione += 1;
                 n += 1;
             }

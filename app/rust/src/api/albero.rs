@@ -989,6 +989,7 @@ impl Archivio {
             "blocco per inattività" => Proprieta::BloccoInattivita,
             "accesso AI" => Proprieta::AccessoAi,
             "stato" => Proprieta::Stato,
+            "quick commands" => Proprieta::QuickCommands,
             altro => bail!("proprieta' sconosciuta: {altro}"),
         };
         let numero = |v: &str| -> Result<Valore> {
@@ -1103,6 +1104,7 @@ fn nome_proprieta(p: Proprieta) -> &'static str {
         Proprieta::BloccoInattivita => "blocco per inattività",
         Proprieta::AccessoAi => "accesso AI",
         Proprieta::Stato => "stato",
+        Proprieta::QuickCommands => "quick commands",
     }
 }
 

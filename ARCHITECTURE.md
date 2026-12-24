@@ -44,6 +44,10 @@ Un nodo sta nell'albero, tra gli archiviati o nel cestino (`core/src/cestino.rs`
 
 Un host disattivato ha la proprietà ereditabile `Stato` con valore `disattivato` (0.1.55, formato 12, scritto solo se usato). `Albero::cambia_stato` cambia un nodo o una cartella in un solo passo annullabile. L'app la rilegge subito prima di ogni collegamento, anche per gli agenti AI: è un freno dell'interfaccia contro gli sbagli, non un controllo di accesso.
 
+## Quick Commands (R07)
+
+Gli insiemi stanno in `quick_commands.json`, accanto all'archivio (`core/src/comandi.rs`); l'albero contiene solo il nome dell'insieme, nella proprietà ereditabile `QuickCommands` (0.1.59, formato 13, scritto solo se usato). Una rinomina aggiorna file e albero insieme, e se una delle due scritture fallisce l'altra torna com'era. Destinatari, conferma ed esclusioni sono quelli di «Componi e invia», compreso il blocco di sessione nel ponte Rust.
+
 ## Passi dopo il login (R10)
 
 Il core conserva la lista dei passi, il modulo Rust `accesso/` la esegue. Regole e limiti sono in [accesso/README.md](accesso/README.md).

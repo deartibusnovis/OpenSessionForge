@@ -53,8 +53,9 @@ class ComandiTerminale extends ComandiRegistrazione {
   /// Avviso in più nella conferma dell'incolla.
   String? Function()? notaIncolla;
 
-  /// Scrive un testo già ripulito come se fosse incollato, poi, a richiesta, preme Invio.
-  void Function(String testo, {required bool conInvio})? invia;
+  /// Scrive un testo già ripulito come se fosse incollato, poi, a richiesta, preme Invio. Con
+  /// `digitato` arriva come dalla tastiera: ogni riga si esegue da sé, anche dove l'incolla è protetto.
+  void Function(String testo, {required bool conInvio, bool digitato})? invia;
 
   /// Punti da aggiungere al carattere; 0 = dimensione normale.
   void Function(int punti)? zoom;
@@ -347,11 +348,11 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     }
   }
 
-  void _invia(String testo, {required bool conInvio}) {
+  void _invia(String testo, {required bool conInvio, bool digitato = false}) {
     if (_chiusa) return;
     // Va solo ai destinatari di «Invia a», non anche a quelli della diretta.
     terminal.soloQui((t) {
-      t.paste(testo);
+      digitato ? t.textInput(testo) : t.paste(testo);
       if (conInvio) t.textInput('\r');
     });
   }

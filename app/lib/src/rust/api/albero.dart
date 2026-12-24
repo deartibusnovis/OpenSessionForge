@@ -4,6 +4,7 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import 'comandi.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
@@ -183,6 +184,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
   List<String> importaProfiliXshell({String? archivio, String? cartella, required bool anteprima});
 
+  /// Gli insiemi in ordine di nome, con chi li usa.
+  List<InsiemeComandi> insiemiComandi({String? archivio});
+
   /// Cambia un dato di una sessione (o il nome di una cartella). `valore`: `None` = torna a quello
   /// ereditato o importato, e cosi' vale anche scrivere quello stesso valore. Falso se non cambia
   /// nulla. Non salva.
@@ -213,6 +217,10 @@ abstract class Archivio implements RustOpaqueInterface {
 
   /// Come [`Archivio::ripristina`], per una voce archiviata.
   String ripristinaArchiviata({required String id});
+
+  /// Salva tutti gli insiemi: chi manca da `insiemi` si elimina, un nome cambiato si riporta nell'albero,
+  /// che in quel caso si salva. Se qualcosa non va non cambia nulla.
+  void salvaInsiemiComandi({String? archivio, required List<InsiemeDaSalvare> insiemi});
 
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.
   String salvaLocale({String? percorso});

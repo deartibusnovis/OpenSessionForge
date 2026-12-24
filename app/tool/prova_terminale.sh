@@ -30,7 +30,7 @@ if [ $# -eq 0 ]; then
   set -- integration_test/terminale_test.dart integration_test/albero_ssh_test.dart integration_test/passi_ssh_test.dart \
     integration_test/viste_ssh_test.dart integration_test/blocco_ssh_test.dart integration_test/duplica_ssh_test.dart \
     integration_test/sftp_ssh_test.dart integration_test/agente_ssh_test.dart integration_test/dashlane_ssh_test.dart \
-    integration_test/mcp_ssh_test.dart \
+    integration_test/mcp_ssh_test.dart integration_test/comandi_ssh_test.dart \
     integration_test/scollegata_ssh_test.dart
 fi
 # Il ponte per gli agenti AI, usato da mcp_ssh_test.

@@ -420,6 +420,29 @@ composto non parte e si ritrova riaprendolo con Ctrl+Maiusc+I.
   Mouse, rotella e risposte automatiche non si ripetono.
 - Una password digitata va a tutte, e chi non è alla richiesta della password la mostra in chiaro. La conferma lo ricorda.
 
+## Quick Commands (0.1.59)
+
+Una barra sotto i terminali con i comandi dell'insieme della scheda attiva (R07). Gli insiemi si creano e si modificano in
+Strumenti › «Quick Commands...», con + sulla barra o con il tasto destro su un comando. Senza insiemi la barra non c'è; si
+nasconde da Visualizza › Pannelli.
+
+- L'insieme arriva dalla proprietà ereditabile «quick commands» (R02), su cartelle e sessioni SSH: quello proprio sostituisce
+  quello ereditato. Il nome a sinistra ne sceglie un altro per la sola scheda, finché resta aperta.
+- Ogni comando dice dove va: scheda attiva, suo gruppo, stesso colore o tutte quelle dell'area. Verso più schede valgono le
+  regole di «Componi e invia»: chi riceve e chi no, conferma la prima volta e quando i destinatari cambiano. «Chiedi conferma
+  ogni volta» vale anche per una scheda sola. Durante la digitazione in diretta un comando per la scheda attiva va a chi è
+  in diretta.
+- Il testo arriva come dalla tastiera, non come un incolla: con più righe ognuna si esegue da sé.
+- Ctrl+F1 ... Ctrl+F12 mandano i primi dodici, nell'ordine della barra. Dove non c'è un comando, o con l'opzione spenta
+  (Opzioni › Terminale), il tasto arriva al server.
+- Una scheda bloccata ha la barra spenta e gli invii a più schede la saltano. Gli agenti AI non vedono gli insiemi.
+- La barra è alta sempre uguale, così i terminali non cambiano misura passando da una scheda all'altra: i comandi che non ci
+  stanno si raggiungono con la rotella.
+- Gli insiemi stanno in `quick_commands.json`, accanto all'archivio, in chiaro: niente password. Rinominandone uno, cartelle e
+  sessioni lo seguono; uno in uso non si elimina. Con almeno un insieme impostato l'archivio passa alla versione 13, che le
+  app precedenti non leggono.
+- L'importazione degli insiemi di Xshell non c'è ancora.
+
 ## Blocco di sessione e app (0.1.18)
 
 «Blocca sessione» (Schede, tasto destro sulla scheda, lucchetto nel riquadro, Ctrl+Maiusc+L) copre il contenuto di una
@@ -501,7 +524,7 @@ Dalla 0.1.58 le voci simili di Visualizza e Schede stanno insieme in un sottomen
 
 File, Modifica, Visualizza, Strumenti, Schede, Finestra e Aiuto contengono solo funzioni che esistono. Le
 scorciatoie dell'app usano Ctrl+Maiusc, più Ctrl+Tab per le schede e Ctrl+0 per lo zoom (elenco in Aiuto ›
-Scorciatoie); Ctrl+V e Maiusc+Ins incollano, Ctrl+Ins copia, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
+Scorciatoie); Ctrl+V e Maiusc+Ins incollano, Ctrl+Ins copia, Ctrl+F1 ... Ctrl+F12 mandano i Quick Commands, tutto il resto arriva al server, Ctrl+A compreso. In una scheda RDP attiva
 i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero. «Chiudi tutte» e
 «Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni › Schede: «Chiudi l'app con l'ultima
 scheda», spenta di serie, salvata in `ui.json`.

@@ -9,7 +9,7 @@ import 'dart:io';
 import 'dart:ui' show AppExitResponse, AppExitType;
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +17,7 @@ import 'package:osf_app/appunti_rdp.dart';
 import 'package:osf_app/src/rust/api/aggiornamento.dart' show appAvviata;
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart' show bloccaConPrincipale, dimenticaBlocco;
+import 'package:osf_app/src/rust/api/comandi.dart';
 import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
@@ -27,12 +28,14 @@ import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/aggiornamento.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/caratteri.dart';
+import 'package:osf_app/comandi.dart';
 import 'package:osf_app/dashlane.dart';
 import 'package:osf_app/desktop_rdp.dart';
 import 'package:osf_app/diretta.dart';
 import 'package:osf_app/esporta.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/importa.dart';
+import 'package:osf_app/incolla.dart';
 import 'package:osf_app/invia.dart';
 import 'package:osf_app/lampo.dart';
 import 'package:osf_app/licenze.dart';
@@ -242,6 +245,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final _inattivita = Inattivita();
   final _diretta = Diretta();
   final _composizione = Composizione();
+
+  /// Quick Commands (R07): gli insiemi, la barra, e per ogni comando a più schede chi lo ha già avuto con
+  /// una conferma.
+  List<InsiemeComandi> _insiemi = const [];
+  bool _mostraComandi = true;
+  bool _tastiComandi = true;
+  final _comandiConfermati = <ComandoRapido, Set<String>>{};
   final _agenti = AgentiAi();
   final _lampo = Lampo();
 
@@ -966,8 +976,172 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _tastieraAllaScheda();
   }
 
+  void _leggiInsiemi(Archivio a) {
+    try {
+      _insiemi = a.insiemiComandi(archivio: widget.percorsoArchivio);
+    } catch (e) {
+      _insiemi = const [];
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _mostraErrore(testoErrore(e));
+      });
+    }
+  }
+
+  /// L'insieme scelto solo per la scheda vince su quello della sessione; vuoto = nessuno.
+  String? _insiemeDi(_Scheda s) => _effettivo(s, s.insieme, proprietaComandi);
+
+  /// I comandi della scheda attiva: vuoti senza un insieme, `null` se quello indicato non esiste più.
+  List<ComandoRapido>? get _comandiInVista {
+    final s = _schedaAttiva;
+    final nome = s == null ? null : _insiemeDi(s);
+    if (nome == null) return const [];
+    return _insiemi.where((i) => i.nome == nome).firstOrNull?.comandi;
+  }
+
+  /// La barra c'è solo quando serve: con almeno un insieme e una scheda aperta.
+  bool get _barraComandiInVista =>
+      _mostraComandi && _insiemi.isNotEmpty && _schede.isNotEmpty && _intero != SchermoIntero.sessione;
+
+  /// Manda un Quick Command. Come in «Invia a», verso più schede si conferma la prima volta e quando cambia chi
+  /// riceve. Verso la scheda attiva, con la digitazione in diretta accesa, va a chi è in diretta.
+  Future<void> _mandaComando(ComandoRapido c) async {
+    final s = _schedaAttiva;
+    if (s == null || s.bloccata || widget.blocco.bloccata) return;
+    final d = destinazioni[c.inviaA] ?? destinazioni['attiva']!;
+    final inDiretta = d.ambito == Ambito.una && _diretta.riceve(s.chiave) && _diretta.tocca();
+    final scelti = inDiretta
+        ? _destinatari.where((x) => _diretta.riceve(x.chiave)).toList()
+        : scelte(_destinatari, d.ambito, switch (d.ambito) {
+            Ambito.gruppo => _gruppoDi(s),
+            Ambito.colore => _coloreDi(s),
+            _ => s.chiave,
+          });
+    final chi = scelti.where((x) => x.motivo == null).toList();
+    if (chi.isEmpty) {
+      return _esitoComando(switch (d.ambito) {
+        Ambito.gruppo when scelti.isEmpty => '«${c.nome}» va al gruppo, ma ${s.titolo} non è in un gruppo.',
+        Ambito.colore when scelti.isEmpty =>
+          '«${c.nome}» va alle schede dello stesso colore, ma ${s.titolo} non ne ha uno.',
+        _ => '«${c.nome}» non inviato: ${scelti.map((x) => '${x.titolo} (${x.motivo})').join(', ')}.',
+      });
+    }
+    final testo = testoDaIncollare(c.testo).replaceFirst(RegExp(r'\r+$'), '');
+    final chiavi = {for (final x in chi) x.chiave};
+    final aPiu = d.ambito != Ambito.una;
+    if (c.conferma || aPiu && !setEquals(_comandiConfermati[c], chiavi)) {
+      final si = await confermaInvio(context, testo: testo, conInvio: c.invio, chi: scelti, comando: c.nome);
+      if (!mounted) return;
+      if (!si) return _tastieraAllaScheda();
+      if (aPiu) _comandiConfermati[c] = chiavi;
+    }
+    final esito = _inviaTesto((testo: testo, conInvio: c.invio, chiavi: chiavi.toList()), digitato: true);
+    // Verso una scheda sola il risultato si vede nel terminale.
+    if (aPiu || esito != 'Inviato a 1 sessione.' && !inDiretta) _esitoComando('«${c.nome}»: $esito');
+    _tastieraAllaScheda();
+  }
+
+  /// Sopra la barra dei comandi e quella di stato, così il comando dopo resta a portata di clic.
+  void _esitoComando(String testo) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(testo),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, BarraComandi.altezza + 34),
+      ),
+    );
+
+  /// Con un insieme che non c'è più si apre il primo.
+  void _nuovoComando() {
+    final s = _schedaAttiva;
+    _modificaComandi(insieme: s == null ? null : _insiemeDi(s), nuovo: true);
+  }
+
+  Future<void> _modificaComandi({String? insieme, int? indice, bool nuovo = false}) async {
+    final a = _archivio;
+    if (a == null) return;
+    // Riletti adesso: l'uso degli insiemi segue le modifiche all'albero.
+    _leggiInsiemi(a);
+    final salvato = await modificaInsiemi(
+      context,
+      insiemi: _insiemi,
+      insieme: insieme,
+      indice: indice,
+      nuovo: nuovo,
+      salva: (insiemi) {
+        a.salvaInsiemiComandi(archivio: widget.percorsoArchivio, insiemi: insiemi);
+        // Anche la scelta fatta per una sola scheda segue il nome nuovo; quella di un insieme eliminato cade.
+        final nomi = {for (final i in insiemi) ?i.vecchio: i.nome.trim()};
+        for (final s in _tutte) {
+          if (s.insieme case final n? when n.isNotEmpty) s.insieme = nomi[n];
+        }
+      },
+    );
+    if (!salvato || !mounted) return;
+    setState(() {
+      _leggiInsiemi(a);
+      _rileggiVoci(a);
+    });
+  }
+
+  /// Menu della barra: l'insieme solo per questa scheda, la finestra di modifica, la barra stessa.
+  Future<void> _menuInsieme(Offset dove) async {
+    final s = _schedaAttiva;
+    if (s == null) return;
+    final suo = _aspettoDi(_voceDi(s), proprietaComandi);
+    final presente = s.insieme;
+    PopupMenuEntry<VoidCallback> voce(String chiave, String testo, bool scelta, VoidCallback azione) =>
+        CheckedPopupMenuItem(key: Key('quick-scelta:$chiave'), value: azione, checked: scelta, child: Text(testo));
+    final scelta = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromLTRB(dove.dx, dove.dy, dove.dx, 0),
+      items: [
+        voce(
+          'sessione',
+          'Come la sessione: ${suo == null || suo.isEmpty ? 'nessun insieme' : suo}',
+          presente == null,
+          () => s.insieme = null,
+        ),
+        for (final i in _insiemi) voce('nome:${i.nome}', i.nome, presente == i.nome, () => s.insieme = i.nome),
+        const PopupMenuDivider(),
+        PopupMenuItem(
+          key: const Key('quick-modifica'),
+          value: () => _modificaComandi(insieme: _insiemeDi(s)),
+          child: const Text('Modifica gli insiemi...'),
+        ),
+        PopupMenuItem(value: _commutaBarraComandi, child: const Text('Nascondi la barra')),
+      ],
+    );
+    if (scelta == null || !mounted) return;
+    scelta();
+    setState(() {});
+  }
+
+  Future<void> _menuComando(int i, Offset dove) async {
+    final s = _schedaAttiva;
+    final insieme = s == null ? null : _insiemeDi(s);
+    if (insieme == null) return;
+    final si = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromLTRB(dove.dx, dove.dy, dove.dx, 0),
+      items: const [PopupMenuItem(key: Key('quick-modifica-comando'), value: true, child: Text('Modifica...'))],
+    );
+    if (si == true && mounted) await _modificaComandi(insieme: insieme, indice: i);
+  }
+
+  void _commutaBarraComandi() {
+    setState(() => _mostraComandi = !_mostraComandi);
+    _salvaUi();
+  }
+
+  /// Le schede dell'area attiva come destinatarie di un invio.
+  List<Destinatario> get _destinatari => [
+    for (final x in _schede)
+      (chiave: x.chiave, titolo: x.titolo, colore: _coloreDi(x), gruppo: _gruppoDi(x), motivo: _nonRiceve(x)),
+  ];
+
   /// Manda il testo a chi era in vista; chi nel frattempo non può più ricevere resta fuori e si dice.
-  String _inviaTesto(Invio invio) {
+  String _inviaTesto(Invio invio, {bool digitato = false}) {
     final fuori = <String>[];
     var ricevuto = 0;
     for (final x in _schede.where((x) => invio.chiavi.contains(x.chiave))) {
@@ -977,7 +1151,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         fuori.add('${x.titolo} (${motivo ?? 'non collegata'})');
         continue;
       }
-      invia(invio.testo, conInvio: invio.conInvio);
+      invia(invio.testo, conInvio: invio.conInvio, digitato: digitato);
       ricevuto++;
     }
     final chiuse = invio.chiavi.length - ricevuto - fuori.length;
@@ -2322,7 +2496,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       s
         ..nome = da.nome
         ..colore = da.colore
-        ..gruppo = da.gruppo;
+        ..gruppo = da.gruppo
+        ..insieme = da.insieme;
       if (da.nome case final nome?) s.titolo = _titoloLibero(nome, s);
       // Aprendosi e' andata vicino al gruppo della sessione, che puo' non essere il suo.
       _schede
@@ -2392,6 +2567,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       avvisaVersioni: _avvisaVersioni,
       copiaSelezione: _copiaSelezione,
       incollaDestro: _incollaDestro,
+      tastiComandi: _tastiComandi,
       bloccoDopo: _bloccoDopo,
       sessioniDopo: _sessioniDopo,
       vaultDopo: _vaultDopo,
@@ -2411,6 +2587,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _avvisaVersioni = scelta.avvisaVersioni;
       _copiaSelezione = scelta.copiaSelezione;
       _incollaDestro = scelta.incollaDestro;
+      _tastiComandi = scelta.tastiComandi;
       _bloccoDopo = scelta.bloccoDopo;
       _sessioniDopo = scelta.sessioniDopo;
       _vaultDopo = scelta.vaultDopo;
@@ -2475,6 +2652,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_schede.isNotEmpty) {
       final passato = prova({scSuccessiva: () => _vaiAScheda(_attiva + 1), scPrecedente: _precedente}, ripete: true);
       if (passato == KeyEventResult.handled) return passato;
+    }
+    // Senza un comando in quella posizione il tasto arriva al server.
+    if (_tastiComandi && _barraComandiInVista && scheda != null && !scheda.bloccata && !scrive) {
+      final comandi = _comandiInVista ?? const <ComandoRapido>[];
+      final mandato = prova({
+        for (final (i, c) in comandi.take(tastiComandi.length).indexed)
+          SingleActivator(tastiComandi[i], control: true, includeRepeats: false): () => _mandaComando(c),
+      });
+      if (mandato == KeyEventResult.handled) return mandato;
     }
     return prova({
       scAlbero: () => _pannelli(albero: !_mostraAlbero),
@@ -2604,6 +2790,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 spunta: _mostraComponi,
                 azione: _mostraComponi ? _chiudiComponi : (_schede.isEmpty ? null : _apriComponi),
               ),
+              VoceMenu('Quick Commands', id: 'barra-comandi', spunta: _mostraComandi, azione: _commutaBarraComandi),
             ],
           ),
           VoceMenu(
@@ -2690,6 +2877,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             scorciatoia: scProfili,
             azione: a == null ? null : () => _profili(a),
           ),
+          VoceMenu('Quick Commands...', id: 'comandi', azione: a == null ? null : _modificaComandi),
           _menuVault(),
           VoceMenu('Blocca app', scorciatoia: scBloccaApp, azione: _bloccaApp),
           VoceMenu('Agenti AI...', id: 'agenti-ai', azione: _apriAgenti),
@@ -3144,6 +3332,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
+      _tastiComandi = dati['tastiComandi'] as bool? ?? true;
+      _mostraComandi = dati['barraComandi'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
       _sessioniDopo = minutiBlocco.contains(dati['sessioniDopo']) ? dati['sessioniDopo'] as int : 0;
       helloAttivo.value = _helloSalvato = dati['hello'] as bool? ?? false;
@@ -3217,6 +3407,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'versioneSaltata': ?_versioneSaltata,
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
+          'tastiComandi': _tastiComandi,
+          'barraComandi': _mostraComandi,
           'bloccoDopo': _bloccoDopo,
           'sessioniDopo': _sessioniDopo,
           'vaultDopo': _vaultDopo,
@@ -3267,6 +3459,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _archivio = a;
     _voci = a.voci();
     _leggiProfili(a);
+    _leggiInsiemi(a);
     _caricaUi();
     _allineaAree();
     _affiancaGruppi();
@@ -3327,6 +3520,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           }
         : proprieta == proprietaAi
         ? switch (await scegliAccessoAi(context, voce.percorso, attuale)) {
+            final s? => _Scelta(s.valore),
+            null => null,
+          }
+        : proprieta == proprietaComandi
+        ? switch (await _scegliInsieme(a, voce, proprio)) {
             final s? => _Scelta(s.valore),
             null => null,
           }
@@ -3452,6 +3650,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (riga >= p.pixels && riga + altezzaRigaElenco() <= p.pixels + p.viewportDimension) return;
       p.jumpTo((riga - p.viewportDimension / 2).clamp(0, p.maxScrollExtent));
     });
+  }
+
+  Future<SceltaAspetto?> _scegliInsieme(Archivio a, VoceAlbero voce, String? proprio) {
+    _leggiInsiemi(a);
+    return scegliInsieme(context, titolo: '$proprietaComandi su ${voce.percorso}', attuale: proprio, insiemi: _insiemi);
   }
 
   Future<_Scelta?> _scegliMinuti(VoceAlbero voce) async {
@@ -4289,6 +4492,24 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onArea: (a) => _areaVista = a,
           ),
         ),
+        if (_barraComandiInVista)
+          BarraComandi(
+            insieme: switch (_schedaAttiva) {
+              final s? => _insiemeDi(s),
+              null => null,
+            },
+            comandi: _comandiInVista,
+            motivo: switch (_schedaAttiva) {
+              final s? when s.bloccata => 'Sessione bloccata',
+              null => 'Nessuna scheda attiva',
+              _ => null,
+            },
+            scorciatoie: _tastiComandi,
+            onInsieme: _menuInsieme,
+            onComando: _mandaComando,
+            onMenu: _menuComando,
+            onNuovo: _nuovoComando,
+          ),
         if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
           _Maniglia(
             key: const Key('maniglia-componi'),
@@ -4303,16 +4524,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               height: _altezzaComponi,
               child: RiquadroComponi(
                 composizione: _composizione,
-                schede: [
-                  for (final x in _schede)
-                    (
-                      chiave: x.chiave,
-                      titolo: x.titolo,
-                      colore: _coloreDi(x),
-                      gruppo: _gruppoDi(x),
-                      motivo: _nonRiceve(x),
-                    ),
-                ],
+                schede: _destinatari,
                 attiva: _schedaAttiva?.chiave,
                 area: _aree.length > 1 ? _area.nome : null,
                 inDiretta: _diretta.attiva,
@@ -5109,6 +5321,9 @@ class _Scheda {
   String? nome;
   String? colore;
   String? gruppo;
+
+  /// Insieme di Quick Commands solo di questa scheda; non si ricorda.
+  String? insieme;
 
   /// Minuti di inattività solo di questa scheda, 0 = mai; `null` = come la sessione. Non si ricorda.
   int? minuti;

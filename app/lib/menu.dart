@@ -11,7 +11,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.58';
+const versioneApp = '0.1.59';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -28,6 +28,9 @@ typedef Opzioni = ({
   DoppioClic doppioClic,
   bool copiaSelezione,
   bool incollaDestro,
+
+  /// Ctrl+F1, Ctrl+F2 e così via per i Quick Commands.
+  bool tastiComandi,
   bool avvisaVersioni,
 
   /// Minuti di inattività prima di bloccare l'app, 0 = mai.
@@ -146,6 +149,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     DoppioClic? doppioClic,
     bool? copiaSelezione,
     bool? incollaDestro,
+    bool? tastiComandi,
     bool? avvisaVersioni,
     int? bloccoDopo,
     int? sessioniDopo,
@@ -156,6 +160,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     doppioClic: doppioClic ?? scelta.doppioClic,
     copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
     incollaDestro: incollaDestro ?? scelta.incollaDestro,
+    tastiComandi: tastiComandi ?? scelta.tastiComandi,
     avvisaVersioni: avvisaVersioni ?? scelta.avvisaVersioni,
     bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
     sessioniDopo: sessioniDopo ?? scelta.sessioniDopo,
@@ -232,6 +237,13 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
                 (v) => aggiorna(() => scelta = con(incollaDestro: v)),
                 'Incolla con il tasto destro',
                 'Se il testo contiene degli a capo lo mostra e chiede conferma.',
+              ),
+              spunta(
+                'tasti-comandi',
+                scelta.tastiComandi,
+                (v) => aggiorna(() => scelta = con(tastiComandi: v)),
+                'Quick Commands con Ctrl+F1, F2...',
+                'Nell\'ordine della barra. Spenti, questi tasti arrivano al server.',
               ),
             ]),
           ),
@@ -393,6 +405,7 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Ctrl+Maiusc+L', 'Blocca la sessione con una password'),
           ('Ctrl+Maiusc+Alt+L', 'Blocca tutta l\'app'),
           ('Ctrl+Maiusc+I', 'Invia un testo a più sessioni'),
+          ('Ctrl+F1 ... Ctrl+F12', 'Quick Commands, nell\'ordine della barra'),
           ('Ctrl+Maiusc+E', 'Dividi a destra'),
           ('Ctrl+Maiusc+O', 'Dividi sotto'),
           ('Ctrl+Maiusc+G', 'Griglia di tutte le schede'),

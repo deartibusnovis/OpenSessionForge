@@ -1,0 +1,166 @@
+// Quick Commands (R07): creare gli insiemi, impostarli su cartelle e sessioni, la barra che segue la
+// scheda attiva, rinominare ed eliminare. Nessun server.
+// Esecuzione dalla cartella app/: flutter test integration_test/comandi_test.dart -d linux (o windows).
+
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/main.dart';
+import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/frb_generated.dart';
+
+import 'riga_proprieta.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => await RustLib.init());
+
+  final tmp = Directory.systemTemp.createTempSync('osf-comandi-');
+  final sep = Platform.pathSeparator;
+  final archivio = '${tmp.path}${sep}archivio.json';
+  tearDownAll(() => tmp.deleteSync(recursive: true));
+
+  const linux = 'Azienda/Linux/Produzione';
+
+  Finder k(String chiave) => find.byKey(Key(chiave));
+
+  testWidgets('insiemi, proprietà ereditata e barra', (t) async {
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    Future<void> attendi() async {
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> tocca(String chiave) async {
+      await t.ensureVisible(k(chiave));
+      await t.pumpAndSettle();
+      await t.tap(k(chiave));
+      await attendi();
+    }
+
+    Future<void> scrivi(String chiave, String testo) async {
+      await t.tap(k(chiave));
+      await t.enterText(k(chiave), testo);
+      await t.pump();
+    }
+
+    Future<void> imposta(String nodo, String insieme) async {
+      await tocca('nodo:$nodo');
+      await inVistaProprieta(t, 'modifica:quick commands');
+      await tocca('modifica:quick commands');
+      await tocca('insieme:$insieme');
+      await tocca('applica');
+    }
+
+    List<String> pulsanti() => [
+      for (final w in t.widgetList(find.byWidgetPredicate((w) => '${w.key}'.startsWith("[<'quick:"))))
+        '${w.key}'.split("'")[1].substring(6),
+    ];
+    String insieme() => t.widget<Text>(find.descendant(of: k('quick-insieme'), matching: find.byType(Text))).data!;
+
+    final salvati = File('${tmp.path}${sep}quick_commands.json');
+
+    Archivio.importa(percorso: percorsoLab).salvaLocale(percorso: archivio);
+    await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    for (final n in ['Azienda', 'Azienda/Linux', linux]) {
+      if (k('nodo:$n/').evaluate().isEmpty && k('nodo:$linux/host-a').evaluate().isEmpty) await t.tap(k('nodo:$n'));
+      await attendi();
+    }
+    await tocca('nodo:$linux/host-a');
+    await tocca('apri:$linux/host-a');
+    // Senza insiemi la barra non c'è: l'app resta quella di prima.
+    expect(k('quick-commands'), findsNothing);
+
+    // Due insiemi dalla finestra.
+    await tocca('menu:Strumenti');
+    await tocca('menu:comandi');
+    await scrivi('insieme:nome', 'Linux');
+    await tocca('comandi:nuovo');
+    await scrivi('comando:nome', 'Disco');
+    await scrivi('comando:testo', 'df -h\nfree -m');
+    await tocca('comandi:nuovo');
+    await scrivi('comando:nome', 'Riavvia');
+    await tocca('insiemi:salva');
+    expect(k('insiemi:errore'), findsOneWidget, reason: 'un comando senza testo non si salva');
+    expect(salvati.existsSync(), isFalse);
+    await scrivi('comando:testo', 'sudo systemctl restart nginx');
+    await tocca('comando:invia-a');
+    await t.tap(find.text('Gruppo della scheda attiva').last);
+    await attendi();
+    await tocca('comando:conferma');
+    await tocca('insiemi:nuovo');
+    await scrivi('insieme:nome', 'Rete');
+    await tocca('comandi:nuovo');
+    await scrivi('comando:nome', 'Porte');
+    await scrivi('comando:testo', 'ss -tlnp');
+    await tocca('insiemi:salva');
+    expect(k('insiemi:salva'), findsNothing);
+    expect(salvati.existsSync(), isTrue);
+
+    // La barra compare, ma la sessione non ha ancora un insieme.
+    expect(insieme(), 'Nessun insieme');
+    expect(k('quick-vuoto'), findsOneWidget);
+
+    // Dalla cartella alla sessione; la scheda aperta segue subito.
+    await imposta(linux, 'nome:Linux');
+    expect(insieme(), 'Linux');
+    expect(pulsanti(), ['Disco', 'Riavvia']);
+    expect(find.text('al gruppo · chiede · Ctrl+F2'), findsOneWidget);
+    expect((jsonDecode(File(archivio).readAsStringSync()) as Map)['versione'], 13);
+    await imposta('$linux/host-b', 'nome:Rete');
+    expect(pulsanti(), ['Disco', 'Riavvia'], reason: 'la barra segue la scheda attiva, non la riga scelta');
+    await tocca('apri:$linux/host-b');
+    expect(pulsanti(), ['Porte']);
+    await tocca('scheda:host-a');
+    expect(pulsanti(), ['Disco', 'Riavvia']);
+
+    // Senza connessione, o senza un gruppo, il comando non parte e lo dice.
+    await tocca('quick:Riavvia');
+    expect(find.textContaining('host-a non è in un gruppo'), findsOneWidget);
+
+    // Un altro insieme solo per questa scheda.
+    await tocca('quick-insieme');
+    await tocca('quick-scelta:nome:Rete');
+    expect(pulsanti(), ['Porte']);
+    await tocca('quick-insieme');
+    await tocca('quick-scelta:sessione');
+    expect(insieme(), 'Linux');
+
+    // Un insieme in uso non si elimina; rinominato, cartella e barra lo seguono.
+    await tocca('quick-insieme');
+    await tocca('quick-modifica');
+    expect(t.widget<TextButton>(k('insieme:elimina')).onPressed, isNull);
+    expect(find.textContaining('Impostato su $linux'), findsOneWidget);
+    await scrivi('insieme:nome', 'Server');
+    await tocca('insiemi:salva');
+    expect(insieme(), 'Server');
+    expect(pulsanti(), ['Disco', 'Riavvia']);
+    final a = Archivio.caricaLocale(percorso: archivio)!;
+    expect(a.insiemiComandi(archivio: archivio).map((i) => i.nome), ['Rete', 'Server']);
+
+    // Tasto destro sul comando: si apre proprio quello.
+    await t.tap(k('quick:Riavvia'), buttons: kSecondaryMouseButton);
+    await attendi();
+    await tocca('quick-modifica-comando');
+    expect(t.widget<TextField>(k('comando:nome')).controller!.text, 'Riavvia');
+    await tocca('comando:elimina');
+    await tocca('insiemi:salva');
+    expect(pulsanti(), ['Disco']);
+
+    // Nascosta dal menu, e lo si ricorda.
+    await tocca('menu:Visualizza');
+    await tocca('menu:Pannelli');
+    await tocca('menu:barra-comandi');
+    expect(k('quick-commands'), findsNothing);
+    expect((jsonDecode(File('${tmp.path}${sep}ui.json').readAsStringSync()) as Map)['barraComandi'], isFalse);
+  });
+}

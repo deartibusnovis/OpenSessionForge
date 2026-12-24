@@ -1,3 +1,11 @@
+## 0.1.59 · 2026-12-24
+
+- Quick Commands: una barra sotto i terminali con i comandi pronti da un clic, raccolti in insiemi con un nome (per esempio Linux, Rete, Web). Si creano in Strumenti › «Quick Commands...» e la barra compare con il primo insieme.
+- L'insieme si imposta su una cartella e vale per tutto il contenuto, oppure su una sola sessione: è la proprietà «quick commands». La barra segue la scheda attiva; dal nome a sinistra se ne sceglie un altro solo per quella scheda.
+- Ogni comando ha la sua destinazione: scheda attiva, gruppo, stesso colore o tutta l'area. Verso più schede si conferma la prima volta e quando cambia chi riceve; a richiesta, ogni volta.
+- Ctrl+F1 ... Ctrl+F12 lanciano i primi dodici. Si spengono in Opzioni › Terminale, se servono al server.
+- I comandi stanno in chiaro sul disco: non metterci password. Dopo il primo insieme impostato le versioni precedenti non leggono più l'archivio.
+
 ## 0.1.58 · 2026-12-24
 
 - Menu Visualizza più corto: le voci simili stanno insieme in Pannelli, Disposizione, Area di lavoro, Schermo intero e Carattere.
