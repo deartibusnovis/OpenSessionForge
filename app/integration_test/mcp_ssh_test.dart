@@ -21,6 +21,7 @@ import 'package:osf_app/vault.dart';
 import 'package:xterm/xterm.dart';
 
 import 'client_mcp.dart';
+import 'riga_proprieta.dart';
 
 /// Sessione sintetica (UTF-16 LE con BOM), nessun segreto.
 Uint8List xsh() {
@@ -362,7 +363,7 @@ void main() {
     // Un agente apre la sessione da sé: senza password salvata si ferma e lo dice, senza finestre.
     await t.tap(k('nodo:Lab/uno'));
     await calma();
-    await t.dragUntilVisible(k('modifica:accesso AI'), k('pannello-proprieta'), const Offset(0, -80));
+    await inVistaProprieta(t, 'modifica:accesso AI');
     await tocca('modifica:accesso AI');
     await tocca('ai:apertura');
     await tocca('applica');

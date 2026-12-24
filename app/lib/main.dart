@@ -19,6 +19,7 @@ import 'package:osf_app/src/rust/api/blocco.dart' show bloccaConPrincipale, dime
 import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/altro.dart';
 import 'package:osf_app/anteprima.dart';
 import 'package:osf_app/aree.dart';
 import 'package:osf_app/aspetto.dart';
@@ -274,6 +275,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Da dove arriva la password della selezione; `null` se non ne usa una.
   String? _originePassword;
   double _larghezzaProprieta = 340;
+
+  /// Le righe senza un valore, in fondo alle proprietà sotto «Altro».
+  bool _altroAperto = false;
   int _contatore = 0;
 
   /// Apre la sessione in una nuova scheda (doppio clic o pulsante nell'albero).
@@ -2787,6 +2791,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraRiepilogo = dati['riepilogo'] as bool? ?? true;
       _altezzaComponi = (dati['altezzaComponi'] as num? ?? 240).toDouble().clamp(190, 600);
       _larghezzaAlbero = (dati['larghezzaAlbero'] as num? ?? 300).toDouble().clamp(200, 600);
+      _altroAperto = dati['altroAperto'] as bool? ?? false;
       _larghezzaProprieta = (dati['larghezzaProprieta'] as num? ?? 340).toDouble().clamp(240, 640);
     } catch (_) {
       // Primo avvio o file illeggibile: aperte solo le cartelle radice.
@@ -2857,6 +2862,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'altezzaComponi': _altezzaComponi.round(),
           'riepilogo': _mostraRiepilogo,
           'larghezzaProprieta': _larghezzaProprieta.round(),
+          'altroAperto': _altroAperto,
         }),
       );
     } catch (_) {
@@ -4106,6 +4112,25 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         child: Text('Seleziona una cartella o una sessione', style: TextStyle(color: Osf.tenue)),
       );
     }
+    final archivio = _archivio;
+    final righe = <({bool vuota, Widget riga})>[
+      for (final r in _righeSelezione())
+        if (conOriginale(r)) (vuota: datoVuoto(r), riga: _rigaDato(v, r)),
+      for (final p in v.proprieta)
+        if (!proprietaScheda.contains(p.nome)) (vuota: nonValorizzata(p), riga: _rigaProprieta(v, p)),
+      if (archivio != null)
+        (
+          vuota: passiNonValorizzati(archivio, v),
+          riga: SezionePassi(archivio: archivio, voce: v, onModifica: () => _modificaPassi(archivio, v)),
+        ),
+      // In fondo: prima cio' che riguarda la connessione.
+      for (final p in v.proprieta)
+        if (proprietaScheda.contains(p.nome)) (vuota: nonValorizzata(p), riga: _rigaProprieta(v, p)),
+    ];
+    final vuote = [
+      for (final r in righe)
+        if (r.vuota) r.riga,
+    ];
     return ListView(
       key: const Key('pannello-proprieta'),
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -4126,14 +4151,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             ],
           ),
         ),
-        for (final r in _righeSelezione())
-          if (conOriginale(r)) _rigaDato(v, r),
-        for (final p in v.proprieta)
-          if (!proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
-        if (_archivio case final a?) SezionePassi(archivio: a, voce: v, onModifica: () => _modificaPassi(a, v)),
-        // In fondo: prima cio' che riguarda la connessione.
-        for (final p in v.proprieta)
-          if (proprietaScheda.contains(p.nome)) _rigaProprieta(v, p),
+        for (final r in righe)
+          if (!r.vuota) r.riga,
+        if (vuote.isNotEmpty) ...[
+          VoceAltro(
+            quante: vuote.length,
+            aperta: _altroAperto,
+            onPremi: () {
+              setState(() => _altroAperto = !_altroAperto);
+              _salvaUi();
+            },
+          ),
+          if (_altroAperto)
+            for (final r in vuote) Padding(padding: const EdgeInsets.only(left: 10), child: r),
+        ],
       ],
     );
   }

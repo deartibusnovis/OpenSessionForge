@@ -1,3 +1,8 @@
+## 0.1.56 · 2026-12-24
+
+- Proprietà: si vedono solo le righe con un valore. Quelle vuote stanno in fondo sotto «Altro», con il loro numero: la freccia le apre e le richiude, e la scelta si ricorda.
+- Appena dai un valore a una riga di «Altro», esce e si mette tra quelle in vista; se lo togli, torna sotto. Un valore tolto apposta su una sessione o una cartella resta in vista.
+
 ## 0.1.53 · 2026-12-23
 
 - Una sessione si sposta trascinandola su un'altra cartella dell'elenco. La cartella d'arrivo si evidenzia; se è chiusa e ti fermi un attimo sopra, si apre. Vicino ai bordi l'elenco scorre, ed Esc lascia tutto com'era.

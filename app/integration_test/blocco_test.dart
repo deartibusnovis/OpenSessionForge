@@ -12,6 +12,8 @@ import 'package:osf_app/main.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
+import 'riga_proprieta.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async => await RustLib.init());
@@ -143,7 +145,7 @@ void main() {
       await t.tap(k('nodo:$dove'));
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();
-      await t.dragUntilVisible(k('modifica:$proprietaBlocco'), k('pannello-proprieta'), const Offset(0, -60));
+      await inVistaProprieta(t, 'modifica:$proprietaBlocco');
       await t.pumpAndSettle();
       await t.tap(k('modifica:$proprietaBlocco'));
       await t.pumpAndSettle();

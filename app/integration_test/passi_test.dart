@@ -15,6 +15,8 @@ import 'package:osf_app/src/rust/api/passi.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
+import 'riga_proprieta.dart';
+
 const marcato = 'SEGRETO-SINTETICO-1';
 const principale = 'principale di prova';
 const labPrompts = '../lab/xshell8-sintetico/LoginPrompts';
@@ -31,8 +33,7 @@ void main() {
   Finder k(String chiave) => find.byKey(Key(chiave));
 
   /// I passi stanno sotto le proprieta': in una finestra bassa la riga non e' ancora costruita.
-  Future<void> inFondo(WidgetTester t, String chiave) =>
-      t.dragUntilVisible(k(chiave), k('pannello-proprieta'), const Offset(0, -60));
+  Future<void> inFondo(WidgetTester t, String chiave) => inVistaProprieta(t, chiave);
 
   Future<void> tocca(WidgetTester t, String chiave) async {
     if (chiave == 'modifica:passi') await inFondo(t, chiave);
