@@ -5,6 +5,9 @@
 - «Annulla» riporta le schede dov'erano. Togliendo il collegamento, invece, restano dove sono.
 - Tasto destro su una scheda: «Area di lavoro» è un sottomenu con le aree che ci sono, la spunta su quella attuale e «Nuova area...». Prende il posto di «Sposta in un'altra area...».
 - Lo stesso sottomenu c'è sul tasto destro di cartelle e sessioni.
+- «Elimina», sul tasto destro di un'area, fa scegliere tra «Lascia schede aperte» e «Chiudi tutte le schede». Ora si elimina anche un'area collegata a una cartella: una conferma dice quale collegamento si toglie, e «Annulla» lo rimette.
+- «Invia a»: l'area è un pulsante con il suo nome, per esempio «Area Casa», e sostituisce «Tutte quelle dell'area». «Solo ...» diventa «Scheda attiva: ...»; Gruppo e Colore compaiono solo se qualche scheda ne ha uno.
+- Gruppi: un clic sull'etichetta nasconde sempre tutte le schede, il successivo le mostra tutte. Prima quella in vista restava fuori e il risultato cambiava ogni volta. Se la scheda attiva è tra quelle nascoste, l'etichetta si evidenzia e ne dice il nome.
 
 ## 0.1.59 · 2026-12-24
 

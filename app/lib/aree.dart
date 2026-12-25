@@ -2,6 +2,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/aspetto.dart';
+import 'package:osf_app/finestra.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vista.dart';
 
@@ -47,6 +48,54 @@ Future<SceltaAspetto?> scegliAreaAlbero(
     ],
   ),
 );
+
+/// Conferma prima di eliminare un'area collegata all'albero o con schede da chiudere. `erede` è l'area che
+/// prende le sue schede; `null` = si chiudono.
+Future<bool> confermaEliminaArea(
+  BuildContext context, {
+  required String nome,
+  required List<String> collegate,
+  required int schede,
+  required int attive,
+  required String? erede,
+  required bool copie,
+}) async {
+  final nomi = collegate.length > 3
+      ? '${collegate.take(3).join(', ')} e altre ${collegate.length - 3}'
+      : collegate.join(', ');
+  final una = schede == 1;
+  final righe = [
+    if (collegate.isNotEmpty) 'È collegata a $nomi: il collegamento si toglie, gli host restano nell\'elenco.',
+    if (schede > 0 && erede != null)
+      '${una ? 'La sua scheda passa' : 'Le sue $schede schede passano'} in un\'altra area («$erede») senza scollegarsi.'
+    else if (schede > 0) ...[
+      una ? 'La sua scheda si chiude.' : 'Le sue $schede schede si chiudono.',
+      if (attive > 0)
+        attive == 1 ? 'Una connessione è attiva e verrà chiusa.' : '$attive connessioni sono attive e verranno chiuse.',
+      if (copie) 'C\'è una copia di file in corso: si ferma dov\'è.',
+    ],
+  ];
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => FinestraRidimensionabile(
+      chiave: 'elimina-area',
+      larghezza: 460,
+      altezza: 250,
+      altezzaMin: 200,
+      titolo: Text('Eliminare l\'area «$nome»?'),
+      contenuto: SingleChildScrollView(child: Text(righe.join('\n\n'), key: const Key('elimina-area:testo'))),
+      azioni: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('conferma-elimina-area'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Elimina'),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
 
 /// Voce «Area di lavoro» del tasto destro sull'albero: `attuale` è la scelta propria (`null` = eredita,
 /// `''` = nessuna), `effettivo` quella che vale adesso. `nuova` è ciò che restituisce «Nuova area...».

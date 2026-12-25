@@ -356,8 +356,10 @@ Colore e gruppo (R13) sono proprietà ereditabili come le altre (R02): si impost
 una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». Le schede aperte si aggiornano subito.
 
 - Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
-- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
-  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
+- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic nasconde tutte le
+  sue schede, il successivo le mostra tutte. Se la scheda attiva è tra quelle nascoste il suo terminale resta in vista e
+  l'etichetta si evidenzia con il suo nome, anche passandoci da tastiera; il clic su un host nell'elenco riapre il gruppo
+  (0.1.60). Con il tasto destro: «Griglia del gruppo»,
   «Blocca gruppo» e «Chiudi il gruppo».
 - «Gruppo», dal tasto destro su una scheda, apre accanto al menu i gruppi esistenti con la spunta su quello attuale, «Nuovo
   gruppo...» e, se la scheda è in un gruppo, le stesse azioni dell'etichetta (0.1.55).
@@ -379,12 +381,14 @@ selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quell
 suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
-  un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
-  le schede passano alla prima area che resta.
+  un'area la blocca con una password, la rinomina o la elimina. «Elimina» (0.1.60) ha due voci: «Lascia schede aperte», che
+  le passa alla prima area che resta, e «Chiudi tutte le schede», che chiede conferma se qualcuna è collegata.
+- Un'area collegata a cartelle o sessioni si elimina togliendo anche il collegamento, dopo una conferma che le nomina.
+  «Annulla» rimette collegamento, area e schede, tranne quelle chiuse (0.1.60).
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
 - «Area di lavoro» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
-  come le altre (R02). Senza, si apre nell'area che si vede. Un'area collegata all'albero non si elimina. Dalla 0.1.60 è
+  come le altre (R02). Senza, si apre nell'area che si vede. Dalla 0.1.60 è
   un sottomenu: ereditata, nessuna, le aree che ci sono e «Nuova area...»; la modifica passa dall'anteprima come prima.
 - Una scheda si sposta trascinandola sull'area, o dal sottomenu «Area di lavoro» del suo tasto destro (0.1.60), con la
   spunta su quella dove sta e «Nuova area...».
@@ -409,7 +413,8 @@ riquadro sotto i terminali per mandare lo stesso testo a più sessioni SSH. L'al
 
 - Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
   parte solo quella. Il testo resta nel riquadro anche chiudendolo, fino alla chiusura dell'app, e non finisce mai su disco.
-- I destinatari si scelgono per scheda attiva, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti.
+- I destinatari si scelgono tra scheda attiva, area (o tutte, se ce n'è una sola), gruppo, colore e nome con caratteri
+  jolly (`web-*`, `db-0?`). Gruppo e colore compaiono solo se qualche scheda ne ha uno (0.1.60).
   Valgono solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
 - Chi riceve e chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade. Desktop RDP,
   sessioni non collegate, bloccate o con i passi dopo il login in corso non ricevono mai.

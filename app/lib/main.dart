@@ -676,29 +676,79 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _salvaUi();
   }
 
-  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla. Chi
-  /// resta si vede ancora, anche se è sola e vuota.
-  void _eliminaArea(_Area area) {
+  /// Le voci per eliminare un'area. Senza schede non c'e' nulla da scegliere.
+  List<VoceMenu> _vociElimina(_Area area) => [
+    VoceMenu('Lascia schede aperte', id: 'lascia', azione: () => _eliminaArea(area)),
+    VoceMenu('Chiudi tutte le schede', id: 'chiudi', azione: () => _eliminaArea(area, chiudi: true)),
+  ];
+
+  /// Elimina un'area, e il collegamento di cartelle e sessioni che vi si aprono. Le sue schede passano alla prima
+  /// area che resta o, con `chiudi`, si chiudono. Chi resta si vede ancora, anche se è sola e vuota.
+  Future<void> _eliminaArea(_Area area, {bool chiudi = false}) async {
     if (_aree.length < 2) return;
-    if (_voci.any((v) => v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome))) {
-      return _mostraErrore(
-        'Nell\'albero ci sono cartelle o sessioni collegate a «${area.nome}»: togli prima il collegamento.',
-      );
+    final collegate = [
+      for (final v in _voci)
+        if (v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome)) v,
+    ];
+    final attive = area.schede.where((s) => s.connessa.value).length;
+    if ((collegate.isNotEmpty || (chiudi && attive > 0)) &&
+        !await confermaEliminaArea(
+          context,
+          nome: area.nome,
+          collegate: [for (final v in collegate) v.nome],
+          schede: area.schede.length,
+          attive: attive,
+          erede: chiudi ? null : _aree.firstWhere((a) => a != area).nome,
+          copie: area.schede.any((s) => s.inCopia.value),
+        )) {
+      return;
     }
-    final erede = _aree.firstWhere((a) => a != area);
+    // Durante la conferma possono essere cambiate schede e aree.
+    if (!mounted || !_aree.contains(area) || _aree.length < 2) return;
+    final a = _archivio;
+    var scollegate = 0;
+    try {
+      if (a != null && (scollegate = a.scollegaArea(nome: area.nome)) > 0) {
+        a.salvaLocale(percorso: widget.percorsoArchivio);
+      }
+    } catch (e) {
+      return _mostraErrore(testoErrore(e));
+    }
+    if (a != null && scollegate > 0) setState(() => _rileggiVoci(a, spostaSchede: false));
+
+    final erede = _aree.firstWhere((x) => x != area);
     if (_area == area) _vaiAArea(erede);
-    for (final s in area.schede) {
-      s.areaPropria = false;
+    if (chiudi) {
+      _togliSchede([...area.schede]);
+    } else {
+      _spostaSchede({
+        for (final s in area.schede)
+          s: switch (_aspettoDi(_voceDi(s), 'area')) {
+            final nome? => _areaDiNome(nome),
+            null => erede,
+          },
+      });
+      for (final s in _tutte) {
+        if (s.areaLibera == area) s.areaLibera = null;
+      }
     }
-    _spostaSchede({for (final s in area.schede) s: erede});
-    _controllaDiretta();
-    _tastieraAllaScheda();
-    _salvaVista();
     setState(() {
       _aree.remove(area);
       _mostraAree = true;
     });
+    _controllaDiretta();
+    _tastieraAllaScheda();
+    _salvaVista();
     _salvaUi();
+    if (chiudi && _tutte.isEmpty && _chiudiConUltima) return esciApp();
+    if (a == null || scollegate == 0) return;
+    final fatto = a.annullabile();
+    _mostraAnnullabile('Area «${area.nome}» eliminata.', () {
+      if (_archivio != a || a.annullabile() != fatto) {
+        return _mostraErrore('Nel frattempo hai fatto altre modifiche: ricollega l\'area dal tasto destro.');
+      }
+      _annullaModifica(a);
+    });
   }
 
   Future<void> _menuArea(_Area area, Offset dove) async {
@@ -727,12 +777,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           child: const Text('Rinomina...'),
         ),
         if (_aree.length > 1)
-          PopupMenuItem(
-            key: const Key('area-menu:elimina'),
-            height: altezzaVoceMenu(),
-            value: () => _eliminaArea(area),
-            child: const Text('Elimina, le schede restano aperte'),
-          )
+          area.schede.isEmpty
+              ? PopupMenuItem(
+                  key: const Key('area-menu:elimina'),
+                  height: altezzaVoceMenu(),
+                  value: () => _eliminaArea(area),
+                  child: const Text('Elimina'),
+                )
+              : VoceTendina(
+                  key: const Key('area-menu:elimina'),
+                  testo: 'Elimina',
+                  height: altezzaVoceMenu(),
+                  righe: [
+                    for (final v in _vociElimina(area)) RigaTendina('area-menu:${v.id}', v.testo, valore: v.azione),
+                  ],
+                )
         else
           PopupMenuItem(
             key: const Key('area-menu:nascondi'),
@@ -1459,6 +1518,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ? sue[(sue.indexOf(attiva) + 1) % sue.length]
         : qui.where((s) => _vista.visibili.contains(s.chiave)).firstOrNull ?? qui.firstOrNull ?? sue.first;
     _vaiAArea(_aree.firstWhere((a) => a.schede.contains(s)));
+    // Dietro un gruppo compresso il lampeggio non si vedrebbe.
+    _compressi.remove(_gruppoDi(s));
     _vaiAScheda(_schede.indexOf(s));
     _lampo.avvia(s.chiave, lampeggia: !MediaQuery.disableAnimationsOf(context));
   }
@@ -2374,14 +2435,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       );
       if (ok != true || !mounted) return;
     }
-    // Durante la conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
-    final chiuse = daChiudere.where(_schede.contains).toList();
+    final chiuse = _togliSchede(daChiudere);
+    if (_tutte.isEmpty && chiuse > 0 && _chiudiConUltima) esciApp();
+  }
+
+  /// Chiude senza chiedere le schede ancora aperte tra quelle indicate, di qualunque area. Restituisce quante.
+  int _togliSchede(List<_Scheda> daChiudere) {
+    // Durante una conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
+    final chiuse = daChiudere.where(_tutte.contains).toList();
     final inPrimoPiano = _schedaAttiva;
     if (chiuse.contains(inPrimoPiano) && _intero == SchermoIntero.sessione) _schermoIntero(null);
     setState(() {
-      _schede.removeWhere(chiuse.contains);
       for (final s in chiuse) {
-        _vista.chiusa(s.chiave);
+        _aree.firstWhere((a) => a.schede.contains(s)).togli(s);
         _dimentica(s);
       }
       _riempiVista(0);
@@ -2395,9 +2461,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_tutte.isNotEmpty) {
       // Se quella in primo piano è fra le chiuse, le proprietà passano alla nuova.
       chiuse.contains(inPrimoPiano) && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
-    } else if (chiuse.isNotEmpty && _chiudiConUltima) {
-      esciApp();
     }
+    return chiuse.length;
   }
 
   /// Porta in primo piano una scheda: il pannello proprietà mostra la sua sessione.
@@ -2951,9 +3016,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               VoceMenu('Nuova...', id: 'nuova-area', azione: _nuovaArea),
               VoceMenu('Rinomina...', id: 'rinomina-area', azione: () => _rinominaArea(_area)),
               VoceMenu(
-                'Elimina, le schede restano aperte',
+                'Elimina',
                 id: 'elimina-area',
                 azione: _aree.length < 2 ? null : () => _eliminaArea(_area),
+                figli: _aree.length < 2 || _schede.isEmpty ? null : _vociElimina(_area),
               ),
             ],
           ),
@@ -3232,6 +3298,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             colore: _coloreDelGruppo(g),
             quante: _schedeDelGruppo(g).length,
             compresso: _compressi.contains(g),
+            attiva: _compressi.contains(g) && _schedaAttiva != null && _gruppoDi(_schedaAttiva!) == g
+                ? _schedaAttiva!.titolo
+                : null,
             bloccato: _schedeDelGruppo(g).every((s) => s.bloccata),
             onTap: () => _comprimi(g),
             onMenu: (dove) => _menuGruppo(g, dove),
@@ -3239,7 +3308,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ));
       }
       precedente = g;
-      if (_compressi.contains(g) && !visibili.contains(s.chiave)) continue;
+      // Anche quella che si vede: l'etichetta ne dice il nome, e un clic ha sempre lo stesso effetto.
+      if (_compressi.contains(g)) continue;
       posti.add(i);
       voci.add((chiave: s.chiave, vista: scheda(i)));
     }

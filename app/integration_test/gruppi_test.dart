@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -119,10 +120,36 @@ void main() {
       a.applica(percorso: linux, proprieta: 'colore', valore: c, portata: 'cartella');
     }
 
-    // Compresso: resta solo la scheda che si vede in un riquadro.
+    // Un clic nasconde tutte le schede del gruppo e il successivo le mostra tutte, qualunque sia quella attiva.
+    // Se è nascosta il terminale resta in vista e l'etichetta ne dice il nome.
+    final attivaNelGruppo = find.byKey(const Key('gruppo-attiva:Produzione'));
+    for (final davanti in ['host-b', 'host-a', 'srv-ssh']) {
+      await tocca(t, 'scheda:$davanti');
+      for (var giro = 0; giro < 2; giro++) {
+        await tocca(t, 'gruppo:Produzione');
+        expect(barra(t), ['gruppo:Produzione', 'srv-ssh'], reason: davanti);
+        expect(find.byKey(Key('intero:$davanti')), findsOneWidget);
+        expect(attivaNelGruppo, davanti == 'srv-ssh' ? findsNothing : findsOneWidget);
+        await tocca(t, 'gruppo:Produzione');
+        expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b', 'srv-ssh'], reason: davanti);
+        expect(attivaNelGruppo, findsNothing);
+      }
+    }
+    // Da tastiera ci si arriva senza riaprirlo; il clic sull'host nell'elenco lo riapre.
     await tocca(t, 'gruppo:Produzione');
-    expect(barra(t), ['gruppo:Produzione', 'host-b', 'srv-ssh']);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await attendi(t);
+    expect(barra(t), ['gruppo:Produzione', 'srv-ssh']);
+    expect(t.widget<Text>(attivaNelGruppo).data, '  host-a');
+    await tocca(t, 'nodo:$linux/host-b');
+    expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b', 'srv-ssh']);
+    expect(find.byKey(const Key('intero:host-b')), findsOneWidget);
+    // I clic di prova hanno tutti la stessa ora: due di fila sulla stessa scheda sarebbero un doppio clic.
+    await tocca(t, 'scheda:host-b');
     await tocca(t, 'scheda:srv-ssh');
+    await tocca(t, 'gruppo:Produzione');
     expect(barra(t), ['gruppo:Produzione', 'srv-ssh']);
 
     // Trascinata davanti a un gruppo compresso, la scheda non finisce tra quelle nascoste.

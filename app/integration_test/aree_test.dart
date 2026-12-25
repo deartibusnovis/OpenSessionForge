@@ -173,7 +173,18 @@ void main() {
     for (final nome in schede(t)) {
       expect(escluse, contains('$nome (non collegata)'));
     }
-    expect(find.text('Invia a · area Casa'), findsOneWidget);
+    // L'area è un pulsante con il suo nome; gruppo e colore ci sono solo se qualche scheda ne ha.
+    String pulsante(String nome) => (t.widget<ChoiceChip>(find.byKey(Key('invia:$nome'))).label as Text).data!;
+    expect(pulsante('tutte'), 'Area Casa');
+    expect(find.byKey(const Key('invia:gruppo')), findsNothing);
+    expect(find.byKey(const Key('invia:colore')), findsNothing);
+    // Il primo segue la scheda che si sceglie, anche con il riquadro già aperto.
+    await tocca(t, 'invia:una');
+    for (final nome in schede(t)) {
+      await tocca(t, 'scheda:$nome');
+      expect(pulsante('una'), 'Scheda attiva: $nome');
+      expect(t.widget<Text>(find.byKey(const Key('invia:escluse'))).data, contains(nome));
+    }
 
     // Il testo resta chiudendo e riaprendo il riquadro, e non finisce su disco.
     await t.enterText(find.byKey(const Key('invia:testo')), 'testo-in-corso');
@@ -186,7 +197,7 @@ void main() {
       expect(String.fromCharCodes(f.readAsBytesSync()), isNot(contains('testo-in-corso')), reason: f.path);
     }
 
-    // Rinominata, l'area resta collegata alla cartella; collegata, non si elimina.
+    // Rinominata, l'area resta collegata alla cartella; collegata, si elimina solo dopo una conferma.
     await destro(t, 'area:Lavoro', 'area-menu:rinomina');
     await scrivi(t, 'Casa');
     expect(aree(t), ['Principale', 'Casa', 'Lavoro'], reason: 'nome gia\' preso');
@@ -196,6 +207,10 @@ void main() {
     final json = File(archivio).readAsStringSync();
     expect((json.contains('"Ufficio"'), json.contains('"Lavoro"')), (true, false));
     await destro(t, 'area:Ufficio', 'area-menu:elimina');
+    await tocca(t, 'area-menu:lascia');
+    expect(t.widget<Text>(find.byKey(const Key('elimina-area:testo'))).data, startsWith('È collegata a Windows: '));
+    await t.tap(find.widgetWithText(TextButton, 'Annulla').last);
+    await attendi(t);
     expect(aree(t), contains('Ufficio'));
 
     // Eliminata, le sue schede passano alla prima che resta.
@@ -343,10 +358,47 @@ void main() {
     await tocca(t, 'area:Mia');
     expect(schede(t), ['host-a']);
 
+    // Eliminata, un'area collegata perde il collegamento; le sue schede restano aperte e «Annulla» rimette tutto.
+    String su(String nome) =>
+        [for (final MapEntry(:key, :value) in (jsonDecode(File(file).readAsStringSync()) as Map).entries) '$key$value']
+            .join()
+            .contains(nome)
+        ? 'collegata'
+        : 'libera';
+    expect(su('Mia'), 'collegata');
+    await destro(t, 'area:Mia', 'area-menu:elimina');
+    await tocca(t, 'area-menu:lascia');
+    await tocca(t, 'conferma-elimina-area');
+    expect(aree(t), isNot(contains('Mia')));
+    expect(su('Mia'), 'libera');
+    expect(pagine(t), aperte);
+    // La cartella sopra porta in Casa: la scheda va li', non nella prima area che resta.
+    await tocca(t, 'area:Casa');
+    expect(schede(t).toSet(), {'host-a', 'host-b'});
+    await annulla();
+    expect(su('Mia'), 'collegata');
+    await tocca(t, 'area:Mia');
+    expect(schede(t), ['host-a']);
+
     // Rinominare un'area non sposta nulla.
     await destro(t, 'area:Mia', 'area-menu:rinomina');
     await scrivi(t, 'Sua');
     expect(schede(t), ['host-a']);
     expect(pagine(t), aperte);
+
+    // «Chiudi tutte le schede» toglie solo quelle dell'area, anche se se ne guarda un'altra.
+    await tocca(t, 'area:Principale');
+    await destro(t, 'area:Casa', 'area-menu:elimina');
+    await tocca(t, 'area-menu:chiudi');
+    await tocca(t, 'conferma-elimina-area');
+    expect(aree(t), isNot(contains('Casa')));
+    expect(schede(t), ['srv-ssh']);
+    expect(pagine(t), hasLength(2));
+    // Dal menu in alto, l'area che si vede.
+    await tocca(t, 'area:Sua');
+    await menu(t, ['Visualizza', 'aree', 'elimina-area', 'chiudi']);
+    await tocca(t, 'conferma-elimina-area');
+    expect(schede(t), ['srv-ssh']);
+    expect(pagine(t), hasLength(1));
   });
 }

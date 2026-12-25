@@ -242,6 +242,10 @@ abstract class Archivio implements RustOpaqueInterface {
     required String chiave,
   });
 
+  /// Toglie il collegamento a un'area da cartelle e sessioni, che tornano a ereditare. Si annulla in
+  /// un colpo solo. Non salva. Restituisce quante ne ha cambiate.
+  int scollegaArea({required String nome});
+
   /// Numero di sessioni (non cartelle) nell'albero.
   int sessioni();
 
