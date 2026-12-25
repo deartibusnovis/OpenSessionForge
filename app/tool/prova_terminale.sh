@@ -7,6 +7,8 @@ DIR=$(mktemp -d)
 trap 'kill "${PID:-0}" "${SSH_AGENT_PID:-0}" 2>/dev/null || true; rm -rf "$DIR"' EXIT
 PASSWORD=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 echo "lab-user:$PASSWORD" | chpasswd
+# Con sh alcune prove falliscono, e quella dei comandi su più righe passerebbe anche con il difetto.
+usermod -s /bin/bash lab-user
 ssh-keygen -q -t ed25519 -N "" -f "$DIR/host"
 ssh-keygen -q -t ed25519 -N "" -f "$DIR/utente"
 # Una seconda chiave sta solo nell'agente: il file privato sparisce appena caricato.
