@@ -17,6 +17,7 @@ import 'package:osf_app/mcp_testo.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/passi.dart';
 import 'package:osf_app/registrazione.dart';
+import 'package:osf_app/righe.dart';
 import 'package:osf_app/selezione.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
@@ -54,7 +55,8 @@ class ComandiTerminale extends ComandiRegistrazione {
   String? Function()? notaIncolla;
 
   /// Scrive un testo già ripulito come se fosse incollato, poi, a richiesta, preme Invio. Con
-  /// `digitato` arriva come dalla tastiera: ogni riga si esegue da sé, anche dove l'incolla è protetto.
+  /// `digitato` arriva come dalla tastiera, una riga alla volta: ognuna si esegue da sé,
+  /// anche dove l'incolla è protetto.
   void Function(String testo, {required bool conInvio, bool digitato})? invia;
 
   /// Punti da aggiungere al carattere; 0 = dimensione normale.
@@ -210,6 +212,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   void _applicaBlocco() {
     _remoto?.blocca(si: _chiusa);
+    if (_chiusa) _fermaRighe();
     if (!_chiusa) TestataRiquadro.dopoSblocco(context, () => _vista.currentState?.requestKeyboard());
   }
 
@@ -249,6 +252,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     } finally {
       _rispondeDaSolo = false;
     }
+    _righe.uscita(dati);
     _invioAi.ricevuto(dati);
     try {
       _registrazione?.aggiungi(dati);
@@ -297,6 +301,8 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
   ({String? impedimento, bool rigaAMeta, bool schermoIntero}) _scrivibileAi() => (
     impedimento: _mandaAi == null
         ? 'La sessione non è collegata al server.'
+        : _righe.attivo
+        ? 'L\'app sta ancora mandando un comando su più righe: riprova tra poco.'
         : passiInCorso(_passi)
         ? 'Sono in corso i passi dopo il login: aspetta che finiscano.'
         : !terminal.isUsingAltBuffer && _invioAi.riga == RigaAperta.utente
@@ -350,11 +356,39 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
 
   void _invia(String testo, {required bool conInvio, bool digitato = false}) {
     if (_chiusa) return;
+    if (digitato) return _righe.aggiungi(conInvio ? '$testo\r' : testo);
     // Va solo ai destinatari di «Invia a», non anche a quelli della diretta.
     terminal.soloQui((t) {
-      digitato ? t.textInput(testo) : t.paste(testo);
+      t.paste(testo);
       if (conInvio) t.textInput('\r');
     });
+  }
+
+  /// Quick Commands su più righe. Intanto ciò che si scrive aspetta, per non finire in mezzo; Ctrl+C ferma tutto.
+  late final _righe = InvioRighe(
+    scrivi: (riga) {
+      _mandaRiga = true;
+      try {
+        terminal.soloQui((t) => t.textInput(riga));
+      } finally {
+        _mandaRiga = false;
+      }
+    },
+    subito: () => terminal.isUsingAltBuffer,
+    finito: () {
+      final scritti = [..._trattenuti];
+      _trattenuti.clear();
+      for (final s in scritti) {
+        terminal.onOutput?.call(s);
+      }
+    },
+  );
+  final _trattenuti = <String>[];
+  var _mandaRiga = false;
+
+  void _fermaRighe() {
+    _righe.ferma();
+    _trattenuti.clear();
   }
 
   void _selezionaTutto() {
@@ -677,6 +711,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
           // Dopo la chiusura il canale non accetta piu' input ne' resize.
           terminal.onOutput = null;
           _mandaAi = null;
+          _fermaRighe();
           _digitazione.azzera();
           _invioAi.azzera();
           terminal.onResize = null;
@@ -693,6 +728,10 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
         (d) => t.scrivi(dati: utf8.encode(d.testo), utente: d.utente),
       );
       terminal.onOutput = (testo) {
+        if (_righe.attivo && !_mandaRiga && !_rispondeDaSolo && !_chiusa) {
+          if (!testo.contains('\x03')) return _trattenuti.add(testo);
+          _fermaRighe();
+        }
         if (!_rispondeDaSolo && !_chiusa) {
           haScritto = true;
           _digitazione.digitato(testo);
@@ -740,6 +779,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
     _remoto?.chiudi();
     _focus.dispose();
     _mandaAi = null;
+    _fermaRighe();
     _invioAi.chiudi();
     _selezione.dispose();
     super.dispose();

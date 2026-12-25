@@ -451,7 +451,10 @@ nasconde da Visualizza › Pannelli.
   regole di «Componi e invia»: chi riceve e chi no, conferma la prima volta e quando i destinatari cambiano. «Chiedi conferma
   ogni volta» vale anche per una scheda sola. Durante la digitazione in diretta un comando per la scheda attiva va a chi è
   in diretta.
-- Il testo arriva come dalla tastiera, non come un incolla: con più righe ognuna si esegue da sé.
+- Il testo arriva come dalla tastiera, non come un incolla: con più righe ognuna si esegue da sé. Dalla 0.1.60 una riga
+  parte quando il server mostra di nuovo un prompt o una domanda, così vale anche come risposta a un `read`; senza prompt
+  prosegue dopo una breve attesa (`lib/righe.dart`). Intanto ciò che si scrive aspetta la fine, e Ctrl+C ferma il resto. Chi
+  svuota l'input prima di chiedere, come `sudo` e `ssh` con le password, resta fuori: per quelle ci sono i passi dopo il login.
 - Ctrl+F1 ... Ctrl+F12 mandano i primi dodici, nell'ordine della barra. Dove non c'è un comando, o con l'opzione spenta
   (Opzioni › Terminale), il tasto arriva al server.
 - Una scheda bloccata ha la barra spenta e gli invii a più schede la saltano. Gli agenti AI non vedono gli insiemi.
