@@ -195,7 +195,8 @@ class SelettoreAree extends StatelessWidget {
           height: 28,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: sopra || a.attiva ? Osf.accento : Colors.transparent, width: 2)),
+            // In alto: sotto si confonderebbe con la riga della scheda attiva.
+            border: Border(top: BorderSide(color: sopra || a.attiva ? Osf.accento : Colors.transparent, width: 2)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

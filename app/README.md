@@ -108,8 +108,8 @@ La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
 
 Dalla 0.1.55:
 
-- Un clic su un host, nell'albero o in Recenti, porta alla sua scheda aperta, anche in un'altra area. La scheda lampeggia tre
-  volte e resta evidenziata poco più di un secondo; con le animazioni di sistema spente è solo evidenziata. Con più schede
+- Un clic su un host, nell'albero o in Recenti, porta alla sua scheda aperta, anche in un'altra area. La scheda e, dalla
+  0.1.60, il bordo della sua sessione lampeggiano tre volte; la scheda resta evidenziata poco più di un secondo; con le animazioni di sistema spente è solo evidenziata. Con più schede
   dello stesso host ogni clic passa alla successiva. Il doppio clic apre sempre una scheda nuova.
 - «Apri tutti gli hosts (N)», dal tasto destro su una cartella, apre in sequenza gli host che contiene, sottocartelle
   comprese, tranne quelli disattivati e quelli che hanno già una scheda. La prima prende il posto davanti, le altre si aprono
@@ -327,7 +327,9 @@ dividere ancora; la barra delle schede resta unica, e quelle visibili hanno il b
 - Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
   scheda che non si vede la mette lì.
 - La X nella barra del titolo chiude la sessione come quella sulla scheda, conferme comprese (0.1.35).
-- Chiusa una sessione, il vicino ne prende lo spazio. Il «−» toglie il riquadro e lascia aperta la scheda. Cambiare
+- Chiusa una sessione, il vicino ne prende lo spazio. Il «−» nasconde il riquadro e lascia aperta la scheda: un clic
+  sulla linguetta, o sull'host nell'elenco, lo riporta dov'era con le stesse misure (0.1.60). Se intanto si è rifatta la
+  griglia rientra di fianco a quello attivo, o al suo posto se non ci sta; «Riquadro singolo» dimentica i posti. Cambiare
   disposizione non tocca le connessioni; il server SSH riceve la misura nuova quando ci si ferma.
 - Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
   (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
@@ -356,10 +358,10 @@ Colore e gruppo (R13) sono proprietà ereditabili come le altre (R02): si impost
 una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». Le schede aperte si aggiornano subito.
 
 - Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
-- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic nasconde tutte le
-  sue schede, il successivo le mostra tutte. Se la scheda attiva è tra quelle nascoste il suo terminale resta in vista e
-  l'etichetta si evidenzia con il suo nome, anche passandoci da tastiera; il clic su un host nell'elenco riapre il gruppo
-  (0.1.60). Con il tasto destro: «Griglia del gruppo»,
+- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic nasconde
+  linguette e riquadri del gruppo e gli altri ne prendono lo spazio; il successivo rimette tutto dov'era, con le stesse
+  misure (0.1.60). Le sessioni restano collegate. I tasti per cambiare scheda saltano un gruppo nascosto; il clic su un
+  suo host nell'elenco lo riapre. Con tutti i gruppi nascosti restano solo le etichette. Con il tasto destro: «Griglia del gruppo»,
   «Blocca gruppo» e «Chiudi il gruppo».
 - «Gruppo», dal tasto destro su una scheda, apre accanto al menu i gruppi esistenti con la spunta su quello attuale, «Nuovo
   gruppo...» e, se la scheda è in un gruppo, le stesse azioni dell'etichetta (0.1.55).

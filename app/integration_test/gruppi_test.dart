@@ -120,32 +120,59 @@ void main() {
       a.applica(percorso: linux, proprieta: 'colore', valore: c, portata: 'cartella');
     }
 
-    // Un clic nasconde tutte le schede del gruppo e il successivo le mostra tutte, qualunque sia quella attiva.
-    // Se è nascosta il terminale resta in vista e l'etichetta ne dice il nome.
-    final attivaNelGruppo = find.byKey(const Key('gruppo-attiva:Produzione'));
+    // Un clic nasconde linguette e riquadri del gruppo, il successivo rimette tutto dov'era, qualunque scheda sia attiva.
+    Map<String, Rect> riquadri() => {
+      for (final n in ['host-a', 'host-b', 'srv-ssh'])
+        if (find.byKey(Key('intero:$n')).evaluate().isNotEmpty) n: t.getRect(find.byKey(Key('intero:$n'))),
+    };
     for (final davanti in ['host-b', 'host-a', 'srv-ssh']) {
       await tocca(t, 'scheda:$davanti');
       for (var giro = 0; giro < 2; giro++) {
         await tocca(t, 'gruppo:Produzione');
         expect(barra(t), ['gruppo:Produzione', 'srv-ssh'], reason: davanti);
-        expect(find.byKey(Key('intero:$davanti')), findsOneWidget);
-        expect(attivaNelGruppo, davanti == 'srv-ssh' ? findsNothing : findsOneWidget);
+        expect(riquadri().keys, ['srv-ssh']);
         await tocca(t, 'gruppo:Produzione');
         expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b', 'srv-ssh'], reason: davanti);
-        expect(attivaNelGruppo, findsNothing);
+        expect(riquadri().keys, [davanti]);
       }
     }
-    // Da tastiera ci si arriva senza riaprirlo; il clic sull'host nell'elenco lo riapre.
+    // Con i riquadri affiancati: gli altri prendono lo spazio, e riaprendo le misure sono le stesse.
+    await menu(t, ['Visualizza', 'Disposizione', 'Griglia']);
+    final affiancati = riquadri();
+    expect(affiancati, hasLength(3));
+    for (final davanti in ['host-a', 'srv-ssh']) {
+      await tocca(t, 'scheda:$davanti');
+      await tocca(t, 'gruppo:Produzione');
+      expect(barra(t), ['gruppo:Produzione', 'srv-ssh']);
+      expect(riquadri().keys, ['srv-ssh']);
+      await tocca(t, 'gruppo:Produzione');
+      expect(riquadri(), affiancati);
+    }
+    // Il «−» fa lo stesso con una scheda sola: un clic sulla linguetta la riporta al suo posto.
+    await tocca(t, 'togli:host-b');
+    expect(riquadri().keys, ['host-a', 'srv-ssh']);
+    await tocca(t, 'scheda:host-b');
+    expect(riquadri(), affiancati);
+    await menu(t, ['Visualizza', 'Disposizione', 'Riquadro singolo']);
+    // I tasti per cambiare scheda saltano un gruppo nascosto; il clic sull'host nell'elenco lo riapre.
+    await tocca(t, 'scheda:srv-ssh');
     await tocca(t, 'gruppo:Produzione');
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.tab);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await attendi(t);
     expect(barra(t), ['gruppo:Produzione', 'srv-ssh']);
-    expect(t.widget<Text>(attivaNelGruppo).data, '  host-a');
-    await tocca(t, 'nodo:$linux/host-b');
+    expect(riquadri().keys, ['srv-ssh']);
+    await t.tap(find.byKey(const Key('nodo:$linux/host-b')));
+    // Lampeggia anche il bordo della sessione, pure se è l'unica in vista. Il clic aspetta un eventuale doppio clic.
+    final lampo = find.byKey(const Key('lampo-riquadro'));
+    for (var i = 0; i < 20 && lampo.evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 50));
+    }
+    expect(lampo, findsOneWidget);
+    await attendi(t);
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b', 'srv-ssh']);
-    expect(find.byKey(const Key('intero:host-b')), findsOneWidget);
+    expect(riquadri().keys, ['host-b']);
     // I clic di prova hanno tutti la stessa ora: due di fila sulla stessa scheda sarebbero un doppio clic.
     await tocca(t, 'scheda:host-b');
     await tocca(t, 'scheda:srv-ssh');

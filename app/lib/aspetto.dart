@@ -256,7 +256,6 @@ class EtichettaGruppo extends StatelessWidget {
     required this.colore,
     required this.quante,
     required this.compresso,
-    required this.attiva,
     required this.bloccato,
     required this.onTap,
     required this.onMenu,
@@ -267,9 +266,6 @@ class EtichettaGruppo extends StatelessWidget {
   final int quante;
   final bool compresso;
 
-  /// La scheda attiva, se sta nel gruppo compresso: nella barra lo dice solo l'etichetta.
-  final String? attiva;
-
   /// Tutte le schede del gruppo sono bloccate.
   final bool bloccato;
   final VoidCallback onTap;
@@ -279,9 +275,7 @@ class EtichettaGruppo extends StatelessWidget {
   Widget build(BuildContext context) {
     final tinta = tinte[colore] ?? Osf.attenuato;
     return Tooltip(
-      message: compresso
-          ? 'Mostra le schede del gruppo${attiva == null ? '' : ' · davanti c\'è $attiva'}'
-          : 'Comprimi il gruppo',
+      message: compresso ? 'Mostra il gruppo' : 'Nascondi il gruppo: le sessioni restano collegate',
       child: InkWell(
         onTap: onTap,
         onSecondaryTapUp: (e) => onMenu(e.globalPosition),
@@ -294,8 +288,8 @@ class EtichettaGruppo extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(4, 2, 8, 2),
                 decoration: BoxDecoration(
-                  color: tinta.withValues(alpha: attiva == null ? 0.18 : 0.38),
-                  border: Border.all(color: attiva == null ? tinta.withValues(alpha: 0.7) : Osf.accento),
+                  color: tinta.withValues(alpha: 0.18),
+                  border: Border.all(color: tinta.withValues(alpha: 0.7)),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Row(
@@ -312,16 +306,6 @@ class EtichettaGruppo extends StatelessWidget {
                       ),
                     ),
                     if (compresso) Text(' · $quante', style: TextStyle(fontSize: 12, color: tinta)),
-                    if (attiva case final scheda?)
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 140),
-                        child: Text(
-                          '  $scheda',
-                          key: Key('gruppo-attiva:$nome'),
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, color: Osf.testo),
-                        ),
-                      ),
                     if (bloccato)
                       Padding(
                         padding: const EdgeInsets.only(left: 4),

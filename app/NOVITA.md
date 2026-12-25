@@ -7,7 +7,10 @@
 - Lo stesso sottomenu c'è sul tasto destro di cartelle e sessioni.
 - «Elimina», sul tasto destro di un'area, fa scegliere tra «Lascia schede aperte» e «Chiudi tutte le schede». Ora si elimina anche un'area collegata a una cartella: una conferma dice quale collegamento si toglie, e «Annulla» lo rimette.
 - «Invia a»: l'area è un pulsante con il suo nome, per esempio «Area Casa», e sostituisce «Tutte quelle dell'area». «Solo ...» diventa «Scheda attiva: ...»; Gruppo e Colore compaiono solo se qualche scheda ne ha uno.
-- Gruppi: un clic sull'etichetta nasconde sempre tutte le schede, il successivo le mostra tutte. Prima quella in vista restava fuori e il risultato cambiava ogni volta. Se la scheda attiva è tra quelle nascoste, l'etichetta si evidenzia e ne dice il nome.
+- Gruppi: un clic sull'etichetta nasconde linguette e riquadri del gruppo, e gli altri prendono lo spazio; il successivo rimette tutto dov'era. Prima ciò che era in vista restava fuori e il risultato cambiava ogni volta. Le sessioni restano collegate.
+- Il «−» di un riquadro ora lo mette da parte: un clic sulla sua linguetta lo riporta dov'era, con le stesse misure, senza prendere il posto di un altro.
+- Il clic su un host nell'elenco fa lampeggiare anche il bordo della sua sessione, non solo la linguetta.
+- La riga azzurra dell'area attiva sta sopra il nome.
 
 ## 0.1.59 · 2026-12-24
 

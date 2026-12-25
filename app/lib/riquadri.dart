@@ -15,6 +15,12 @@ class Riquadro extends NodoVista {
 
   /// Chiave della scheda mostrata; `null` se il riquadro e' vuoto.
   String? scheda;
+
+  /// Non si vede e il suo spazio va agli altri, ma tiene posto e misure per quando la scheda torna.
+  bool _nascosto = false;
+
+  /// Aperto perche' tutti gli altri sono nascosti: appena ne torna uno sparisce.
+  bool _provvisorio = false;
 }
 
 /// Riquadri affiancati (`inRiga`) o uno sopra l'altro, ognuno con il suo peso. I pesi sommano a 1.
@@ -28,8 +34,9 @@ class Divisione extends NodoVista {
   final List<double> pesi;
 }
 
-/// Il divisore tra i figli `indice` e `indice + 1` di una divisione.
-typedef Divisore = ({Divisione divisione, int indice, Rect area, double spazio});
+/// Il divisore tra due figli vicini di una divisione: `altro` segue `indice`, a meno di riquadri nascosti in
+/// mezzo. `spazio` sono i pixel di un peso intero.
+typedef Divisore = ({Divisione divisione, int indice, int altro, Rect area, double spazio});
 
 class Disposizione {
   Disposizione() : this._(Riquadro());
@@ -50,32 +57,99 @@ class Disposizione {
   }
 
   List<Riquadro> get riquadri => _riquadri(_radice).toList();
-  bool get divisa => _radice is Divisione;
+  bool get divisa => riquadri.length > 1;
   Set<String> get visibili => {for (final r in riquadri) ?r.scheda};
 
-  static Iterable<Riquadro> _riquadri(NodoVista n) sync* {
+  /// Schede tolte con [nascondi] il cui posto non c'e' piu': tornano di fianco al riquadro attivo.
+  final Set<String> _senzaPosto = {};
+
+  /// I riquadri che si vedono.
+  static Iterable<Riquadro> _riquadri(NodoVista n) => _tutti(n).where((r) => !r._nascosto);
+
+  static Iterable<Riquadro> _tutti(NodoVista n) sync* {
     switch (n) {
       case Riquadro():
         yield n;
       case Divisione():
-        yield* n.figli.expand(_riquadri);
+        yield* n.figli.expand(_tutti);
     }
   }
 
+  static bool _siVede(NodoVista n) => _riquadri(n).isNotEmpty;
+
   Riquadro? riquadroDi(String scheda) => riquadri.where((r) => r.scheda == scheda).firstOrNull;
 
-  /// Porta la scheda in primo piano: dove si vede gia', altrimenti nel riquadro attivo.
-  void mostra(String scheda) {
+  Riquadro? _nascostoDi(String scheda) => _tutti(_radice).where((r) => r._nascosto && r.scheda == scheda).firstOrNull;
+
+  /// Porta la scheda in primo piano: dove si vede gia', dov'era se il suo riquadro e' stato nascosto,
+  /// altrimenti nel riquadro attivo.
+  void mostra(String scheda, [Size? area]) {
     if (riquadroDi(scheda) case final r?) {
       _attivo = r;
-    } else {
+    } else if (!riporta(scheda, area)) {
       _attivo.scheda = scheda;
     }
+  }
+
+  /// Nasconde il riquadro di una scheda: gli altri ne prendono lo spazio, in proporzione. Il posto resta suo.
+  void nascondi(String scheda) {
+    final r = riquadroDi(scheda);
+    if (r == null) return;
+    if (r._provvisorio) {
+      r.scheda = null;
+      return;
+    }
+    final vicino = _vicino(r);
+    r._nascosto = true;
+    if (vicino == null) {
+      _provvisorio();
+    } else if (_attivo == r) {
+      _attivo = vicino;
+    }
+  }
+
+  /// Rimette e rende attivo il riquadro di una scheda nascosta: dov'era, con le stesse misure. Se nel frattempo la
+  /// disposizione e' stata rifatta, di fianco a quello attivo; falso se non ci sta o se la scheda non era nascosta.
+  bool riporta(String scheda, [Size? area]) {
+    if (_nascostoDi(scheda) case final r?) {
+      r._nascosto = false;
+      _attivo = r;
+      for (final p in riquadri.where((r) => r._provvisorio).toList()) {
+        togli(p);
+      }
+      return true;
+    }
+    if (!_senzaPosto.remove(scheda) || area == null) return false;
+    final qui = _attivo;
+    if (qui.scheda == null) return false;
+    final m = geometria(area).riquadri[qui]!;
+    final lato = m.width >= m.height ? Lato.destra : Lato.sotto;
+    if (!divisibile(qui, lato, area)) return false;
+    dividi(qui, lato, scheda);
+    return true;
+  }
+
+  /// Un riquadro vuoto al posto di tutti gli altri, che sono nascosti.
+  void _provvisorio() {
+    final r = Riquadro().._provvisorio = true;
+    _radice = Divisione(true, [_radice, r]);
+    _attivo = r;
+  }
+
+  /// Il riquadro visibile che prende il posto di `r` come attivo: prima nella stessa divisione, poi piu' in fuori.
+  Riquadro? _vicino(NodoVista r) {
+    for (Divisione? p = _padre(r); p != null; r = p, p = _padre(p)) {
+      final i = p.figli.indexOf(r);
+      final prima = p.figli.take(i).expand(_riquadri).lastOrNull;
+      if (prima ?? p.figli.skip(i + 1).expand(_riquadri).firstOrNull case final v?) return v;
+    }
+    return null;
   }
 
   /// Divide un riquadro a meta' e rende attivo quello nuovo.
   Riquadro dividi(Riquadro r, Lato lato, [String? scheda]) {
     assert(lato != Lato.centro);
+    r._provvisorio = false;
     final nuovo = Riquadro(scheda);
     final inRiga = lato == Lato.sinistra || lato == Lato.destra;
     final prima = lato == Lato.sinistra || lato == Lato.sopra;
@@ -97,28 +171,44 @@ class Disposizione {
   void togli(Riquadro r) {
     final padre = _padre(r);
     if (padre == null) {
-      r.scheda = null;
+      r
+        ..scheda = null
+        .._nascosto = false;
+      _attivo = r;
       return;
     }
+    if (_attivo == r) _attivo = _vicino(r) ?? r;
     final i = padre.figli.indexOf(r);
-    final vicino = i == 0 ? 1 : i - 1;
-    if (_attivo == r) {
-      _attivo = i == 0 ? _riquadri(padre.figli[1]).first : _riquadri(padre.figli[vicino]).last;
+    final peso = padre.pesi[i];
+    if (_siVede(r)) {
+      bool siVede(int i) => _siVede(padre.figli[i]);
+      final prima = [for (var j = i - 1; j >= 0; j--) j].where(siVede).firstOrNull;
+      final dopo = [for (var j = i + 1; j < padre.figli.length; j++) j].where(siVede).firstOrNull;
+      padre.pesi[prima ?? dopo ?? (i == 0 ? 1 : i - 1)] += peso;
+    } else {
+      // Uno nascosto non occupava spazio: le proporzioni degli altri restano.
+      for (var j = 0; j < padre.pesi.length; j++) {
+        padre.pesi[j] /= 1 - peso;
+      }
     }
-    padre.pesi[vicino] += padre.pesi[i];
     padre.figli.removeAt(i);
     padre.pesi.removeAt(i);
     if (padre.figli.length == 1) _sostituisci(padre, padre.figli.single);
+    if (!_siVede(_radice)) _provvisorio();
   }
 
-  /// La scheda si e' chiusa: se si vedeva, il suo riquadro sparisce.
+  /// La scheda si e' chiusa: il suo riquadro sparisce, anche se era nascosto.
   void chiusa(String scheda) {
-    if (riquadroDi(scheda) case final r?) togli(r);
+    _senzaPosto.remove(scheda);
+    if (riquadroDi(scheda) ?? _nascostoDi(scheda) case final r?) togli(r);
   }
 
   /// Scheda trascinata su un riquadro: su un bordo lo divide, al centro prende il suo posto
   /// (se si vedeva altrove, le due si scambiano).
   void sposta(String scheda, Riquadro su, Lato lato) {
+    // Il posto lo sceglie l'utente: quello che aveva da nascosta non serve piu'.
+    _senzaPosto.remove(scheda);
+    if (_nascostoDi(scheda) case final r?) togli(r);
     final da = riquadroDi(scheda);
     if (da == su) {
       _attivo = su;
@@ -137,9 +227,10 @@ class Disposizione {
     if (da != null) togli(da);
   }
 
-  /// Un solo riquadro, con la scheda attiva.
+  /// Un solo riquadro, con la scheda attiva. Si torna alla vista a schede: i posti si dimenticano.
   void singolo() {
-    _radice = _attivo;
+    _radice = _attivo.._provvisorio = false;
+    _senzaPosto.clear();
   }
 
   /// Tutte le schede affiancate in righe quasi quadrate. Entrano solo quelle che nell'area restano
@@ -157,6 +248,12 @@ class Disposizione {
         if (s == attiva || altre.contains(s)) Riquadro(s),
     ];
     final colonne = _colonne(n);
+    _senzaPosto
+      ..addAll([
+        for (final r in _tutti(_radice))
+          if (r._nascosto) ?r.scheda,
+      ])
+      ..removeAll([for (final r in scelte) ?r.scheda]);
     final righe = [for (var i = 0; i < n; i += colonne) _unisci(true, scelte.sublist(i, min(i + colonne, n)))];
     _radice = _unisci(false, righe);
     _attivo = riquadroDi(attiva)!;
@@ -193,19 +290,26 @@ class Disposizione {
         case Riquadro():
           riquadri[n] = r;
         case Divisione(:final inRiga, :final figli, :final pesi):
-          final spazio = max(0.0, (inRiga ? r.width : r.height) - spessore * (figli.length - 1));
+          final visti = [
+            for (final (i, f) in figli.indexed)
+              if (_siVede(f)) i,
+          ];
+          // I pesi dei nascosti si ripartiscono tra gli altri.
+          final somma = visti.fold(0.0, (t, i) => t + pesi[i]);
+          final spazio = max(0.0, (inRiga ? r.width : r.height) - spessore * (visti.length - 1)) / somma;
           var da = inRiga ? r.left : r.top;
-          for (final (i, f) in figli.indexed) {
+          for (final (n0, i) in visti.indexed) {
             final misura = spazio * pesi[i];
             disponi(
-              f,
+              figli[i],
               inRiga ? Rect.fromLTWH(da, r.top, misura, r.height) : Rect.fromLTWH(r.left, da, r.width, misura),
             );
             da += misura;
-            if (i == figli.length - 1) break;
+            if (n0 == visti.length - 1) break;
             divisori.add((
               divisione: n,
               indice: i,
+              altro: visti[n0 + 1],
               area: inRiga
                   ? Rect.fromLTWH(da, r.top, spessore, r.height)
                   : Rect.fromLTWH(r.left, da, r.width, spessore),
@@ -223,18 +327,18 @@ class Disposizione {
   /// Sposta un divisore di `delta` pixel; i due vicini non scendono sotto la misura minima.
   void trascina(Divisore d, double delta) {
     if (d.spazio <= 0) return;
-    final (n, i) = (d.divisione, d.indice);
-    final somma = n.pesi[i] + n.pesi[i + 1];
+    final (n, i, j) = (d.divisione, d.indice, d.altro);
+    final somma = n.pesi[i] + n.pesi[j];
     // In uno spazio troppo stretto il minimo si riduce, altrimenti il divisore resterebbe fermo.
     final m = min((n.inRiga ? minimo.width : minimo.height) / d.spazio, somma / 2);
     n.pesi[i] = (n.pesi[i] + delta / d.spazio).clamp(m, somma - m);
-    n.pesi[i + 1] = somma - n.pesi[i];
+    n.pesi[j] = somma - n.pesi[i];
   }
 
   /// Riporta a meta' i due vicini di un divisore.
   void pareggia(Divisore d) {
     final p = d.divisione.pesi;
-    p[d.indice] = p[d.indice + 1] = (p[d.indice] + p[d.indice + 1]) / 2;
+    p[d.indice] = p[d.altro] = (p[d.indice] + p[d.altro]) / 2;
   }
 
   /// Sposta da tastiera il divisore piu' vicino al riquadro attivo nella direzione della freccia.
@@ -244,8 +348,10 @@ class Disposizione {
     for (Divisione? p = _padre(n); p != null; n = p, p = _padre(n)) {
       if (p.inRiga != inRiga) continue;
       final i = p.figli.indexOf(n);
-      final quale = i < p.figli.length - 1 ? i : i - 1;
-      final d = geometria(area).divisori.firstWhere((d) => d.divisione == p && d.indice == quale);
+      final suoi = geometria(area).divisori.where((d) => d.divisione == p);
+      final d = suoi.where((d) => d.indice == i).firstOrNull ?? suoi.where((d) => d.altro == i).firstOrNull;
+      // Tutti gli altri di questa divisione sono nascosti.
+      if (d == null) continue;
       trascina(d, verso == Lato.destra || verso == Lato.sotto ? passo : -passo);
       return true;
     }
@@ -327,14 +433,21 @@ class Disposizione {
     }
   }
 
-  /// Per `ui.json`: `nome` traduce la chiave della scheda in qualcosa che valga al prossimo avvio.
+  /// Per `ui.json`: `nome` traduce la chiave della scheda in qualcosa che valga al prossimo avvio. Solo cio' che si
+  /// vede.
   Map<String, dynamic> toJson(String? Function(String scheda) nome) {
     Map<String, dynamic> j(NodoVista n) => switch (n) {
       Riquadro(:final scheda) => {'sessione': scheda == null ? null : nome(scheda)},
-      Divisione(:final inRiga, :final figli, :final pesi) => {
-        'inRiga': inRiga,
-        'pesi': [for (final p in pesi) (p * 10000).round() / 10000],
-        'figli': [for (final f in figli) j(f)],
+      Divisione(:final inRiga, :final figli, :final pesi) => switch ([
+        for (final (i, f) in figli.indexed)
+          if (_siVede(f)) (f, pesi[i]),
+      ]) {
+        [(final solo, _)] => j(solo),
+        final visti => {
+          'inRiga': inRiga,
+          'pesi': [for (final (_, p) in visti) (p / visti.fold(0.0, (t, v) => t + v.$2) * 10000).round() / 10000],
+          'figli': [for (final (f, _) in visti) j(f)],
+        },
       },
     };
     return j(_radice);

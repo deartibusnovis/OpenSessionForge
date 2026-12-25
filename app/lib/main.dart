@@ -179,7 +179,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final GlobalKey _chiaveVista = GlobalKey();
 
   Map<String, dynamic>? get _ultimaVista => _area.ultimaVista;
-  Set<String> get _compressi => _area.compressi;
+  Map<String, ({List<String> riquadri, String? attiva})> get _compressi => _area.compressi;
 
   /// Le schede non si trascinano.
   bool _schedeBloccate = false;
@@ -459,7 +459,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ..insert(0, v.percorso);
       if (_recenti.length > _maxRecenti) _recenti = _recenti.sublist(0, _maxRecenti);
       _selezionata = v;
-      _vista.mostra(id);
+      _riapriGruppo(_gruppoDi(nuova));
+      _vista.mostra(id, _areaVista);
       _chiudiSopra();
     });
     _tastieraAllaScheda();
@@ -499,7 +500,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       a.schede
         ..clear()
         ..addAll(ordinate);
-      a.compressi.retainAll(gruppi.values);
+      a.compressi.removeWhere((g, _) => !gruppi.containsValue(g));
+      for (final MapEntry(key: s, value: g) in gruppi.entries) {
+        if (a.compressi.containsKey(g) && a.vista.riquadroDi(s.chiave) != null) {
+          _nascondiGruppo(a, g!);
+          if (a == _area) _riempiVista(0);
+        }
+      }
     }
   }
 
@@ -587,8 +594,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _spostaSchede(dove);
     if (dove[davanti] case final a?) {
       // Chi guarda e scrive resta sulla stessa sessione: un'altra al suo posto riceverebbe i suoi tasti.
-      a.vista.mostra(davanti!.chiave);
       _vaiAArea(a);
+      _riapriGruppo(_gruppoDi(davanti!));
+      a.vista.mostra(davanti.chiave, _areaVista);
       _selezionata = selezionata;
     }
     _controllaDiretta();
@@ -988,6 +996,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (scelta != null && _schede.contains(s)) {
       setState(() {
         cambia(scelta.valore);
+        // Messa in un gruppo nascosto, sparirebbe sotto il mouse.
+        _riapriGruppo(_gruppoDi(s));
         _affiancaGruppi();
       });
       _salvaVista();
@@ -1002,7 +1012,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   List<VoceMenu> _azioniGruppo(String g) {
     final schede = _schedeDelGruppo(g);
     return [
-      VoceMenu(_compressi.contains(g) ? 'Mostra le schede' : 'Comprimi', azione: () => _comprimi(g)),
+      VoceMenu(_compressi.containsKey(g) ? 'Mostra il gruppo' : 'Nascondi il gruppo', azione: () => _comprimi(g)),
       VoceMenu('Griglia del gruppo', azione: schede.length < 2 ? null : () => _grigliaGruppo(g)),
       VoceMenu(
         'Invia al gruppo...',
@@ -1067,11 +1077,61 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
-  void _comprimi(String g) => setState(() => _compressi.remove(g) || _compressi.add(g));
+  /// Le schede che si vedono nella barra: senza quelle dei gruppi nascosti.
+  List<_Scheda> get _inBarra => [
+    for (final s in _schede)
+      if (!_compressi.containsKey(_gruppoDi(s))) s,
+  ];
+
+  /// Clic sull'etichetta di un gruppo: nasconde linguette e riquadri, o rimette tutto dov'era.
+  void _comprimi(String g) {
+    setState(() {
+      if (!_riapriGruppo(g)) {
+        _nascondiGruppo(_area, g);
+        // Come cambiando scheda: si torna all'ultima usata tra quelle che restano.
+        if (!_vista.divisa && _vista.attivo.scheda == null) {
+          final altre = _inBarra..sort((a, b) => b.usata.compareTo(a.usata));
+          if (altre.firstOrNull case final s?) _vista.mostra(s.chiave, _areaVista);
+        }
+      }
+      if (_schedaAttiva case final s?) _selezionaSessioneDi(s);
+    });
+    _tastieraSeNonCompone();
+  }
+
+  /// Nasconde un gruppo in un'area e ricorda quali riquadri aveva.
+  void _nascondiGruppo(_Area a, String g) {
+    final prima = a.compressi[g];
+    final sue = {
+      for (final s in a.schede)
+        if (_gruppoDi(s) == g) s.chiave,
+    };
+    final attiva = a.vista.attivo.scheda;
+    final riquadri = a.vista.visibili.where(sue.contains).toList();
+    a.compressi[g] = (
+      riquadri: [...?prima?.riquadri, ...riquadri],
+      attiva: sue.contains(attiva) ? attiva : prima?.attiva,
+    );
+    riquadri.forEach(a.vista.nascondi);
+  }
+
+  /// Riapre un gruppo nascosto dell'area che si vede; falso se non lo era.
+  bool _riapriGruppo(String? g) {
+    final c = _compressi.remove(g);
+    if (c == null) return false;
+    final davanti = _vista.attivo.scheda;
+    for (final k in c.riquadri) {
+      if (_schede.any((s) => s.chiave == k)) _vista.riporta(k, _areaVista);
+    }
+    // La tastiera torna a chi l'aveva quando si è nascosto; altrimenti resta dov'è.
+    if (_vista.riquadroDi(c.attiva ?? '') ?? _vista.riquadroDi(davanti ?? '') case final r?) _vista.attivo = r;
+    return true;
+  }
 
   void _grigliaGruppo(String g) {
     final schede = _schedeDelGruppo(g);
     if (schede.isEmpty) return;
+    setState(() => _riapriGruppo(g));
     _griglia(schede);
   }
 
@@ -1518,8 +1578,6 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ? sue[(sue.indexOf(attiva) + 1) % sue.length]
         : qui.where((s) => _vista.visibili.contains(s.chiave)).firstOrNull ?? qui.firstOrNull ?? sue.first;
     _vaiAArea(_aree.firstWhere((a) => a.schede.contains(s)));
-    // Dietro un gruppo compresso il lampeggio non si vedrebbe.
-    _compressi.remove(_gruppoDi(s));
     _vaiAScheda(_schede.indexOf(s));
     _lampo.avvia(s.chiave, lampeggia: !MediaQuery.disableAnimationsOf(context));
   }
@@ -2470,10 +2528,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_schede.isEmpty) return;
     setState(() {
       final s = _schede[i % _schede.length];
-      _vista.mostra(s.chiave);
+      _riapriGruppo(_gruppoDi(s));
+      _vista.mostra(s.chiave, _areaVista);
       _selezionaSessioneDi(s);
     });
     _tastieraAllaScheda();
+  }
+
+  /// Scheda successiva o precedente nella barra: quelle dei gruppi nascosti si saltano.
+  void _passaAScheda(int passo) {
+    final barra = _inBarra;
+    if (barra.isEmpty) return;
+    final i = barra.indexWhere((s) => s == _schedaAttiva);
+    _vaiAScheda(_schede.indexOf(barra[i < 0 ? (passo < 0 ? barra.length - 1 : 0) : (i + passo) % barra.length]));
   }
 
   void _selezionaSessioneDi(_Scheda s) {
@@ -2485,8 +2552,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Senza divisioni non resta un riquadro vuoto finche' ci sono schede: si mostra quella che ha
   /// preso il posto `i` nella barra.
   void _riempiVista(int i) {
-    if (!_vista.divisa && _vista.attivo.scheda == null && _schede.isNotEmpty) {
-      _vista.mostra(_schede[i.clamp(0, _schede.length - 1)].chiave);
+    final barra = _inBarra;
+    if (!_vista.divisa && _vista.attivo.scheda == null && barra.isNotEmpty) {
+      final qui = _schede.skip(i).where(barra.contains).firstOrNull ?? barra.last;
+      _vista.mostra(qui.chiave, _areaVista);
     }
   }
 
@@ -2544,11 +2613,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Tutte le schede affiancate, o solo quelle indicate.
   void _griglia([List<_Scheda>? scelte]) {
-    final schede = scelte ?? _schede;
-    if (_schede.isEmpty || _intero == SchermoIntero.sessione) return;
+    final schede = scelte ?? _inBarra;
+    if (schede.isEmpty || _intero == SchermoIntero.sessione) return;
     _cambiaVista(() {
       // La griglia tiene in vista la scheda attiva: deve essere una di quelle scelte.
-      if (!schede.contains(_schedaAttiva)) _vista.mostra(schede.first.chiave);
+      if (!schede.contains(_schedaAttiva)) _vista.mostra(schede.first.chiave, _areaVista);
       _vista.griglia([for (final s in schede) s.chiave], _areaVista);
     });
     final fuori = schede.length - _vista.riquadri.length;
@@ -2832,7 +2901,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     final a = _archivio;
     if (_schede.isNotEmpty) {
-      final passato = prova({scSuccessiva: () => _vaiAScheda(_attiva + 1), scPrecedente: _precedente}, ripete: true);
+      final passato = prova({scSuccessiva: () => _passaAScheda(1), scPrecedente: _precedente}, ripete: true);
       if (passato == KeyEventResult.handled) return passato;
     }
     // Senza un comando in quella posizione il tasto arriva al server.
@@ -2862,7 +2931,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
   }
 
-  void _precedente() => _vaiAScheda(_attiva < 0 ? _schede.length - 1 : _attiva - 1);
+  void _precedente() => _passaAScheda(-1);
 
   List<VoceMenu> _menu() {
     final a = _archivio;
@@ -3096,7 +3165,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               VoceMenu(
                 'Successiva',
                 scorciatoia: scSuccessiva,
-                azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
+                azione: _schede.length < 2 ? null : () => _passaAScheda(1),
               ),
               VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
             ],
@@ -3297,10 +3366,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             nome: g,
             colore: _coloreDelGruppo(g),
             quante: _schedeDelGruppo(g).length,
-            compresso: _compressi.contains(g),
-            attiva: _compressi.contains(g) && _schedaAttiva != null && _gruppoDi(_schedaAttiva!) == g
-                ? _schedaAttiva!.titolo
-                : null,
+            compresso: _compressi.containsKey(g),
             bloccato: _schedeDelGruppo(g).every((s) => s.bloccata),
             onTap: () => _comprimi(g),
             onMenu: (dove) => _menuGruppo(g, dove),
@@ -3308,8 +3374,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ));
       }
       precedente = g;
-      // Anche quella che si vede: l'etichetta ne dice il nome, e un clic ha sempre lo stesso effetto.
-      if (_compressi.contains(g)) continue;
+      if (_compressi.containsKey(g)) continue;
       posti.add(i);
       voci.add((chiave: s.chiave, vista: scheda(i)));
     }
@@ -3342,7 +3407,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Riquadro senza scheda: si sceglie tra quelle aperte che non si vedono, o dall'albero.
   Widget _riquadroVuoto(Riquadro r) {
     final visibili = _vista.visibili;
-    final nascoste = _schede.where((s) => !visibili.contains(s.chiave));
+    final barra = _inBarra;
+    final nascoste = barra.where((s) => !visibili.contains(s.chiave));
     return ColoredBox(
       color: Osf.centro,
       child: Stack(
@@ -3354,7 +3420,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    nascoste.isEmpty
+                    barra.isEmpty && _schede.isNotEmpty
+                        ? 'I gruppi di quest\'area sono nascosti, le sessioni restano aperte: un clic su un\'etichetta le mostra'
+                        : nascoste.isEmpty
                         ? 'Doppio clic su una sessione nell\'albero per aprirla qui'
                         : 'Scegli una scheda aperta, o fai doppio clic su una sessione nell\'albero',
                     textAlign: TextAlign.center,
@@ -4680,10 +4748,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 ),
             },
             trascinabili: !_schedeBloccate,
+            lampo: _lampo,
             aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
             vuoto: _riquadroVuoto,
             onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
-            onTogli: (r) => _cambiaVista(() => _vista.togli(r)),
+            onTogli: (r) => _cambiaVista(() => r.scheda == null ? _vista.togli(r) : _vista.nascondi(r.scheda!)),
             onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
             onSchermoIntero: (r) {
               _cambiaVista(() => _vista.attivo = r);
@@ -5433,8 +5502,8 @@ class _Area {
   final List<_Scheda> schede = [];
   Disposizione vista = Disposizione();
 
-  /// Gruppi di cui nella barra si vedono solo le schede nei riquadri.
-  final Set<String> compressi = {};
+  /// Gruppi nascosti, con i riquadri che avevano e quello attivo, se era loro: riaprendoli tornano dov'erano.
+  final Map<String, ({List<String> riquadri, String? attiva})> compressi = {};
 
   /// Disposizione da riaprire a richiesta: percorsi delle sessioni e proporzioni, in `ui.json`.
   Map<String, dynamic>? ultimaVista;
