@@ -108,8 +108,8 @@ La X accanto al titolo la svuota, con «Annulla» per qualche secondo (0.1.38).
 
 Dalla 0.1.55:
 
-- Un clic su un host, nell'albero o in Recenti, porta alla sua scheda aperta, anche in un'altra area. La scheda lampeggia tre
-  volte e resta evidenziata poco più di un secondo; con le animazioni di sistema spente è solo evidenziata. Con più schede
+- Un clic su un host, nell'albero o in Recenti, porta alla sua scheda aperta, anche in un'altra area. La scheda e, dalla
+  0.1.60, il bordo della sua sessione lampeggiano tre volte; la scheda resta evidenziata poco più di un secondo; con le animazioni di sistema spente è solo evidenziata. Con più schede
   dello stesso host ogni clic passa alla successiva. Il doppio clic apre sempre una scheda nuova.
 - «Apri tutti gli hosts (N)», dal tasto destro su una cartella, apre in sequenza gli host che contiene, sottocartelle
   comprese, tranne quelli disattivati e quelli che hanno già una scheda. La prima prende il posto davanti, le altre si aprono
@@ -327,7 +327,9 @@ dividere ancora; la barra delle schede resta unica, e quelle visibili hanno il b
 - Il riquadro attivo ha il bordo blu e riceve la tastiera. Si cambia con un clic o con Ctrl+Maiusc+frecce; un clic su una
   scheda che non si vede la mette lì.
 - La X nella barra del titolo chiude la sessione come quella sulla scheda, conferme comprese (0.1.35).
-- Chiusa una sessione, il vicino ne prende lo spazio. Il «−» toglie il riquadro e lascia aperta la scheda. Cambiare
+- Chiusa una sessione, il vicino ne prende lo spazio. Il «−» nasconde il riquadro e lascia aperta la scheda: un clic
+  sulla linguetta, o sull'host nell'elenco, lo riporta dov'era con le stesse misure (0.1.60). Se intanto si è rifatta la
+  griglia rientra di fianco a quello attivo, o al suo posto se non ci sta; «Riquadro singolo» dimentica i posti. Cambiare
   disposizione non tocca le connessioni; il server SSH riceve la misura nuova quando ci si ferma.
 - Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
   (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
@@ -356,8 +358,10 @@ Colore e gruppo (R13) sono proprietà ereditabili come le altre (R02): si impost
 una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». Le schede aperte si aggiornano subito.
 
 - Il colore, uno di otto, si vede sulla scheda, con un punto nell'albero e sul bordo del riquadro, anche a schermo intero.
-- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic lo comprime: restano
-  solo le schede che si vedono in un riquadro. Con il tasto destro: «Griglia del gruppo»,
+- Le schede dello stesso gruppo restano vicine nella barra, dietro un'etichetta con il nome. Un clic nasconde
+  linguette e riquadri del gruppo e gli altri ne prendono lo spazio; il successivo rimette tutto dov'era, con le stesse
+  misure (0.1.60). Le sessioni restano collegate. I tasti per cambiare scheda saltano un gruppo nascosto; il clic su un
+  suo host nell'elenco lo riapre. Con tutti i gruppi nascosti restano solo le etichette. Con il tasto destro: «Griglia del gruppo»,
   «Blocca gruppo» e «Chiudi il gruppo».
 - «Gruppo», dal tasto destro su una scheda, apre accanto al menu i gruppi esistenti con la spunta su quello attuale, «Nuovo
   gruppo...» e, se la scheda è in un gruppo, le stesse azioni dell'etichetta (0.1.55).
@@ -379,13 +383,27 @@ selettore non compare e tutto resta com'era. Eliminandole fino a una sola, quell
 suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
-  un'area la blocca con una password, la rinomina o la elimina. Eliminarla non chiude nulla:
-  le schede passano alla prima area che resta.
+  un'area la blocca con una password, la rinomina o la elimina. «Elimina» (0.1.60) ha due voci: «Lascia schede aperte», che
+  le passa alla prima area che resta, e «Chiudi tutte le schede», che chiede conferma se qualcuna è collegata.
+- Un'area collegata a cartelle o sessioni si elimina togliendo anche il collegamento, dopo una conferma che le nomina.
+  «Annulla» rimette collegamento, area e schede, tranne quelle chiuse (0.1.60).
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
   nome dell'area compare un avviso finché non la si guarda.
-- «Area di lavoro...» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
-  come le altre (R02). Senza, si apre nell'area che si vede. Un'area collegata all'albero non si elimina.
-- Una scheda si sposta trascinandola sull'area, o con «Sposta in un'altra area...» dal tasto destro.
+- «Area di lavoro» sul tasto destro di una cartella o di una sessione dice dove si apre: è una proprietà ereditabile
+  come le altre (R02). Senza, si apre nell'area che si vede. Dalla 0.1.60 è
+  un sottomenu: ereditata, nessuna, le aree che ci sono e «Nuova area...»; la modifica passa dall'anteprima come prima.
+- Una scheda si sposta trascinandola sull'area, o dal sottomenu «Area di lavoro» del suo tasto destro (0.1.60), con la
+  spunta su quella dove sta e «Nuova area...».
+- Dalla 0.1.60 le schede già aperte seguono l'area della loro sessione quando cambia (collegamento a una cartella o a una
+  sessione, sessione spostata in un'altra cartella), senza scollegarsi:
+  - una scheda spostata a mano resta dov'è, finché non la si riporta nell'area della sua sessione. Lo stesso vale per
+    una scheda duplicata o riaperta con la disposizione fuori da quell'area;
+  - la vista cambia area solo se si sposta la scheda in primo piano, che resta davanti con la tastiera. I riquadri divisi
+    non si ricreano nell'area di arrivo;
+  - «Annulla» riporta le schede dov'erano. Un'area creata con il collegamento resta, vuota;
+  - tolto il collegamento, le schede restano dove sono;
+  - chi cambia area esce dalla digitazione in diretta e non rientra da solo. Se la vista segue la scheda in primo piano,
+    la diretta si ferma.
 - Griglia, «Chiudi tutte» e «Riapri ultima disposizione» valgono per la sola area che si vede. Nomi e disposizioni stanno in
   `ui.json`; l'avvio non apre nulla da solo.
 - Con almeno un'area collegata all'albero l'archivio passa alla versione 6, che le app precedenti non leggono.
@@ -397,7 +415,8 @@ riquadro sotto i terminali per mandare lo stesso testo a più sessioni SSH. L'al
 
 - Il testo sta su più righe e si modifica prima dell'invio: Invio va a capo, Ctrl+Invio invia. Se una parte è selezionata,
   parte solo quella. Il testo resta nel riquadro anche chiudendolo, fino alla chiusura dell'app, e non finisce mai su disco.
-- I destinatari si scelgono per scheda attiva, gruppo, colore, nome con caratteri jolly (`web-*`, `db-0?`) oppure tutti.
+- I destinatari si scelgono tra scheda attiva, area (o tutte, se ce n'è una sola), gruppo, colore e nome con caratteri
+  jolly (`web-*`, `db-0?`). Gruppo e colore compaiono solo se qualche scheda ne ha uno (0.1.60).
   Valgono solo le schede dell'area attiva, comprese quelle dei gruppi compressi.
 - Chi riceve e chi resta fuori, con il motivo, è sempre in vista e si aggiorna se una connessione cade. Desktop RDP,
   sessioni non collegate, bloccate o con i passi dopo il login in corso non ricevono mai.

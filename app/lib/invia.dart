@@ -84,7 +84,7 @@ class RiquadroComponi extends StatefulWidget {
   final Composizione composizione;
   final List<Destinatario> schede;
 
-  /// Chiave della scheda attiva: «Solo questa» segue lei.
+  /// Chiave della scheda attiva: «Scheda attiva» segue lei.
   final String? attiva;
 
   /// Nome dell'area attiva, se ce n'è più di una.
@@ -223,15 +223,17 @@ class _RiquadroComponiState extends State<RiquadroComponi> {
                       runSpacing: 4,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          widget.area == null ? 'Invia a' : 'Invia a · area ${widget.area}',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        const Text('Invia a', style: TextStyle(fontWeight: FontWeight.w600)),
+                        ambito(
+                          Ambito.una,
+                          una == null ? 'Scheda attiva' : 'Scheda attiva: ${una.titolo}',
+                          attivo: una != null,
                         ),
-                        ambito(Ambito.una, 'Solo ${una?.titolo ?? 'la scheda attiva'}', attivo: una != null),
-                        ambito(Ambito.gruppo, 'Gruppo', attivo: gruppi.isNotEmpty),
-                        ambito(Ambito.colore, 'Colore', attivo: colori.isNotEmpty),
+                        ambito(Ambito.tutte, widget.area == null ? 'Tutte' : 'Area ${widget.area}'),
+                        // Senza gruppi o colori non servono, ma ciò che è scelto si vede sempre.
+                        if (gruppi.isNotEmpty || _c.ambito == Ambito.gruppo) ambito(Ambito.gruppo, 'Gruppo'),
+                        if (colori.isNotEmpty || _c.ambito == Ambito.colore) ambito(Ambito.colore, 'Colore'),
                         ambito(Ambito.nome, 'Nome'),
-                        ambito(Ambito.tutte, widget.area == null ? 'Tutte' : 'Tutte quelle dell\'area'),
                         if (_c.ambito == Ambito.gruppo) ...[
                           const Text('›'),
                           ...valori(gruppi, _c.gruppo, 'gruppo', (v) => _c.gruppo = v),
@@ -475,7 +477,9 @@ Future<bool> confermaInvio(
       larghezza: 520,
       altezza: 420,
       altezzaMin: 320,
-      titolo: Text('Inviare ${comando == null ? '' : '«$comando» '}a ${_sessioni(chi.where((d) => d.motivo == null).length)}?'),
+      titolo: Text(
+        'Inviare ${comando == null ? '' : '«$comando» '}a ${_sessioni(chi.where((d) => d.motivo == null).length)}?',
+      ),
       contenuto: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

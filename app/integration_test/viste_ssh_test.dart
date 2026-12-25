@@ -5,6 +5,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -222,6 +223,45 @@ void main() {
     expect(find.text(r'echo "ricevuto:$((40+2))"'), findsOneWidget);
 
     // Di nuovo in diretta: se una delle due esce, si ferma.
+    await t.tap(find.byKey(const Key('invia:diretta')));
+    await calma(t);
+    await t.tap(find.byKey(const Key('conferma-diretta')));
+    await calma(t);
+    expect(find.byKey(const Key('diretta')), findsOneWidget);
+
+    // La cartella collegata a un'area porta di la' le due sessioni, con la stessa shell e la scheda che si
+    // guardava ancora davanti. La diretta si ferma, e «Annulla» le riporta senza riprenderla.
+    final davanti = scrive(0) ? 0 : 1;
+    await t.tap(find.byKey(const Key('nodo:Lab')), buttons: kSecondaryMouseButton);
+    await calma(t);
+    await t.tap(find.byKey(const Key('menu:area')));
+    await calma(t);
+    await t.tap(find.byKey(const Key('area-albero:nuova')));
+    await calma(t);
+    await t.enterText(find.byKey(const Key('campo-nome')), 'Rete');
+    await t.pump();
+    await t.tap(find.byKey(const Key('conferma-nome')));
+    await calma(t);
+    await t.tap(find.byKey(const Key('applica')));
+    await calma(t);
+    expect(find.textContaining('2 schede spostate nell\'area «Rete»'), findsOneWidget);
+    expect(find.textContaining('Digitazione in diretta fermata.'), findsOneWidget);
+    expect(find.byKey(const Key('diretta')), findsNothing);
+    expect(scrive(davanti), isTrue);
+    expect(find.byWidget(viste[1 - davanti].widget), findsNothing, reason: 'collegata, ma dietro');
+    expect(await chiedi(0, r'echo $$'), shell);
+    await t.tap(find.widgetWithText(SnackBarAction, 'Annulla'));
+    await calma(t);
+    await t.tap(find.byKey(const Key('area:Rete')));
+    await calma(t);
+    expect(find.byKey(const Key('scheda:uno')), findsNothing);
+    await t.tap(find.byKey(const Key('area:Principale')));
+    await calma(t);
+    expect(find.byKey(const Key('scheda:uno')), findsOneWidget);
+    expect(find.byKey(const Key('diretta')), findsNothing);
+    expect(await chiedi(0, r'echo $$'), shell);
+    await tasti(t, LogicalKeyboardKey.keyI);
+    await calma(t);
     await t.tap(find.byKey(const Key('invia:diretta')));
     await calma(t);
     await t.tap(find.byKey(const Key('conferma-diretta')));

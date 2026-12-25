@@ -750,6 +750,33 @@ impl Archivio {
         Ok(n as u32)
     }
 
+    /// Toglie il collegamento a un'area da cartelle e sessioni, che tornano a ereditare. Si annulla in
+    /// un colpo solo. Non salva. Restituisce quante ne ha cambiate.
+    #[frb(sync)]
+    pub fn scollega_area(&mut self, nome: String) -> Result<u32> {
+        let fissa = Impostazione::Fissa(Valore::Testo(nome.clone()));
+        let m: Vec<Modifica> = self
+            .albero
+            .nodi()
+            .filter(|n| *n.impostazione(Proprieta::Area) == fissa)
+            .map(|n| Modifica::Imposta {
+                nodo: n.id.clone(),
+                proprieta: Proprieta::Area,
+                impostazione: Impostazione::Eredita,
+            })
+            .collect();
+        if m.is_empty() {
+            return Ok(0);
+        }
+        let inverse = self.albero.inverse(&m)?;
+        self.albero.applica(&m)?;
+        self.annullabile = Some((
+            format!("eliminazione dell'area {nome}"),
+            Annullo::Modifiche(inverse),
+        ));
+        Ok(m.len() as u32)
+    }
+
     /// Importa i profili di autenticazione di Xshell (`Common/Credential`, cercata risalendo da
     /// `cartella` o dalla cartella importata) senza segreti. Non tocca i profili gia' compilati
     /// nell'app. Restituisce le righe di rapporto; con `anteprima` non scrive nulla.
@@ -1237,6 +1264,28 @@ mod prove {
             (&*d.host, &*d.protocollo, d.porta),
             ("corto.example.invalid", "RDP", 2200)
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn scollegare_un_area_si_annulla_in_un_colpo() {
+        let (mut a, _, dir) = archivio("scollega-area");
+        let area = |a: &Archivio, p: &str| {
+            let v = a.voci().unwrap().into_iter().find(|v| v.percorso == p);
+            let r = v.unwrap().proprieta.into_iter().find(|r| r.nome == "area");
+            r.unwrap().valore
+        };
+        for (p, v) in [("C", "Casa"), ("C/s", "Casa")] {
+            a.applica(p.into(), "area".into(), Some(v.into()), "cartella".into())
+                .unwrap();
+        }
+        assert_eq!(a.scollega_area("Altra".into()).unwrap(), 0);
+        assert_eq!(a.annullabile().unwrap(), "area su C/s");
+        assert_eq!(a.scollega_area("Casa".into()).unwrap(), 2);
+        assert_eq!((area(&a, "C"), area(&a, "C/s")), (None, None));
+        a.annulla().unwrap();
+        assert_eq!(area(&a, "C").as_deref(), Some("Casa"));
+        assert_eq!(area(&a, "C/s").as_deref(), Some("Casa"));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

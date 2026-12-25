@@ -275,7 +275,7 @@ class EtichettaGruppo extends StatelessWidget {
   Widget build(BuildContext context) {
     final tinta = tinte[colore] ?? Osf.attenuato;
     return Tooltip(
-      message: compresso ? 'Mostra le schede del gruppo' : 'Comprimi il gruppo',
+      message: compresso ? 'Mostra il gruppo' : 'Nascondi il gruppo: le sessioni restano collegate',
       child: InkWell(
         onTap: onTap,
         onSecondaryTapUp: (e) => onMenu(e.globalPosition),
@@ -333,6 +333,22 @@ class RigaTendina<T> {
 
   /// Una linea la separa dalle righe sopra.
   final bool stacco;
+}
+
+/// Il valore di adesso, a destra del testo di una [VoceTendina].
+class SegnoTendina extends StatelessWidget {
+  const SegnoTendina(this.testo, {super.key});
+  final String testo;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 110),
+    child: Text(
+      testo,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Osf.tenue, fontSize: 12),
+    ),
+  );
 }
 
 /// Voce di un menu del tasto destro con la freccia a destra: apre lì accanto le sue righe, e un clic

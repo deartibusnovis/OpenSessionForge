@@ -179,7 +179,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final GlobalKey _chiaveVista = GlobalKey();
 
   Map<String, dynamic>? get _ultimaVista => _area.ultimaVista;
-  Set<String> get _compressi => _area.compressi;
+  Map<String, ({List<String> riquadri, String? attiva})> get _compressi => _area.compressi;
 
   /// Le schede non si trascinano.
   bool _schedeBloccate = false;
@@ -437,6 +437,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       fileDiSsh,
     );
     nuova.usata = ++_usi;
+    // Duplicata o riaperta dove la sua sessione non porterebbe: e' l'utente che la tiene li'.
+    nuova.areaPropria = assegnata != null && dove.nome != assegnata;
     if (daAgente || inSecondoPiano) {
       // L'utente può star scrivendo altrove: né vista né tastiera si spostano.
       setState(() {
@@ -457,7 +459,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ..insert(0, v.percorso);
       if (_recenti.length > _maxRecenti) _recenti = _recenti.sublist(0, _maxRecenti);
       _selezionata = v;
-      _vista.mostra(id);
+      _riapriGruppo(_gruppoDi(nuova));
+      _vista.mostra(id, _areaVista);
       _chiudiSopra();
     });
     _tastieraAllaScheda();
@@ -497,7 +500,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       a.schede
         ..clear()
         ..addAll(ordinate);
-      a.compressi.retainAll(gruppi.values);
+      a.compressi.removeWhere((g, _) => !gruppi.containsValue(g));
+      for (final MapEntry(key: s, value: g) in gruppi.entries) {
+        if (a.compressi.containsKey(g) && a.vista.riquadroDi(s.chiave) != null) {
+          _nascondiGruppo(a, g!);
+          if (a == _area) _riempiVista(0);
+        }
+      }
     }
   }
 
@@ -533,33 +542,117 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _salvaUi();
   }
 
-  /// Sposta una scheda in un'altra area, senza seguirla: la connessione resta com'e'.
-  void _spostaInArea(_Scheda s, _Area a) {
-    final da = _aree.where((x) => x.schede.contains(s)).firstOrNull;
-    if (da == null || da == a) return;
+  /// Sposta le schede ognuna nella sua area: le connessioni restano come sono. Restituisce quante si sono mosse.
+  int _spostaSchede(Map<_Scheda, _Area> dove) {
+    var mosse = 0;
     setState(() {
-      final i = da.schede.indexOf(s);
-      da.togli(s);
-      a.schede.add(s);
-      a.vista.attivo.scheda ??= s.chiave;
-      if (da == _area) _riempiVista(i);
+      for (final MapEntry(key: s, value: a) in dove.entries) {
+        final da = _aree.where((x) => x.schede.contains(s)).firstOrNull;
+        if (da == null || da == a) continue;
+        final i = da.schede.indexOf(s);
+        da.togli(s);
+        a.schede.add(s);
+        a.vista.attivo.scheda ??= s.chiave;
+        if (da == _area) _riempiVista(i);
+        if (a == _area) s.caduta = false;
+        mosse++;
+      }
       _affiancaGruppi();
     });
+    return mosse;
+  }
+
+  /// L'utente sposta una scheda, senza seguirla. Da qui la scheda non segue piu' l'area della sua sessione,
+  /// a meno che non la riporti proprio li'.
+  void _spostaInArea(_Scheda s, _Area a) {
+    if (_spostaSchede({s: a}) == 0) return;
+    s.areaPropria = _aspettoDi(_voceDi(s), 'area') != a.nome;
     _controllaDiretta();
     _tastieraAllaScheda();
     _salvaVista();
     _salvaUi();
   }
 
-  Future<void> _scegliArea(_Scheda s) async {
-    final scelta = await chiediArea(
-      context,
-      titolo: 'Sposta ${s.titolo} in un\'altra area',
-      aree: [
-        for (final a in _aree)
-          if (a != _area) a.nome,
-      ],
-    );
+  /// Dopo una modifica all'albero: le schede a cui e' cambiata l'area ci passano, tranne quelle messe altrove
+  /// a mano. `prima` e' l'area che aveva la sessione di ogni scheda. Tolto il collegamento restano dove sono;
+  /// con `annulla` tornano dov'erano prima di averlo.
+  void _seguiAree(Map<_Scheda, String?> prima, {required bool annulla}) {
+    final dove = <_Scheda, _Area>{};
+    for (final MapEntry(key: s, value: vecchia) in prima.entries) {
+      final voce = _voceDi(s);
+      final nuova = _aspettoDi(voce, 'area');
+      if (voce == null || nuova == vecchia || s.areaPropria) continue;
+      final qui = _aree.firstWhere((a) => a.schede.contains(s));
+      if (vecchia == null) s.areaLibera = qui;
+      final a = nuova != null ? _areaDiNome(nuova) : (annulla ? s.areaLibera : null);
+      if (a != null && a != qui && _aree.contains(a)) dove[s] = a;
+    }
+    if (dove.isEmpty) return;
+    final davanti = _schedaAttiva;
+    final inDiretta = _schedeInDiretta.length;
+    final selezionata = _selezionata;
+    _spostaSchede(dove);
+    if (dove[davanti] case final a?) {
+      // Chi guarda e scrive resta sulla stessa sessione: un'altra al suo posto riceverebbe i suoi tasti.
+      _vaiAArea(a);
+      _riapriGruppo(_gruppoDi(davanti!));
+      a.vista.mostra(davanti.chiave, _areaVista);
+      _selezionata = selezionata;
+    }
+    _controllaDiretta();
+    _tastieraSeNonCompone();
+    _salvaVista();
+    _salvaUi();
+
+    final aree = {for (final a in dove.values) a.nome};
+    final n = dove.length;
+    final testo = [
+      '${n == 1 ? '«${dove.keys.first.titolo}» spostata' : '$n schede spostate'} '
+          '${aree.length == 1 ? 'nell\'area «${aree.first}»' : 'nelle loro aree'}, senza scollegare nulla.',
+      if (inDiretta > 0 && !_diretta.attiva)
+        'Digitazione in diretta fermata.'
+      else if (_schedeInDiretta.length < inDiretta)
+        'Le schede spostate non ricevono più la digitazione in diretta.',
+    ].join(' ');
+    final a = _archivio;
+    final fatto = a?.annullabile();
+    if (a == null || annulla || fatto == null) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      return _mostraErrore(testo);
+    }
+    _mostraAnnullabile(testo, () {
+      if (_archivio != a || a.annullabile() != fatto) {
+        return _mostraErrore('Nel frattempo hai fatto altre modifiche: sposta le schede dal tasto destro.');
+      }
+      _annullaModifica(a);
+    });
+  }
+
+  /// Sottomenu «Area di lavoro» del tasto destro su una scheda: dove sta e dove spostarla.
+  PopupMenuEntry<VoceMenu> _voceArea(_Scheda s) => VoceTendina(
+    key: const Key('scheda-menu:area'),
+    testo: 'Area di lavoro',
+    height: altezzaVoceMenu(),
+    segno: SegnoTendina(_area.nome),
+    righe: [
+      for (final a in _aree)
+        RigaTendina(
+          'scheda-menu:area:nome:${a.nome}',
+          a.nome,
+          scelta: a == _area,
+          valore: VoceMenu(a.nome, azione: () => _spostaInArea(s, a)),
+        ),
+      RigaTendina(
+        'scheda-menu:area:nuova',
+        'Nuova area...',
+        stacco: true,
+        valore: VoceMenu('Nuova area...', azione: () => _spostaInAreaNuova(s)),
+      ),
+    ],
+  );
+
+  Future<void> _spostaInAreaNuova(_Scheda s) async {
+    final scelta = await chiediArea(context, titolo: 'Nuova area per ${s.titolo}');
     if (scelta?.valore case final nome? when mounted && _schede.contains(s)) _spostaInArea(s, _areaDiNome(nome));
   }
 
@@ -586,30 +679,84 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     setState(() {
       area.nome = nome;
-      if (_archivio case final a?) _rileggiVoci(a);
+      if (_archivio case final a?) _rileggiVoci(a, spostaSchede: false);
     });
     _salvaUi();
   }
 
-  /// Le schede di un'area eliminata passano alla prima che resta: eliminarla non chiude nulla. Chi
-  /// resta si vede ancora, anche se è sola e vuota.
-  void _eliminaArea(_Area area) {
+  /// Le voci per eliminare un'area. Senza schede non c'e' nulla da scegliere.
+  List<VoceMenu> _vociElimina(_Area area) => [
+    VoceMenu('Lascia schede aperte', id: 'lascia', azione: () => _eliminaArea(area)),
+    VoceMenu('Chiudi tutte le schede', id: 'chiudi', azione: () => _eliminaArea(area, chiudi: true)),
+  ];
+
+  /// Elimina un'area, e il collegamento di cartelle e sessioni che vi si aprono. Le sue schede passano alla prima
+  /// area che resta o, con `chiudi`, si chiudono. Chi resta si vede ancora, anche se è sola e vuota.
+  Future<void> _eliminaArea(_Area area, {bool chiudi = false}) async {
     if (_aree.length < 2) return;
-    if (_voci.any((v) => v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome))) {
-      return _mostraErrore(
-        'Nell\'albero ci sono cartelle o sessioni collegate a «${area.nome}»: togli prima il collegamento.',
-      );
+    final collegate = [
+      for (final v in _voci)
+        if (v.proprieta.any((p) => p.nome == 'area' && p.locale && p.valore == area.nome)) v,
+    ];
+    final attive = area.schede.where((s) => s.connessa.value).length;
+    if ((collegate.isNotEmpty || (chiudi && attive > 0)) &&
+        !await confermaEliminaArea(
+          context,
+          nome: area.nome,
+          collegate: [for (final v in collegate) v.nome],
+          schede: area.schede.length,
+          attive: attive,
+          erede: chiudi ? null : _aree.firstWhere((a) => a != area).nome,
+          copie: area.schede.any((s) => s.inCopia.value),
+        )) {
+      return;
     }
-    final erede = _aree.firstWhere((a) => a != area);
+    // Durante la conferma possono essere cambiate schede e aree.
+    if (!mounted || !_aree.contains(area) || _aree.length < 2) return;
+    final a = _archivio;
+    var scollegate = 0;
+    try {
+      if (a != null && (scollegate = a.scollegaArea(nome: area.nome)) > 0) {
+        a.salvaLocale(percorso: widget.percorsoArchivio);
+      }
+    } catch (e) {
+      return _mostraErrore(testoErrore(e));
+    }
+    if (a != null && scollegate > 0) setState(() => _rileggiVoci(a, spostaSchede: false));
+
+    final erede = _aree.firstWhere((x) => x != area);
     if (_area == area) _vaiAArea(erede);
-    for (final s in [...area.schede]) {
-      _spostaInArea(s, erede);
+    if (chiudi) {
+      _togliSchede([...area.schede]);
+    } else {
+      _spostaSchede({
+        for (final s in area.schede)
+          s: switch (_aspettoDi(_voceDi(s), 'area')) {
+            final nome? => _areaDiNome(nome),
+            null => erede,
+          },
+      });
+      for (final s in _tutte) {
+        if (s.areaLibera == area) s.areaLibera = null;
+      }
     }
     setState(() {
       _aree.remove(area);
       _mostraAree = true;
     });
+    _controllaDiretta();
+    _tastieraAllaScheda();
+    _salvaVista();
     _salvaUi();
+    if (chiudi && _tutte.isEmpty && _chiudiConUltima) return esciApp();
+    if (a == null || scollegate == 0) return;
+    final fatto = a.annullabile();
+    _mostraAnnullabile('Area «${area.nome}» eliminata.', () {
+      if (_archivio != a || a.annullabile() != fatto) {
+        return _mostraErrore('Nel frattempo hai fatto altre modifiche: ricollega l\'area dal tasto destro.');
+      }
+      _annullaModifica(a);
+    });
   }
 
   Future<void> _menuArea(_Area area, Offset dove) async {
@@ -638,12 +785,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           child: const Text('Rinomina...'),
         ),
         if (_aree.length > 1)
-          PopupMenuItem(
-            key: const Key('area-menu:elimina'),
-            height: altezzaVoceMenu(),
-            value: () => _eliminaArea(area),
-            child: const Text('Elimina, le schede restano aperte'),
-          )
+          area.schede.isEmpty
+              ? PopupMenuItem(
+                  key: const Key('area-menu:elimina'),
+                  height: altezzaVoceMenu(),
+                  value: () => _eliminaArea(area),
+                  child: const Text('Elimina'),
+                )
+              : VoceTendina(
+                  key: const Key('area-menu:elimina'),
+                  testo: 'Elimina',
+                  height: altezzaVoceMenu(),
+                  righe: [
+                    for (final v in _vociElimina(area)) RigaTendina('area-menu:${v.id}', v.testo, valore: v.azione),
+                  ],
+                )
         else
           PopupMenuItem(
             key: const Key('area-menu:nascondi'),
@@ -840,6 +996,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (scelta != null && _schede.contains(s)) {
       setState(() {
         cambia(scelta.valore);
+        // Messa in un gruppo nascosto, sparirebbe sotto il mouse.
+        _riapriGruppo(_gruppoDi(s));
         _affiancaGruppi();
       });
       _salvaVista();
@@ -854,7 +1012,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   List<VoceMenu> _azioniGruppo(String g) {
     final schede = _schedeDelGruppo(g);
     return [
-      VoceMenu(_compressi.contains(g) ? 'Mostra le schede' : 'Comprimi', azione: () => _comprimi(g)),
+      VoceMenu(_compressi.containsKey(g) ? 'Mostra il gruppo' : 'Nascondi il gruppo', azione: () => _comprimi(g)),
       VoceMenu('Griglia del gruppo', azione: schede.length < 2 ? null : () => _grigliaGruppo(g)),
       VoceMenu(
         'Invia al gruppo...',
@@ -903,14 +1061,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       height: altezzaVoceMenu(),
       larghezza: 320,
       segno: switch (_gruppoDi(s)) {
-        final g? => ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 110),
-          child: Text(
-            g,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Osf.tenue, fontSize: 12),
-          ),
-        ),
+        final g? => SegnoTendina(g),
         null => null,
       },
       righe: [
@@ -926,11 +1077,61 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
-  void _comprimi(String g) => setState(() => _compressi.remove(g) || _compressi.add(g));
+  /// Le schede che si vedono nella barra: senza quelle dei gruppi nascosti.
+  List<_Scheda> get _inBarra => [
+    for (final s in _schede)
+      if (!_compressi.containsKey(_gruppoDi(s))) s,
+  ];
+
+  /// Clic sull'etichetta di un gruppo: nasconde linguette e riquadri, o rimette tutto dov'era.
+  void _comprimi(String g) {
+    setState(() {
+      if (!_riapriGruppo(g)) {
+        _nascondiGruppo(_area, g);
+        // Come cambiando scheda: si torna all'ultima usata tra quelle che restano.
+        if (!_vista.divisa && _vista.attivo.scheda == null) {
+          final altre = _inBarra..sort((a, b) => b.usata.compareTo(a.usata));
+          if (altre.firstOrNull case final s?) _vista.mostra(s.chiave, _areaVista);
+        }
+      }
+      if (_schedaAttiva case final s?) _selezionaSessioneDi(s);
+    });
+    _tastieraSeNonCompone();
+  }
+
+  /// Nasconde un gruppo in un'area e ricorda quali riquadri aveva.
+  void _nascondiGruppo(_Area a, String g) {
+    final prima = a.compressi[g];
+    final sue = {
+      for (final s in a.schede)
+        if (_gruppoDi(s) == g) s.chiave,
+    };
+    final attiva = a.vista.attivo.scheda;
+    final riquadri = a.vista.visibili.where(sue.contains).toList();
+    a.compressi[g] = (
+      riquadri: [...?prima?.riquadri, ...riquadri],
+      attiva: sue.contains(attiva) ? attiva : prima?.attiva,
+    );
+    riquadri.forEach(a.vista.nascondi);
+  }
+
+  /// Riapre un gruppo nascosto dell'area che si vede; falso se non lo era.
+  bool _riapriGruppo(String? g) {
+    final c = _compressi.remove(g);
+    if (c == null) return false;
+    final davanti = _vista.attivo.scheda;
+    for (final k in c.riquadri) {
+      if (_schede.any((s) => s.chiave == k)) _vista.riporta(k, _areaVista);
+    }
+    // La tastiera torna a chi l'aveva quando si è nascosto; altrimenti resta dov'è.
+    if (_vista.riquadroDi(c.attiva ?? '') ?? _vista.riquadroDi(davanti ?? '') case final r?) _vista.attivo = r;
+    return true;
+  }
 
   void _grigliaGruppo(String g) {
     final schede = _schedeDelGruppo(g);
     if (schede.isEmpty) return;
+    setState(() => _riapriGruppo(g));
     _griglia(schede);
   }
 
@@ -1581,6 +1782,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   List<PopupMenuEntry<Object>> _vociAspetto(VoceAlbero v) {
     final colore = v.proprieta.firstWhere((p) => p.nome == 'colore');
+    final area = v.proprieta.firstWhere((p) => p.nome == 'area');
     return [
       voceColore(
         key: const Key('menu:colore'),
@@ -1588,7 +1790,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         height: altezzaVoceMenu(),
         attuale: colore.locale ? colore.valore ?? '' : null,
         effettivo: colore.valore,
-        valore: (scelta) => _Scelta(scelta.valore),
+        valore: (scelta) => ('colore', _Scelta(scelta.valore)),
       ),
       PopupMenuItem(
         key: const Key('menu:gruppo'),
@@ -1596,19 +1798,30 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         value: 'gruppo',
         child: const Text('Gruppo...'),
       ),
-      PopupMenuItem(
+      voceAreaAlbero(
         key: const Key('menu:area'),
         height: altezzaVoceMenu(),
-        value: 'area',
-        child: const Text('Area di lavoro...'),
+        aree: [for (final a in _aree) a.nome],
+        attuale: area.locale ? area.valore ?? '' : null,
+        effettivo: area.valore,
+        valore: (scelta) => ('area', _Scelta(scelta.valore)),
+        nuova: _areaNuova,
       ),
     ];
   }
 
-  /// Un `_Scelta` e' un colore gia' scelto, una stringa il nome della proprieta' da chiedere.
+  static const _areaNuova = Object();
+
+  Future<void> _collegaAreaNuova(VoceAlbero v) async {
+    final scelta = await chiediArea(context, titolo: 'Nuova area per ${v.nome}');
+    if (scelta?.valore case final nome? when mounted) await _modifica(v, 'area', gia: _Scelta(nome));
+  }
+
+  /// Una coppia e' una proprieta' con il valore gia' scelto, una stringa il nome di quella da chiedere.
   Future<void> _cambiaDaMenu(VoceAlbero v, Object scelta) => switch (scelta) {
     final _Struttura s => _cambiaStruttura(v, s),
-    final _Scelta colore => _modifica(v, 'colore', gia: colore),
+    (final String proprieta, final _Scelta valore) => _modifica(v, proprieta, gia: valore),
+    _areaNuova => _collegaAreaNuova(v),
     _ => _modifica(v, scelta as String),
   };
 
@@ -1760,7 +1973,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         : () {
             final voce = _voceDi(s);
             if (voce == null) return _mostraErrore('Sessione non più presente nell\'albero: non si può aprire SFTP.');
-            _apri(voce, area: _area, file: true, copiaDi: s.comandi);
+            final file = _apri(voce, area: _area, file: true, copiaDi: s.comandi);
+            _schede.where((x) => x.chiave == file).firstOrNull?.areaPropria = s.areaPropria;
           },
   );
 
@@ -1983,7 +2197,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     VoceMenu('Ordinamento', voce: _voceOrdinamento()),
     VoceMenu('Colore', voce: _voceColore(s)),
     VoceMenu('Gruppo', voce: _voceGruppo(s)),
-    VoceMenu('Sposta in un\'altra area...', id: 'area', azione: () => _scegliArea(s)),
+    VoceMenu('Area di lavoro', voce: _voceArea(s)),
     ..._vociDuplica(s),
     VoceMenu('Chiudi', azione: () => _chiudiScheda(_schede.indexOf(s))),
     VoceMenu('Chiudi le altre', azione: _schede.length < 2 ? null : () => _chiudiSchede([..._schede]..remove(s))),
@@ -2279,14 +2493,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       );
       if (ok != true || !mounted) return;
     }
-    // Durante la conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
-    final chiuse = daChiudere.where(_schede.contains).toList();
+    final chiuse = _togliSchede(daChiudere);
+    if (_tutte.isEmpty && chiuse > 0 && _chiudiConUltima) esciApp();
+  }
+
+  /// Chiude senza chiedere le schede ancora aperte tra quelle indicate, di qualunque area. Restituisce quante.
+  int _togliSchede(List<_Scheda> daChiudere) {
+    // Durante una conferma una scheda può essersi chiusa da sola: si parte da quelle rimaste.
+    final chiuse = daChiudere.where(_tutte.contains).toList();
     final inPrimoPiano = _schedaAttiva;
     if (chiuse.contains(inPrimoPiano) && _intero == SchermoIntero.sessione) _schermoIntero(null);
     setState(() {
-      _schede.removeWhere(chiuse.contains);
       for (final s in chiuse) {
-        _vista.chiusa(s.chiave);
+        _aree.firstWhere((a) => a.schede.contains(s)).togli(s);
         _dimentica(s);
       }
       _riempiVista(0);
@@ -2300,9 +2519,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_tutte.isNotEmpty) {
       // Se quella in primo piano è fra le chiuse, le proprietà passano alla nuova.
       chiuse.contains(inPrimoPiano) && _schedaAttiva != null ? _vaiAScheda(_attiva) : _tastieraAllaScheda();
-    } else if (chiuse.isNotEmpty && _chiudiConUltima) {
-      esciApp();
     }
+    return chiuse.length;
   }
 
   /// Porta in primo piano una scheda: il pannello proprietà mostra la sua sessione.
@@ -2310,10 +2528,19 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (_schede.isEmpty) return;
     setState(() {
       final s = _schede[i % _schede.length];
-      _vista.mostra(s.chiave);
+      _riapriGruppo(_gruppoDi(s));
+      _vista.mostra(s.chiave, _areaVista);
       _selezionaSessioneDi(s);
     });
     _tastieraAllaScheda();
+  }
+
+  /// Scheda successiva o precedente nella barra: quelle dei gruppi nascosti si saltano.
+  void _passaAScheda(int passo) {
+    final barra = _inBarra;
+    if (barra.isEmpty) return;
+    final i = barra.indexWhere((s) => s == _schedaAttiva);
+    _vaiAScheda(_schede.indexOf(barra[i < 0 ? (passo < 0 ? barra.length - 1 : 0) : (i + passo) % barra.length]));
   }
 
   void _selezionaSessioneDi(_Scheda s) {
@@ -2325,8 +2552,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Senza divisioni non resta un riquadro vuoto finche' ci sono schede: si mostra quella che ha
   /// preso il posto `i` nella barra.
   void _riempiVista(int i) {
-    if (!_vista.divisa && _vista.attivo.scheda == null && _schede.isNotEmpty) {
-      _vista.mostra(_schede[i.clamp(0, _schede.length - 1)].chiave);
+    final barra = _inBarra;
+    if (!_vista.divisa && _vista.attivo.scheda == null && barra.isNotEmpty) {
+      final qui = _schede.skip(i).where(barra.contains).firstOrNull ?? barra.last;
+      _vista.mostra(qui.chiave, _areaVista);
     }
   }
 
@@ -2351,7 +2580,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       for (final r in _vista.riquadri)
         for (final s in _schede)
           if (s.chiave == r.scheda)
-            {'nome': ?s.nome, 'colore': ?s.colore, 'gruppo': ?s.gruppo, if (s.fileDiSsh) 'sftp': true},
+            {
+              'nome': ?s.nome,
+              'colore': ?s.colore,
+              'gruppo': ?s.gruppo,
+              if (s.fileDiSsh) 'sftp': true,
+              if (s.areaPropria) 'areaPropria': true,
+            },
     ];
     _salvaUi();
   }
@@ -2378,11 +2613,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Tutte le schede affiancate, o solo quelle indicate.
   void _griglia([List<_Scheda>? scelte]) {
-    final schede = scelte ?? _schede;
-    if (_schede.isEmpty || _intero == SchermoIntero.sessione) return;
+    final schede = scelte ?? _inBarra;
+    if (schede.isEmpty || _intero == SchermoIntero.sessione) return;
     _cambiaVista(() {
       // La griglia tiene in vista la scheda attiva: deve essere una di quelle scelte.
-      if (!schede.contains(_schedaAttiva)) _vista.mostra(schede.first.chiave);
+      if (!schede.contains(_schedaAttiva)) _vista.mostra(schede.first.chiave, _areaVista);
       _vista.griglia([for (final s in schede) s.chiave], _areaVista);
     });
     final fuori = schede.length - _vista.riquadri.length;
@@ -2435,7 +2670,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             s
               ..nome = nome
               ..colore = aspetti[i]['colore'] as String?
-              ..gruppo = aspetti[i]['gruppo'] as String?;
+              ..gruppo = aspetti[i]['gruppo'] as String?
+              ..areaPropria = s.areaPropria || aspetti[i]['areaPropria'] == true;
             if (nome != null) s.titolo = _titoloLibero(nome, s);
           }
         }
@@ -2503,7 +2739,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// La scheda duplicata ha anche nome, colore, gruppo e tempo di blocco dati alla sola scheda di partenza.
   void _copiaAspetto(_Scheda da, String? copia) {
     final s = _schede.where((s) => s.chiave == copia).firstOrNull;
-    s?.minuti = da.minuti;
+    s
+      ?..minuti = da.minuti
+      ..areaPropria = da.areaPropria;
     if (s == null || (da.nome, da.colore, da.gruppo) == (null, null, null)) return;
     setState(() {
       s
@@ -2663,7 +2901,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     final a = _archivio;
     if (_schede.isNotEmpty) {
-      final passato = prova({scSuccessiva: () => _vaiAScheda(_attiva + 1), scPrecedente: _precedente}, ripete: true);
+      final passato = prova({scSuccessiva: () => _passaAScheda(1), scPrecedente: _precedente}, ripete: true);
       if (passato == KeyEventResult.handled) return passato;
     }
     // Senza un comando in quella posizione il tasto arriva al server.
@@ -2693,7 +2931,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
   }
 
-  void _precedente() => _vaiAScheda(_attiva < 0 ? _schede.length - 1 : _attiva - 1);
+  void _precedente() => _passaAScheda(-1);
 
   List<VoceMenu> _menu() {
     final a = _archivio;
@@ -2847,9 +3085,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               VoceMenu('Nuova...', id: 'nuova-area', azione: _nuovaArea),
               VoceMenu('Rinomina...', id: 'rinomina-area', azione: () => _rinominaArea(_area)),
               VoceMenu(
-                'Elimina, le schede restano aperte',
+                'Elimina',
                 id: 'elimina-area',
                 azione: _aree.length < 2 ? null : () => _eliminaArea(_area),
+                figli: _aree.length < 2 || _schede.isEmpty ? null : _vociElimina(_area),
               ),
             ],
           ),
@@ -2926,7 +3165,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               VoceMenu(
                 'Successiva',
                 scorciatoia: scSuccessiva,
-                azione: _schede.length < 2 ? null : () => _vaiAScheda(_attiva + 1),
+                azione: _schede.length < 2 ? null : () => _passaAScheda(1),
               ),
               VoceMenu('Precedente', scorciatoia: scPrecedente, azione: _schede.length < 2 ? null : _precedente),
             ],
@@ -3127,7 +3366,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             nome: g,
             colore: _coloreDelGruppo(g),
             quante: _schedeDelGruppo(g).length,
-            compresso: _compressi.contains(g),
+            compresso: _compressi.containsKey(g),
             bloccato: _schedeDelGruppo(g).every((s) => s.bloccata),
             onTap: () => _comprimi(g),
             onMenu: (dove) => _menuGruppo(g, dove),
@@ -3135,7 +3374,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         ));
       }
       precedente = g;
-      if (_compressi.contains(g) && !visibili.contains(s.chiave)) continue;
+      if (_compressi.containsKey(g)) continue;
       posti.add(i);
       voci.add((chiave: s.chiave, vista: scheda(i)));
     }
@@ -3168,7 +3407,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Riquadro senza scheda: si sceglie tra quelle aperte che non si vedono, o dall'albero.
   Widget _riquadroVuoto(Riquadro r) {
     final visibili = _vista.visibili;
-    final nascoste = _schede.where((s) => !visibili.contains(s.chiave));
+    final barra = _inBarra;
+    final nascoste = barra.where((s) => !visibili.contains(s.chiave));
     return ColoredBox(
       color: Osf.centro,
       child: Stack(
@@ -3180,7 +3420,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    nascoste.isEmpty
+                    barra.isEmpty && _schede.isNotEmpty
+                        ? 'I gruppi di quest\'area sono nascosti, le sessioni restano aperte: un clic su un\'etichetta le mostra'
+                        : nascoste.isEmpty
                         ? 'Doppio clic su una sessione nell\'albero per aprirla qui'
                         : 'Scegli una scheda aperta, o fai doppio clic su una sessione nell\'albero',
                     textAlign: TextAlign.center,
@@ -3628,8 +3870,18 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Rilegge l'albero. Un nome cambiato cambia anche i percorsi: selezione, cartelle aperte, recenti
-  /// e schede seguono l'identificativo.
-  void _rileggiVoci(Archivio a) {
+  /// e schede seguono l'identificativo. Le schede seguono anche l'area della loro sessione, se e' cambiata;
+  /// `annulla` dice che si e' tornati indietro.
+  void _rileggiVoci(Archivio a, {bool spostaSchede = true, bool annulla = false}) {
+    final areePrima = {
+      for (final s in _tutte)
+        if (_voceDi(s) case final v?) s: _aspettoDi(v, 'area'),
+    };
+    _rileggiPercorsi(a);
+    if (spostaSchede) _seguiAree(areePrima, annulla: annulla);
+  }
+
+  void _rileggiPercorsi(Archivio a) {
     final prima = {for (final v in _voci) v.percorso: v.id};
     final selezionata = _selezionata?.id;
     _voci = a.voci();
@@ -3703,11 +3955,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Rilegge albero e profili dopo una modifica ai profili: una rinomina cambia anche l'albero.
-  void _rileggi() {
+  void _rileggi({bool annulla = false}) {
     final a = _archivio;
     if (a == null || !mounted) return;
     setState(() {
-      _rileggiVoci(a);
+      _rileggiVoci(a, annulla: annulla);
       _leggiProfili(a);
     });
   }
@@ -3729,7 +3981,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _mostraErrore(testoErrore(e));
       return;
     }
-    _rileggi();
+    _rileggi(annulla: true);
   }
 
   void _mostraErrore(String testo) {
@@ -4496,10 +4748,11 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 ),
             },
             trascinabili: !_schedeBloccate,
+            lampo: _lampo,
             aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
             vuoto: _riquadroVuoto,
             onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
-            onTogli: (r) => _cambiaVista(() => _vista.togli(r)),
+            onTogli: (r) => _cambiaVista(() => r.scheda == null ? _vista.togli(r) : _vista.nascondi(r.scheda!)),
             onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
             onSchermoIntero: (r) {
               _cambiaVista(() => _vista.attivo = r);
@@ -5249,8 +5502,8 @@ class _Area {
   final List<_Scheda> schede = [];
   Disposizione vista = Disposizione();
 
-  /// Gruppi di cui nella barra si vedono solo le schede nei riquadri.
-  final Set<String> compressi = {};
+  /// Gruppi nascosti, con i riquadri che avevano e quello attivo, se era loro: riaprendoli tornano dov'erano.
+  final Map<String, ({List<String> riquadri, String? attiva})> compressi = {};
 
   /// Disposizione da riaprire a richiesta: percorsi delle sessioni e proporzioni, in `ui.json`.
   Map<String, dynamic>? ultimaVista;
@@ -5339,6 +5592,12 @@ class _Scheda {
   String? nome;
   String? colore;
   String? gruppo;
+
+  /// Messa in quest'area a mano: non segue quella della sua sessione. Si ricorda con la disposizione.
+  bool areaPropria = false;
+
+  /// Dove stava quando la sua sessione non aveva ancora un'area: «Annulla» ce la riporta.
+  _Area? areaLibera;
 
   /// Insieme di Quick Commands solo di questa scheda; non si ricorda.
   String? insieme;
