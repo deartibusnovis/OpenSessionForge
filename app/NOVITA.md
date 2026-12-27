@@ -1,3 +1,10 @@
+## 0.1.62 · 2026-12-27
+
+- I pannelli senza puntina (Sessioni, Dettagli, Proprietà) si richiudono da soli tre secondi dopo che il mouse è uscito dal pannello e dalla linguetta. Se rientri, il conto riparte da capo. Con la puntina restano aperti.
+- Il conto aspetta se c'è un menu o una finestra aperti, se stai modificando un campo o ridimensionando il pannello. Aprire una sessione, un clic fuori ed Esc li chiudono subito, come prima.
+- Quick Commands: anche la barra ha la puntina, in fondo a destra. Fissata sta sotto i terminali come prima; senza puntina si apre sopra, non cambia la misura dei terminali e si richiude da sola. Parte fissata.
+- Con la barra non fissata, Ctrl+F1...F12 mandano i comandi anche quando si è richiusa.
+
 ## 0.1.61 · 2026-12-27
 
 - Il gruppo scelto dal tasto destro su una scheda, o dal menu Schede, ora si salva sulla sua sessione: torna quando la riapri, dai Recenti o dall'elenco, e dopo un riavvio. Prima valeva solo per quella scheda e si perdeva chiudendola.

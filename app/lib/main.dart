@@ -252,6 +252,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Barra dei Quick Commands aperta o chiusa dall'utente; `null` = aperta quando c'è almeno un insieme.
   bool? _mostraComandi;
+  bool _fissoComandi = true;
   bool _tastiComandi = true;
   final _comandiConfermati = <ComandoRapido, Set<String>>{};
   final _agenti = AgentiAi();
@@ -289,6 +290,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Il riepilogo aperto da solo, con l'albero chiuso.
   bool _soloRiepilogo = false;
+
+  late final _richiusura = Richiusura(
+    occupata: () =>
+        !(ModalRoute.of(context)?.isCurrent ?? true) ||
+        widget.blocco.bloccata ||
+        _trascina.attivo ||
+        PannelloSopra.conTastiera() && primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null,
+    chiudi: () => PannelloSopra.conTastiera() ? _abbandonaPannelli() : setState(_chiudiSopra),
+  );
   List<RigaRiepilogo> _righe = const [];
   (VoceAlbero?, List<VoceAlbero>, Map<String, ProfiloAuth>, int)? _righeDi;
 
@@ -2964,8 +2974,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final passato = prova({scSuccessiva: () => _passaAScheda(1), scPrecedente: _precedente}, ripete: true);
       if (passato == KeyEventResult.handled) return passato;
     }
-    // Senza un comando in quella posizione il tasto arriva al server.
-    if (_tastiComandi && _barraComandiInVista && scheda != null && !scheda.bloccata && !scrive) {
+    // Senza un comando in quella posizione il tasto arriva al server. Una barra non fissata si chiude da
+    // sola: i tasti valgono anche allora.
+    final conBarra = _barraComandiInVista || !_fissoComandi && _intero != SchermoIntero.sessione;
+    if (_tastiComandi && conBarra && scheda != null && !scheda.bloccata && !scrive) {
       final comandi = _comandiInVista ?? const <ComandoRapido>[];
       final mandato = prova({
         for (final (i, c) in comandi.take(tastiComandi.length).indexed)
@@ -3608,6 +3620,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void dispose() {
     FocusManager.instance.removeEarlyKeyEventHandler(_scorciatoia);
     _controlloBlocco?.cancel();
+    _richiusura.dispose();
     widget.blocco
       ..onAttivita = null
       ..removeListener(_cambiatoBloccoApp);
@@ -3655,6 +3668,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _tastiComandi = dati['tastiComandi'] as bool? ?? true;
       // Fino alla 0.1.60 «vero» era solo il valore iniziale, non una scelta.
       _mostraComandi = dati['quickCommands'] as bool? ?? (dati['barraComandi'] == false ? false : null);
+      _fissoComandi = dati['comandiFissi'] as bool? ?? true;
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
       _sessioniDopo = minutiBlocco.contains(dati['sessioniDopo']) ? dati['sessioniDopo'] as int : 0;
       helloAttivo.value = _helloSalvato = dati['hello'] as bool? ?? false;
@@ -3729,7 +3743,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'tastiComandi': _tastiComandi,
-          'quickCommands': ?_mostraComandi,
+          'quickCommands': ?(_fissoComandi ? _mostraComandi : false),
+          'comandiFissi': _fissoComandi,
           'bloccoDopo': _bloccoDopo,
           'sessioniDopo': _sessioniDopo,
           'vaultDopo': _vaultDopo,
@@ -4151,7 +4166,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           child: Listener(
                             // Il clic arriva anche a cio' che sta sotto, come una scheda da scegliere.
                             onPointerDown: (_) {
-                              if (_pannelloSopra) setState(_chiudiSopra);
+                              // La barra dei comandi sta nel centro: li' il clic e' dentro.
+                              if (_pannelloSopra && !_richiusura.premuta) setState(_chiudiSopra);
                             },
                             child: _centro(),
                           ),
@@ -4170,6 +4186,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                       top: 0,
                       bottom: 0,
                       child: PannelloSopra(
+                        richiusura: _richiusura,
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -4185,6 +4202,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                       bottom: 0,
                       width: sopra(_larghezzaAlbero),
                       child: PannelloSopra(
+                        richiusura: _richiusura,
                         child: DecoratedBox(
                           position: DecorationPosition.foreground,
                           decoration: const BoxDecoration(
@@ -4203,6 +4221,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                       top: 0,
                       bottom: 0,
                       child: PannelloSopra(
+                        richiusura: _richiusura,
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -4367,13 +4386,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// C'e' un pannello aperto sopra le sessioni.
   bool get _pannelloSopra =>
-      _soloRiepilogo || (_mostraAlbero && !_fissoAlbero) || (_mostraProprieta && !_fissoProprieta);
+      _soloRiepilogo ||
+      (_mostraAlbero && !_fissoAlbero) ||
+      (_mostraProprieta && !_fissoProprieta) ||
+      (_comandiAperti && !_fissoComandi);
 
   /// Chiude i pannelli non fissati. Da chiamare dentro `setState`.
   void _chiudiSopra() {
     _soloRiepilogo = false;
     _mostraAlbero = _mostraAlbero && _fissoAlbero;
     _mostraProprieta = _mostraProprieta && _fissoProprieta;
+    if (!_fissoComandi) _mostraComandi = false;
   }
 
   void _abbandonaPannelli() {
@@ -4389,6 +4412,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   Widget _linguetteSinistra() => BordoLinguette(
+    richiusura: _richiusura,
     sinistra: true,
     alto: [
       (
@@ -4405,6 +4429,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   );
 
   Widget _linguettaDestra() => BordoLinguette(
+    richiusura: _richiusura,
     sinistra: false,
     alto: [
       (
@@ -4443,18 +4468,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.8, color: Osf.tenue),
             ),
           ),
-          IconButton(
+          Puntina(
             key: chiave,
-            tooltip: fisso ? 'Fissato: resta aperto' : 'Fissa il pannello',
-            isSelected: fisso,
-            iconSize: 16,
-            constraints: const BoxConstraints.tightFor(width: 26, height: 26),
-            padding: EdgeInsets.zero,
-            // Come in Xshell: la puntina e' coricata finche' il pannello non e' fissato.
-            icon: fisso
-                ? const Icon(Icons.push_pin, color: Osf.accento)
-                : const RotatedBox(quarterTurns: 1, child: Icon(Icons.push_pin_outlined)),
-            onPressed: () {
+            fissa: fisso,
+            premi: () {
               setState(onFissa);
               _salvaUi();
             },
@@ -4698,6 +4715,34 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     );
   }
 
+  Widget _barraComandi() => BarraComandi(
+    insieme: switch (_schedaAttiva) {
+      final s? => _insiemeDi(s),
+      null => null,
+    },
+    comandi: _comandiInVista,
+    motivo: switch (_schedaAttiva) {
+      final s? when s.bloccata => 'Sessione bloccata',
+      null => 'Nessuna scheda attiva',
+      _ => null,
+    },
+    scorciatoie: _tastiComandi,
+    onInsieme: _menuInsieme,
+    onComando: _mandaComando,
+    onMenu: _menuComando,
+    onNuovo: _nuovoComando,
+    fissa: _fissoComandi,
+    onFissa: () {
+      setState(() {
+        _fissoComandi = !_fissoComandi;
+        _mostraComandi = true;
+      });
+      _salvaUi();
+    },
+    onCrea: _insiemi.isEmpty ? _primoInsieme : null,
+    onImporta: _archivio == null ? null : () => _importaComandi(_archivio!),
+  );
+
   /// Centro: schede delle sessioni aperte, oppure un invito ad aprirne una.
   Widget _centro() {
     final conAree = _mostraAree || _aree.length > 1;
@@ -4764,95 +4809,90 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onFerma: _fermaDiretta,
           ),
         Expanded(
-          child: VistaRiquadri(
-            key: _chiaveVista,
-            disposizione: _vista,
-            sessioni: {
-              // Anche quelle delle altre aree, nascoste: smontarle chiuderebbe le connessioni.
-              for (final sc in _tutte)
-                sc.chiave: (
-                  titolo: sc.titolo,
-                  nome: sc.nome,
-                  colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
-                  spenta: sc.spenta,
-                  corpo: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
-                      // Senza intestazione il segno sta sopra il terminale.
-                      if (_intero == SchermoIntero.sessione && _collegataAi(sc))
-                        Positioned(
-                          top: 6,
-                          right: 20,
-                          child: SegnoAgente(
-                            key: Key('intero-ai:${sc.titolo}'),
-                            invio: _invioAi(sc),
-                            liberaFino: _senzaConferma(sc),
-                            onScollega: () => _scollegaAi(sc),
-                          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: VistaRiquadri(
+                  key: _chiaveVista,
+                  disposizione: _vista,
+                  sessioni: {
+                    // Anche quelle delle altre aree, nascoste: smontarle chiuderebbe le connessioni.
+                    for (final sc in _tutte)
+                      sc.chiave: (
+                        titolo: sc.titolo,
+                        nome: sc.nome,
+                        colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
+                        spenta: sc.spenta,
+                        corpo: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
+                            // Senza intestazione il segno sta sopra il terminale.
+                            if (_intero == SchermoIntero.sessione && _collegataAi(sc))
+                              Positioned(
+                                top: 6,
+                                right: 20,
+                                child: SegnoAgente(
+                                  key: Key('intero-ai:${sc.titolo}'),
+                                  invio: _invioAi(sc),
+                                  liberaFino: _senzaConferma(sc),
+                                  onScollega: () => _scollegaAi(sc),
+                                ),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
-                  azioni: [
-                    if (_collegataAi(sc))
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Center(
-                          child: SegnoAgente(
-                            key: Key('riquadro-ai:${sc.titolo}'),
-                            invio: _invioAi(sc),
-                            liberaFino: _senzaConferma(sc),
-                            onScollega: () => _scollegaAi(sc),
-                          ),
-                        ),
+                        azioni: [
+                          if (_collegataAi(sc))
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Center(
+                                child: SegnoAgente(
+                                  key: Key('riquadro-ai:${sc.titolo}'),
+                                  invio: _invioAi(sc),
+                                  liberaFino: _senzaConferma(sc),
+                                  onScollega: () => _scollegaAi(sc),
+                                ),
+                              ),
+                            ),
+                          if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
+                          if (sc.haContenuto && !sc.bloccata)
+                            pulsanteRiquadro(
+                              Key('blocca:${sc.titolo}'),
+                              Icons.lock_outline,
+                              'Blocca sessione (Ctrl+Maiusc+L)',
+                              () => _bloccaScheda(sc),
+                            ),
+                        ],
                       ),
-                    if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
-                    if (sc.haContenuto && !sc.bloccata)
-                      pulsanteRiquadro(
-                        Key('blocca:${sc.titolo}'),
-                        Icons.lock_outline,
-                        'Blocca sessione (Ctrl+Maiusc+L)',
-                        () => _bloccaScheda(sc),
-                      ),
-                  ],
+                  },
+                  trascinabili: !_schedeBloccate,
+                  lampo: _lampo,
+                  aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
+                  vuoto: _riquadroVuoto,
+                  onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
+                  onTogli: (r) => _cambiaVista(() => r.scheda == null ? _vista.togli(r) : _vista.nascondi(r.scheda!)),
+                  onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
+                  onSchermoIntero: (r) {
+                    _cambiaVista(() => _vista.attivo = r);
+                    _schermoIntero(SchermoIntero.sessione);
+                  },
+                  onRilascio: (scheda, su, lato) => _cambiaVista(() => _vista.sposta(scheda, su, lato)),
+                  onProporzioni: _salvaVista,
+                  onArea: (a) => _areaVista = a,
                 ),
-            },
-            trascinabili: !_schedeBloccate,
-            lampo: _lampo,
-            aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
-            vuoto: _riquadroVuoto,
-            onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
-            onTogli: (r) => _cambiaVista(() => r.scheda == null ? _vista.togli(r) : _vista.nascondi(r.scheda!)),
-            onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
-            onSchermoIntero: (r) {
-              _cambiaVista(() => _vista.attivo = r);
-              _schermoIntero(SchermoIntero.sessione);
-            },
-            onRilascio: (scheda, su, lato) => _cambiaVista(() => _vista.sposta(scheda, su, lato)),
-            onProporzioni: _salvaVista,
-            onArea: (a) => _areaVista = a,
+              ),
+              // Non fissata sta sopra i terminali, che cosi' non cambiano misura.
+              if (_barraComandiInVista && !_fissoComandi)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: PannelloSopra(richiusura: _richiusura, child: _barraComandi()),
+                ),
+            ],
           ),
         ),
-        if (_barraComandiInVista)
-          BarraComandi(
-            insieme: switch (_schedaAttiva) {
-              final s? => _insiemeDi(s),
-              null => null,
-            },
-            comandi: _comandiInVista,
-            motivo: switch (_schedaAttiva) {
-              final s? when s.bloccata => 'Sessione bloccata',
-              null => 'Nessuna scheda attiva',
-              _ => null,
-            },
-            scorciatoie: _tastiComandi,
-            onInsieme: _menuInsieme,
-            onComando: _mandaComando,
-            onMenu: _menuComando,
-            onNuovo: _nuovoComando,
-            onCrea: _insiemi.isEmpty ? _primoInsieme : null,
-            onImporta: _archivio == null ? null : () => _importaComandi(_archivio!),
-          ),
+        if (_barraComandiInVista && _fissoComandi) _barraComandi(),
         if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
           _Maniglia(
             key: const Key('maniglia-componi'),
