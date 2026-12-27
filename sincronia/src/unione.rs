@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use osf_core::Tipo;
+use osf_core::cestino::Luogo;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -25,7 +26,35 @@ pub struct Base {
     /// L'ultima versione remota vista o pubblicata.
     pub foto: Foto,
     /// Conflitti in attesa di una scelta.
-    pub aperti: BTreeSet<Punto>,
+    #[serde(with = "a_coppie")]
+    pub aperti: Aperti,
+}
+
+pub type Aperti = BTreeMap<Punto, Option<Trattenuto>>;
+
+/// Una modifica che un lato non riceve ancora, perche' finirebbe in una cartella che li' e' stata eliminata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trattenuto {
+    /// Chi non l'ha ricevuta.
+    pub lato: Scelta,
+    /// Il valore che ha intanto.
+    pub valore: Option<Value>,
+}
+
+/// JSON ammette solo testo come chiave.
+mod a_coppie {
+    use super::{Aperti, Punto, Trattenuto};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(a: &Aperti, s: S) -> Result<S::Ok, S::Error> {
+        a.iter().collect::<Vec<_>>().serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Aperti, D::Error> {
+        Ok(Vec::<(Punto, Option<Trattenuto>)>::deserialize(d)?
+            .into_iter()
+            .collect())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,7 +63,8 @@ pub struct Conflitto {
     /// `None` = non impostato, o elemento assente.
     pub locale: Option<Value>,
     pub remoto: Option<Value>,
-    /// Altri elementi che seguono la stessa scelta: il contenuto di una cartella eliminata.
+    /// Altri elementi che seguono la stessa scelta: il contenuto di una cartella eliminata, comprese le voci
+    /// che l'altra parte ci ha aggiunto.
     pub con_lui: Vec<String>,
 }
 
@@ -57,12 +87,12 @@ pub struct Esito {
     pub locale: Foto,
     /// Da pubblicare, se diversa da quella scaricata.
     pub remoto: Foto,
-    pub aperti: BTreeSet<Punto>,
+    pub aperti: Aperti,
     pub conflitti: Vec<Conflitto>,
     pub avvisi: Vec<Avviso>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Scelta {
     Locale,
     Remoto,
@@ -73,6 +103,10 @@ fn punto(elemento: &str, campo: Option<&str>) -> Punto {
         elemento: elemento.to_owned(),
         campo: campo.map(str::to_owned),
     }
+}
+
+fn in_json(c: Option<&Campi>) -> Option<Value> {
+    c.map(|c| Value::Object(c.clone().into_iter().collect()))
 }
 
 fn metti<T>(m: &mut BTreeMap<String, T>, k: &str, v: Option<T>) {
@@ -96,10 +130,17 @@ struct Unione<'a> {
     base: &'a Base,
     locale: Foto,
     remoto: Foto,
-    aperti: BTreeSet<Punto>,
+    aperti: Aperti,
 }
 
 impl Unione<'_> {
+    /// Chi aspettava `p`, se intanto non l'ha cambiato: riceve il valore dell'altro, e [`Unione::trattieni`] decide di nuovo.
+    fn rilascia(&self, p: &Punto, l: &Option<Value>, r: &Option<Value>) -> Option<Scelta> {
+        let t = self.base.aperti.get(p)?.as_ref()?;
+        let suo = if t.lato == Scelta::Locale { l } else { r };
+        (*suo == t.valore).then_some(t.lato)
+    }
+
     fn elemento(&mut self, k: &str, l: Option<&Campi>, r: Option<&Campi>) {
         let b = self.base.foto.0.get(k);
         let (nuovo_l, nuovo_r) = match (l, r) {
@@ -109,13 +150,18 @@ impl Unione<'_> {
             }
             _ => {
                 let p = punto(k, None);
-                let aperto = self.base.aperti.contains(&p);
-                if l == r || !aperto && l == b {
+                let aperto = self.base.aperti.contains_key(&p);
+                let rilasciato = self.rilascia(&p, &in_json(l), &in_json(r));
+                if rilasciato == Some(Scelta::Locale) {
+                    (r.cloned(), r.cloned())
+                } else if rilasciato == Some(Scelta::Remoto) {
+                    (l.cloned(), l.cloned())
+                } else if l == r || !aperto && l == b {
                     (r.cloned(), r.cloned())
                 } else if !aperto && r == b {
                     (l.cloned(), l.cloned())
                 } else {
-                    self.aperti.insert(p);
+                    self.aperti.insert(p, None);
                     (l.cloned(), r.cloned())
                 }
             }
@@ -134,17 +180,22 @@ impl Unione<'_> {
                 continue;
             }
             let p = punto(k, Some(c));
-            let comune = b.filter(|_| !self.base.aperti.contains(&p)).map(|b| b.get(*c));
+            let comune = b.filter(|_| !self.base.aperti.contains_key(&p)).map(|b| b.get(*c));
             let tolto_da_entrambi = || {
                 let (l, r) = (fuori(Some(l))?, fuori(Some(r))?);
                 (c.as_str() == FUORI && l.luogo == r.luogo).then_some(())
             };
-            if tolto_da_entrambi().is_some() || comune == Some(vl) && !k.starts_with("impronta:") {
+            let rilasciato = self.rilascia(&p, &vl.cloned(), &vr.cloned());
+            if rilasciato == Some(Scelta::Locale) {
+                metti(&mut nuovo_l, c, vr.cloned());
+            } else if rilasciato == Some(Scelta::Remoto) {
+                metti(&mut nuovo_r, c, vl.cloned());
+            } else if tolto_da_entrambi().is_some() || comune == Some(vl) && !k.starts_with("impronta:") {
                 metti(&mut nuovo_l, c, vr.cloned());
             } else if comune == Some(vr) {
                 metti(&mut nuovo_r, c, vl.cloned());
             } else {
-                self.aperti.insert(p);
+                self.aperti.insert(p, None);
             }
         }
         if let Some(b) = b {
@@ -171,7 +222,7 @@ impl Unione<'_> {
         for c in campi {
             metti(dopo.0, c, prima.0.get(*c).cloned());
             metti(dopo.1, c, prima.1.get(*c).cloned());
-            self.aperti.insert(punto(k, Some(c)));
+            self.aperti.insert(punto(k, Some(c)), None);
         }
     }
 
@@ -179,7 +230,7 @@ impl Unione<'_> {
     fn estendi_gruppi(&mut self, l: &Foto, r: &Foto) {
         let aperti: Vec<String> = self
             .aperti
-            .iter()
+            .keys()
             .filter(|p| p.campo.as_deref() == Some(FUORI))
             .map(|p| p.elemento.clone())
             .collect();
@@ -205,11 +256,114 @@ impl Unione<'_> {
                             metti(campi, FUORI, suo);
                         }
                     }
-                    self.aperti.insert(punto(k, Some(FUORI)));
+                    self.aperti.insert(punto(k, Some(FUORI)), None);
                 }
             }
         }
     }
+}
+
+impl Unione<'_> {
+    fn lati(&mut self, lato: Scelta) -> (&mut Foto, &mut Foto) {
+        match lato {
+            Scelta::Locale => (&mut self.locale, &mut self.remoto),
+            Scelta::Remoto => (&mut self.remoto, &mut self.locale),
+        }
+    }
+
+    /// Da una parte una cartella non c'e' piu', dall'altra ha ricevuto qualcosa: l'eliminazione diventa una
+    /// domanda e, finche' non c'e' risposta, chi ha eliminato non riceve le voci nuove.
+    fn trattieni(&mut self, l: &Foto, r: &Foto) {
+        let mut fatti = BTreeSet::new();
+        loop {
+            let trovato =
+                [(Scelta::Locale, l, r), (Scelta::Remoto, r, l)]
+                    .into_iter()
+                    .find_map(|(lato, suo, altro)| {
+                        let foto = if lato == Scelta::Locale {
+                            &self.locale
+                        } else {
+                            &self.remoto
+                        };
+                        foto.0.iter().find_map(|(k, c)| {
+                            let g = genitore(c).filter(|_| nell_albero(k, c))?;
+                            let conteso = !dentro(foto, &g) && !dentro(suo, &g) && dentro(altro, &g);
+                            (conteso && !fatti.contains(&(lato as u8, k.clone())))
+                                .then(|| (lato, suo, altro, k.clone(), g))
+                        })
+                    });
+            let Some((lato, suo, altro, k, g)) = trovato else { break };
+            fatti.insert((lato as u8, k.clone()));
+            self.riapri_eliminazione(lato, suo, altro, &g);
+            let prima = suo.0.get(&k).filter(|c| vivo(c));
+            let (questa, _) = self.lati(lato);
+            let mut punti = Vec::new();
+            match (prima, questa.0.get_mut(&k)) {
+                (Some(prima), Some(adesso)) => {
+                    for c in [GENITORE, FUORI] {
+                        if adesso.get(c) != prima.get(c) {
+                            metti(adesso, c, prima.get(c).cloned());
+                            punti.push((punto(&k, Some(c)), prima.get(c).cloned()));
+                        }
+                    }
+                }
+                _ => {
+                    metti(&mut questa.0, &k, suo.0.get(&k).cloned());
+                    punti.push((punto(&k, None), in_json(suo.0.get(&k))));
+                }
+            }
+            for (p, valore) in punti {
+                self.aperti.insert(p, Some(Trattenuto { lato, valore }));
+            }
+        }
+    }
+
+    /// Ognuno torna ad avere la cartella `g` com'era, con le cartelle che la contengono e cio' che era stato
+    /// tolto insieme.
+    fn riapri_eliminazione(&mut self, lato: Scelta, suo: &Foto, altro: &Foto, g: &str) {
+        let ramo = altro.0.iter().filter(|(k, c)| {
+            let in_ramo = *k == g || antenati(altro, k).any(|a| a == g) || antenati(altro, g).any(|a| a == **k);
+            in_ramo && nell_albero(k, c) && !dentro(suo, k)
+        });
+        for (k, c) in ramo {
+            let p = if suo.0.get(k).is_some_and(vivo) {
+                punto(k, Some(FUORI))
+            } else {
+                punto(k, None)
+            };
+            // Cio' che era gia' trattenuto o aggiunto dall'altra parte segue le sue regole.
+            let aspettava = self.base.aperti.get(&p).is_some_and(Option::is_some);
+            if self.aperti.contains_key(&p) || aspettava || !self.base.foto.0.contains_key(k) {
+                continue;
+            }
+            let (questa, altra) = self.lati(lato);
+            if p.campo.is_some() {
+                for (nuova, vecchia) in [(questa, suo), (altra, altro)] {
+                    if let Some(campi) = nuova.0.get_mut(k) {
+                        metti(campi, FUORI, vecchia.0[k].get(FUORI).cloned());
+                    }
+                }
+            } else {
+                metti(&mut questa.0, k, suo.0.get(k).cloned());
+                metti(&mut altra.0, k, Some(c.clone()));
+            }
+            self.aperti.insert(p, None);
+        }
+    }
+}
+
+fn genitore(c: &Campi) -> Option<String> {
+    testo(c, GENITORE).map(|g| format!("nodo:{g}"))
+}
+
+fn dentro(f: &Foto, k: &str) -> bool {
+    f.0.get(k).is_some_and(|c| nell_albero(k, c))
+}
+
+/// Dal genitore in su. Una foto letta da un dispositivo non ha cicli.
+fn antenati<'a>(f: &'a Foto, k: &str) -> impl Iterator<Item = String> + 'a {
+    let sopra = |k: &String| f.0.get(k).and_then(genitore);
+    std::iter::successors(sopra(&k.to_owned()), sopra)
 }
 
 fn testo<'a>(c: &'a Campi, campo: &str) -> Option<&'a str> {
@@ -407,12 +561,14 @@ pub fn unisci(base: &Base, locale: &Foto, scaricata: &Foto) -> Result<Esito, Err
         base,
         locale: Foto::default(),
         remoto: Foto::default(),
-        aperti: BTreeSet::new(),
+        aperti: Aperti::new(),
     };
     let chiavi: BTreeSet<&String> = locale.0.keys().chain(scaricata.0.keys()).collect();
     for k in chiavi {
         u.elemento(k, locale.0.get(k), scaricata.0.get(k));
     }
+    u.estendi_gruppi(locale, scaricata);
+    u.trattieni(locale, scaricata);
     u.estendi_gruppi(locale, scaricata);
     let Unione {
         locale: mut nuovo,
@@ -454,26 +610,30 @@ impl Esito {
         let aperti = std::mem::take(&mut self.aperti);
         self.aperti = aperti
             .into_iter()
-            .filter(|p| {
+            .filter(|(p, _)| {
                 let (l, r) = self.valori(p);
                 l != r
             })
             .collect();
         let mut conflitti = Vec::new();
         let mut visti = BTreeSet::new();
-        for p in &self.aperti {
+        for p in self.aperti.keys() {
             if visti.contains(p) {
                 continue;
             }
             let gruppo = self.gruppo(p);
             // Il capo del gruppo e' cio' che l'utente ha eliminato, non la prima voce in ordine.
-            let capo = gruppo.iter().find(|x| self.capo(x)).unwrap_or(p).clone();
+            let capo = gruppo.iter().find(|x| self.capo(x, &gruppo)).unwrap_or(p).clone();
             let (locale, remoto) = self.valori(&capo);
-            let con_lui = gruppo.iter().filter(|x| x.elemento != capo.elemento);
+            let altri: BTreeSet<_> = gruppo
+                .iter()
+                .map(|x| &x.elemento)
+                .filter(|e| **e != capo.elemento)
+                .collect();
             conflitti.push(Conflitto {
                 locale,
                 remoto,
-                con_lui: con_lui.map(|x| x.elemento.clone()).collect(),
+                con_lui: altri.into_iter().cloned().collect(),
                 punto: capo,
             });
             visti.extend(gruppo);
@@ -485,28 +645,58 @@ impl Esito {
         fuori(self.locale.0.get(&p.elemento)).or_else(|| fuori(self.remoto.0.get(&p.elemento)))
     }
 
-    fn capo(&self, p: &Punto) -> bool {
-        self.tolto(p).is_some_and(|f| format!("nodo:{}", f.con) == p.elemento)
+    /// Le cartelle che lo contengono, dal lato in cui sta nell'albero.
+    fn sopra(&self, p: &Punto) -> BTreeSet<String> {
+        let foto = [&self.locale, &self.remoto]
+            .into_iter()
+            .filter(|f| dentro(f, &p.elemento));
+        foto.filter_map(|f| f.0.get(&p.elemento).and_then(genitore)).collect()
+    }
+
+    fn capo(&self, p: &Punto, gruppo: &[Punto]) -> bool {
+        self.aperti[p].is_none() && self.sopra(p).iter().all(|s| gruppo.iter().all(|x| x.elemento != *s))
+    }
+
+    /// Vero se i due punti aperti sono la stessa domanda.
+    fn insieme(&self, a: &Punto, b: &Punto) -> bool {
+        let di = |p: &Punto, campi: &[&str]| p.campo.as_deref().is_some_and(|c| campi.contains(&c));
+        if a.elemento == b.elemento {
+            // Un protocollo senza shell e dei passi dopo il login non possono stare insieme.
+            return di(a, &[TIPO, PASSI]) && di(b, &[TIPO, PASSI])
+                || self.aperti[a].is_some() && self.aperti[b].is_some();
+        }
+        let eliminato = |p: &Punto| p.campo.is_none() || di(p, &[FUORI]);
+        let con = |p: &Punto| self.tolto(p).map(|f| (f.con, f.quando));
+        let sotto = |x: &Punto, y: &Punto| {
+            (eliminato(x) || self.aperti[x].is_some()) && eliminato(y) && self.sopra(x).contains(&y.elemento)
+        };
+        di(a, &[FUORI]) && di(b, &[FUORI]) && con(a) == con(b) || sotto(a, b) || sotto(b, a)
     }
 
     /// I punti aperti che si decidono insieme a `p`, lui compreso.
     fn gruppo(&self, p: &Punto) -> Vec<Punto> {
-        let insieme = |x: &&Punto| match p.campo.as_deref() {
-            Some(FUORI) => {
-                let chi = |x: &Punto| self.tolto(x).map(|f| (f.con, f.quando));
-                x.campo == p.campo && chi(x) == chi(p)
+        let mut gruppo = Vec::new();
+        let mut da_vedere = vec![p];
+        let mut restano: BTreeSet<&Punto> = self.aperti.keys().filter(|x| *x != p).collect();
+        if !self.aperti.contains_key(p) {
+            return gruppo;
+        }
+        while let Some(x) = da_vedere.pop() {
+            let vicini: Vec<&Punto> = restano.iter().copied().filter(|y| self.insieme(x, y)).collect();
+            for y in vicini {
+                restano.remove(y);
+                da_vedere.push(y);
             }
-            // Un protocollo senza shell e dei passi dopo il login non possono stare insieme.
-            Some(TIPO | PASSI) => x.elemento == p.elemento && matches!(x.campo.as_deref(), Some(TIPO | PASSI)),
-            _ => *x == p,
-        };
-        self.aperti.iter().filter(insieme).cloned().collect()
+            gruppo.push(x.clone());
+        }
+        gruppo.sort();
+        gruppo
     }
 
     /// Chiude un conflitto e rifa' l'unione, perche' una scelta puo' spostare cartelle o liberare nomi. `base` e' quella
     /// salvata dopo questa unione. L'esito nuovo si salva e si pubblica come il primo. `None` se il punto non e'
-    /// in attesa di una scelta.
-    pub fn scegli(&self, base: &Base, p: &Punto, scelta: Scelta) -> Result<Option<Self>, ErroreSincronia> {
+    /// in attesa di una scelta. `adesso`, in secondi dal 1970, data cio' che la scelta manda nel cestino.
+    pub fn scegli(&self, base: &Base, p: &Punto, scelta: Scelta, adesso: i64) -> Result<Option<Self>, ErroreSincronia> {
         let gruppo = self.gruppo(p);
         if gruppo.is_empty() {
             return Ok(None);
@@ -514,11 +704,23 @@ impl Esito {
         let mut locale = self.locale.clone();
         let mut aperti = self.aperti.clone();
         for p in &gruppo {
-            aperti.remove(p);
+            let trattenuto = aperti.remove(p).flatten();
+            let remoto = self.remoto.0.get(&p.elemento);
+            // Vince chi ha eliminato la cartella: cio' che l'altro ci ha messo la segue nel cestino, non sparisce.
+            if p.campo.is_none() && trattenuto.is_some_and(|t| t.lato == scelta) {
+                let (vincente, altro) = match scelta {
+                    Scelta::Locale => (&self.locale, &self.remoto),
+                    Scelta::Remoto => (&self.remoto, &self.locale),
+                };
+                let mut campi = altro.0[&p.elemento].clone();
+                let posto = nel_cestino(vincente, altro, &p.elemento, adesso);
+                campi.insert(FUORI.into(), serde_json::to_value(posto).map_err(incoerente)?);
+                locale.0.insert(p.elemento.clone(), campi);
+                continue;
+            }
             if scelta == Scelta::Locale {
                 continue;
             }
-            let remoto = self.remoto.0.get(&p.elemento);
             match &p.campo {
                 None => metti(&mut locale.0, &p.elemento, remoto.cloned()),
                 Some(c) => {
@@ -534,5 +736,27 @@ impl Esito {
             aperti,
         };
         unisci(&base, &locale, &base.foto).map(Some)
+    }
+}
+
+/// Il posto nel cestino di una voce trattenuta: con la cartella che la conteneva, se e' ancora li', altrimenti da sola.
+fn nel_cestino(vincente: &Foto, altro: &Foto, k: &str, adesso: i64) -> CampoFuori {
+    let nome = |k: &str| {
+        altro
+            .0
+            .get(k)
+            .and_then(|c| testo(c, NOME))
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let mut nomi: Vec<String> = antenati(altro, k).map(|a| nome(&a)).collect();
+    nomi.reverse();
+    nomi.push(nome(k));
+    let cartella = antenati(altro, k).find_map(|a| fuori(vincente.0.get(&a)));
+    CampoFuori {
+        percorso: nomi.join("/"),
+        luogo: cartella.as_ref().map_or(Luogo::Cestino, |c| c.luogo),
+        quando: cartella.as_ref().map_or(adesso, |c| c.quando),
+        con: cartella.map_or_else(|| k.trim_start_matches("nodo:").to_owned(), |c| c.con),
     }
 }

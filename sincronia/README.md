@@ -20,7 +20,9 @@ Restano fuori password e valori segreti dei file Xshell, percorsi delle chiavi s
   conflitto: ogni dispositivo tiene il suo valore finché l'utente non sceglie.
 - Senza una versione comune, alla prima unione, ogni differenza fra due voci con lo stesso identificativo è un conflitto.
 - Tolta di qua e modificata di là: è un conflitto. Una cartella tolta con il suo contenuto è una scelta sola.
-- Una cartella, un profilo o un gruppo di comandi tolto di qua ma usato da qualcosa di nuovo di là torna, con un avviso.
+- Una cartella tolta di qua in cui di là è arrivata una sessione è una domanda. Finché non c'è risposta di qua resta tolta
+  e la sessione nuova non arriva. Scegliendo di eliminare, la sessione nuova va nel cestino con la cartella.
+- Un profilo o un gruppo di comandi tolto di qua ma usato da qualcosa di nuovo di là torna, con un avviso.
 - Nomi uguali nello stesso posto: il secondo diventa «nome (2)». Due cartelle spostate una nell'altra: vale lo
   spostamento già pubblicato. Entrambi con un avviso.
 - Protocollo e passi dopo il login si scelgono insieme quando non sono compatibili.

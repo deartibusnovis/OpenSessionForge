@@ -87,6 +87,8 @@ impl Dispositivo {
             foto: aperta.foto,
             aperti: esito.aperti.clone(),
         };
+        // Come se l'app si chiudesse e riaprisse.
+        self.base = serde_json::from_str(&serde_json::to_string(&self.base).unwrap()).unwrap();
         self.visto = Some(aperta.visto);
         if rete && esito.remoto != self.base.foto {
             self.pubblica(d, esito.remoto.clone());
@@ -96,7 +98,7 @@ impl Dispositivo {
 
     /// Sceglie sul conflitto e sincronizza di nuovo.
     pub fn scegli(&mut self, d: &mut Deposito, esito: Esito, p: &Punto, s: Scelta) -> Esito {
-        let esito = esito.scegli(&self.base, p, s).unwrap();
+        let esito = esito.scegli(&self.base, p, s, 500).unwrap();
         let esito = esito.unwrap_or_else(|| panic!("{p:?} non è in attesa"));
         self.base.aperti = esito.aperti.clone();
         self.dati = esito.locale.sviluppa(&self.dati).unwrap();

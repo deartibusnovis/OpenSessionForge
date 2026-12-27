@@ -213,24 +213,96 @@ fn eliminazione_senza_modifiche_dall_altra_parte() {
 
 #[test]
 fn sessione_nuova_in_una_cartella_eliminata() {
-    for svuotato in [false, true] {
-        let (mut w, mut f, mut d) = coppia();
-        let cartella = w.id(PRODUZIONE);
-        nuova(&mut w, PRODUZIONE, "nuova");
-        w.sincronizza(&mut d);
-        elimina(&mut f, PRODUZIONE);
+    // Chiede chi sincronizza per secondo: una volta chi ha eliminato, una volta chi ha aggiunto.
+    for (svuotato, chiede_chi_elimina, tieni) in (0..8).map(|n| (n & 1 == 1, n & 2 == 2, n & 4 == 4)) {
+        let caso = format!("svuotato {svuotato}, chiede chi elimina {chiede_chi_elimina}, tieni {tieni}");
+        let (mut aggiunge, mut elimina_, mut d) = coppia();
+        let cartella = aggiunge.id(PRODUZIONE);
+        let sotto = aggiunge.dati.albero.crea_cartella(Some(&cartella), "sotto").unwrap();
+        let id = nuova(&mut aggiunge, "Azienda/Linux/Produzione/sotto", "nuova");
+        elimina(&mut elimina_, PRODUZIONE);
         if svuotato {
-            f.dati.albero.svuota_cestino();
+            elimina_.dati.albero.svuota_cestino();
         }
-        let e = f.sincronizza(&mut d).unwrap();
-        assert!(
-            e.avvisi.contains(&Avviso::Riportato(format!("nodo:{cartella}"))),
-            "{e:?}"
+        let (primo, secondo) = if chiede_chi_elimina {
+            (&mut aggiunge, &mut elimina_)
+        } else {
+            (&mut elimina_, &mut aggiunge)
+        };
+        primo.sincronizza(&mut d);
+        let prima = secondo.dati.clone();
+        for _ in 0..2 {
+            let e = secondo.sincronizza(&mut d).unwrap();
+            assert_eq!(e.conflitti.len(), 1, "{caso}: {:?}", e.conflitti);
+            assert_eq!(e.conflitti[0].punto.elemento, format!("nodo:{cartella}"), "{caso}");
+            assert!(e.conflitti[0].con_lui.contains(&format!("nodo:{id}")), "{caso}");
+            assert!(e.avvisi.is_empty(), "{caso}: {:?}", e.avvisi);
+            assert_eq!(secondo.dati, prima, "{caso}: fino alla scelta nulla cambia");
+            assert!(primo.sincronizza(&mut d).unwrap().conflitti.is_empty());
+        }
+        let e = secondo.sincronizza(&mut d).unwrap();
+        let p = e.conflitti[0].punto.clone();
+        let scelta = if tieni == chiede_chi_elimina {
+            Scelta::Remoto
+        } else {
+            Scelta::Locale
+        };
+        let e = secondo.scegli(&mut d, e, &p, scelta);
+        assert!(e.conflitti.is_empty() && e.avvisi.is_empty(), "{caso}: {e:?}");
+        primo.sincronizza(&mut d);
+        uguali(primo, secondo);
+        let a = &primo.dati.albero;
+        assert_eq!(
+            a.trova("Azienda/Linux/Produzione/sotto/nuova").is_some(),
+            tieni,
+            "{caso}"
         );
-        assert!(f.dati.albero.trova("Azienda/Linux/Produzione/nuova").is_some());
-        assert_eq!(f.dati.albero.trova(A).is_some(), !svuotato);
+        assert_eq!(a.trova(A).is_some(), tieni, "{caso}");
+        // Scegliendo di eliminare, la sessione nuova si ritrova nel cestino.
+        assert_eq!(a.tolto(&id).is_some() && a.tolto(&sotto).is_some(), !tieni, "{caso}");
+    }
+}
+
+#[test]
+fn cartella_eliminata_e_poi_ripristinata_a_mano() {
+    let (mut w, mut f, mut d) = coppia();
+    let cartella = f.id(PRODUZIONE);
+    nuova(&mut w, PRODUZIONE, "nuova");
+    elimina(&mut f, PRODUZIONE);
+    w.sincronizza(&mut d);
+    assert_eq!(f.sincronizza(&mut d).unwrap().conflitti.len(), 1);
+    f.dati.albero.ripristina(&cartella, Luogo::Cestino).unwrap();
+    assert!(f.sincronizza(&mut d).unwrap().conflitti.is_empty());
+    w.sincronizza(&mut d);
+    uguali(&w, &f);
+    assert!(f.dati.albero.trova("Azienda/Linux/Produzione/nuova").is_some());
+}
+
+#[test]
+fn sessione_spostata_in_una_cartella_eliminata() {
+    for scelta in [Scelta::Locale, Scelta::Remoto] {
+        let (mut w, mut f, mut d) = coppia();
+        let (nodo, destinazione) = (w.id("Azienda/Rete/host-a"), w.id(PRODUZIONE));
+        rinomina(&mut w, "Azienda/Rete/host-a", "spostata");
+        w.applica(Modifica::Sposta { nodo, destinazione });
+        elimina(&mut f, PRODUZIONE);
+        w.sincronizza(&mut d);
+        let e = f.sincronizza(&mut d).unwrap();
+        assert_eq!(e.conflitti.len(), 1, "{:?}", e.conflitti);
+        assert!(
+            f.dati.albero.trova("Azienda/Rete/spostata").is_some(),
+            "intanto resta dov'era"
+        );
+        let p = e.conflitti[0].punto.clone();
+        f.scegli(&mut d, e, &p, scelta);
         w.sincronizza(&mut d);
         uguali(&w, &f);
+        let dove = if scelta == Scelta::Locale {
+            "Azienda/Rete"
+        } else {
+            PRODUZIONE
+        };
+        assert!(w.dati.albero.trova(&format!("{dove}/spostata")).is_some());
     }
 }
 
