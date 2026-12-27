@@ -1248,9 +1248,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return _insiemi.where((i) => i.nome == nome).firstOrNull?.comandi;
   }
 
-  /// La barra c'è solo quando serve: con almeno un insieme e una scheda aperta.
-  bool get _barraComandiInVista =>
-      _mostraComandi && _insiemi.isNotEmpty && _schede.isNotEmpty && _intero != SchermoIntero.sessione;
+  /// Con una scheda aperta la barra c'è sempre, anche senza insiemi: altrimenti non si scopre da dove si comincia.
+  bool get _barraComandiInVista => _mostraComandi && _schede.isNotEmpty && _intero != SchermoIntero.sessione;
 
   /// Manda un Quick Command. Come in «Invia a», verso più schede si conferma la prima volta e quando cambia chi
   /// riceve. Verso la scheda attiva, con la digitazione in diretta accesa, va a chi è in diretta.
@@ -1305,6 +1304,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _nuovoComando() {
     final s = _schedaAttiva;
     _modificaComandi(insieme: s == null ? null : _insiemeDi(s), nuovo: true);
+  }
+
+  /// Dalla barra ancora vuota: il primo insieme creato si vede subito nella scheda attiva.
+  Future<void> _primoInsieme() async {
+    final s = _schedaAttiva;
+    await _modificaComandi(nuovo: true);
+    // Più di uno, per esempio importati da lì: non si indovina quale.
+    if (!mounted || s == null || _insiemi.length != 1) return;
+    if (_insiemeDi(s) == null) setState(() => s.insieme = _insiemi.single.nome);
   }
 
   Future<void> _modificaComandi({String? insieme, int? indice, bool nuovo = false}) async {
@@ -4829,6 +4837,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onComando: _mandaComando,
             onMenu: _menuComando,
             onNuovo: _nuovoComando,
+            onCrea: _insiemi.isEmpty ? _primoInsieme : null,
+            onImporta: _archivio == null ? null : () => _importaComandi(_archivio!),
           ),
         if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
           _Maniglia(

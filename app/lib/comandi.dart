@@ -52,6 +52,8 @@ class BarraComandi extends StatelessWidget {
     required this.onComando,
     required this.onMenu,
     required this.onNuovo,
+    this.onCrea,
+    this.onImporta,
   });
 
   static const altezza = 36.0;
@@ -70,6 +72,10 @@ class BarraComandi extends StatelessWidget {
   final void Function(int, Offset) onMenu;
   final VoidCallback? onNuovo;
 
+  /// Solo quando non c'è ancora nessun insieme: la barra dice da dove si comincia.
+  final VoidCallback? onCrea;
+  final VoidCallback? onImporta;
+
   @override
   Widget build(BuildContext context) => Container(
     key: const Key('quick-commands'),
@@ -79,43 +85,74 @@ class BarraComandi extends StatelessWidget {
       color: Osf.pannello,
       border: Border(top: BorderSide(color: Osf.bordo)),
     ),
-    child: Row(
-      children: [
-        Builder(
-          builder: (ctx) => Tooltip(
-            message: 'Quick Commands: scegli l\'insieme per questa scheda',
-            child: TextButton(
-              key: const Key('quick-insieme'),
-              style: _stile(Osf.bluSfondo, Osf.bordoForte, Osf.accento),
-              onPressed: () {
-                final r = ctx.findRenderObject()! as RenderBox;
-                onInsieme(r.localToGlobal(Offset.zero));
-              },
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 160),
-                    child: Text(insieme ?? 'Nessun insieme', overflow: TextOverflow.ellipsis),
-                  ),
-                  const Icon(Icons.arrow_drop_up, size: 18),
-                ],
-              ),
+    child: onCrea != null ? _inizio() : _conInsiemi(),
+  );
+
+  Widget _inizio() => Row(
+    children: [
+      const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 6),
+        child: Text('Quick Commands', style: TextStyle(color: Osf.tenue, fontSize: 12.5)),
+      ),
+      for (final (chiave, testo, azione) in [
+        ('quick-crea', 'Crea...', onCrea),
+        ('quick-importa', 'Importa da Xshell...', onImporta),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(right: 5),
+          child: TextButton(
+            key: Key(chiave),
+            style: _stile(Osf.rialzato, Osf.bordoForte, Osf.testo),
+            onPressed: azione,
+            child: Text(testo),
+          ),
+        ),
+      const Expanded(
+        child: Text(
+          'La barra si nasconde da Visualizza › Pannelli.',
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: Osf.attenuato, fontSize: 12),
+        ),
+      ),
+    ],
+  );
+
+  Widget _conInsiemi() => Row(
+    children: [
+      Builder(
+        builder: (ctx) => Tooltip(
+          message: 'Quick Commands: scegli l\'insieme per questa scheda',
+          child: TextButton(
+            key: const Key('quick-insieme'),
+            style: _stile(Osf.bluSfondo, Osf.bordoForte, Osf.accento),
+            onPressed: () {
+              final r = ctx.findRenderObject()! as RenderBox;
+              onInsieme(r.localToGlobal(Offset.zero));
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 160),
+                  child: Text(insieme ?? 'Nessun insieme', overflow: TextOverflow.ellipsis),
+                ),
+                const Icon(Icons.arrow_drop_up, size: 18),
+              ],
             ),
           ),
         ),
-        const SizedBox(width: 6),
-        Expanded(child: _comandi()),
-        IconButton(
-          key: const Key('quick-nuovo'),
-          tooltip: 'Aggiungi un comando',
-          iconSize: 16,
-          visualDensity: VisualDensity.compact,
-          onPressed: onNuovo,
-          icon: const Icon(Icons.add),
-        ),
-      ],
-    ),
+      ),
+      const SizedBox(width: 6),
+      Expanded(child: _comandi()),
+      IconButton(
+        key: const Key('quick-nuovo'),
+        tooltip: 'Aggiungi un comando',
+        iconSize: 16,
+        visualDensity: VisualDensity.compact,
+        onPressed: onNuovo,
+        icon: const Icon(Icons.add),
+      ),
+    ],
   );
 
   Widget _comandi() {

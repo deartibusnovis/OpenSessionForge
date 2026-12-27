@@ -73,6 +73,34 @@ void main() {
     expect(find.textContaining('«Linux» non esiste più'), findsOneWidget);
   });
 
+  testWidgets('senza insiemi la barra propone di crearne uno o importarli, alta uguale', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: BarraComandi(
+              insieme: null,
+              comandi: const [],
+              motivo: null,
+              scorciatoie: true,
+              onInsieme: (_) {},
+              onComando: (_) {},
+              onMenu: (_, _) {},
+              onNuovo: null,
+              onCrea: () => premuti.add('crea'),
+              onImporta: () => premuti.add('importa'),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(t.getSize(find.byType(BarraComandi)).height, BarraComandi.altezza);
+    expect(find.byKey(const Key('quick-insieme')), findsNothing);
+    await t.tap(find.byKey(const Key('quick-crea')));
+    await t.tap(find.byKey(const Key('quick-importa')));
+    expect(premuti, ['crea', 'importa']);
+  });
+
   test('il suggerimento non mostra testi senza fine', () {
     expect(anteprimaComando('uptime\n'), 'uptime');
     final lungo = anteprimaComando([for (var i = 0; i < 20; i++) 'riga $i'].join('\n'));

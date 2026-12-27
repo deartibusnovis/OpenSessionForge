@@ -445,8 +445,9 @@ composto non parte e si ritrova riaprendolo con Ctrl+Maiusc+I.
 ## Quick Commands (0.1.59)
 
 Una barra sotto i terminali con i comandi dell'insieme della scheda attiva (R07). Gli insiemi si creano e si modificano in
-Strumenti › «Quick Commands...», con + sulla barra o con il tasto destro su un comando. Senza insiemi la barra non c'è; si
-nasconde da Visualizza › Pannelli.
+Strumenti › «Quick Commands...», con + sulla barra o con il tasto destro su un comando. Senza insiemi,
+dalla 0.1.61, la barra propone «Crea...» e «Importa da Xshell...»: il primo insieme creato da lì vale subito per la scheda
+attiva. Si nasconde da Visualizza › Pannelli.
 
 - L'insieme arriva dalla proprietà ereditabile «quick commands» (R02), su cartelle e sessioni SSH: quello proprio sostituisce
   quello ereditato. Il nome a sinistra ne sceglie un altro per la sola scheda, finché resta aperta.

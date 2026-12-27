@@ -2,6 +2,7 @@
 
 - Il gruppo scelto dal tasto destro su una scheda, o dal menu Schede, ora si salva sulla sua sessione: torna quando la riapri, dai Recenti o dall'elenco, e dopo un riavvio. Prima valeva solo per quella scheda e si perdeva chiudendola.
 - «Annulla» rimette com'era. «Come la cartella» toglie il gruppo dato alla sessione. Nome e colore restano della sola scheda.
+- Quick Commands: la barra sotto i terminali c'è anche prima di creare un insieme, con «Crea...» e «Importa da Xshell...». Il primo insieme creato da lì vale subito per la scheda attiva. Si nasconde da Visualizza › Pannelli.
 
 ## 0.1.60 · 2026-12-25
 
