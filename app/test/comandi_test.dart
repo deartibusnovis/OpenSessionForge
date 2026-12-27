@@ -77,7 +77,9 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Center(
+          // Stretta come sotto un terminale in una finestra piccola.
+          body: SizedBox(
+            width: 400,
             child: BarraComandi(
               insieme: null,
               comandi: const [],
@@ -97,6 +99,8 @@ void main() {
     expect(t.getSize(find.byType(BarraComandi)).height, BarraComandi.altezza);
     expect(find.byKey(const Key('quick-insieme')), findsNothing);
     await t.tap(find.byKey(const Key('quick-crea')));
+    await t.drag(find.byKey(const Key('quick-elenco')), const Offset(-300, 0));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('quick-importa')));
     expect(premuti, ['crea', 'importa']);
   });

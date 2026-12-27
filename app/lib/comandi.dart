@@ -72,7 +72,7 @@ class BarraComandi extends StatelessWidget {
   final void Function(int, Offset) onMenu;
   final VoidCallback? onNuovo;
 
-  /// Solo quando non c'è ancora nessun insieme: la barra dice da dove si comincia.
+  /// Solo quando non c'è ancora nessun insieme: la barra, aperta dalla linguetta, dice da dove si comincia.
   final VoidCallback? onCrea;
   final VoidCallback? onImporta;
 
@@ -88,11 +88,14 @@ class BarraComandi extends StatelessWidget {
     child: onCrea != null ? _inizio() : _conInsiemi(),
   );
 
-  Widget _inizio() => Row(
+  /// Scorre come i comandi: in una finestra stretta non ci sta tutto.
+  Widget _inizio() => _Scorrevole(
     children: [
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 6),
-        child: Text('Quick Commands', style: TextStyle(color: Osf.tenue, fontSize: 12.5)),
+      const Center(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6),
+          child: Text('Quick Commands', style: TextStyle(color: Osf.tenue, fontSize: 12.5)),
+        ),
       ),
       for (final (chiave, testo, azione) in [
         ('quick-crea', 'Crea...', onCrea),
@@ -100,19 +103,17 @@ class BarraComandi extends StatelessWidget {
       ])
         Padding(
           padding: const EdgeInsets.only(right: 5),
-          child: TextButton(
-            key: Key(chiave),
-            style: _stile(Osf.rialzato, Osf.bordoForte, Osf.testo),
-            onPressed: azione,
-            child: Text(testo),
+          child: Center(
+            child: TextButton(
+              key: Key(chiave),
+              style: _stile(Osf.rialzato, Osf.bordoForte, Osf.testo),
+              onPressed: azione,
+              child: Text(testo),
+            ),
           ),
         ),
-      const Expanded(
-        child: Text(
-          'La barra si nasconde da Visualizza › Pannelli.',
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Osf.attenuato, fontSize: 12),
-        ),
+      const Center(
+        child: Text('Pulsanti con i comandi che usi spesso.', style: TextStyle(color: Osf.attenuato, fontSize: 12)),
       ),
     ],
   );
@@ -161,6 +162,8 @@ class BarraComandi extends StatelessWidget {
       return Text(
         voci == null
             ? 'L\'insieme «$insieme» non esiste più: scegline un altro.'
+            : insieme == null && motivo != null
+            ? motivo!
             : insieme == null
             ? 'Scegli un insieme, o impostalo su cartella o sessione in Proprietà › quick commands.'
             : 'Nessun comando: aggiungine uno con +.',

@@ -77,13 +77,17 @@ void main() {
     }
     await tocca('nodo:$linux/host-a');
     await tocca('apri:$linux/host-a');
-    // Senza insiemi la barra dice da dove si comincia. Annullando non cambia nulla.
-    expect(k('quick-commands'), findsOneWidget);
+    // Senza insiemi c'è solo la linguetta; la barra dice da dove si comincia. Annullando non cambia nulla.
+    expect(k('quick-commands'), findsNothing);
+    await tocca('mostra-comandi');
     await tocca('quick-crea');
     expect(k('comando:nome'), findsOneWidget);
     await t.tap(find.text('Annulla'));
     await attendi();
     expect(k('quick-importa'), findsOneWidget);
+    await tocca('mostra-comandi');
+    expect(k('quick-commands'), findsNothing);
+    await tocca('mostra-comandi');
 
     // Due insiemi dalla finestra.
     await tocca('menu:Strumenti');
@@ -166,7 +170,7 @@ void main() {
     await tocca('menu:Pannelli');
     await tocca('menu:barra-comandi');
     expect(k('quick-commands'), findsNothing);
-    expect((jsonDecode(File('${tmp.path}${sep}ui.json').readAsStringSync()) as Map)['barraComandi'], isFalse);
+    expect((jsonDecode(File('${tmp.path}${sep}ui.json').readAsStringSync()) as Map)['quickCommands'], isFalse);
   });
 
   testWidgets('il primo insieme creato dalla barra vuota vale per la scheda attiva', (t) async {
@@ -190,6 +194,7 @@ void main() {
     }
     await tocca('nodo:$linux/host-a');
     await tocca('apri:$linux/host-a');
+    await tocca('mostra-comandi');
     await tocca('quick-crea');
     await t.enterText(k('comando:nome'), 'Disco');
     await t.enterText(k('comando:testo'), 'df -h');
