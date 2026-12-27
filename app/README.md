@@ -444,18 +444,24 @@ composto non parte e si ritrova riaprendolo con Ctrl+Maiusc+I.
 
 ## Quick Commands (0.1.59)
 
-Una barra sotto i terminali con i comandi dell'insieme della scheda attiva (R07). Gli insiemi si creano e si modificano in
+Una barra sotto i terminali con i comandi del gruppo di comandi della scheda attiva (R07; «insieme»
+fino alla 0.1.62). I gruppi si creano e si modificano in
 Strumenti › «Quick Commands...», con + sulla barra o con il tasto destro su un comando.
 
 Dalla 0.1.61 la linguetta «Quick Commands», in fondo al bordo destro, è sempre visibile e apre o chiude la barra, come
-Visualizza › Pannelli. Senza insiemi la barra parte chiusa: aperta, propone «Crea...» e «Importa da Xshell...», e il primo
-insieme creato da lì vale subito per la scheda attiva. Con il primo insieme si apre da sé, se non è stata chiusa a mano.
+Visualizza › Pannelli. Senza gruppi la barra parte chiusa: aperta, propone «Crea...» e «Importa da Xshell...», e il primo
+gruppo creato da lì vale subito per la scheda attiva. Con il primo gruppo si apre da sé, se non è stata chiusa a mano.
 
 Dalla 0.1.62 la barra ha la puntina dei pannelli laterali (`comandiFissi` in `ui.json`, di serie sì). Senza, sta sopra i
 terminali e si richiude con le stesse regole; Ctrl+F1...F12 valgono anche a barra chiusa.
 
-- L'insieme arriva dalla proprietà ereditabile «quick commands» (R02), su cartelle e sessioni SSH: quello proprio sostituisce
+- Il gruppo di comandi arriva dalla proprietà ereditabile «quick commands» (R02), su cartelle e sessioni SSH: quello proprio sostituisce
   quello ereditato. Il nome a sinistra ne sceglie un altro per la sola scheda, finché resta aperta.
+- Dalla 0.1.62 «Usa in...», nella finestra dei gruppi di comandi, ne associa uno a cartelle, aree di lavoro e gruppi di
+  schede. Se una scheda ne ha più d'uno vince il più specifico: quello scelto a mano nella barra, poi il gruppo di schede, la
+  sessione o la cartella, e per ultima l'area. «Nessuno» su una sessione ferma anche l'area. Il menu del nome, nella barra,
+  dice da dove arriva. Un'area rinominata tiene i suoi comandi; con aree o gruppi associati `quick_commands.json` passa alla
+  versione 2, che le app precedenti non leggono.
 - Ogni comando dice dove va: scheda attiva, suo gruppo, stesso colore o tutte quelle dell'area. Verso più schede valgono le
   regole di «Componi e invia»: chi riceve e chi no, conferma la prima volta e quando i destinatari cambiano. «Chiedi conferma
   ogni volta» vale anche per una scheda sola. Durante la digitazione in diretta un comando per la scheda attiva va a chi è
@@ -466,15 +472,15 @@ terminali e si richiude con le stesse regole; Ctrl+F1...F12 valgono anche a barr
   svuota l'input prima di chiedere, come `sudo` e `ssh` con le password, resta fuori: per quelle ci sono i passi dopo il login.
 - Ctrl+F1 ... Ctrl+F12 mandano i primi dodici, nell'ordine della barra. Dove non c'è un comando, o con l'opzione spenta
   (Opzioni › Terminale), il tasto arriva al server.
-- Una scheda bloccata ha la barra spenta e gli invii a più schede la saltano. Gli agenti AI non vedono gli insiemi.
+- Una scheda bloccata ha la barra spenta e gli invii a più schede la saltano. Gli agenti AI non vedono i gruppi di comandi.
 - La barra è alta sempre uguale, così i terminali non cambiano misura passando da una scheda all'altra: i comandi che non ci
   stanno si raggiungono con la rotella.
-- Gli insiemi stanno in `quick_commands.json`, accanto all'archivio, in chiaro: niente password. Rinominandone uno, cartelle e
-  sessioni lo seguono; uno in uso non si elimina. Con almeno un insieme impostato l'archivio passa alla versione 13, che le
+- I gruppi di comandi stanno in `quick_commands.json`, accanto all'archivio, in chiaro: niente password. Rinominandone uno, cartelle e
+  sessioni lo seguono; uno in uso non si elimina. Con almeno un gruppo impostato l'archivio passa alla versione 13, che le
   app precedenti non leggono.
-- File › Importa › «Quick Commands da Xshell...» (anche da «Importa da Xshell» nella finestra degli insiemi) legge i `.qbl` di
-  `QuickButton Files`, accanto alla cartella delle sessioni, senza modificarli: un file sciolto è un insieme, quelli di una
-  sottocartella ne formano uno solo, con il nome della sottocartella. L'anteprima mostra insiemi, nomi dei comandi e
+- File › Importa › «Quick Commands da Xshell...» (anche da «Importa da Xshell» nella finestra dei gruppi di comandi) legge i `.qbl` di
+  `QuickButton Files`, accanto alla cartella delle sessioni, senza modificarli: un file sciolto è un gruppo di comandi, quelli di una
+  sottocartella ne formano uno solo, con il nome della sottocartella. L'anteprima mostra gruppi, nomi dei comandi e
   dove finiscono: sulla cartella se tutte le sue sessioni SSH usano lo stesso, altrimenti sulla singola sessione. Un valore già
   impostato non cambia e ripetere l'import non duplica. I pulsanti che non mandano un testo (per esempio gli script) si
   segnalano e non si importano; la destinazione diversa da «scheda attiva» si sceglie a mano.

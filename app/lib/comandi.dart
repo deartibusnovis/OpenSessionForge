@@ -134,7 +134,7 @@ class BarraComandi extends StatelessWidget {
     children: [
       Builder(
         builder: (ctx) => Tooltip(
-          message: 'Quick Commands: scegli l\'insieme per questa scheda',
+          message: 'Quick Commands: scegli il gruppo di comandi per questa scheda',
           child: TextButton(
             key: const Key('quick-insieme'),
             style: _stile(Osf.bluSfondo, Osf.bordoForte, Osf.accento),
@@ -147,7 +147,7 @@ class BarraComandi extends StatelessWidget {
               children: [
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(insieme ?? 'Nessun insieme', overflow: TextOverflow.ellipsis),
+                  child: Text(insieme ?? 'Nessun gruppo', overflow: TextOverflow.ellipsis),
                 ),
                 const Icon(Icons.arrow_drop_up, size: 18),
               ],
@@ -173,11 +173,11 @@ class BarraComandi extends StatelessWidget {
     if (voci == null || voci.isEmpty) {
       return Text(
         voci == null
-            ? 'L\'insieme «$insieme» non esiste più: scegline un altro.'
+            ? 'Il gruppo di comandi «$insieme» non esiste più: scegline un altro.'
             : insieme == null && motivo != null
             ? motivo!
             : insieme == null
-            ? 'Scegli un insieme, o impostalo su cartella o sessione in Proprietà › quick commands.'
+            ? 'Scegli un gruppo di comandi, o impostalo su cartella o sessione in Proprietà › quick commands.'
             : 'Nessun comando: aggiungine uno con +.',
         key: const Key('quick-vuoto'),
         overflow: TextOverflow.ellipsis,
@@ -315,13 +315,13 @@ Future<SceltaAspetto?> scegliInsieme(
         child: ListView(
           children: [
             voce(ctx, 'eredita', null, 'Eredita dalla cartella sopra'),
-            voce(ctx, 'nessuno', '', 'Nessun insieme'),
+            voce(ctx, 'nessuno', '', 'Nessun gruppo di comandi'),
             for (final i in insiemi) voce(ctx, 'nome:${i.nome}', i.nome, i.nome, nota: quantiComandi(i.comandi.length)),
             if (insiemi.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(16),
                 child: Text(
-                  'Non c\'è ancora un insieme: crealo in Strumenti › Quick Commands.',
+                  'Non c\'è ancora un gruppo di comandi: crealo in Strumenti › Quick Commands.',
                   style: TextStyle(color: Osf.tenue),
                 ),
               ),
@@ -343,6 +343,7 @@ enum EsitoInsiemi { annullato, salvato, importa }
 Future<EsitoInsiemi> modificaInsiemi(
   BuildContext context, {
   required List<InsiemeComandi> insiemi,
+  required LuoghiComandi luoghi,
   required void Function(List<InsiemeDaSalvare>) salva,
   String? insieme,
   int? indice,
@@ -351,7 +352,14 @@ Future<EsitoInsiemi> modificaInsiemi(
     await showDialog<EsitoInsiemi>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _ModificaInsiemi(insiemi: insiemi, salva: salva, insieme: insieme, indice: indice, nuovo: nuovo),
+      builder: (_) => _ModificaInsiemi(
+        insiemi: insiemi,
+        luoghi: luoghi,
+        salva: salva,
+        insieme: insieme,
+        indice: indice,
+        nuovo: nuovo,
+      ),
     ) ??
     EsitoInsiemi.annullato;
 
@@ -431,8 +439,8 @@ class _ImportaComandiState extends State<_ImportaComandi> {
             Expanded(
               child: ListView(
                 children: [
-                  _titolo('Insiemi'),
-                  if (a.insiemi.isEmpty) const Text('Nessun insieme da importare.', style: piccolo),
+                  _titolo('Gruppi di comandi'),
+                  if (a.insiemi.isEmpty) const Text('Nessun gruppo di comandi da importare.', style: piccolo),
                   for (final i in a.insiemi)
                     Text(
                       '${i.nome} · ${i.presente ? 'già presente' : quantiComandi(i.comandi.length)}: ${i.comandi.join(', ')}',
@@ -499,21 +507,27 @@ class _Comando {
   }
 }
 
+/// Cartelle e sessioni (per percorso), gruppi di schede e aree che usano un insieme.
+typedef _Uso = ({Set<String> nodi, Set<String> gruppi, Set<String> aree});
+
 class _Insieme {
   _Insieme(
     String iniziale, {
     this.vecchio,
-    this.usatoDa = const [],
-    this.sessioni = 0,
+    Iterable<String> nodi = const [],
+    Iterable<String> gruppi = const [],
+    Iterable<String> aree = const [],
     List<ComandoRapido> da = const [],
-  }) : nome = TextEditingController(text: iniziale),
+  }) : uso = (nodi: {...nodi}, gruppi: {...gruppi}, aree: {...aree}),
+       nome = TextEditingController(text: iniziale),
        comandi = [for (final c in da) _Comando(c)];
 
   final String? vecchio;
   final TextEditingController nome;
   final List<_Comando> comandi;
-  final List<String> usatoDa;
-  final int sessioni;
+  final _Uso uso;
+
+  bool get inUso => uso.nodi.isNotEmpty || uso.gruppi.isNotEmpty || uso.aree.isNotEmpty;
 
   void dispose() {
     nome.dispose();
@@ -526,6 +540,7 @@ class _Insieme {
 class _ModificaInsiemi extends StatefulWidget {
   const _ModificaInsiemi({
     required this.insiemi,
+    required this.luoghi,
     required this.salva,
     required this.insieme,
     required this.indice,
@@ -533,6 +548,7 @@ class _ModificaInsiemi extends StatefulWidget {
   });
 
   final List<InsiemeComandi> insiemi;
+  final LuoghiComandi luoghi;
   final void Function(List<InsiemeDaSalvare>) salva;
   final String? insieme;
   final int? indice;
@@ -545,7 +561,7 @@ class _ModificaInsiemi extends StatefulWidget {
 class _ModificaInsiemiState extends State<_ModificaInsiemi> {
   late final _insiemi = [
     for (final i in widget.insiemi)
-      _Insieme(i.nome, vecchio: i.nome, usatoDa: i.impostatoSu, sessioni: i.sessioni, da: i.comandi),
+      _Insieme(i.nome, vecchio: i.nome, nodi: i.impostatoSu, gruppi: i.gruppi, aree: i.aree, da: i.comandi),
   ];
 
   /// Tolti dall'elenco: i campi si liberano alla chiusura, quando nessuno li mostra più.
@@ -583,9 +599,9 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
 
   void _nuovoInsieme() {
     final presi = {for (final i in _insiemi) i.nome.text.trim()};
-    var nome = 'Nuovo insieme';
+    var nome = 'Nuovo gruppo';
     for (var n = 2; presi.contains(nome); n++) {
-      nome = 'Nuovo insieme ($n)';
+      nome = 'Nuovo gruppo ($n)';
     }
     final i = _Insieme(nome);
     _insiemi.add(i);
@@ -596,6 +612,45 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
     _insiemi.remove(i);
     _toltiInsiemi.add(i);
     _scegli(_insiemi.firstOrNull);
+  }
+
+  String _dove(_Insieme i) {
+    final dove = [
+      ...i.uso.nodi,
+      for (final g in i.uso.gruppi) 'gruppo di schede «$g»',
+      for (final a in i.uso.aree) 'area «$a»',
+    ];
+    if (dove.isEmpty) return 'Non si apre da solo da nessuna parte: scegli dove con «Usa in...».';
+    return 'Usato in: ${dove.take(4).join(', ')}${dove.length > 4 ? ' e altri ${dove.length - 4}' : ''}.';
+  }
+
+  /// Ogni cartella, gruppo di schede o area ha un insieme solo: chi si aggiunge qui si toglie dagli altri.
+  Future<void> _usaIn(_Insieme i) async {
+    final altri = _insiemi.where((x) => x != i);
+    Map<String, String> presi(Set<String> Function(_Uso) quali) => {
+      for (final x in altri)
+        for (final d in quali(x.uso)) d: x.nome.text,
+    };
+    final scelti = await showDialog<_Uso>(
+      context: context,
+      builder: (_) => _UsaIn(
+        nome: i.nome.text,
+        luoghi: widget.luoghi,
+        uso: i.uso,
+        presi: (nodi: presi((u) => u.nodi), gruppi: presi((u) => u.gruppi), aree: presi((u) => u.aree)),
+      ),
+    );
+    if (scelti == null || !mounted) return;
+    setState(() {
+      for (final quali in [(_Uso u) => u.nodi, (_Uso u) => u.gruppi, (_Uso u) => u.aree]) {
+        for (final x in altri) {
+          quali(x.uso).removeAll(quali(scelti));
+        }
+        quali(i.uso)
+          ..clear()
+          ..addAll(quali(scelti));
+      }
+    });
   }
 
   void _nuovoComando(_Insieme i) => setState(() => i.comandi.add(_comando = _Comando()));
@@ -614,7 +669,14 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
     try {
       widget.salva([
         for (final i in insiemi)
-          InsiemeDaSalvare(vecchio: i.vecchio, nome: i.nome.text, comandi: [for (final c in i.comandi) c.dati]),
+          InsiemeDaSalvare(
+            vecchio: i.vecchio,
+            nome: i.nome.text,
+            comandi: [for (final c in i.comandi) c.dati],
+            impostatoSu: [...i.uso.nodi],
+            gruppi: [...i.uso.gruppi],
+            aree: [...i.uso.aree],
+          ),
       ]);
     } catch (e) {
       return setState(() => _errore = testoErrore(e));
@@ -660,7 +722,7 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
   Widget _colonnaInsiemi() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _titolo('Insiemi', 'insiemi:nuovo', 'Nuovo insieme', _nuovoInsieme),
+      _titolo('Gruppi di comandi', 'insiemi:nuovo', 'Nuovo gruppo', _nuovoInsieme),
       Expanded(
         child: ListView(
           children: [
@@ -691,7 +753,7 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
         key: const Key('insieme:nome'),
         controller: i.nome,
         inputFormatters: [LengthLimitingTextInputFormatter(nomeMax)],
-        decoration: const InputDecoration(labelText: 'Nome dell\'insieme'),
+        decoration: const InputDecoration(labelText: 'Nome del gruppo di comandi'),
       ),
       const SizedBox(height: 4),
       _titolo('Comandi', 'comandi:nuovo', 'Nuovo comando', () => _nuovoComando(i)),
@@ -718,24 +780,24 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
               ),
       ),
       Text(
-        i.usatoDa.isEmpty
-            ? 'Non è impostato su nessuna cartella o sessione.'
-            : 'Impostato su ${i.usatoDa.take(3).join(', ')}${i.usatoDa.length > 3 ? ' e altri ${i.usatoDa.length - 3}' : ''}. '
-                  'Lo ${i.sessioni == 1 ? 'usa 1 sessione' : 'usano ${i.sessioni} sessioni'}.',
+        _dove(i),
+        key: const Key('insieme:uso'),
         maxLines: 4,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(color: Osf.tenue, fontSize: 12),
       ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Tooltip(
-          message: i.usatoDa.isEmpty ? '' : 'Prima scegli un altro insieme dove è impostato',
-          child: TextButton(
-            key: const Key('insieme:elimina'),
-            onPressed: i.usatoDa.isEmpty ? () => _togliInsieme(i) : null,
-            child: const Text('Elimina insieme'),
+      Wrap(
+        children: [
+          TextButton(key: const Key('insieme:usa-in'), onPressed: () => _usaIn(i), child: const Text('Usa in...')),
+          Tooltip(
+            message: i.inUso ? 'È in uso: prima toglilo da «Usa in...»' : '',
+            child: TextButton(
+              key: const Key('insieme:elimina'),
+              onPressed: i.inUso ? null : () => _togliInsieme(i),
+              child: const Text('Elimina gruppo'),
+            ),
           ),
-        ),
+        ],
       ),
     ],
   );
@@ -845,6 +907,131 @@ class _ModificaInsiemiState extends State<_ModificaInsiemi> {
       azioni: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
         FilledButton(key: const Key('insiemi:salva'), onPressed: () => _salva(), child: const Text('Salva')),
+      ],
+    );
+  }
+}
+
+/// Dove si può usare un insieme: percorsi delle cartelle, gruppi di schede e aree che ci sono.
+typedef LuoghiComandi = ({List<String> nodi, List<String> gruppi, List<String> aree});
+
+class _UsaIn extends StatefulWidget {
+  const _UsaIn({required this.nome, required this.luoghi, required this.uso, required this.presi});
+
+  final String nome;
+  final LuoghiComandi luoghi;
+  final _Uso uso;
+
+  /// Chi usa già un altro insieme, e quale.
+  final ({Map<String, String> nodi, Map<String, String> gruppi, Map<String, String> aree}) presi;
+
+  @override
+  State<_UsaIn> createState() => _UsaInState();
+}
+
+class _UsaInState extends State<_UsaIn> {
+  late final _Uso _scelti = (nodi: {...widget.uso.nodi}, gruppi: {...widget.uso.gruppi}, aree: {...widget.uso.aree});
+  var _filtro = '';
+
+  /// Anche ciò che non c'è più, o le singole sessioni: se è scelto si deve poter togliere.
+  List<Widget> _sezione(
+    String titolo,
+    String chiave,
+    List<String> ci,
+    Set<String> scelti,
+    Set<String> prima,
+    Map<String, String> presi,
+    String vuoto,
+  ) {
+    final voci = {...ci, ...prima}.where((v) => v.toLowerCase().contains(_filtro)).toList();
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 2),
+        child: Text(
+          titolo,
+          style: const TextStyle(color: Osf.attenuato, fontWeight: FontWeight.w600),
+        ),
+      ),
+      if (voci.isEmpty)
+        Text(_filtro.isEmpty ? vuoto : 'Nessun risultato.', style: const TextStyle(color: Osf.tenue, fontSize: 12)),
+      for (final v in voci)
+        CheckboxListTile(
+          key: Key('usa-in:$chiave:$v'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: scelti.contains(v),
+          title: Text(v),
+          subtitle: switch (presi[v]) {
+            final altro? => Text(scelti.contains(v) ? 'Prende il posto di «$altro»' : 'Ora usa «$altro»'),
+            null => null,
+          },
+          onChanged: (si) => setState(() => si! ? scelti.add(v) : scelti.remove(v)),
+        ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (l, u, p) = (widget.luoghi, widget.uso, widget.presi);
+    return FinestraRidimensionabile(
+      chiave: 'usa-comandi-in',
+      larghezza: 480,
+      altezza: 560,
+      larghezzaMin: 360,
+      altezzaMin: 320,
+      titolo: Text('Usa «${widget.nome}» in'),
+      contenuto: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Se una scheda ne ha più d\'uno vince quello scelto a mano nella barra, poi il gruppo di schede, '
+              'la sessione o la cartella, e per ultima l\'area.',
+              style: TextStyle(color: Osf.tenue, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('usa-in:cerca'),
+              decoration: const InputDecoration(labelText: 'Cerca', prefixIcon: Icon(Icons.search, size: 16)),
+              onChanged: (v) => setState(() => _filtro = v.trim().toLowerCase()),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  ..._sezione('Aree', 'area', l.aree, _scelti.aree, u.aree, p.aree, 'Nessuna area.'),
+                  ..._sezione(
+                    'Gruppi di schede',
+                    'gruppo',
+                    l.gruppi,
+                    _scelti.gruppi,
+                    u.gruppi,
+                    p.gruppi,
+                    'Nessuno: si creano con il tasto destro su una scheda.',
+                  ),
+                  ..._sezione(
+                    'Cartelle, con tutto ciò che contengono',
+                    'nodo',
+                    l.nodi,
+                    _scelti.nodi,
+                    u.nodi,
+                    p.nodi,
+                    'Nessuna cartella.',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      azioni: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annulla')),
+        FilledButton(
+          key: const Key('usa-in:ok'),
+          onPressed: () => Navigator.pop(context, _scelti),
+          child: const Text('OK'),
+        ),
       ],
     );
   }

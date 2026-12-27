@@ -1,9 +1,10 @@
 //! Quick Commands: ereditarieta' dell'insieme, modifica, rinomina, formato dei file.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
 use osf_core::archivio::{carica, salva};
-use osf_core::comandi::{Comando, InsiemeModificato, Insiemi, InviaA, percorso_accanto, sessioni, usati};
+use osf_core::comandi::{Comando, InsiemeModificato, Insiemi, InviaA, assegna, percorso_accanto, sessioni, usati};
 use osf_core::{Albero, Impostazione, Modifica, Nodo, Origine, Proprieta, Protocollo, Valore};
 
 /// r > (a, b, d RDP)
@@ -40,6 +41,8 @@ fn insieme(vecchio: Option<&str>, nome: &str, comandi: Vec<Comando>) -> InsiemeM
         vecchio: vecchio.map(Into::into),
         nome: nome.into(),
         comandi,
+        gruppi: vec![],
+        aree: vec![],
     }
 }
 
@@ -139,7 +142,45 @@ fn file_e_formato_dell_archivio() {
         .unwrap();
     i.salva(&q).unwrap();
     assert_eq!(Insiemi::carica(&q).unwrap(), i);
-    fs::write(&q, r#"{"versione":2,"insiemi":{}}"#).unwrap();
+    fs::write(&q, r#"{"versione":3,"insiemi":{}}"#).unwrap();
     assert!(Insiemi::carica(&q).is_err());
     fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn assegnato_a_cartelle_gruppi_e_aree() {
+    let mut a = albero();
+    imposta(&mut a, "r", "Linux");
+    imposta(&mut a, "b", "Sparito");
+    let voluti = |v: &[(&str, &str)]| -> BTreeMap<String, String> {
+        v.iter().map(|(p, i)| (p.to_string(), i.to_string())).collect()
+    };
+    let noti = BTreeSet::from(["Linux".to_owned(), "Web".to_owned()]);
+    // La cartella torna a ereditare; chi rimanda a un insieme sconosciuto non si tocca.
+    let m = assegna(&a, &voluti(&[("Linux/a", "Web")]), &noti).unwrap();
+    a.applica(&m).unwrap();
+    assert_eq!(
+        usati(&a),
+        BTreeMap::from([
+            ("Sparito".into(), vec!["Linux/b".into()]),
+            ("Web".into(), vec!["Linux/a".into()])
+        ])
+    );
+    assert!(assegna(&a, &voluti(&[("Linux/a", "Web")]), &noti).unwrap().is_empty());
+    assert!(assegna(&a, &voluti(&[("Altrove", "Web")]), &noti).is_err());
+
+    let mut web = insieme(None, "Web", vec![]);
+    (web.gruppi, web.aree) = (vec!["nodi".into()], vec!["Casa".into()]);
+    let (mut i, _) = Insiemi::default().modifica(vec![web], &a).unwrap();
+    assert!(i.rinomina_area("Casa", "Lab"));
+    assert!(!i.rinomina_area("Casa", "Altra"));
+    let f = std::env::temp_dir().join(format!("osf-comandi-uso-{}.json", std::process::id()));
+    i.salva(&f).unwrap();
+    assert!(fs::read_to_string(&f).unwrap().contains("\"versione\": 2"));
+    assert_eq!(Insiemi::carica(&f).unwrap(), i);
+    assert_eq!((i.gruppi["nodi"].as_str(), i.aree["Lab"].as_str()), ("Web", "Web"));
+    // Senza gruppi e aree il formato resta quello che leggono le versioni di prima.
+    Insiemi::default().salva(&f).unwrap();
+    assert!(fs::read_to_string(&f).unwrap().contains("\"versione\": 1"));
+    fs::remove_file(&f).unwrap();
 }

@@ -217,6 +217,9 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Restituisce quante ne ha cambiate.
   int rinominaArea({required String vecchio, required String nuovo});
 
+  /// Un'area di lavoro ha cambiato nome: il suo insieme la segue.
+  void rinominaAreaComandi({String? archivio, required String vecchio, required String nuovo});
+
   /// Riporta nell'albero un'eliminazione. Restituisce il percorso, che puo' essere diverso da prima se
   /// il nome era stato ripreso.
   String ripristina({required String id});
@@ -224,8 +227,8 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Come [`Archivio::ripristina`], per una voce archiviata.
   String ripristinaArchiviata({required String id});
 
-  /// Salva tutti gli insiemi: chi manca da `insiemi` si elimina, un nome cambiato si riporta nell'albero,
-  /// che in quel caso si salva. Se qualcosa non va non cambia nulla.
+  /// Salva tutti gli insiemi e dove si usano: chi manca da `insiemi` si elimina, un nome cambiato si riporta
+  /// nell'albero. L'albero si salva solo se cambia. Se qualcosa non va non cambia nulla.
   void salvaInsiemiComandi({String? archivio, required List<InsiemeDaSalvare> insiemi});
 
   /// Salva l'albero nell'archivio locale, senza segreti; restituisce il percorso.

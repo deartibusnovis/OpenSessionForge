@@ -78,13 +78,25 @@ class InsiemeComandi {
   /// Percorsi delle cartelle e sessioni su cui e' impostato.
   final List<String> impostatoSu;
 
+  /// Gruppi di schede e aree di lavoro che lo usano.
+  final List<String> gruppi;
+  final List<String> aree;
+
   /// Sessioni che lo usano, anche ereditandolo.
   final int sessioni;
 
-  const InsiemeComandi({required this.nome, required this.comandi, required this.impostatoSu, required this.sessioni});
+  const InsiemeComandi({
+    required this.nome,
+    required this.comandi,
+    required this.impostatoSu,
+    required this.gruppi,
+    required this.aree,
+    required this.sessioni,
+  });
 
   @override
-  int get hashCode => nome.hashCode ^ comandi.hashCode ^ impostatoSu.hashCode ^ sessioni.hashCode;
+  int get hashCode =>
+      nome.hashCode ^ comandi.hashCode ^ impostatoSu.hashCode ^ gruppi.hashCode ^ aree.hashCode ^ sessioni.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -94,6 +106,8 @@ class InsiemeComandi {
           nome == other.nome &&
           comandi == other.comandi &&
           impostatoSu == other.impostatoSu &&
+          gruppi == other.gruppi &&
+          aree == other.aree &&
           sessioni == other.sessioni;
 }
 
@@ -103,10 +117,23 @@ class InsiemeDaSalvare {
   final String nome;
   final List<ComandoRapido> comandi;
 
-  const InsiemeDaSalvare({this.vecchio, required this.nome, required this.comandi});
+  /// Dove si usa, come in [`InsiemeComandi`]: chi manca torna a ereditare.
+  final List<String> impostatoSu;
+  final List<String> gruppi;
+  final List<String> aree;
+
+  const InsiemeDaSalvare({
+    this.vecchio,
+    required this.nome,
+    required this.comandi,
+    required this.impostatoSu,
+    required this.gruppi,
+    required this.aree,
+  });
 
   @override
-  int get hashCode => vecchio.hashCode ^ nome.hashCode ^ comandi.hashCode;
+  int get hashCode =>
+      vecchio.hashCode ^ nome.hashCode ^ comandi.hashCode ^ impostatoSu.hashCode ^ gruppi.hashCode ^ aree.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -115,7 +142,10 @@ class InsiemeDaSalvare {
           runtimeType == other.runtimeType &&
           vecchio == other.vecchio &&
           nome == other.nome &&
-          comandi == other.comandi;
+          comandi == other.comandi &&
+          impostatoSu == other.impostatoSu &&
+          gruppi == other.gruppi &&
+          aree == other.aree;
 }
 
 /// Un insieme di Xshell da importare, senza i testi dei comandi.
