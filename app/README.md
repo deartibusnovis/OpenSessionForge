@@ -492,6 +492,23 @@ terminali e si richiude con le stesse regole; Ctrl+F1...F12 valgono anche a barr
   impostato non cambia e ripetere l'import non duplica. I pulsanti che non mandano un testo (per esempio gli script) si
   segnalano e non si importano; la destinazione diversa da «scheda attiva» si sceglie a mano.
 
+## Sincronizzazione (0.1.65)
+
+Strumenti › Sincronizzazione › «Attiva...» guida in tre passi: repo GitHub privato e vuoto, token limitato a quel repo, chiave.
+Sul primo PC l'app crea la chiave e mostra il codice di recupero, da salvare in un gestore di password; sugli altri si incolla
+quel codice. Cosa passa, regole dell'unione, formato e limiti: [sincronia/README.md](../sincronia/README.md).
+
+- **Prima** di attivarla aggiornare l'app su tutti i PC: il vault passa al formato 3, che le versioni fino alla 0.1.64 non aprono.
+- Alla prima unione con dati già nel repo l'app mostra i conteggi e aspetta la conferma. Una copia dei dati locali resta in
+  `copia-prima-sincronia-<data>`, accanto all'archivio.
+- Parte da sola all'apertura del vault, 10 secondi dopo l'ultima modifica, ogni 5 minuti e alla chiusura dell'app, che aspetta al
+  massimo 15 secondi e poi chiede. A mano: Ctrl+Maiusc+Y o lo stato in basso a destra. Con una finestra aperta aspetta che si chiuda.
+- Chiave e token stanno nel vault. Aperto il vault una volta, restano in memoria finché l'app si chiude o si blocca.
+- Conflitti: si sceglie voce per voce, o «Tutto da questo PC» / «Tutto dall'altro PC», che lasciano fuori le impronte dei server.
+- Impostazioni: scadenza e rinnovo del token, codice di recupero (chiede la password principale), disattivazione. Il token si rinnova
+  dall'app, che avvisa un mese prima della scadenza.
+- `sincronia.json`, accanto all'archivio, ricorda repo, ultima versione comune e conflitti aperti. Non contiene segreti.
+
 ## Blocco di sessione e app (0.1.18)
 
 «Blocca sessione» (Schede, tasto destro sulla scheda, lucchetto nel riquadro, Ctrl+Maiusc+L) copre il contenuto di una

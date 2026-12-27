@@ -32,9 +32,9 @@ pub use cifra::Kdf;
 use disco::FileVault;
 pub use rapido::{Rapido, Sfida};
 
-/// Versione piu' recente del formato: la 2 aggiunge i collegamenti a un vault esterno. Senza
-/// collegamenti si scrive ancora la 1, cosi' si puo' tornare a una versione precedente dell'app.
-pub const VERSIONE: u32 = 2;
+/// Versione piu' recente del formato: la 2 aggiunge i collegamenti a un vault esterno, la 3 chiave e token della
+/// sincronizzazione (R09). Si scrive la piu' bassa che basta, cosi' si puo' tornare a una versione precedente dell'app.
+pub const VERSIONE: u32 = 3;
 /// Lunghezza minima, in caratteri, della password principale.
 pub const PRINCIPALE_MINIMA: usize = 12;
 /// Dimensione massima di un segreto, in byte.
@@ -69,6 +69,17 @@ pub enum Ambito {
     Sessione(String),
     /// Un passo «attendi / invia» dei comandi dopo il login (R10).
     Passo(String),
+    /// La sincronizzazione dei dati (R09): non appartiene a nessuna sessione e non va a nessun server SSH o RDP.
+    Sincronia(Sincronia),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sincronia {
+    /// Chiave del file cifrato, come codice di recupero.
+    Chiave,
+    /// Token per scrivere nel deposito.
+    Token,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -390,6 +401,42 @@ impl Vault {
     /// Salva o aggiorna la passphrase di una chiave privata.
     pub fn salva_passphrase(&mut self, ambito: Ambito, segreto: &Segreto) -> Result<(), ErroreVault> {
         self.salva(ambito, Tipo::Passphrase, segreto, None, BTreeSet::new())
+    }
+
+    /// Chiave o token della sincronizzazione.
+    pub fn sincronia(&self, cosa: Sincronia) -> Result<Segreto, ErroreVault> {
+        self.passphrase(&Ambito::Sincronia(cosa))
+    }
+
+    pub fn salva_sincronia(&mut self, cosa: Sincronia, segreto: &Segreto) -> Result<(), ErroreVault> {
+        self.salva_passphrase(Ambito::Sincronia(cosa), segreto)
+    }
+
+    /// Alla prima sincronizzazione un profilo puo' prendere l'identificativo gia' usato altrove: i suoi segreti lo
+    /// seguono, con gli host approvati. Se il nuovo ne ha gia' uno dello stesso tipo resta quello, e il vecchio non si
+    /// tocca. Restituisce quanti ne ha spostati.
+    pub fn rinomina_profili(&mut self, nuovi: &BTreeMap<String, String>) -> Result<usize, ErroreVault> {
+        let indice = &self.stato()?.indice;
+        let mut da_spostare = Vec::new();
+        for (id, s) in indice {
+            let Ambito::Profilo(vecchio) = &s.ambito else { continue };
+            let Some(nuovo) = nuovi.get(vecchio).map(|n| Ambito::Profilo(n.clone())) else {
+                continue;
+            };
+            if !indice.values().any(|x| x.ambito == nuovo && x.tipo == s.tipo) {
+                da_spostare.push((id.clone(), nuovo));
+            }
+        }
+        if da_spostare.is_empty() {
+            return Ok(0);
+        }
+        self.modifica(|_, _, indice| {
+            let quanti = da_spostare.len();
+            for (id, nuovo) in da_spostare {
+                indice.get_mut(&id).ok_or(ErroreVault::Assente)?.ambito = nuovo;
+            }
+            Ok(quanti)
+        })
     }
 
     /// Approva altre destinazioni per una password gia' salvata.

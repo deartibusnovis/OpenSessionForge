@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::cifra::{Chiave, Kdf, Sigillato};
-use crate::{ErroreVault, Indice, Segreto, VERSIONE};
+use crate::{Ambito, ErroreVault, Indice, Segreto, VERSIONE};
 
 /// Oltre questa dimensione il file non viene letto.
 const FILE_MASSIMO: u64 = 64 * 1024 * 1024;
@@ -20,8 +20,10 @@ const CONTESTO: u32 = 1;
 
 /// La versione minima che sa leggere questo indice.
 fn versione(indice: &Indice) -> u32 {
-    if indice.values().any(|s| s.esterno.is_some()) {
+    if indice.values().any(|s| matches!(s.ambito, Ambito::Sincronia(_))) {
         VERSIONE
+    } else if indice.values().any(|s| s.esterno.is_some()) {
+        2
     } else {
         1
     }

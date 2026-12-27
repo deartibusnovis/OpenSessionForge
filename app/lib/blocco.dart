@@ -11,6 +11,7 @@ import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/blocco.dart';
 import 'package:osf_app/src/rust/api/hello.dart';
+import 'package:osf_app/src/rust/api/sincronia.dart' show dimenticaSincronia;
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
@@ -146,6 +147,7 @@ class BloccoApp extends ChangeNotifier {
     _riapriVault = statoVault(archivio: archivio).aperto;
     _bloccata = true;
     chiudiVault();
+    dimenticaSincronia();
     notifyListeners();
   }
 

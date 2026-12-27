@@ -6302,7 +6302,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-%%% miniz_oxide 0.9.1
+%%% miniz_oxide 0.8.9, miniz_oxide 0.9.1
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2020 Frommi
@@ -6318,7 +6318,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 3. This notice may not be removed or altered from any source distribution.
 
-%%% miniz_oxide 0.9.1
+%%% miniz_oxide 0.8.9, miniz_oxide 0.9.1
 MIT License
 
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -6345,7 +6345,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-%%% miniz_oxide 0.9.1
+%%% miniz_oxide 0.8.9, miniz_oxide 0.9.1
 MIT License
 
 Copyright 2013-2014 RAD Game Tools and Valve Software
@@ -6371,7 +6371,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-%%% miniz_oxide 0.9.1, num-conv 0.2.2, pin-project-lite 0.2.13, pin-project-lite 0.2.19, portable-atomic 1.15.0, sync_wrapper 1.0.3, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, widestring 1.2.1
+%%% miniz_oxide 0.8.9, miniz_oxide 0.9.1, num-conv 0.2.2, pin-project-lite 0.2.13, pin-project-lite 0.2.19, portable-atomic 1.15.0, sync_wrapper 1.0.3, time 0.3.55, time-core 0.1.9, time-macros 0.2.32, widestring 1.2.1
                                  Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

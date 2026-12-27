@@ -14,6 +14,7 @@ import 'api/mcp.dart';
 import 'api/passi.dart';
 import 'api/rdp.dart';
 import 'api/sftp.dart';
+import 'api/sincronia.dart';
 import 'api/struttura.dart';
 import 'api/terminale.dart';
 import 'api/vault.dart';
@@ -240,6 +241,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttesaMcp dco_decode_box_autoadd_attesa_mcp(dynamic raw);
 
   @protected
+  ConfigSincronia dco_decode_box_autoadd_config_sincronia(dynamic raw);
+
+  @protected
   HostVault dco_decode_box_autoadd_host_vault(dynamic raw);
 
   @protected
@@ -256,6 +260,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PassiConnessione dco_decode_box_autoadd_passi_connessione(dynamic raw);
+
+  @protected
+  PrimaUnione dco_decode_box_autoadd_prima_unione(dynamic raw);
+
+  @protected
+  ProblemaSincronia dco_decode_box_autoadd_problema_sincronia(dynamic raw);
 
   @protected
   ProgrammaDashlane dco_decode_box_autoadd_programma_dashlane(dynamic raw);
@@ -300,7 +310,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConfermaMcp dco_decode_conferma_mcp(dynamic raw);
 
   @protected
+  ConfigSincronia dco_decode_config_sincronia(dynamic raw);
+
+  @protected
   ConflittoFile dco_decode_conflitto_file(dynamic raw);
+
+  @protected
+  ConflittoSincronia dco_decode_conflitto_sincronia(dynamic raw);
 
   @protected
   ConfrontoImport dco_decode_confronto_import(dynamic raw);
@@ -328,6 +344,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EsitoSblocco dco_decode_esito_sblocco(dynamic raw);
+
+  @protected
+  EsitoSincronia dco_decode_esito_sincronia(dynamic raw);
 
   @protected
   EsitoVault dco_decode_esito_vault(dynamic raw);
@@ -405,6 +424,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ConflittoFile> dco_decode_list_conflitto_file(dynamic raw);
 
   @protected
+  List<ConflittoSincronia> dco_decode_list_conflitto_sincronia(dynamic raw);
+
+  @protected
   List<DatoModificabile> dco_decode_list_dato_modificabile(dynamic raw);
 
   @protected
@@ -465,6 +487,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SceltaConflitto> dco_decode_list_scelta_conflitto(dynamic raw);
 
   @protected
+  List<SceltaSincronia> dco_decode_list_scelta_sincronia(dynamic raw);
+
+  @protected
   List<SegretoPasso> dco_decode_list_segreto_passo(dynamic raw);
 
   @protected
@@ -513,6 +538,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttesaMcp? dco_decode_opt_box_autoadd_attesa_mcp(dynamic raw);
 
   @protected
+  ConfigSincronia? dco_decode_opt_box_autoadd_config_sincronia(dynamic raw);
+
+  @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -520,6 +548,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PassiConnessione? dco_decode_opt_box_autoadd_passi_connessione(dynamic raw);
+
+  @protected
+  PrimaUnione? dco_decode_opt_box_autoadd_prima_unione(dynamic raw);
+
+  @protected
+  ProblemaSincronia? dco_decode_opt_box_autoadd_problema_sincronia(dynamic raw);
 
   @protected
   ProgrammaDashlane? dco_decode_opt_box_autoadd_programma_dashlane(dynamic raw);
@@ -570,6 +604,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassoLogin dco_decode_passo_login(dynamic raw);
 
   @protected
+  PrimaUnione dco_decode_prima_unione(dynamic raw);
+
+  @protected
+  ProblemaSincronia dco_decode_problema_sincronia(dynamic raw);
+
+  @protected
   ProfiloAuth dco_decode_profilo_auth(dynamic raw);
 
   @protected
@@ -589,6 +629,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SceltaConflitto dco_decode_scelta_conflitto(dynamic raw);
+
+  @protected
+  SceltaSincronia dco_decode_scelta_sincronia(dynamic raw);
 
   @protected
   ScritturaMcp dco_decode_scrittura_mcp(dynamic raw);
@@ -835,6 +878,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttesaMcp sse_decode_box_autoadd_attesa_mcp(SseDeserializer deserializer);
 
   @protected
+  ConfigSincronia sse_decode_box_autoadd_config_sincronia(SseDeserializer deserializer);
+
+  @protected
   HostVault sse_decode_box_autoadd_host_vault(SseDeserializer deserializer);
 
   @protected
@@ -851,6 +897,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PassiConnessione sse_decode_box_autoadd_passi_connessione(SseDeserializer deserializer);
+
+  @protected
+  PrimaUnione sse_decode_box_autoadd_prima_unione(SseDeserializer deserializer);
+
+  @protected
+  ProblemaSincronia sse_decode_box_autoadd_problema_sincronia(SseDeserializer deserializer);
 
   @protected
   ProgrammaDashlane sse_decode_box_autoadd_programma_dashlane(SseDeserializer deserializer);
@@ -895,7 +947,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ConfermaMcp sse_decode_conferma_mcp(SseDeserializer deserializer);
 
   @protected
+  ConfigSincronia sse_decode_config_sincronia(SseDeserializer deserializer);
+
+  @protected
   ConflittoFile sse_decode_conflitto_file(SseDeserializer deserializer);
+
+  @protected
+  ConflittoSincronia sse_decode_conflitto_sincronia(SseDeserializer deserializer);
 
   @protected
   ConfrontoImport sse_decode_confronto_import(SseDeserializer deserializer);
@@ -923,6 +981,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   EsitoSblocco sse_decode_esito_sblocco(SseDeserializer deserializer);
+
+  @protected
+  EsitoSincronia sse_decode_esito_sincronia(SseDeserializer deserializer);
 
   @protected
   EsitoVault sse_decode_esito_vault(SseDeserializer deserializer);
@@ -1000,6 +1061,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ConflittoFile> sse_decode_list_conflitto_file(SseDeserializer deserializer);
 
   @protected
+  List<ConflittoSincronia> sse_decode_list_conflitto_sincronia(SseDeserializer deserializer);
+
+  @protected
   List<DatoModificabile> sse_decode_list_dato_modificabile(SseDeserializer deserializer);
 
   @protected
@@ -1060,6 +1124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SceltaConflitto> sse_decode_list_scelta_conflitto(SseDeserializer deserializer);
 
   @protected
+  List<SceltaSincronia> sse_decode_list_scelta_sincronia(SseDeserializer deserializer);
+
+  @protected
   List<SegretoPasso> sse_decode_list_segreto_passo(SseDeserializer deserializer);
 
   @protected
@@ -1108,6 +1175,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AttesaMcp? sse_decode_opt_box_autoadd_attesa_mcp(SseDeserializer deserializer);
 
   @protected
+  ConfigSincronia? sse_decode_opt_box_autoadd_config_sincronia(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
@@ -1115,6 +1185,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PassiConnessione? sse_decode_opt_box_autoadd_passi_connessione(SseDeserializer deserializer);
+
+  @protected
+  PrimaUnione? sse_decode_opt_box_autoadd_prima_unione(SseDeserializer deserializer);
+
+  @protected
+  ProblemaSincronia? sse_decode_opt_box_autoadd_problema_sincronia(SseDeserializer deserializer);
 
   @protected
   ProgrammaDashlane? sse_decode_opt_box_autoadd_programma_dashlane(SseDeserializer deserializer);
@@ -1165,6 +1241,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PassoLogin sse_decode_passo_login(SseDeserializer deserializer);
 
   @protected
+  PrimaUnione sse_decode_prima_unione(SseDeserializer deserializer);
+
+  @protected
+  ProblemaSincronia sse_decode_problema_sincronia(SseDeserializer deserializer);
+
+  @protected
   ProfiloAuth sse_decode_profilo_auth(SseDeserializer deserializer);
 
   @protected
@@ -1184,6 +1266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SceltaConflitto sse_decode_scelta_conflitto(SseDeserializer deserializer);
+
+  @protected
+  SceltaSincronia sse_decode_scelta_sincronia(SseDeserializer deserializer);
 
   @protected
   ScritturaMcp sse_decode_scrittura_mcp(SseDeserializer deserializer);
@@ -1516,6 +1601,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_attesa_mcp(AttesaMcp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_config_sincronia(ConfigSincronia self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_host_vault(HostVault self, SseSerializer serializer);
 
   @protected
@@ -1532,6 +1620,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_passi_connessione(PassiConnessione self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_prima_unione(PrimaUnione self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_problema_sincronia(ProblemaSincronia self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_programma_dashlane(ProgrammaDashlane self, SseSerializer serializer);
@@ -1576,7 +1670,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_conferma_mcp(ConfermaMcp self, SseSerializer serializer);
 
   @protected
+  void sse_encode_config_sincronia(ConfigSincronia self, SseSerializer serializer);
+
+  @protected
   void sse_encode_conflitto_file(ConflittoFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_conflitto_sincronia(ConflittoSincronia self, SseSerializer serializer);
 
   @protected
   void sse_encode_confronto_import(ConfrontoImport self, SseSerializer serializer);
@@ -1604,6 +1704,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_esito_sblocco(EsitoSblocco self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_esito_sincronia(EsitoSincronia self, SseSerializer serializer);
 
   @protected
   void sse_encode_esito_vault(EsitoVault self, SseSerializer serializer);
@@ -1681,6 +1784,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_conflitto_file(List<ConflittoFile> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_conflitto_sincronia(List<ConflittoSincronia> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_dato_modificabile(List<DatoModificabile> self, SseSerializer serializer);
 
   @protected
@@ -1741,6 +1847,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_scelta_conflitto(List<SceltaConflitto> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_scelta_sincronia(List<SceltaSincronia> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_segreto_passo(List<SegretoPasso> self, SseSerializer serializer);
 
   @protected
@@ -1789,6 +1898,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_attesa_mcp(AttesaMcp? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_config_sincronia(ConfigSincronia? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_i_64(PlatformInt64? self, SseSerializer serializer);
 
   @protected
@@ -1796,6 +1908,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_passi_connessione(PassiConnessione? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_prima_unione(PrimaUnione? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_problema_sincronia(ProblemaSincronia? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_programma_dashlane(ProgrammaDashlane? self, SseSerializer serializer);
@@ -1846,6 +1964,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_passo_login(PassoLogin self, SseSerializer serializer);
 
   @protected
+  void sse_encode_prima_unione(PrimaUnione self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_problema_sincronia(ProblemaSincronia self, SseSerializer serializer);
+
+  @protected
   void sse_encode_profilo_auth(ProfiloAuth self, SseSerializer serializer);
 
   @protected
@@ -1865,6 +1989,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_scelta_conflitto(SceltaConflitto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_scelta_sincronia(SceltaSincronia self, SseSerializer serializer);
 
   @protected
   void sse_encode_scrittura_mcp(ScritturaMcp self, SseSerializer serializer);

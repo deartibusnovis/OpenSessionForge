@@ -11,7 +11,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.64';
+const versioneApp = '0.1.65';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -61,6 +61,7 @@ final scDividiSotto = _ctrlMaiusc(LogicalKeyboardKey.keyO);
 final scGriglia = _ctrlMaiusc(LogicalKeyboardKey.keyG);
 final scBlocca = _ctrlMaiusc(LogicalKeyboardKey.keyL);
 const scBloccaApp = SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true, alt: true);
+final scSincronizza = _ctrlMaiusc(LogicalKeyboardKey.keyY);
 final scInvia = _ctrlMaiusc(LogicalKeyboardKey.keyI);
 final scInteroApp = _ctrlMaiusc(LogicalKeyboardKey.f11);
 final scInteroSessione = _ctrlMaiusc(LogicalKeyboardKey.enter);

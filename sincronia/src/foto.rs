@@ -115,6 +115,11 @@ pub fn campo_proprieta(p: Proprieta) -> String {
     format!("{PROPRIETA}{p:?}")
 }
 
+/// L'inverso di [`campo_proprieta`].
+pub fn proprieta_del_campo(campo: &str) -> Option<Proprieta> {
+    Proprieta::TUTTE.into_iter().find(|p| campo_proprieta(*p) == campo)
+}
+
 /// Il profilo o l'insieme di Quick Commands a cui rimanda un elemento.
 pub(crate) fn rimandi(k: &str, c: &Campi) -> Vec<String> {
     if k.starts_with("gruppo:") || k.starts_with("area:") {

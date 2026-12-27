@@ -7,11 +7,15 @@ description = "OpenSessionForge: unione a tre versioni e file cifrato per la sin
 publish = false
 
 [dependencies]
+base64ct = { version = "1", features = ["alloc"] }
 blake2 = { version = "0.11", default-features = false }
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
 getrandom = "0.4"
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 osf-core = { path = "../core" }
+# Come in aggiornamento/: proxy e certificati di sistema, TLS con ring.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = "1"

@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod passi;
 pub mod rdp;
 pub mod sftp;
+pub mod sincronia;
 pub mod struttura;
 pub mod terminale;
 pub mod vault;
