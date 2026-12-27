@@ -1,5 +1,7 @@
 //! Quick Commands (R07): insiemi di comandi accanto all'archivio. La logica sta in `osf-core`.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use anyhow::{anyhow, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_core::comandi::{self, Comando, InsiemeModificato, Insiemi, InviaA};
@@ -26,6 +28,9 @@ pub struct InsiemeComandi {
     pub comandi: Vec<ComandoRapido>,
     /// Percorsi delle cartelle e sessioni su cui e' impostato.
     pub impostato_su: Vec<String>,
+    /// Gruppi di schede e aree di lavoro che lo usano.
+    pub gruppi: Vec<String>,
+    pub aree: Vec<String>,
     /// Sessioni che lo usano, anche ereditandolo.
     pub sessioni: u32,
 }
@@ -35,6 +40,10 @@ pub struct InsiemeDaSalvare {
     pub vecchio: Option<String>,
     pub nome: String,
     pub comandi: Vec<ComandoRapido>,
+    /// Dove si usa, come in [`InsiemeComandi`]: chi manca torna a ereditare.
+    pub impostato_su: Vec<String>,
+    pub gruppi: Vec<String>,
+    pub aree: Vec<String>,
 }
 
 /// Un insieme di Xshell da importare, senza i testi dei comandi.
@@ -81,29 +90,38 @@ impl Archivio {
         let insiemi = Insiemi::carica(&file(archivio)?).map_err(|e| anyhow!("{e}"))?;
         let mut usati = comandi::usati(&self.albero);
         let sessioni = comandi::sessioni(&self.albero);
+        let di = |mappa: &BTreeMap<String, String>, insieme: &str| {
+            mappa
+                .iter()
+                .filter(|(_, i)| *i == insieme)
+                .map(|(n, _)| n.clone())
+                .collect()
+        };
         Ok(insiemi
             .voci
-            .into_iter()
+            .iter()
             .map(|(nome, comandi)| InsiemeComandi {
-                impostato_su: usati.remove(&nome).unwrap_or_default(),
-                sessioni: sessioni.get(&nome).copied().unwrap_or(0),
+                impostato_su: usati.remove(nome).unwrap_or_default(),
+                gruppi: di(&insiemi.gruppi, nome),
+                aree: di(&insiemi.aree, nome),
+                sessioni: sessioni.get(nome).copied().unwrap_or(0),
                 comandi: comandi
-                    .into_iter()
+                    .iter()
                     .map(|c| ComandoRapido {
-                        nome: c.nome,
-                        testo: c.testo,
+                        nome: c.nome.clone(),
+                        testo: c.testo.clone(),
                         invia_a: c.invia_a.nome().to_owned(),
                         invio: c.invio,
                         conferma: c.conferma,
                     })
                     .collect(),
-                nome,
+                nome: nome.clone(),
             })
             .collect())
     }
 
-    /// Salva tutti gli insiemi: chi manca da `insiemi` si elimina, un nome cambiato si riporta nell'albero,
-    /// che in quel caso si salva. Se qualcosa non va non cambia nulla.
+    /// Salva tutti gli insiemi e dove si usano: chi manca da `insiemi` si elimina, un nome cambiato si riporta
+    /// nell'albero. L'albero si salva solo se cambia. Se qualcosa non va non cambia nulla.
     #[frb(sync)]
     pub fn salva_insiemi_comandi(
         &mut self,
@@ -112,6 +130,14 @@ impl Archivio {
     ) -> Result<()> {
         let file = file(archivio.clone())?;
         let prima = Insiemi::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        let voluti: BTreeMap<String, String> = insiemi
+            .iter()
+            .flat_map(|i| {
+                i.impostato_su
+                    .iter()
+                    .map(|p| (p.clone(), i.nome.trim().to_owned()))
+            })
+            .collect();
         let nuovi = insiemi
             .into_iter()
             .map(|i| {
@@ -119,27 +145,48 @@ impl Archivio {
                     vecchio: i.vecchio,
                     nome: i.nome,
                     comandi: i.comandi.into_iter().map(leggi).collect::<Result<_>>()?,
+                    gruppi: i.gruppi,
+                    aree: i.aree,
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-        let (dopo, rinominati) = prima
-            .modifica(nuovi, &self.albero)
-            .map_err(|e| anyhow!("{e}"))?;
+        let mut albero = self.albero.clone();
+        let noti: BTreeSet<String> = prima.voci.keys().cloned().collect();
+        // `voluti` dice gia' dove va ogni insieme: uno che si elimina non e' piu' in uso.
+        let mut libero = albero.clone();
+        libero.applica(&comandi::assegna(&libero, &BTreeMap::new(), &noti)?)?;
+        let (dopo, rinominati) = prima.modifica(nuovi, &libero).map_err(|e| anyhow!("{e}"))?;
+        let nomi = albero.sostituisci_testi(Proprieta::QuickCommands, &rinominati);
+        let noti = noti.into_iter().chain(dopo.voci.keys().cloned()).collect();
+        let modifiche = comandi::assegna(&albero, &voluti, &noti)?;
+        albero.applica(&modifiche)?;
         dopo.salva(&file).map_err(|e| anyhow!("{e}"))?;
-        let albero = self.albero.clone();
-        if self
-            .albero
-            .sostituisci_testi(Proprieta::QuickCommands, &rinominati)
-            > 0
-        {
+        if nomi > 0 || !modifiche.is_empty() {
+            let vecchio = std::mem::replace(&mut self.albero, albero);
             if let Err(e) = self.salva_locale(archivio) {
-                self.albero = albero;
+                self.albero = vecchio;
                 // Il file degli insiemi torna com'era: i nomi devono restare quelli dell'albero.
                 prima.salva(&file).map_err(|e| anyhow!("{e}"))?;
                 return Err(e);
             }
-            // Annullare riporterebbe nell'albero il nome vecchio.
+            // Annullare riporterebbe nell'albero nomi e usi di prima.
             self.annullabile = None;
+        }
+        Ok(())
+    }
+
+    /// Un'area di lavoro ha cambiato nome: il suo insieme la segue.
+    #[frb(sync)]
+    pub fn rinomina_area_comandi(
+        &self,
+        archivio: Option<String>,
+        vecchio: String,
+        nuovo: String,
+    ) -> Result<()> {
+        let file = file(archivio)?;
+        let mut insiemi = Insiemi::carica(&file).map_err(|e| anyhow!("{e}"))?;
+        if insiemi.rinomina_area(&vecchio, &nuovo) {
+            insiemi.salva(&file).map_err(|e| anyhow!("{e}"))?;
         }
         Ok(())
     }
@@ -225,7 +272,7 @@ impl Archivio {
         let mut note = letti.note;
         if mancanti > 0 {
             note.push(format!(
-                "{mancanti} {} a un insieme che non c'è tra quelli importati",
+                "{mancanti} {} a un gruppo di comandi che non c'è tra quelli importati",
                 if mancanti == 1 {
                     "sessione rimanda"
                 } else {

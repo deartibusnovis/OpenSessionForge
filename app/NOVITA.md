@@ -13,6 +13,8 @@
 - Il conto aspetta se c'è un menu o una finestra aperti, se stai modificando un campo o ridimensionando il pannello. Aprire una sessione, un clic fuori ed Esc li chiudono subito, come prima.
 - Quick Commands: anche la barra ha la puntina, in fondo a destra. Fissata sta sotto i terminali come prima; senza puntina si apre sopra, non cambia la misura dei terminali e si richiude da sola. Parte fissata.
 - Con la barra non fissata, Ctrl+F1...F12 mandano i comandi anche quando si è richiusa.
+- Quick Commands: «Insieme» si chiama ora «Gruppo di comandi».
+- «Usa in...», nella finestra dei Quick Commands, associa un gruppo di comandi a cartelle, aree di lavoro e gruppi di schede: la barra lo mostra da sola. Se una scheda ne ha più d'uno vince quello scelto a mano, poi il gruppo di schede, la sessione o la cartella, e per ultima l'area.
 
 ## 0.1.61 · 2026-12-27
 
