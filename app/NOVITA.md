@@ -1,3 +1,7 @@
+## 0.1.64 · 2026-12-27
+
+- La barra dei Quick Commands mostra sempre tutti i comandi: quando la finestra si stringe vanno a capo su più righe, quando si allarga la barra torna a una riga. Prima quelli in più si raggiungevano con la rotella.
+
 ## 0.1.63 · 2026-12-27
 
 - La griglia scorre: se le sessioni sono più di quelle che ci stanno, compare la barra a destra. Prima restavano fuori.
