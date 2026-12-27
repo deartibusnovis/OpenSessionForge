@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=OpenSessionForge
+GenericName=Remote connection manager
+GenericName[it]=Gestore di connessioni remote
+Comment=SSH, SFTP and RDP sessions with inheritable profiles
+Comment[it]=Sessioni SSH, SFTP e RDP con profili ereditabili
+Exec=opensessionforge
+Icon=dev.opensessionforge.osf_app
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;sftp;rdp;terminal;xshell;
+StartupWMClass=dev.opensessionforge.osf_app

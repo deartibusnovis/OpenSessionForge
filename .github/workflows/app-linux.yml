@@ -1,0 +1,100 @@
+name: app-linux
+
+# App su Linux: prove dell'interfaccia e pacchetto .rpm, provato su Fedora pulita e allegato come artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", "sincronia/**", ".github/workflows/app-linux.yml"]
+  pull_request:
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", "sincronia/**", ".github/workflows/app-linux.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # Le stesse prove di app-windows, divise per finire prima, piu' quella del runner Linux.
+        prove:
+          - linux r02 cartella menu griglia aree blocco passi
+          - profili struttura riconnetti gruppi vault blocco_gruppo aggiornamento
+          - riepilogo finestra sftp comandi dashlane vault_timer sincronia
+          - linguette accesso viste disattiva esporta hello
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+      - run: >-
+          sudo apt-get update -q && sudo apt-get install -y -q
+          clang cmake ninja-build pkg-config libgtk-3-dev xvfb openbox dbus-x11 xclip python3-gi
+      - run: cargo build --locked --manifest-path ../mcp/Cargo.toml --bin osf-mcp
+      - run: ./tool/prova_linux.sh $(printf 'integration_test/%s_test.dart ' $PROVE)
+        env:
+          PROVE: ${{ matrix.prove }}
+          OSF_DEFINE: --dart-define=OSF_MCP_PONTE=${{ github.workspace }}/mcp/target/debug/osf-mcp
+
+  rpm:
+    # La glibc di questa macchina e' la minima richiesta dal pacchetto: non passare a una piu' recente
+    # senza controllare le versioni di Fedora in uso.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.3
+          channel: stable
+      - run: >-
+          sudo apt-get update -q && sudo apt-get install -y -q
+          clang cmake ninja-build pkg-config libgtk-3-dev rpm librsvg2-bin
+      # Il numero cresce a ogni esecuzione: dnf riconosce come piu' recente anche una prova della stessa versione.
+      - run: ./tool/rilascio.sh ${{ github.run_number }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: OpenSessionForge-fedora-x86_64
+          path: |
+            app/dist/*.rpm
+            app/dist/*.rpm.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+  fedora:
+    needs: rpm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fedora: ["43", "44", "45"]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: OpenSessionForge-fedora-x86_64
+          path: pacchetto
+      - run: >-
+          docker run --rm -e CI=1 -v "$PWD:/lavoro" -w /lavoro fedora:${{ matrix.fedora }}
+          bash -c 'app/tool/prova_rpm.sh pacchetto/*.rpm schermate'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: schermate-fedora-${{ matrix.fedora }}
+          path: schermate
+          retention-days: 14

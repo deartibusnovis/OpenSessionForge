@@ -1,6 +1,8 @@
 // Vault delle credenziali (R04): creazione, sblocco, scelta degli host, elenco delle voci.
 // I segreti salvati non arrivano mai qui: le connessioni passano un riferimento e li legge Rust.
 
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
@@ -22,7 +24,8 @@ final helloAttivo = ValueNotifier(false);
 /// richiesta. Il vault resta aperto comunque; restituisce il problema da mostrare, se c'e'.
 Future<String?> preparaSeAttivo(String? archivio) async {
   try {
-    if (!helloAttivo.value) {
+    // La scelta puo' arrivare da un PC Windows con la cartella dei dati: dove Hello non c'e' non conta.
+    if (!helloAttivo.value || (!Platform.isWindows && !await helloDisponibile())) {
       dimenticaHello();
     } else if (statoVault(archivio: archivio).aperto && !helloPronto(archivio: archivio)) {
       await preparaHello(archivio: archivio);
@@ -33,7 +36,7 @@ Future<String?> preparaSeAttivo(String? archivio) async {
   }
 }
 
-/// Dal runner Windows arriva `bloccato` quando si blocca la sessione di Windows (Win+L).
+/// Dal runner arriva `bloccato` quando si blocca lo schermo del PC, per esempio con Win+L.
 const _sistema = MethodChannel('osf/sistema');
 
 void ascoltaBloccoDiSistema() => _sistema.setMethodCallHandler((c) async {
