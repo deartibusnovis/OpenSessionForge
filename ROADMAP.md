@@ -14,6 +14,14 @@ Stato al 22 dicembre 2026: prototipo Windows (fase 2) in uso di prova dalla 0.1.
 | 5 · Qualifica | Audit indipendente, test di durata e importazione su copie locali delle sessioni | Rendiconto completo, nessuna perdita silenziosa e nessun rilievo critico o alto aperto |
 | 6 · Migrazione facoltativa | Uso parallelo con Xshell per un periodo proposto di 60 giorni | Tutti i requisiti necessari superati, nessun blocco irrisolto e decisione esplicita del responsabile |
 
+## Sincronizzazione (R09)
+
+Anticipata il 27 dicembre 2026, ora che l'app gira su Windows e Fedora. Deposito: un repo GitHub privato con un file cifrato.
+
+- Tappa 1, motore: unione a tre versioni, conflitti e file cifrato, provati con dati sintetici. Crate `sincronia/`, non ancora nell'app.
+- Tappa 2, GitHub e interfaccia: configurazione guidata, stato, pulsante e finestra dei conflitti.
+- Tappa 3: collegamenti a Dashlane, cambio della chiave, ripristino di una versione precedente.
+
 ## Agenti AI (R17)
 
 - Tappa 1, sola lettura: dalla 0.1.36.

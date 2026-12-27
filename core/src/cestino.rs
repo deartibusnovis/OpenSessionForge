@@ -223,7 +223,7 @@ impl Albero {
     }
 
     /// Percorsi di cio' che arrivava da Xshell e non e' piu' nemmeno nel cestino.
-    pub(crate) fn cancellati(&self) -> &BTreeMap<Id, String> {
+    pub fn cancellati(&self) -> &BTreeMap<Id, String> {
         &self.cancellati
     }
 
@@ -316,7 +316,7 @@ impl Albero {
     }
 
     /// Ricostruisce archiviati e cestino letti dal file.
-    pub(crate) fn carica_fuori(&mut self, voci: Vec<Tolto>, cancellati: BTreeMap<Id, String>) -> Result<(), Errore> {
+    pub fn carica_fuori(&mut self, voci: Vec<Tolto>, cancellati: BTreeMap<Id, String>) -> Result<(), Errore> {
         for t in voci {
             let id = t.nodo.id.clone();
             if self.nodi.contains_key(&id) || self.fuori.contains_key(&id) {

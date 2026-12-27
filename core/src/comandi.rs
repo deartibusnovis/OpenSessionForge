@@ -168,14 +168,18 @@ impl Insiemi {
         })
     }
 
+    /// La versione piu' bassa del formato che contiene questi insiemi: fino alla 0.1.61 si legge solo la 1.
+    pub fn versione_minima(&self) -> u32 {
+        if self.gruppi.is_empty() && self.aree.is_empty() {
+            1
+        } else {
+            VERSIONE
+        }
+    }
+
     pub fn salva(&self, file: &Path) -> Result<(), ErroreInsiemi> {
         let f = FileInsiemi {
-            // Le versioni fino alla 0.1.61 leggono solo la 1.
-            versione: if self.gruppi.is_empty() && self.aree.is_empty() {
-                1
-            } else {
-                VERSIONE
-            },
+            versione: self.versione_minima(),
             insiemi: self.voci.clone(),
             gruppi: self.gruppi.clone(),
             aree: self.aree.clone(),

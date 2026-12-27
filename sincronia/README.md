@@ -1,0 +1,56 @@
+# osf-sincronia · motore della sincronizzazione (R09)
+
+Unisce i dati di più dispositivi e prepara il file cifrato da depositare. Non usa la rete, non legge file e non è ancora
+nell'app.
+
+## Cosa contiene
+
+| Dato | Come si confronta |
+|---|---|
+| Cartelle e sessioni, anche archiviate o nel cestino | Un campo per nome, cartella, protocollo, host, utente, descrizione, passi dopo il login e ogni proprietà |
+| Profili | Per identificativo: nome, utente, metodo con la sua chiave. Una rinomina non rompe le assegnazioni |
+| Quick Commands | Un campo per gruppo di comandi, uno per ogni assegnazione a gruppi di schede e aree |
+| Impronte dei server | Una per host e porta |
+
+Restano fuori password e valori segreti dei file Xshell, percorsi delle chiavi su file, revisioni e cartella di importazione.
+
+## Regole dell'unione
+
+- Conta chi ha cambiato un campo rispetto all'ultima versione comune. Se lo hanno cambiato entrambi in modo diverso è un
+  conflitto: ogni dispositivo tiene il suo valore finché l'utente non sceglie.
+- Senza una versione comune, alla prima unione, ogni differenza fra due voci con lo stesso identificativo è un conflitto.
+- Tolta di qua e modificata di là: è un conflitto. Una cartella tolta con il suo contenuto è una scelta sola.
+- Una cartella, un profilo o un gruppo di comandi tolto di qua ma usato da qualcosa di nuovo di là torna, con un avviso.
+- Nomi uguali nello stesso posto: il secondo diventa «nome (2)». Due cartelle spostate una nell'altra: vale lo
+  spostamento già pubblicato. Entrambi con un avviso.
+- Protocollo e passi dopo il login si scelgono insieme quando non sono compatibili.
+- Un'impronta diversa da quella nota è sempre un conflitto, anche se l'ha cambiata un dispositivo solo.
+
+`unione::unisci` indica in che ordine salvare e pubblicare perché una rete caduta a metà non perda nulla.
+
+## Formato del file
+
+| Parte | Contenuto |
+|---|---|
+| 8 byte | `OSFSYNC1`, in chiaro e autenticato |
+| 24 byte | Nonce casuale |
+| Resto | XChaCha20-Poly1305 di JSON compresso, riempito a multipli di 4 KiB |
+
+Dentro ci sono i formati necessari per leggere i dati, il numero di generazione, il nome del dispositivo e i dati. Fuori si
+vede solo la dimensione arrotondata.
+
+La chiave ha 256 bit casuali. Il codice di recupero la contiene per intero, con un controllo sugli errori di copiatura:
+14 gruppi di 4 caratteri, senza lettere che si confondono. **Vale quanto la chiave.**
+
+## Limiti
+
+- Un dispositivo nuovo non può riconoscere un file vecchio ma autentico. Gli altri sì, dal numero di generazione.
+- Alla prima unione una voce presente da una parte sola si aggiunge, perché non si sa se dall'altra sia stata cancellata.
+  Quelle archiviate, nel cestino o importate da Xshell e poi cancellate si riconoscono.
+- Un profilo con identificativi diversi sui due dispositivi prende quello pubblicato: chi chiama deve spostare i segreti del
+  vault (`Dati::identifica_profili`).
+- Un gruppo di comandi si riconosce dal nome: rinominarlo equivale a toglierlo e crearne uno nuovo.
+- Il modulo non ha ricevuto una revisione indipendente.
+
+Prove: `cargo test`, solo con dati sintetici. `tests/casuale.rs` genera 400 storie di modifiche fra tre dispositivi;
+`OSF_STORIE=5000` ne prova di più.

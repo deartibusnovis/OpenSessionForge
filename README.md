@@ -39,6 +39,6 @@ Le versioni pubblicate non sono ancora firmate. Ruoli, file da firmare e informa
 
 ## Stato delle decisioni
 
-Confermati il modello open source, i profili ereditabili e il gestore integrato con provider esterni, a partire da Dashlane. Licenza adottata: [Apache-2.0](LICENSE). Nome del progetto: OpenSessionForge. Restano aperti librerie e servizio di sincronizzazione. Il precedente nome di lavoro, SessionForge, compare già [in un catalogo di strumenti remoti](https://techlosoft.com/clusters/remote-ops-workspace/). Verificare il rischio di confusione prima della pubblicazione.
+Confermati il modello open source, i profili ereditabili e il gestore integrato con provider esterni, a partire da Dashlane. Licenza adottata: [Apache-2.0](LICENSE). Nome del progetto: OpenSessionForge. La sincronizzazione userà un repo GitHub privato con un file cifrato ([sincronia/](sincronia/README.md)). Il precedente nome di lavoro, SessionForge, compare già [in un catalogo di strumenti remoti](https://techlosoft.com/clusters/remote-ops-workspace/). Verificare il rischio di confusione prima della pubblicazione.
 
 Per contribuire usare solo dati sintetici. Escludere configurazioni reali, chiavi, log e indirizzi interni da repository, segnalazioni e test condivisi.

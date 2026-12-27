@@ -131,11 +131,38 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         })
         .collect();
     let tolti = albero.cancellati().clone();
+    let versione = versione_per(&nodi, &cestino, &tolti);
+    let file = FileArchivio {
+        versione,
+        sorgente: sorgente.to_owned(),
+        nodi,
+        cestino,
+        tolti,
+    };
+    let json = serde_json::to_vec_pretty(&file).map_err(|e| ErroreArchivio::Formato(e.to_string()))?;
+    if let Some(cartella) = percorso.parent() {
+        fs::create_dir_all(cartella)?;
+    }
+    conserva_precedente(percorso, versione)?;
+    let temporaneo = percorso.with_extension("json.tmp");
+    fs::write(&temporaneo, json)?;
+    fs::rename(&temporaneo, percorso)?;
+    Ok(())
+}
+
+/// La versione piu' bassa del formato che contiene tutto l'albero, archiviati e cestino compresi.
+pub fn versione_minima(albero: &Albero) -> u32 {
+    let nodi: Vec<Nodo> = albero.nodi().cloned().collect();
+    let cestino: Vec<Tolto> = albero.fuori().cloned().collect();
+    versione_per(&nodi, &cestino, albero.cancellati())
+}
+
+fn versione_per(nodi: &[Nodo], cestino: &[Tolto], tolti: &BTreeMap<Id, String>) -> u32 {
     // Si scrive la versione piu' bassa che basta, leggibile anche dalle app precedenti. Un'app che
     // non conosce passi o dati propri li ignorerebbe e li perderebbe al primo salvataggio.
     let usa = |p: Proprieta| nodi.iter().any(|n| !n.impostazione(p).eredita());
     let nel_cestino = |p: Proprieta| cestino.iter().any(|e| !e.nodo.impostazione(p).eredita());
-    let versione = if usa(Proprieta::QuickCommands) || nel_cestino(Proprieta::QuickCommands) {
+    if usa(Proprieta::QuickCommands) || nel_cestino(Proprieta::QuickCommands) {
         13
     } else if usa(Proprieta::Stato) || nel_cestino(Proprieta::Stato) {
         12
@@ -161,23 +188,7 @@ pub fn salva(percorso: &Path, albero: &Albero, sorgente: &str) -> Result<(), Err
         2
     } else {
         1
-    };
-    let file = FileArchivio {
-        versione,
-        sorgente: sorgente.to_owned(),
-        nodi,
-        cestino,
-        tolti,
-    };
-    let json = serde_json::to_vec_pretty(&file).map_err(|e| ErroreArchivio::Formato(e.to_string()))?;
-    if let Some(cartella) = percorso.parent() {
-        fs::create_dir_all(cartella)?;
     }
-    conserva_precedente(percorso, versione)?;
-    let temporaneo = percorso.with_extension("json.tmp");
-    fs::write(&temporaneo, json)?;
-    fs::rename(&temporaneo, percorso)?;
-    Ok(())
 }
 
 /// Copia dell'archivio in un formato precedente, scritta una volta sola prima di passare al successivo.
