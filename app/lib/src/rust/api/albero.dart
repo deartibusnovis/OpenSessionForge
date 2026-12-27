@@ -117,6 +117,10 @@ abstract class Archivio implements RustOpaqueInterface {
     required String portata,
   });
 
+  /// Salva i dati pronti di [`sincronizza`] e li mette in questo archivio. Vero se l'albero e' cambiato.
+  /// Va chiamata nel thread dell'interfaccia, come ogni altra modifica: cosi' nessuna si perde.
+  bool applicaSincronia();
+
   /// Mette da parte una sessione, o una cartella con tutto il contenuto. Le password restano nel vault.
   void archivia({required String id});
 

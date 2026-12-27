@@ -1,15 +1,20 @@
-//! OpenSessionForge: motore della sincronizzazione (R09), senza rete e senza file.
+//! OpenSessionForge: motore della sincronizzazione (R09). Non tocca i file dell'app: li legge e li scrive chi lo usa.
 //!
 //! - [`foto`]: i dati di un dispositivo come campi confrontabili, senza segreti ne' valori locali;
 //! - [`unione`]: confronto fra ultima versione comune, locale e remota, con i conflitti messi da parte;
 //! - [`cassa`]: il file unico, cifrato e autenticato, che va sul deposito;
-//! - [`chiave`]: la chiave del file e il codice di recupero.
+//! - [`chiave`]: la chiave del file e il codice di recupero;
+//! - [`deposito`] e [`github`]: dove sta il file, e il repo privato che lo contiene;
+//! - [`giro`]: una sincronizzazione completa.
 //!
 //! Regole e limiti sono nel README.
 
 pub mod cassa;
 pub mod chiave;
+pub mod deposito;
 pub mod foto;
+pub mod giro;
+pub mod github;
 pub mod unione;
 
 use std::fmt;

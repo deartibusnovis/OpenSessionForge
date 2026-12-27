@@ -424,7 +424,7 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
     let albero = carica_albero(&percorso_archivio(archivio.clone())?)?;
     let mut voci: Vec<VoceVault> = con_vault(archivio, |v| {
         Ok(v.schede()?
-            .map(|s| {
+            .filter_map(|s| {
                 let (ambito, id, nome) = match &s.ambito {
                     Ambito::Profilo(id) => {
                         let trovato = profili.voci.iter().find(|(_, p)| p.id == *id);
@@ -435,15 +435,17 @@ pub fn voci_vault(archivio: Option<String>) -> Result<Vec<VoceVault>> {
                         ("sessione", id, albero.percorso(id).ok().or_else(tolta))
                     }
                     Ambito::Passo(id) => ("passo", id, super::passi::nome_passo(&albero, id)),
+                    // Si gestiscono dalla finestra della sincronizzazione.
+                    Ambito::Sincronia(_) => return None,
                 };
-                VoceVault {
+                Some(VoceVault {
                     nome: nome.unwrap_or_default(),
                     ambito: ambito.to_owned(),
                     id: id.clone(),
                     passphrase: s.tipo == osf_vault::Tipo::Passphrase,
                     esterno: s.esterno.as_ref().map(|e| e.nome().to_owned()),
                     approvati: s.approvati.iter().map(HostVault::da).collect(),
-                }
+                })
             })
             .collect())
     })?;

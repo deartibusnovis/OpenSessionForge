@@ -4,7 +4,9 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use osf_vault::{Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Rapido, Segreto, Vault};
+use osf_vault::{
+    Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Rapido, Segreto, Sincronia, Vault,
+};
 use serde_json::Value;
 
 const MARCATO: &str = "SEGRETO-SINTETICO-perch\u{e9}";
@@ -295,12 +297,12 @@ fn file_ostile_o_di_altra_versione() {
         );
     }
     let mut v = buono.clone();
-    v["versione"] = 3.into();
+    v["versione"] = 4.into();
     v["campo_futuro"] = true.into();
     c.scrivi(&v);
     assert!(matches!(
         Vault::carica(&c.file()),
-        Err(ErroreVault::VersioneNonSupportata(3))
+        Err(ErroreVault::VersioneNonSupportata(4))
     ));
     let mut v = buono;
     v["password"] = "scritta a mano".into();
@@ -415,6 +417,59 @@ fn collegamento_esterno_solo_verso_host_approvati() {
     assert_eq!(v.password(&p1, &a).unwrap().esponi(), MARCATO);
     assert_eq!(c.json()["versione"], 1);
     riapri(&c, "un'altra principale").unwrap();
+}
+
+#[test]
+fn chiave_e_token_della_sincronizzazione() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    v.collega(profilo("id-del-p2"), dashlane("VOCE-SINTETICA"), []).unwrap();
+    assert_eq!(c.json()["versione"], 2);
+    v.salva_sincronia(Sincronia::Token, &s(MARCATO)).unwrap();
+    v.salva_sincronia(Sincronia::Chiave, &s("CODICE-SINTETICO")).unwrap();
+    assert_eq!(c.json()["versione"], 3);
+    let testo = fs::read_to_string(c.file()).unwrap();
+    assert!(!testo.contains("SINTETICO") && !testo.contains("sincronia"));
+
+    let mut v = riapri(&c, PRINCIPALE).unwrap();
+    assert_eq!(v.sincronia(Sincronia::Token).unwrap().esponi(), MARCATO);
+    assert_eq!(v.sincronia(Sincronia::Chiave).unwrap().esponi(), "CODICE-SINTETICO");
+    // Non diventa mai la password di una connessione.
+    let token = Ambito::Sincronia(Sincronia::Token);
+    assert!(v.password(&token, &ssh("host-a.example.invalid")).is_err());
+
+    // Spenta la sincronizzazione, il file torna leggibile dalle versioni precedenti.
+    v.elimina(&token).unwrap();
+    assert_eq!(c.json()["versione"], 3);
+    v.elimina(&Ambito::Sincronia(Sincronia::Chiave)).unwrap();
+    assert_eq!(c.json()["versione"], 2);
+    assert!(matches!(v.sincronia(Sincronia::Token), Err(ErroreVault::Assente)));
+}
+
+#[test]
+fn segreti_seguono_i_profili_rinominati() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    let a = ssh("host-a.example.invalid");
+    v.salva_password(profilo("occupato"), &s("altra"), [a.clone()]).unwrap();
+    let nuovi = [("id-del-p1", "comune"), ("assente", "x")];
+    let nuovi = nuovi.map(|(v, n)| (v.to_owned(), n.to_owned())).into();
+    assert_eq!(v.rinomina_profili(&nuovi).unwrap(), 1);
+    assert_eq!(v.rinomina_profili(&nuovi).unwrap(), 0);
+
+    let mut v = riapri(&c, PRINCIPALE).unwrap();
+    // Con l'host gia' approvato, e solo sotto il nuovo identificativo.
+    assert_eq!(v.password(&profilo("comune"), &a).unwrap().esponi(), MARCATO);
+    assert!(matches!(
+        v.password(&profilo("id-del-p1"), &a),
+        Err(ErroreVault::Assente)
+    ));
+
+    // Dove c'e' gia' un segreto non si sovrascrive nulla.
+    let sopra = [("comune".to_owned(), "occupato".to_owned())].into();
+    assert_eq!(v.rinomina_profili(&sopra).unwrap(), 0);
+    assert_eq!(v.password(&profilo("occupato"), &a).unwrap().esponi(), "altra");
+    assert_eq!(v.password(&profilo("comune"), &a).unwrap().esponi(), MARCATO);
 }
 
 #[test]

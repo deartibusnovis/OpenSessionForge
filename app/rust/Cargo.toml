@@ -14,11 +14,14 @@ osf-accesso = { path = "../../accesso" }
 osf-aggiornamento = { path = "../../aggiornamento" }
 osf-esterni = { path = "../../esterni" }
 osf-core = { path = "../../core" }
+osf-sincronia = { path = "../../sincronia" }
 osf-ssh = { path = "../../ssh" }
 osf-rdp = { path = "../../rdp" }
 osf-video = { path = "../../video" }
 osf-mcp = { path = "../../mcp", features = ["app"] }
 osf-vault = { path = "../../vault" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread", "time", "macros"] }
 tokio-util = "0.7"
 zeroize = "1"

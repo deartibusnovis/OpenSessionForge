@@ -2080,6 +2080,15 @@ dependencies = [
 
 [[package]]
 name = "miniz_oxide"
+version = "0.8.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
+dependencies = [
+ "adler2",
+]
+
+[[package]]
+name = "miniz_oxide"
 version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
@@ -2337,6 +2346,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "osf-sincronia"
+version = "0.0.1"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "miniz_oxide 0.8.9",
+ "osf-core",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "osf-ssh"
 version = "0.0.1"
 dependencies = [
@@ -2383,9 +2409,12 @@ dependencies = [
  "osf-esterni",
  "osf-mcp",
  "osf-rdp",
+ "osf-sincronia",
  "osf-ssh",
  "osf-vault",
  "osf-video",
+ "serde",
+ "serde_json",
  "tokio",
  "tokio-util",
  "windows",
