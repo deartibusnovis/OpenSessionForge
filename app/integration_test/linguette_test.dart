@@ -5,10 +5,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/linguette.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/riepilogo.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
@@ -46,6 +48,8 @@ void main() {
   const host = '$rete/host-a';
 
   testWidgets('linguette, puntina, chiusura da soli e dettagli', (t) async {
+    // Qui il tempo e' quello vero: su un PC lento i pannelli si chiuderebbero a meta' prova.
+    Richiusura.attesa = const Duration(minutes: 5);
     await riavvia(t);
     // Senza archivio non ci sono dettagli da mostrare.
     expect(k('mostra-riepilogo'), findsNothing);
@@ -164,7 +168,81 @@ void main() {
     );
     await riavvia(t);
     await tocca(t, 'mostra-proprieta');
-    expect(t.widget<IconButton>(k('fissa-albero')).isSelected, isTrue);
-    expect(t.widget<IconButton>(k('fissa-proprieta')).isSelected, isFalse);
+    expect(t.widget<Puntina>(k('fissa-albero')).fissa, isTrue);
+    expect(t.widget<Puntina>(k('fissa-proprieta')).fissa, isFalse);
+  });
+
+  testWidgets('senza puntina si richiudono da soli', (t) async {
+    Richiusura.attesa = const Duration(milliseconds: 600);
+    addTearDown(() => Richiusura.attesa = const Duration(seconds: 3));
+    ui.writeAsStringSync(jsonEncode({...salvato(), 'albero': true, 'alberoFisso': true, 'proprieta': false}));
+    await riavvia(t);
+    Future<void> aspetta() async {
+      await t.pump(const Duration(seconds: 2));
+      await t.pumpAndSettle();
+    }
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: t.getCenter(k('fissa-albero')));
+    Future<void> clic(Offset dove, {int pulsante = kPrimaryButton}) async {
+      await mouse.moveTo(dove);
+      await t.pump();
+      final g = await t.createGesture(kind: PointerDeviceKind.mouse, buttons: pulsante);
+      await g.down(dove);
+      await g.up();
+      await attendi(t);
+    }
+
+    Future<void> esci() async {
+      await mouse.moveTo(t.getCenter(find.byType(OsfApp)));
+      await t.pump();
+    }
+
+    await tocca(t, 'nodo:$host');
+
+    // Fissato resta aperto; tolta la puntina si chiude, ma non col mouse sopra.
+    await esci();
+    await aspetta();
+    expect(k('nodo:Azienda'), findsOneWidget);
+    await clic(t.getCenter(k('fissa-albero')));
+    await aspetta();
+    expect(k('nodo:Azienda'), findsOneWidget);
+    await esci();
+    await aspetta();
+    expect(k('nodo:Azienda'), findsNothing);
+
+    // Riaperto dalla linguetta: aspetta finche' c'e' un menu.
+    await clic(t.getCenter(k('mostra-albero')));
+    await aspetta();
+    expect(k('nodo:Azienda'), findsOneWidget, reason: 'il mouse e\' sulla linguetta');
+    await clic(t.getCenter(k('nodo:$host')), pulsante: kSecondaryMouseButton);
+    await esci();
+    await aspetta();
+    expect(k('nodo:Azienda'), findsOneWidget, reason: 'c\'e\' un menu aperto');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await attendi(t);
+    await esci();
+    await aspetta();
+    expect(k('nodo:Azienda'), findsNothing);
+
+    // Dettagli da soli: aspetta il campo aperto.
+    await clic(t.getCenter(k('mostra-riepilogo')));
+    await clic(t.getCenter(k('riepilogo:Descrizione')));
+    expect(k('riepilogo-campo'), findsOneWidget);
+    await esci();
+    await aspetta();
+    expect(k('riepilogo-campo'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await attendi(t);
+    await aspetta();
+    expect(k('riepilogo'), findsNothing);
+
+    // Proprieta'.
+    await clic(t.getCenter(k('mostra-proprieta')));
+    expect(k('fissa-proprieta'), findsOneWidget);
+    await esci();
+    await aspetta();
+    expect(k('fissa-proprieta'), findsNothing);
   });
 }

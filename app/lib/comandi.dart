@@ -10,6 +10,7 @@ import 'package:osf_app/invia.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/comandi.dart';
+import 'package:osf_app/linguette.dart';
 import 'package:osf_app/tema.dart';
 
 /// Proprietà dell'albero con il nome dell'insieme da mostrare.
@@ -52,6 +53,8 @@ class BarraComandi extends StatelessWidget {
     required this.onComando,
     required this.onMenu,
     required this.onNuovo,
+    required this.fissa,
+    required this.onFissa,
     this.onCrea,
     this.onImporta,
   });
@@ -72,6 +75,10 @@ class BarraComandi extends StatelessWidget {
   final void Function(int, Offset) onMenu;
   final VoidCallback? onNuovo;
 
+  /// La puntina: fissata sta sotto i terminali, altrimenti si apre sopra e si richiude da sola.
+  final bool fissa;
+  final VoidCallback onFissa;
+
   /// Solo quando non c'è ancora nessun insieme: la barra, aperta dalla linguetta, dice da dove si comincia.
   final VoidCallback? onCrea;
   final VoidCallback? onImporta;
@@ -85,7 +92,12 @@ class BarraComandi extends StatelessWidget {
       color: Osf.pannello,
       border: Border(top: BorderSide(color: Osf.bordo)),
     ),
-    child: onCrea != null ? _inizio() : _conInsiemi(),
+    child: Row(
+      children: [
+        Expanded(child: onCrea != null ? _inizio() : _conInsiemi()),
+        Puntina(key: const Key('fissa-comandi'), fissa: fissa, premi: onFissa),
+      ],
+    ),
   );
 
   /// Scorre come i comandi: in una finestra stretta non ci sta tutto.

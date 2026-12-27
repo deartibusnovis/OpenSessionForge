@@ -6,10 +6,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/linguette.dart';
 import 'package:osf_app/main.dart';
+import 'package:osf_app/vista.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
@@ -189,6 +192,12 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    // Anche prima di aprire una sessione la linguetta apre la barra.
+    await tocca('mostra-comandi');
+    expect(k('quick-crea'), findsOneWidget);
+    await tocca('mostra-comandi');
+    expect(k('quick-commands'), findsNothing);
+
     for (final n in ['Azienda', 'Azienda/Linux', linux]) {
       if (k('nodo:$linux/host-a').evaluate().isEmpty) await tocca('nodo:$n');
     }
@@ -201,6 +210,49 @@ void main() {
     await tocca('insiemi:salva');
     expect(k('quick:Disco'), findsOneWidget);
     expect(k('quick-crea'), findsNothing);
+
+    // Senza puntina la barra sta sopra i terminali, che prendono anche il suo posto e poi non cambiano misura.
+    Richiusura.attesa = const Duration(minutes: 5);
+    addTearDown(() => Richiusura.attesa = const Duration(seconds: 3));
+    double alto() => t.getSize(find.byType(VistaRiquadri)).height;
+    final fissata = alto();
+    await tocca('fissa-comandi');
+    final intera = alto();
+    expect(intera, greaterThan(fissata));
+    expect(k('quick:Disco'), findsOneWidget);
+    await tocca('quick-insieme');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pumpAndSettle();
+    expect(k('quick:Disco'), findsOneWidget, reason: 'un clic sulla barra non è fuori');
+    await t.tapAt(t.getCenter(find.byType(VistaRiquadri)));
+    await t.pumpAndSettle();
+    expect(k('quick-commands'), findsNothing);
+    expect(alto(), intera);
+
+    // Da sola, dopo l'attesa.
+    await tocca('mostra-comandi');
+    expect(k('quick:Disco'), findsOneWidget);
+    Richiusura.attesa = const Duration(milliseconds: 300);
+    await t.pump(const Duration(seconds: 1));
+    await t.pumpAndSettle();
+    expect(k('quick-commands'), findsNothing);
+    expect(alto(), intera);
+
+    // Al riavvio è chiusa; con la puntina resta.
+    Future<void> riavvia() async {
+      await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+      await t.pumpAndSettle();
+      await tocca('nodo:$linux/host-a');
+      await tocca('apri:$linux/host-a');
+    }
+
+    await riavvia();
+    expect(k('quick-commands'), findsNothing);
+    Richiusura.attesa = const Duration(minutes: 5);
+    await tocca('mostra-comandi');
+    await tocca('fissa-comandi');
+    await riavvia();
+    expect(k('quick-commands'), findsOneWidget);
   });
 
   testWidgets('import da Xshell, assegnato a cartelle e sessioni', (t) async {

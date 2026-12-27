@@ -451,6 +451,9 @@ Dalla 0.1.61 la linguetta «Quick Commands», in fondo al bordo destro, è sempr
 Visualizza › Pannelli. Senza insiemi la barra parte chiusa: aperta, propone «Crea...» e «Importa da Xshell...», e il primo
 insieme creato da lì vale subito per la scheda attiva. Con il primo insieme si apre da sé, se non è stata chiusa a mano.
 
+Dalla 0.1.62 la barra ha la puntina dei pannelli laterali (`comandiFissi` in `ui.json`, di serie sì). Senza, sta sopra i
+terminali e si richiude con le stesse regole; Ctrl+F1...F12 valgono anche a barra chiusa.
+
 - L'insieme arriva dalla proprietà ereditabile «quick commands» (R02), su cartelle e sessioni SSH: quello proprio sostituisce
   quello ereditato. Il nome a sinistra ne sceglie un altro per la sola scheda, finché resta aperta.
 - Ogni comando dice dove va: scheda attiva, suo gruppo, stesso colore o tutte quelle dell'area. Verso più schede valgono le
@@ -686,7 +689,8 @@ albero a sinistra, schede delle sessioni al centro, proprietà a destra con l'or
 Dalla 0.1.50 i pannelli si aprono e si chiudono dalle linguette sui bordi (`lib/linguette.dart`), come in Xshell: Sessioni
 e, in basso, Dettagli a sinistra; Proprietà a destra. La puntina in cima a Sessioni e a Proprietà li fissa accanto alle
 sessioni. Un pannello non fissato si apre sopra le sessioni, che non cambiano misura, e si richiude quando si apre una
-sessione, con un clic fuori o con Esc; al riavvio è chiuso. Dettagli è alto quanto le sue righe, fino al 40% della
+sessione, con un clic fuori o con Esc; al riavvio è chiuso. Dalla 0.1.62 si richiude anche da solo, tre secondi dopo che il
+mouse è uscito dal pannello e dalle linguette (`Richiusura`): il conto aspetta menu, finestre, campi aperti e trascinamenti. Dettagli è alto quanto le sue righe, fino al 40% della
 finestra, e con Sessioni chiuso si apre da solo nello stesso punto.
 Colori e misure sono fissi.
 
