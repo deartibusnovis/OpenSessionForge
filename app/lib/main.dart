@@ -176,7 +176,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Quali schede si vedono e dove; l'area e' l'ultima misurata.
   Disposizione get _vista => _area.vista;
   Size _areaVista = const Size(800, 600);
-  final GlobalKey _chiaveVista = GlobalKey();
+  final _chiaveVista = GlobalKey<VistaRiquadriState>();
 
   Map<String, dynamic>? get _ultimaVista => _area.ultimaVista;
   Map<String, ({List<String> riquadri, String? attiva})> get _compressi => _area.compressi;
@@ -257,6 +257,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   final _comandiConfermati = <ComandoRapido, Set<String>>{};
   final _agenti = AgentiAi();
   final _lampo = Lampo();
+  RiquadroMinimo _riquadroMinimo = riquadroMinimoPredefinito;
 
   /// A che punto è «Apri tutti gli hosts», per la barra di stato; `null` = ferma.
   String? _apertura;
@@ -459,6 +460,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         dove.vista.attivo.scheda ??= id;
         _affiancaGruppi();
       });
+      if (dove == _area) _salvaVista();
       _salvaUi();
       return id;
     }
@@ -475,6 +477,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _vista.mostra(id, _areaVista);
       _chiudiSopra();
     });
+    _chiaveVista.currentState?.portaInVista(id);
     _tastieraAllaScheda();
     _salvaVista();
     _salvaUi();
@@ -512,6 +515,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       a.schede
         ..clear()
         ..addAll(ordinate);
+      // Nella griglia le schede nuove entrano da sole, in fondo.
+      for (final s in a.schede) {
+        final v = a.vista;
+        final sua = v.gruppo == null || v.gruppo == gruppi[s];
+        if (v.viva && sua && !v.contiene(s.chiave)) v.accoda(s.chiave);
+      }
       a.compressi.removeWhere((g, _) => !gruppi.containsValue(g));
       for (final MapEntry(key: s, value: g) in gruppi.entries) {
         if (a.compressi.containsKey(g) && a.vista.riquadroDi(s.chiave) != null) {
@@ -1197,7 +1206,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final schede = _schedeDelGruppo(g);
     if (schede.isEmpty) return;
     setState(() => _riapriGruppo(g));
-    _griglia(schede);
+    _griglia(schede, g);
   }
 
   /// Perche' una scheda non puo' ricevere un testo inviato a piu' sessioni; `null` = puo'.
@@ -2633,6 +2642,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _riapriGruppo(_gruppoDi(s));
       _vista.mostra(s.chiave, _areaVista);
       _selezionaSessioneDi(s);
+      _chiaveVista.currentState?.portaInVista(s.chiave);
     });
     _tastieraAllaScheda();
   }
@@ -2713,27 +2723,30 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _cambiaVista(() => _vista.sposta(s.chiave, attivo, lato));
   }
 
+  /// Quanto spazio prende nella griglia un terminale della misura minima scelta in Opzioni, con la sua intestazione.
+  Size get _minimaRiquadro {
+    final c = misuraCella(caratteri.value.terminale, MediaQuery.textScalerOf(context));
+    return Size(
+      (_riquadroMinimo.colonne * c.width + 2 * margineTerminale).ceilToDouble(),
+      (_riquadroMinimo.righe * c.height + 2 * margineTerminale + altezzaTestata + altezzaComandi).ceilToDouble(),
+    );
+  }
+
   /// Tutte le schede affiancate, o solo quelle indicate.
-  void _griglia([List<_Scheda>? scelte]) {
+  void _griglia([List<_Scheda>? scelte, String? gruppo]) {
     final schede = scelte ?? _inBarra;
     if (schede.isEmpty || _intero == SchermoIntero.sessione) return;
     _cambiaVista(() {
-      // La griglia tiene in vista la scheda attiva: deve essere una di quelle scelte.
-      if (!schede.contains(_schedaAttiva)) _vista.mostra(schede.first.chiave, _areaVista);
-      _vista.griglia([for (final s in schede) s.chiave], _areaVista);
+      _vista.griglia([for (final s in schede) s.chiave], _areaVista, gruppo: gruppo, minima: _minimaRiquadro);
     });
-    final fuori = schede.length - _vista.riquadri.length;
-    if (fuori > 0) {
-      _mostraErrore(
-        fuori == 1
-            ? 'Una scheda non entra nella griglia: resta nella barra.'
-            : '$fuori schede non entrano nella griglia: restano nella barra.',
-      );
-    }
+    if (_vista.attivo.scheda case final s?) _chiaveVista.currentState?.portaInVista(s);
   }
 
   void _riquadroAccanto(Lato verso) {
-    if (_vista.accanto(verso, _areaVista) case final r?) _cambiaVista(() => _vista.attivo = r);
+    if (_vista.accanto(verso, _areaVista) case final r?) {
+      _cambiaVista(() => _vista.attivo = r);
+      if (r.scheda case final s?) _chiaveVista.currentState?.portaInVista(s);
+    }
   }
 
   void _ridimensiona(Lato verso) {
@@ -2925,6 +2938,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       sessioniDopo: _sessioniDopo,
       vaultDopo: _vaultDopo,
       caratteri: caratteri.value,
+      riquadroMinimo: _riquadroMinimo,
     ), vault: _vault.esiste);
     if (scelta == null || !mounted) return;
     if (scelta.sessioniDopo != _sessioniDopo) {
@@ -2945,6 +2959,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _sessioniDopo = scelta.sessioniDopo;
       _vaultDopo = scelta.vaultDopo;
       caratteri.value = scelta.caratteri;
+      _riquadroMinimo = scelta.riquadroMinimo;
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
@@ -3167,7 +3182,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 azione: _schede.isEmpty ? null : () => _dividi(Lato.sotto),
               ),
               VoceMenu('Griglia', scorciatoia: scGriglia, azione: _schede.length < 2 ? null : () => _griglia()),
-              VoceMenu('Riquadro singolo', azione: _vista.divisa ? () => _cambiaVista(_vista.singolo) : null),
+              VoceMenu(
+                'Riquadro singolo',
+                azione: _vista.divisa || _vista.viva ? () => _cambiaVista(_vista.singolo) : null,
+              ),
               VoceMenu('Riapri ultima disposizione', azione: _ultimaVista == null || a == null ? null : _riapriVista),
               VoceMenu(
                 'Blocca schede',
@@ -3687,6 +3705,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     try {
       final dati = jsonDecode(_fileUi.readAsStringSync()) as Map<String, dynamic>;
       caratteri.value = caratteriDaJson(dati['caratteri']);
+      _riquadroMinimo = riquadroMinimoDaJson(dati['riquadroMinimo']);
       _aperte = {for (final p in dati['aperte'] as List<dynamic>) p as String};
       _mostraAlbero = dati['albero'] as bool? ?? true;
       // Prima della 0.1.50 non c'erano: chi era aperto resta aperto, e quindi fissato.
@@ -3781,6 +3800,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'sessioniDopo': _sessioniDopo,
           'vaultDopo': _vaultDopo,
           'caratteri': caratteriInJson(caratteri.value),
+          'riquadroMinimo': {'colonne': _riquadroMinimo.colonne, 'righe': _riquadroMinimo.righe},
           'hello': helloAttivo.value,
           'proprieta': (_pannelliPrima ?? _pannelliFissi).proprieta,
           'proprietaFisso': _fissoProprieta,
@@ -4313,6 +4333,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 tooltip: 'Desktop RDP di prova',
                 onPressed: () =>
                     Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PaginaDesktopRdp())),
+              ),
+              IconButton(
+                key: const Key('intero-app'),
+                icon: const Icon(Icons.fullscreen, size: 20),
+                tooltip: 'Schermo intero (Ctrl+Maiusc+F11)',
+                onPressed: () => _schermoIntero(SchermoIntero.app),
               ),
             ],
           );
@@ -4867,6 +4893,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           VistaRiquadri(
             key: _chiaveVista,
             disposizione: _vista,
+            minima: _minimaRiquadro,
             sessioni: {
               // Anche quelle delle altre aree, nascoste: smontarle chiuderebbe le connessioni.
               for (final sc in _tutte)

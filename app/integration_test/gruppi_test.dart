@@ -77,9 +77,9 @@ void main() {
   }
 
   testWidgets('colori e gruppi ereditati, propri della scheda e ricordati', (t) async {
-    // Sui runner Windows lo schermo e' 1024x768: due riquadri non ci stanno e la griglia ne lascia fuori uno.
+    // Sui runner Windows lo schermo e' 1024x768: la griglia scorrerebbe e i riquadri cambierebbero posto.
     t.view
-      ..physicalSize = const Size(1440, 880)
+      ..physicalSize = const Size(1440, 1000)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
 
@@ -283,7 +283,7 @@ void main() {
 
   testWidgets('il gruppo scelto dalla scheda resta alla sessione', (t) async {
     t.view
-      ..physicalSize = const Size(1440, 880)
+      ..physicalSize = const Size(1440, 1000)
       ..devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final f = '${tmp.path}${Platform.pathSeparator}ricordato.json';

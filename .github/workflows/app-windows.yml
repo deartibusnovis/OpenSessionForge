@@ -48,6 +48,7 @@ jobs:
       - run: flutter test integration_test/riconnetti_test.dart -d windows
       - run: flutter test integration_test/sftp_test.dart -d windows
       - run: flutter test integration_test/viste_test.dart -d windows
+      - run: flutter test integration_test/griglia_test.dart -d windows
       - run: flutter test integration_test/gruppi_test.dart -d windows
       - run: flutter test integration_test/comandi_test.dart -d windows
       - run: flutter test integration_test/disattiva_test.dart -d windows

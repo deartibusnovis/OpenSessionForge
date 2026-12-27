@@ -3,6 +3,7 @@
 
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' show ParagraphBuilder, ParagraphConstraints;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -65,6 +66,39 @@ TerminalStyle stileTerminale(Carattere c, {double? dimensione}) => TerminalStyle
   fontSize: dimensione ?? c.dimensione,
   fontFamilyFallback: [Osf.mono, ...const TerminalStyle().fontFamilyFallback],
 );
+
+/// Misura minima di un riquadro della griglia (R11), in caratteri del terminale.
+typedef RiquadroMinimo = ({int colonne, int righe});
+
+const RiquadroMinimo riquadroMinimoPredefinito = (colonne: 46, righe: 11);
+const limitiRiquadro = (min: 5, max: 200);
+
+RiquadroMinimo riquadroMinimoDaJson(Object? json) {
+  int leggi(String nome, int base) => switch (json) {
+    {'colonne': final int c} when nome == 'colonne' => c.clamp(limitiRiquadro.min, limitiRiquadro.max),
+    {'righe': final int r} when nome == 'righe' => r.clamp(limitiRiquadro.min, limitiRiquadro.max),
+    _ => base,
+  };
+  return (
+    colonne: leggi('colonne', riquadroMinimoPredefinito.colonne),
+    righe: leggi('righe', riquadroMinimoPredefinito.righe),
+  );
+}
+
+/// Un carattere del terminale in pixel logici, misurato come fa xterm.
+Size misuraCella(Carattere c, TextScaler scala) {
+  const prova = 'mmmmmmmmmm';
+  final stile = stileTerminale(c).toTextStyle();
+  final p =
+      (ParagraphBuilder(stile.getParagraphStyle())
+            ..pushStyle(stile.getTextStyle(textScaler: scala))
+            ..addText(prova))
+          .build()
+        ..layout(const ParagraphConstraints(width: double.infinity));
+  final misura = Size(p.maxIntrinsicWidth / prova.length, p.height);
+  p.dispose();
+  return misura;
+}
 
 typedef CarattereInstallato = ({String nome, bool fisso});
 

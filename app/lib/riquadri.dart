@@ -35,8 +35,8 @@ class Divisione extends NodoVista {
 }
 
 /// Il divisore tra due figli vicini di una divisione: `altro` segue `indice`, a meno di riquadri nascosti in
-/// mezzo. `spazio` sono i pixel di un peso intero.
-typedef Divisore = ({Divisione divisione, int indice, int altro, Rect area, double spazio});
+/// mezzo. `spazio` sono i pixel di un peso intero, `misure` quelli di ogni figlio che si vede.
+typedef Divisore = ({Divisione divisione, int indice, int altro, Rect area, double spazio, Map<int, double> misure});
 
 class Disposizione {
   Disposizione() : this._(Riquadro());
@@ -45,6 +45,9 @@ class Disposizione {
   /// Spessore dei divisori e misura minima di un riquadro, in pixel logici.
   static const spessore = 5.0;
   static const minimo = Size(200, 120);
+
+  /// Larghezza lasciata alla barra di scorrimento della griglia.
+  static const barra = 12.0;
 
   NodoVista _radice;
   Riquadro _attivo;
@@ -62,6 +65,25 @@ class Disposizione {
 
   /// Schede tolte con [nascondi] il cui posto non c'e' piu': tornano di fianco al riquadro attivo.
   final Set<String> _senzaPosto = {};
+
+  /// Griglia: le schede nuove si aggiungono in fondo con [accoda] e le righe si rifanno da sole. Finisce quando
+  /// l'utente divide o sposta i riquadri, o ne resta uno solo.
+  bool get viva => _viva;
+  bool _viva = false;
+
+  /// Se la griglia e' di un solo gruppo di schede, quale.
+  String? gruppo;
+
+  /// Nata come griglia: i riquadri non scendono sotto [_minima] e, se non ci stanno, si scorre in verticale. Resta
+  /// cosi' anche dopo una modifica a mano, altrimenti si schiaccerebbero tutti insieme.
+  bool _scorrevole = false;
+  Size _minima = minimo;
+
+  /// Riquadri per riga dell'ultima griglia; 0 = da rifare.
+  int _colonne = 0;
+
+  /// Quanto e' scorsa la vista, per ritrovarla tornando su quest'area.
+  double scorrimento = 0;
 
   /// I riquadri che si vedono.
   static Iterable<Riquadro> _riquadri(NodoVista n) => _tutti(n).where((r) => !r._nascosto);
@@ -87,6 +109,8 @@ class Disposizione {
     if (riquadroDi(scheda) case final r?) {
       _attivo = r;
     } else if (!riporta(scheda, area)) {
+      // Prende il posto di un'altra: da qui la disposizione e' dell'utente.
+      if (_attivo.scheda != null) _viva = false;
       _attivo.scheda = scheda;
     }
   }
@@ -120,6 +144,11 @@ class Disposizione {
       return true;
     }
     if (!_senzaPosto.remove(scheda) || area == null) return false;
+    if (_viva) {
+      accoda(scheda);
+      _attivo = riquadroDi(scheda)!;
+      return true;
+    }
     final qui = _attivo;
     if (qui.scheda == null) return false;
     final m = geometria(area).riquadri[qui]!;
@@ -149,6 +178,7 @@ class Disposizione {
   /// Divide un riquadro a meta' e rende attivo quello nuovo.
   Riquadro dividi(Riquadro r, Lato lato, [String? scheda]) {
     assert(lato != Lato.centro);
+    _viva = false;
     r._provvisorio = false;
     final nuovo = Riquadro(scheda);
     final inRiga = lato == Lato.sinistra || lato == Lato.destra;
@@ -170,6 +200,8 @@ class Disposizione {
   /// L'unico riquadro rimasto si svuota soltanto.
   void togli(Riquadro r) {
     final padre = _padre(r);
+    _colonne = 0;
+    if (padre == null || _tutti(_radice).length == 2) _viva = _scorrevole = false;
     if (padre == null) {
       r
         ..scheda = null
@@ -215,6 +247,8 @@ class Disposizione {
       return;
     }
     if (lato == Lato.centro) {
+      // Uno scambio lascia la griglia com'e'.
+      if (da?.scheda == null || su.scheda == null) _viva = false;
       da?.scheda = su.scheda;
       su.scheda = scheda;
       _attivo = su;
@@ -231,57 +265,146 @@ class Disposizione {
   void singolo() {
     _radice = _attivo.._provvisorio = false;
     _senzaPosto.clear();
+    _viva = _scorrevole = false;
   }
 
-  /// Tutte le schede affiancate in righe quasi quadrate. Entrano solo quelle che nell'area restano
-  /// leggibili: l'attiva sempre, poi le altre in ordine.
-  void griglia(List<String> schede, Size area) {
+  /// Tutte le schede affiancate in righe quasi quadrate, o piu' larghe se cosi' si evita di scorrere.
+  void griglia(List<String> schede, Size area, {String? gruppo, Size? minima}) {
     if (schede.isEmpty) return;
-    final attiva = _attivo.scheda ?? schede.first;
-    var n = schede.length;
-    while (n > 1 && !_entra(n, area)) {
-      n--;
-    }
-    final altre = schede.where((s) => s != attiva).take(n - 1).toSet();
-    final scelte = [
-      for (final s in schede)
-        if (s == attiva || altre.contains(s)) Riquadro(s),
-    ];
-    final colonne = _colonne(n);
+    final attiva = schede.contains(_attivo.scheda) ? _attivo.scheda! : schede.first;
     _senzaPosto
       ..addAll([
         for (final r in _tutti(_radice))
           if (r._nascosto) ?r.scheda,
       ])
-      ..removeAll([for (final r in scelte) ?r.scheda]);
-    final righe = [for (var i = 0; i < n; i += colonne) _unisci(true, scelte.sublist(i, min(i + colonne, n)))];
-    _radice = _unisci(false, righe);
+      ..removeAll(schede);
+    _radice = _unisci(false, [for (final s in schede) Riquadro(s)]);
     _attivo = riquadroDi(attiva)!;
+    this.gruppo = gruppo;
+    _viva = _scorrevole = schede.length > 1;
+    _colonne = 0;
+    adatta(area, minima ?? _minima);
+  }
+
+  /// Aggiunge una scheda in fondo alla griglia, senza cambiare il riquadro attivo.
+  void accoda(String scheda) {
+    assert(_viva && !contiene(scheda));
+    _senzaPosto.remove(scheda);
+    if (_tutti(_radice).where((r) => r.scheda == null).firstOrNull case final vuoto?) {
+      vuoto
+        ..scheda = scheda
+        .._provvisorio = false;
+    } else {
+      final nuovo = Riquadro(scheda);
+      _radice = switch (_radice) {
+        Divisione(inRiga: false, :final figli) => Divisione(false, [...figli, nuovo]),
+        final sola => Divisione(false, [sola, nuovo]),
+      };
+    }
+    _colonne = 0;
+  }
+
+  /// Se la scheda ha un riquadro, anche nascosto.
+  bool contiene(String scheda) => _tutti(_radice).any((r) => r.scheda == scheda);
+
+  /// Prima di disegnare: rifa' le righe della griglia se sono cambiati i riquadri, o se nell'area ne sta un numero
+  /// diverso per riga. Contano anche i nascosti, cosi' chi torna ritrova il suo posto.
+  void adatta(Size area, Size minima) {
+    _minima = minima;
+    if (!_viva || area.isEmpty) return;
+    final tutti = _tutti(_radice).toList();
+    if (tutti.any((r) => r._provvisorio)) return;
+    final colonne = _perRiga(tutti.length, area);
+    if (colonne == _colonne) return;
+    _colonne = colonne;
+    final (vecchie, pesi) = switch (_radice) {
+      Divisione(inRiga: false, :final figli, :final pesi) => (figli, pesi),
+      final sola => ([sola], <double>[1]),
+    };
+    // Le righe rimaste uguali tengono le proporzioni date a mano.
+    final righe = <NodoVista>[];
+    for (var i = 0; i < tutti.length; i += colonne) {
+      final suoi = tutti.sublist(i, min(i + colonne, tutti.length));
+      final uguale = vecchie.where((v) {
+        final prima = _tutti(v).toList();
+        return prima.length == suoi.length && suoi.indexed.every((x) => prima[x.$1] == x.$2);
+      }).firstOrNull;
+      righe.add(uguale ?? _unisci(true, suoi));
+    }
+    _radice = righe.length == 1
+        ? righe.single
+        : Divisione(false, righe, righe.length == vecchie.length ? [...pesi] : null);
   }
 
   static NodoVista _unisci(bool inRiga, List<NodoVista> figli) =>
       figli.length == 1 ? figli.single : Divisione(inRiga, [...figli]);
 
-  static int _colonne(int n) => sqrt(n).ceil();
+  int _perRiga(int n, Size area) {
+    int entrano(double spazio, double misura) => max(1, ((spazio + spessore) / (misura + spessore)).floor());
+    final massimo = min(n, entrano(area.width, _minima.width));
+    final righe = entrano(area.height, _minima.height);
+    for (var c = min(sqrt(n).ceil(), massimo); c <= massimo; c++) {
+      if ((n / c).ceil() <= righe) return c;
+    }
+    return min(n, entrano(area.width - barra, _minima.width));
+  }
 
-  static bool _entra(int n, Size area) {
-    final colonne = _colonne(n);
-    final righe = (n / colonne).ceil();
-    return (area.width - spessore * (colonne - 1)) / colonne >= minimo.width &&
-        (area.height - spessore * (righe - 1)) / righe >= minimo.height;
+  /// Quanto spazio serve a un nodo perche' ogni riquadro abbia la misura minima.
+  Size _serve(NodoVista n) {
+    if (n is! Divisione) return _minima;
+    final figli = n.figli.where(_siVede).map(_serve).toList();
+    final fra = spessore * (figli.length - 1);
+    double somma(double Function(Size) m) => figli.fold(fra, (t, s) => t + m(s));
+    double massimo(double Function(Size) m) => figli.map(m).reduce(max);
+    return n.inRiga
+        ? Size(somma((s) => s.width), massimo((s) => s.height))
+        : Size(massimo((s) => s.width), somma((s) => s.height));
+  }
+
+  /// Misura di tutta la disposizione vista in `area`: piu' alta se la griglia non ci sta, e allora si scorre.
+  Size contenuto(Size area) {
+    if (!_scorrevole || area.isEmpty) return area;
+    final alta = _serve(_radice).height;
+    return alta > area.height + 0.5 ? Size(max(0, area.width - barra), alta) : area;
+  }
+
+  /// Divide `spazio` secondo i pesi, senza dare a nessuno meno del suo minimo finche' c'e' posto per tutti.
+  static List<double> _misure(double spazio, List<double> pesi, List<double> minimi) {
+    final somma = pesi.fold(0.0, (t, p) => t + p);
+    final misure = [for (final p in pesi) spazio * p / somma];
+    if (minimi.fold(0.0, (t, m) => t + m) > spazio + 0.5) return misure;
+    final fermi = <int>{};
+    while (true) {
+      final liberi = [
+        for (var i = 0; i < pesi.length; i++)
+          if (!fermi.contains(i)) i,
+      ];
+      final resto = spazio - fermi.fold(0.0, (t, i) => t + misure[i]);
+      final quota = liberi.fold(0.0, (t, i) => t + pesi[i]);
+      for (final i in liberi) {
+        misure[i] = resto * pesi[i] / quota;
+      }
+      final stretti = liberi.where((i) => misure[i] < minimi[i] - 1e-6).toList();
+      if (stretti.isEmpty || stretti.length == liberi.length) return misure;
+      for (final i in stretti) {
+        misure[i] = minimi[i];
+      }
+      fermi.addAll(stretti);
+    }
   }
 
   /// Se il riquadro si puo' dividere senza scendere sotto la misura minima.
   bool divisibile(Riquadro r, Lato lato, Size area) {
     final m = geometria(area).riquadri[r]!;
     return switch (lato) {
-      Lato.sinistra || Lato.destra => (m.width - spessore) / 2 >= minimo.width,
-      Lato.sopra || Lato.sotto => (m.height - spessore) / 2 >= minimo.height,
+      Lato.sinistra || Lato.destra => (m.width - spessore) / 2 >= (_scorrevole ? _minima : minimo).width,
+      // Dove si scorre lo spazio sotto si allunga.
+      Lato.sopra || Lato.sotto => _scorrevole || (m.height - spessore) / 2 >= minimo.height,
       Lato.centro => true,
     };
   }
 
-  /// Posizione di ogni riquadro e di ogni divisore nell'area.
+  /// Posizione di ogni riquadro e di ogni divisore dentro [contenuto].
   ({Map<Riquadro, Rect> riquadri, List<Divisore> divisori}) geometria(Size area) {
     final riquadri = <Riquadro, Rect>{};
     final divisori = <Divisore>[];
@@ -297,9 +420,17 @@ class Disposizione {
           // I pesi dei nascosti si ripartiscono tra gli altri.
           final somma = visti.fold(0.0, (t, i) => t + pesi[i]);
           final spazio = max(0.0, (inRiga ? r.width : r.height) - spessore * (visti.length - 1)) / somma;
+          final misure = _misure(
+            spazio * somma,
+            [for (final i in visti) pesi[i]],
+            [
+              for (final i in visti)
+                if (!_scorrevole) 0 else inRiga ? _serve(figli[i]).width : _serve(figli[i]).height,
+            ],
+          );
           var da = inRiga ? r.left : r.top;
           for (final (n0, i) in visti.indexed) {
-            final misura = spazio * pesi[i];
+            final misura = misure[n0];
             disponi(
               figli[i],
               inRiga ? Rect.fromLTWH(da, r.top, misura, r.height) : Rect.fromLTWH(r.left, da, r.width, misura),
@@ -314,13 +445,14 @@ class Disposizione {
                   ? Rect.fromLTWH(da, r.top, spessore, r.height)
                   : Rect.fromLTWH(r.left, da, r.width, spessore),
               spazio: spazio,
+              misure: {for (final (k, j) in visti.indexed) j: misure[k]},
             ));
             da += spessore;
           }
       }
     }
 
-    disponi(_radice, Offset.zero & area);
+    disponi(_radice, Offset.zero & contenuto(area));
     return (riquadri: riquadri, divisori: divisori);
   }
 
@@ -328,15 +460,26 @@ class Disposizione {
   void trascina(Divisore d, double delta) {
     if (d.spazio <= 0) return;
     final (n, i, j) = (d.divisione, d.indice, d.altro);
+    _pesiVeri(d);
     final somma = n.pesi[i] + n.pesi[j];
     // In uno spazio troppo stretto il minimo si riduce, altrimenti il divisore resterebbe fermo.
-    final m = min((n.inRiga ? minimo.width : minimo.height) / d.spazio, somma / 2);
+    final minima = _scorrevole ? _minima : minimo;
+    final m = min((n.inRiga ? minima.width : minima.height) / d.spazio, somma / 2);
     n.pesi[i] = (n.pesi[i] + delta / d.spazio).clamp(m, somma - m);
     n.pesi[j] = somma - n.pesi[i];
   }
 
+  /// Con la misura minima un riquadro puo' essere piu' grande di quanto dice il suo peso: prima di spostare un
+  /// divisore i pesi si allineano a cio' che si vede.
+  void _pesiVeri(Divisore d) {
+    for (final MapEntry(key: i, value: m) in d.misure.entries) {
+      d.divisione.pesi[i] = m / d.spazio;
+    }
+  }
+
   /// Riporta a meta' i due vicini di un divisore.
   void pareggia(Divisore d) {
+    _pesiVeri(d);
     final p = d.divisione.pesi;
     p[d.indice] = p[d.altro] = (p[d.indice] + p[d.altro]) / 2;
   }
@@ -450,7 +593,13 @@ class Disposizione {
         },
       },
     };
-    return j(_radice);
+    return {
+      ...j(_radice),
+      // Le versioni prima della 0.1.63 le ignorano.
+      if (_scorrevole) 'scorrevole': true,
+      if (_viva) 'griglia': true,
+      if (_viva) 'gruppoGriglia': ?gruppo,
+    };
   }
 
   /// Le sessioni di una disposizione salvata, nell'ordine dei riquadri.
@@ -471,7 +620,15 @@ class Disposizione {
   /// `null` se non ne resta nessuno. Lancia se il JSON non e' valido.
   static Disposizione? daJson(Map<String, dynamic> json, String? Function(String sessione) scheda) {
     final n = _leggi(json, scheda);
-    return n == null ? null : Disposizione._(n);
+    if (n == null) return null;
+    final d = Disposizione._(n);
+    if (n is Divisione) {
+      d
+        .._scorrevole = json['scorrevole'] == true
+        .._viva = json['griglia'] == true
+        ..gruppo = json['gruppoGriglia'] as String?;
+    }
+    return d;
   }
 
   static NodoVista? _leggi(Map<String, dynamic> j, String? Function(String) scheda) {

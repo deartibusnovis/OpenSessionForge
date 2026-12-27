@@ -11,7 +11,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.62';
+const versioneApp = '0.1.63';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -42,6 +42,9 @@ typedef Opzioni = ({
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int vaultDopo,
   Caratteri caratteri,
+
+  /// Sotto questa misura i riquadri della griglia non scendono: si scorre.
+  RiquadroMinimo riquadroMinimo,
 });
 
 SingleActivator _ctrlMaiusc(LogicalKeyboardKey t) => SingleActivator(t, control: true, shift: true);
@@ -155,6 +158,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     int? sessioniDopo,
     int? vaultDopo,
     Caratteri? caratteri,
+    RiquadroMinimo? riquadroMinimo,
   }) => (
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
@@ -166,6 +170,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     sessioniDopo: sessioniDopo ?? scelta.sessioniDopo,
     vaultDopo: vaultDopo ?? scelta.vaultDopo,
     caratteri: caratteri ?? scelta.caratteri,
+    riquadroMinimo: riquadroMinimo ?? scelta.riquadroMinimo,
   );
   return showDialog<Opzioni>(
     context: context,
@@ -196,29 +201,69 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
               ],
               onChanged: vault ? cambia : null,
             );
+        Widget misura(String chiave, String titolo, int valore, List<int> scelte, ValueChanged<int> cambia) =>
+            DropdownButtonFormField<int>(
+              key: Key('opzione:$chiave'),
+              initialValue: valore,
+              isExpanded: true,
+              style: testoCampo,
+              decoration: InputDecoration(
+                labelText: titolo,
+                helperText: 'Se i riquadri della griglia non ci stanno, si scorre.',
+                helperMaxLines: 2,
+              ),
+              items: [
+                for (final n in {...scelte, valore}.toList()..sort()) DropdownMenuItem(value: n, child: Text('$n')),
+              ],
+              onChanged: (n) => cambia(n!),
+            );
         // Una voce per tipologia: per aggiungerne una basta un elemento qui.
         final schede = <(String, String, Widget)>[
           (
             'schede',
             'Schede',
-            Affiancati([
-              spunta(
-                'chiudi-con-ultima',
-                scelta.chiudiConUltima,
-                (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
-                'Chiudi l\'app con l\'ultima scheda',
-                'Vale per la x e per la scheda che si chiude da sola a fine sessione.',
-              ),
-              DropdownButtonFormField<DoppioClic>(
-                key: const Key('opzione:doppio-clic'),
-                initialValue: scelta.doppioClic,
-                isExpanded: true,
-                style: testoCampo,
-                decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
-                items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
-                onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
-              ),
-            ]),
+            Column(
+              spacing: 20,
+              children: [
+                Affiancati([
+                  spunta(
+                    'chiudi-con-ultima',
+                    scelta.chiudiConUltima,
+                    (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
+                    'Chiudi l\'app con l\'ultima scheda',
+                    'Vale per la x e per la scheda che si chiude da sola a fine sessione.',
+                  ),
+                  DropdownButtonFormField<DoppioClic>(
+                    key: const Key('opzione:doppio-clic'),
+                    initialValue: scelta.doppioClic,
+                    isExpanded: true,
+                    style: testoCampo,
+                    decoration: const InputDecoration(labelText: 'Doppio clic su una scheda'),
+                    items: [for (final d in DoppioClic.values) DropdownMenuItem(value: d, child: Text(d.testo))],
+                    onChanged: (v) => aggiorna(() => scelta = con(doppioClic: v)),
+                  ),
+                ]),
+                Affiancati([
+                  misura(
+                    'riquadro-colonne',
+                    'Griglia: colonne minime di un riquadro',
+                    scelta.riquadroMinimo.colonne,
+                    const [30, 40, 46, 60, 80, 100, 120],
+                    (n) =>
+                        aggiorna(() => scelta = con(riquadroMinimo: (colonne: n, righe: scelta.riquadroMinimo.righe))),
+                  ),
+                  misura(
+                    'riquadro-righe',
+                    'Griglia: righe minime di un riquadro',
+                    scelta.riquadroMinimo.righe,
+                    const [6, 8, 11, 15, 20, 24, 30, 40],
+                    (n) => aggiorna(
+                      () => scelta = con(riquadroMinimo: (colonne: scelta.riquadroMinimo.colonne, righe: n)),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
           ),
           (
             'terminale',
@@ -409,6 +454,7 @@ Future<void> mostraScorciatoie(BuildContext context) => showDialog<void>(
           ('Ctrl+Maiusc+E', 'Dividi a destra'),
           ('Ctrl+Maiusc+O', 'Dividi sotto'),
           ('Ctrl+Maiusc+G', 'Griglia di tutte le schede'),
+          ('Maiusc+rotella', 'Scorre la griglia, anche sopra un terminale'),
           ('Ctrl+Maiusc+frecce', 'Passa al riquadro accanto'),
           ('Ctrl+Maiusc+Alt+frecce', 'Sposta il divisore del riquadro'),
           ('Ctrl+Maiusc+F11', 'Schermo intero di tutta l\'app, e uscita'),
