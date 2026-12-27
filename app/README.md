@@ -732,7 +732,13 @@ pwsh tool/prova_rdp.ps1                         # desktop RDP su Windows contro 
 flutter_rust_bridge_codegen generate            # dopo ogni modifica all'API Rust
 pwsh tool/rilascio.ps1                          # zip di rilascio Windows in dist/ (+ .sha256), app chiusa
 pwsh tool/installer.ps1                         # installer Windows dalla cartella preparata sopra (Inno Setup 6)
+./tool/rilascio.sh                              # pacchetto .rpm per Fedora x86_64 in dist/ (+ .sha256)
+./tool/prova_linux.sh integration_test/linux_test.dart   # prove su Linux con schermo virtuale e bus di sessione
 ```
+
+Il pacchetto `.rpm` installa l'app in `/usr/lib/opensessionforge`, con il comando `opensessionforge` e la voce di menu
+(`linux/pacchetto/`). `tool/prova_rpm.sh` lo installa, avvia e rimuove in un container Fedora: gira solo in CI, nel
+workflow `app-linux`. Sessioni, profili e vault si portano da Windows come dice [LEGGIMI-linux.txt](tool/LEGGIMI-linux.txt).
 
 Lo zip di rilascio contiene `OpenSessionForge.exe` con le sue DLL, i runtime Visual C++ presi dalla cartella
 dei ridistribuibili di Visual Studio, `LICENSE`, `LEGGIMI.txt` (da `tool/LEGGIMI-rilascio.txt`) e le licenze

@@ -1,6 +1,6 @@
 # OpenSessionForge
 
-Gestore open source di connessioni remote per Windows, Android e iOS. Il client Windows è un prototipo in uso di prova dalla versione 0.1.0: importa le sessioni di Xshell e apre SSH e RDP. Android e iOS non sono ancora disponibili.
+Gestore open source di connessioni remote per Windows, Linux, Android e iOS. Il client Windows è un prototipo in uso di prova dalla versione 0.1.0: importa le sessioni di Xshell e apre SSH e RDP. Per Linux c'è un pacchetto `.rpm` di prova per Fedora. Android e iOS non sono ancora disponibili.
 
 **In English:** OpenSessionForge is an open source (Apache-2.0) remote connection manager for Windows. It opens SSH, SFTP and RDP
 sessions, organises them in a tree with inheritable profiles, imports Xshell sessions without changing them, and keeps
