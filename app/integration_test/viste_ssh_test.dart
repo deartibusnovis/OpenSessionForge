@@ -72,6 +72,11 @@ void main() {
   }
 
   testWidgets('due sessioni SSH affiancate', (t) async {
+    // Misura fissa: in una finestra stretta la griglia mette i riquadri uno sotto l'altro.
+    t.view
+      ..physicalSize = const Size(1800, 1000)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(
       OsfApp(
         percorsoIniziale: '${tmp.path}${sep}Sessions',

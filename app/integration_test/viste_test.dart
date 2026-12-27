@@ -98,6 +98,11 @@ void main() {
   }
 
   testWidgets('riquadri, trascinamento, schermo intero e disposizione ricordata', (t) async {
+    // Misura fissa: sui runner Windows lo schermo e' basso e la griglia scorrerebbe.
+    t.view
+      ..physicalSize = const Size(1440, 1000)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
     await t.pumpWidget(OsfApp(percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
     await t.pumpAndSettle();
     await menu(t, ['File', 'Importa', 'importa-sessioni']);
