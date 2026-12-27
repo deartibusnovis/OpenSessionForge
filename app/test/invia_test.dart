@@ -90,7 +90,8 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    expect(find.text('Invia a · area Casa'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Area Casa'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Scheda attiva: web-01'), findsOneWidget);
     expect(testo('invia:conteggio'), 'Riceve 1: web-01');
     expect((attivo('invia:continua'), attivo('invia:diretta')), (false, false), reason: 'manca il testo');
 

@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/lampo.dart';
 import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
@@ -186,6 +187,7 @@ class VistaRiquadri extends StatefulWidget {
     required this.disposizione,
     required this.sessioni,
     required this.trascinabili,
+    required this.lampo,
     required this.aSchermoIntero,
     required this.vuoto,
     required this.onAttiva,
@@ -204,6 +206,9 @@ class VistaRiquadri extends StatefulWidget {
   /// `nome` solo se la scheda ne ha uno proprio, `colore` colora il bordo del riquadro, `spenta` lo ingrigisce.
   final Map<String, ({String titolo, String? nome, Color? colore, bool spenta, Widget corpo, List<Widget> azioni})>
   sessioni;
+
+  /// Scheda raggiunta dall'elenco: il bordo del suo riquadro lampeggia con lei.
+  final Lampo lampo;
 
   /// Un riquadro si sposta trascinandone l'intestazione.
   final bool trascinabili;
@@ -284,7 +289,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                       pulsanteRiquadro(
                         Key('togli:$titolo'),
                         Icons.remove,
-                        'Togli il riquadro, la scheda resta aperta',
+                        'Nascondi il riquadro: la sessione resta collegata, un clic sulla scheda lo riporta qui',
                         () => widget.onTogli(r),
                       ),
                     pulsanteRiquadro(
@@ -367,7 +372,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                     child: _DivisoreTrascinabile(
                       key: Key('divisore:$i'),
                       inRiga: x.divisione.inRiga,
-                      quota: x.divisione.pesi[x.indice] / (x.divisione.pesi[x.indice] + x.divisione.pesi[x.indice + 1]),
+                      quota: x.divisione.pesi[x.indice] / (x.divisione.pesi[x.indice] + x.divisione.pesi[x.altro]),
                       onTrascina: (delta) => setState(() => d.trascina(x, delta)),
                       onPareggia: () {
                         setState(() => d.pareggia(x));
@@ -392,6 +397,33 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
                       ),
                     ),
                   ),
+                // Sopra al contenuto: il terminale non cambia misura.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ValueListenableBuilder(
+                      valueListenable: widget.lampo,
+                      builder: (context, l, _) => switch (l == null ? null : g.riquadri[d.riquadroDi(l.chiave)]) {
+                        final m? => Stack(
+                          children: [
+                            Positioned.fromRect(
+                              rect: m,
+                              child: DecoratedBox(
+                                key: const Key('lampo-riquadro'),
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Osf.accento.withValues(alpha: l!.acceso ? 1 : 0.35),
+                                    width: 4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        null => const SizedBox.shrink(),
+                      },
+                    ),
+                  ),
+                ),
                 if (_zona case final z?)
                   Positioned.fromRect(
                     rect: z.deflate(3),

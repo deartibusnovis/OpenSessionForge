@@ -1,3 +1,17 @@
+## 0.1.60 · 2026-12-25
+
+- Collegando una cartella o una sessione a un'area di lavoro, le schede già aperte di quegli host ci passano subito, senza scollegarsi. Prima valeva solo per quelle aperte dopo.
+- Le schede che hai spostato a mano restano dove le hai messe. Se si sposta la scheda che stai guardando, la vista la segue; altrimenti resta dov'è.
+- «Annulla» riporta le schede dov'erano. Togliendo il collegamento, invece, restano dove sono.
+- Tasto destro su una scheda: «Area di lavoro» è un sottomenu con le aree che ci sono, la spunta su quella attuale e «Nuova area...». Prende il posto di «Sposta in un'altra area...».
+- Lo stesso sottomenu c'è sul tasto destro di cartelle e sessioni.
+- «Elimina», sul tasto destro di un'area, fa scegliere tra «Lascia schede aperte» e «Chiudi tutte le schede». Ora si elimina anche un'area collegata a una cartella: una conferma dice quale collegamento si toglie, e «Annulla» lo rimette.
+- «Invia a»: l'area è un pulsante con il suo nome, per esempio «Area Casa», e sostituisce «Tutte quelle dell'area». «Solo ...» diventa «Scheda attiva: ...»; Gruppo e Colore compaiono solo se qualche scheda ne ha uno.
+- Gruppi: un clic sull'etichetta nasconde linguette e riquadri del gruppo, e gli altri prendono lo spazio; il successivo rimette tutto dov'era. Prima ciò che era in vista restava fuori e il risultato cambiava ogni volta. Le sessioni restano collegate.
+- Il «−» di un riquadro ora lo mette da parte: un clic sulla sua linguetta lo riporta dov'era, con le stesse misure, senza prendere il posto di un altro.
+- Il clic su un host nell'elenco fa lampeggiare anche il bordo della sua sessione, non solo la linguetta.
+- La riga azzurra dell'area attiva sta sopra il nome.
+
 ## 0.1.59 · 2026-12-24
 
 - Quick Commands: una barra sotto i terminali con i comandi pronti da un clic, raccolti in insiemi con un nome (per esempio Linux, Rete, Web). Si creano in Strumenti › «Quick Commands...» e la barra compare con il primo insieme.

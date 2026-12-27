@@ -134,6 +134,91 @@ void main() {
     expect(d.riquadri.single.scheda, '5');
   });
 
+  test('una scheda nascosta torna dov\'era con le stesse misure, in qualunque ordine', () {
+    final d = Disposizione()..mostra('a');
+    d.griglia(['a', 'b', 'c'], area);
+    d.trascina(d.geometria(area).divisori.firstWhere((x) => !x.divisione.inRiga), 137);
+    d.trascina(d.geometria(area).divisori.firstWhere((x) => x.divisione.inRiga), -60);
+    final prima = misure(d);
+    // Gli altri prendono lo spazio.
+    d.mostra('c');
+    d.nascondi('c');
+    expect(misure(d).keys, ['a', 'b']);
+    expect(misure(d)['a']![3], area.height);
+    expect(d.attivo.scheda, 'b');
+    d.mostra('c');
+    expect(misure(d), prima);
+    expect(d.attivo.scheda, 'c');
+    for (final ordine in [
+      ['a', 'b', 'c'],
+      ['c', 'a', 'b'],
+      ['b', 'c', 'a'],
+    ]) {
+      ordine.forEach(d.nascondi);
+      expect((d.visibili.length, d.riquadri.length, d.divisa), (0, 1, false));
+      // Nel frattempo si guarda un'altra scheda: al ritorno delle altre lascia il posto.
+      d.mostra('altra');
+      for (final s in ordine) {
+        expect(d.riporta(s), isTrue);
+      }
+      expect(misure(d), prima, reason: '$ordine');
+    }
+  });
+
+  test('nascoste: chiusure, divisori e disposizione salvata contano solo cio\' che si vede', () {
+    final d = con(['a', 'b', 'c']);
+    d.nascondi('b');
+    final m = misure(d);
+    // Un divisore solo, tra a e c, e la proporzione tra loro resta quando b si chiude.
+    final x = d.geometria(area).divisori.single;
+    expect((x.indice, x.altro), (0, 2));
+    d.trascina(x, 40);
+    expect(misure(d)['a']![2], m['a']![2] + 40);
+    final spostato = misure(d);
+    expect(Disposizione.sessioni(d.toJson((s) => s)), ['a', 'c']);
+    expect(misure(Disposizione.daJson(d.toJson((s) => s), (s) => s)!), spostato);
+    d.attivo = d.riquadroDi('a')!;
+    expect(d.ridimensiona(Lato.destra, area, passo: 10), isTrue);
+    d.ridimensiona(Lato.sinistra, area, passo: 10);
+    d.chiusa('b');
+    expect(misure(d), spostato);
+    // Chiuso l'ultimo che si vede, resta un riquadro vuoto finche' l'altra non torna.
+    d.nascondi('a');
+    d.chiusa('c');
+    expect((d.visibili.length, d.attivo.scheda), (0, null));
+    d.mostra('a');
+    expect(misure(d), {
+      'a': [0, 0, 1005, 805],
+    });
+  });
+
+  test('rifatta la disposizione, una nascosta torna di fianco a quello attivo se ci sta', () {
+    final d = con(['a', 'b', 'c']);
+    d.nascondi('c');
+    d.griglia(['a', 'b'], area);
+    d.mostra('a');
+    d.mostra('c', area);
+    expect(d.visibili, {'a', 'b', 'c'});
+    d.nascondi('c');
+    d.griglia(['a', 'b'], area);
+    d.mostra('c', const Size(405, 125));
+    expect(d.visibili, hasLength(2), reason: 'non ci sta: prende il posto di quello attivo');
+    // Riquadro singolo e' la vista a schede: i posti si dimenticano.
+    d.mostra(d.visibili.contains('a') ? 'a' : 'b');
+    d.griglia(['a', 'b'], area);
+    d.nascondi('b');
+    d.singolo();
+    d.mostra('b', area);
+    expect(d.riquadri.single.scheda, 'b');
+    // Trascinata altrove, sta dove l'utente la mette.
+    d.mostra('a');
+    d.griglia(['a', 'b'], area);
+    d.nascondi('b');
+    d.sposta('b', d.riquadroDi('a')!, Lato.sotto);
+    expect(misure(d)['b'], [0, 405, 1005, 400]);
+    expect(d.riquadri, hasLength(2));
+  });
+
   test('da tastiera: riquadro accanto e divisore', () {
     final d = con(['a', 'b']);
     d.dividi(d.riquadroDi('b')!, Lato.sotto, 'c');
