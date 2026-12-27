@@ -1,25 +1,26 @@
 #!/usr/bin/env python3
-"""Raccoglie i testi di licenza delle librerie Rust distribuite nello zip di Windows.
+"""Raccoglie i testi di licenza delle librerie Rust distribuite nei pacchetti Windows e Linux.
 
 Uso, dalla radice del repo:
   python tools/genera_licenze.py              riscrive app/assets/licenze/rust.txt
   python tools/genera_licenze.py --controlla  esce con errore se il file non e' aggiornato
 
 Va rilanciato quando cambia un Cargo.lock tra quelli in CRATE. Il file finisce nella pagina
-«Licenze dei componenti» dell'app e, come LICENZE-RUST.txt, nello zip di rilascio.
+«Licenze dei componenti» dell'app e, come LICENZE-RUST.txt, nei pacchetti di rilascio.
 """
 
 import json
 import subprocess
 import sys
 from collections import defaultdict
+from itertools import product
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
 USCITA = RADICE / "app/assets/licenze/rust.txt"
-# Crate che finiscono nello zip, ognuno con le proprie dipendenze.
+# Crate che finiscono nei pacchetti, ognuno con le proprie dipendenze.
 CRATE = ["app/rust", "aggiornamento", "mcp"]
-BERSAGLIO = "x86_64-pc-windows-msvc"
+BERSAGLI = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 # Inizio di ogni blocco: lo legge anche app/lib/licenze.dart.
 SEGNO = "%%% "
 NOMI = ("LICENSE", "LICENCE", "COPYING", "COPYRIGHT", "NOTICE", "UNLICENSE")
@@ -49,9 +50,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
 
 
-def pacchetti(crate: str) -> list[dict]:
-    """Dipendenze normali del crate per Windows, escluse quelle di build e di prova."""
-    comando = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", BERSAGLIO]
+def pacchetti(crate: str, bersaglio: str) -> list[dict]:
+    """Dipendenze normali del crate per una piattaforma, escluse quelle di build e di prova."""
+    comando = ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", bersaglio]
     dati = json.loads(subprocess.run(comando, cwd=RADICE / crate, check=True, stdout=subprocess.PIPE).stdout)
     nodi = {n["id"]: n for n in dati["resolve"]["nodes"]}
     da_vedere, visti = [dati["resolve"]["root"]], set()
@@ -87,8 +88,8 @@ def testi(p: dict) -> list[str]:
 
 def genera() -> str:
     per_testo: dict[str, set[str]] = defaultdict(set)
-    for crate in CRATE:
-        for p in pacchetti(crate):
+    for crate, bersaglio in product(CRATE, BERSAGLI):
+        for p in pacchetti(crate, bersaglio):
             for testo in testi(p):
                 pulito = "\n".join(r.rstrip() for r in testo.splitlines()).strip("\n")
                 per_testo[pulito].add(f"{p['name']} {p['version']}")

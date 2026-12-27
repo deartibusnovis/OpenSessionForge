@@ -42,7 +42,8 @@ fn semplice(e: impl std::fmt::Display) -> anyhow::Error {
 /// Falso se questa build non sa da dove aggiornarsi.
 #[frb(sync)]
 pub fn aggiornamenti_attivi() -> bool {
-    configurato()
+    // Il catalogo contiene solo i pacchetti Windows: altrove direbbe sempre che non c'e' niente di nuovo.
+    configurato() && cfg!(windows)
 }
 
 /// Cerca una versione piu' recente di `installata`; `None` se non c'e'.

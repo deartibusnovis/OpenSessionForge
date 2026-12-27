@@ -1,4 +1,4 @@
-// Schermo intero (R11): la finestra di Windows senza cornice e la barra per uscirne con il mouse.
+// Schermo intero (R11): la finestra senza cornice e la barra per uscirne con il mouse.
 
 import 'dart:async';
 
@@ -17,7 +17,7 @@ Future<void> finestraASchermoIntero(bool intero) async {
   try {
     await _canale.invokeMethod<void>('schermoIntero', intero);
   } on MissingPluginException {
-    // Linux: solo per sviluppo e prove.
+    // Nelle prove dei widget non c'e' un runner.
   }
 }
 

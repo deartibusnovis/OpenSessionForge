@@ -33,7 +33,7 @@ Future<String?> preparaSeAttivo(String? archivio) async {
   }
 }
 
-/// Dal runner Windows arriva `bloccato` quando si blocca la sessione di Windows (Win+L).
+/// Dal runner arriva `bloccato` quando si blocca lo schermo del PC, per esempio con Win+L.
 const _sistema = MethodChannel('osf/sistema');
 
 void ascoltaBloccoDiSistema() => _sistema.setMethodCallHandler((c) async {
