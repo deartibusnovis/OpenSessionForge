@@ -895,7 +895,7 @@ class _PaginaTerminaleState extends State<PaginaTerminale> {
                         autofocus: !widget.daSola,
                         textStyle: stileTerminale(caratteri.value.terminale, dimensione: _carattere),
                         theme: temaTerminale,
-                        padding: const EdgeInsets.all(6),
+                        padding: const EdgeInsets.all(margineTerminale),
                         onKeyEvent: _tasto,
                         controller: _selezione,
                         shortcuts: _scorciatoie,

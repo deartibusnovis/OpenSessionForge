@@ -17,6 +17,7 @@ const _partenza = (
   sessioniDopo: 0,
   vaultDopo: 0,
   caratteri: caratteriPredefiniti,
+  riquadroMinimo: riquadroMinimoPredefinito,
 );
 
 const _schede = ['schede', 'terminale', 'sicurezza', 'caratteri', 'aggiornamenti'];
@@ -109,6 +110,7 @@ void main() {
       sessioniDopo: 15,
       vaultDopo: 5,
       caratteri: caratteriPredefiniti,
+      riquadroMinimo: riquadroMinimoPredefinito,
     ));
   });
 

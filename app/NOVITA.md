@@ -1,3 +1,12 @@
+## 0.1.63 · 2026-12-27
+
+- La griglia scorre: se le sessioni sono più di quelle che ci stanno, compare la barra a destra. Prima restavano fuori.
+- Un riquadro della griglia non scende sotto 46 colonne × 11 righe del terminale. La misura si cambia in Opzioni › Schede.
+- Le schede nuove entrano da sole in fondo alla griglia, anche quelle aperte da un agente AI o con «Apri tutti gli hosts», che non spostano la vista né la tastiera. Chiudendone una, le altre si ricompattano. Smette quando dividi o sposti i riquadri a mano, o con «Riquadro singolo»; scambiarne due non la ferma.
+- Clic su un host nell'elenco, o su una linguetta: la griglia scorre, in su o in giù, fino al suo riquadro. Se l'host ha più sessioni, ogni clic passa alla successiva.
+- Rotella: sopra un terminale scorre il terminale. La griglia scorre con Maiusc+rotella ovunque, o con la rotella sulle barre del titolo.
+- Icona per lo schermo intero di tutta l'app in alto a destra, come Ctrl+Maiusc+F11.
+
 ## 0.1.62 · 2026-12-27
 
 - I pannelli senza puntina (Sessioni, Dettagli, Proprietà) si richiudono da soli tre secondi dopo che il mouse è uscito dal pannello e dalla linguetta. Se rientri, il conto riparte da capo. Con la puntina restano aperti.

@@ -319,8 +319,14 @@ dividere ancora; la barra delle schede resta unica, e quelle visibili hanno il b
 - «Dividi a destra» (Ctrl+Maiusc+E) e «Dividi sotto» (Ctrl+Maiusc+O) aprono un riquadro vuoto: si sceglie una scheda
   già aperta o si fa doppio clic nell'albero. Anche con il tasto destro su una scheda («Affianca a destra»,
   «Affianca sotto») o trascinandola sul bordo di un riquadro; al centro ne prende il posto.
-- «Griglia» (Ctrl+Maiusc+G) dispone tutte le schede aperte. Quelle che non entrano restano nella barra.
-  «Riquadro singolo» torna alla vista normale.
+- «Griglia» (Ctrl+Maiusc+G) dispone tutte le schede aperte; «Riquadro singolo» torna alla vista normale. Dalla 0.1.63:
+  - un riquadro non scende sotto 46 colonne × 11 righe, misurate sul carattere scelto per i terminali (non sullo zoom della
+    singola scheda); si cambia in Opzioni › Schede. RDP e SFTP usano gli stessi pixel. Se non ci stanno, la griglia scorre;
+  - le schede nuove entrano in fondo, anche quelle aperte da un agente, che non spostano vista e tastiera; quella di un
+    gruppo accoglie solo le schede del gruppo. Chiudendone una le righe si ricompattano. Dividere un riquadro o spostarlo
+    su un bordo ferma l'aggiunta automatica, non lo scorrimento; scambiarne due no;
+  - la rotella sopra una sessione è della sessione; Maiusc+rotella, o la rotella sulle barre del titolo, scorre la griglia;
+  - un clic sull'host nell'elenco, o sulla linguetta, scorre fino al suo riquadro.
 - Un riquadro si sposta trascinandone la barra del titolo, con gli stessi punti di rilascio di una scheda: al centro di un
   altro riquadro i due si scambiano, su un bordo lo divide (0.1.24).
 - Il divisore si trascina; il doppio clic riporta a metà i due vicini, Ctrl+Maiusc+Alt+frecce lo sposta da tastiera.
@@ -329,9 +335,9 @@ dividere ancora; la barra delle schede resta unica, e quelle visibili hanno il b
 - La X nella barra del titolo chiude la sessione come quella sulla scheda, conferme comprese (0.1.35).
 - Chiusa una sessione, il vicino ne prende lo spazio. Il «−» nasconde il riquadro e lascia aperta la scheda: un clic
   sulla linguetta, o sull'host nell'elenco, lo riporta dov'era con le stesse misure (0.1.60). Se intanto si è rifatta la
-  griglia rientra di fianco a quello attivo, o al suo posto se non ci sta; «Riquadro singolo» dimentica i posti. Cambiare
+  griglia rientra in fondo; «Riquadro singolo» dimentica i posti. Cambiare
   disposizione non tocca le connessioni; il server SSH riceve la misura nuova quando ci si ferma.
-- Schermo intero: tutta l'app (Ctrl+Maiusc+F11, nasconde i pannelli laterali) o la sola sessione attiva
+- Schermo intero: tutta l'app (Ctrl+Maiusc+F11 o l'icona in alto a destra, nasconde i pannelli laterali) o la sola sessione attiva
   (Ctrl+Maiusc+Invio, o il pulsante nell'intestazione). Si esce con la stessa scorciatoia, che funziona anche dentro
   RDP, o portando il mouse sul bordo in alto.
 - Le schede si riordinano trascinandole, anche da una riga all'altra. «Blocca schede» tiene fermi schede e riquadri.

@@ -471,7 +471,10 @@ class _PaginaDesktopRdpState extends State<PaginaDesktopRdp> {
             },
             onPointerUp: (e) => _remoto?.pulsante(destro: _destroPremuto, premuto: false),
             onPointerSignal: (e) {
-              if (e is PointerScrollEvent) {
+              // Maiusc+rotella scorre la griglia, se c'e' da scorrere.
+              final griglia =
+                  (TestataRiquadro.of(context)?.scorre ?? false) && HardwareKeyboard.instance.isShiftPressed;
+              if (e is PointerScrollEvent && !griglia) {
                 _remoto?.rotella(verticale: e.scrollDelta.dy > 0 ? -120 : 120);
               }
             },

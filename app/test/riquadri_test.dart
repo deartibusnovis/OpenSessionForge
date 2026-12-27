@@ -124,14 +124,124 @@ void main() {
     expect(d.attivo.scheda, '5');
     expect(misure(d)['1']![2], 332);
     expect(misure(d)['5']![2], 500);
-    // Dove non c'e' posto per tutte resta comunque l'attiva.
+    // Dove non c'e' posto entrano tutte lo stesso: si scorre.
     d.griglia(schede, const Size(420, 130));
-    expect(d.riquadri.map((r) => r.scheda), ['1', '5']);
-    d.griglia(schede, const Size(100, 100));
-    expect(d.riquadri.single.scheda, '5');
-    d.griglia(schede, area);
+    expect(d.riquadri.map((r) => r.scheda), schede);
     d.singolo();
     expect(d.riquadri.single.scheda, '5');
+  });
+
+  group('griglia che scorre', () {
+    const minima = Size(300, 200);
+    const vista = Size(1005, 605);
+    List<String?> righe(Disposizione d) {
+      final m = d.geometria(vista).riquadri;
+      final per = <double, List<String?>>{};
+      for (final MapEntry(key: r, value: q) in m.entries) {
+        (per[q.top] ??= []).add(r.scheda);
+      }
+      return [for (final k in per.keys.toList()..sort()) per[k]!.join()];
+    }
+
+    Disposizione griglia(int n) => Disposizione()
+      ..mostra('a')
+      ..griglia([for (var i = 0; i < n; i++) String.fromCharCode(97 + i)], vista, minima: minima);
+
+    test('i riquadri non scendono sotto il minimo: prima piu\' colonne, poi si scorre', () {
+      final d = griglia(9);
+      expect(righe(d), ['abc', 'def', 'ghi']);
+      expect(d.contenuto(vista).height, 610, reason: 'tre righe da 200 e due divisori');
+      expect(griglia(6).contenuto(vista), vista);
+      for (final n in [2, 5, 9, 24]) {
+        for (final m in griglia(n).geometria(vista).riquadri.values) {
+          expect(m.width, greaterThanOrEqualTo(minima.width));
+          expect(m.height, greaterThanOrEqualTo(minima.height - 0.01));
+        }
+      }
+      // Bassa e larga: una riga sola invece di due.
+      final larga = griglia(4)..adatta(const Size(1300, 250), minima);
+      expect(larga.geometria(const Size(1300, 250)).riquadri.values.map((r) => r.top).toSet(), {0});
+    });
+
+    test('le schede nuove entrano in fondo e chi si chiude lascia il posto agli altri', () {
+      final d = griglia(9)
+        ..accoda('z')
+        ..adatta(vista, minima);
+      expect(righe(d), ['abc', 'def', 'ghi', 'z']);
+      expect(d.attivo.scheda, 'a', reason: 'la tastiera non si sposta');
+      d
+        ..chiusa('b')
+        ..adatta(vista, minima);
+      expect(righe(d), ['acd', 'efg', 'hiz']);
+      // Con l'ultima coppia chiusa non e' piu' una griglia.
+      final due = griglia(2)..chiusa('b');
+      expect(due.viva, isFalse);
+      expect(due.contenuto(const Size(100, 100)), const Size(100, 100));
+    });
+
+    test('le misure date a mano restano nelle righe che non cambiano', () {
+      const alta = Size(1005, 1005);
+      final d = griglia(4)..adatta(alta, minima);
+      Rect di(String s) => d.geometria(alta).riquadri[d.riquadroDi(s)]!;
+      expect(di('a').width, 500);
+      d.trascina(d.geometria(alta).divisori.firstWhere((x) => x.divisione.inRiga), 150);
+      expect(di('a').width, 650);
+      d.trascina(d.geometria(alta).divisori.firstWhere((x) => x.divisione.inRiga), 500);
+      expect(di('b').width, closeTo(300, 0.01));
+      d
+        ..adatta(const Size(1005, 900), minima)
+        ..adatta(alta, minima);
+      expect(di('a').width, closeTo(700, 0.01));
+      d.trascina(d.geometria(alta).divisori.firstWhere((x) => !x.divisione.inRiga), 900);
+      expect(di('c').height, closeTo(200, 0.01));
+      // Piu' bassa: chi e' al minimo ci resta.
+      d.adatta(const Size(1005, 605), minima);
+      final m = d.geometria(const Size(1005, 605)).riquadri;
+      expect(m[d.riquadroDi('c')]!.height, closeTo(200, 0.01));
+      expect(m[d.riquadroDi('a')]!.height, closeTo(400, 0.01));
+    });
+
+    test('dividere o spostare la ferma, uno scambio no; la misura minima resta', () {
+      final d = griglia(9);
+      d.sposta('a', d.riquadroDi('i')!, Lato.centro);
+      expect(d.viva, isTrue);
+      expect(righe(d).last, 'gha');
+      d.sposta('a', d.riquadroDi('b')!, Lato.sotto);
+      expect(d.viva, isFalse);
+      expect(d.contenuto(vista).height, greaterThan(vista.height));
+      for (final m in d.geometria(vista).riquadri.values) {
+        expect(m.height, greaterThanOrEqualTo(minima.height - 0.01));
+      }
+      d.singolo();
+      expect(d.contenuto(vista), vista);
+    });
+
+    test('i nascosti tengono il posto', () {
+      final d = griglia(9);
+      final prima = misure(d);
+      d
+        ..nascondi('d')
+        ..nascondi('e')
+        ..nascondi('f')
+        ..adatta(vista, minima);
+      expect(righe(d), ['abc', 'ghi']);
+      expect(d.contenuto(vista), vista);
+      d
+        ..mostra('e')
+        ..mostra('d')
+        ..mostra('f')
+        ..adatta(vista, minima);
+      expect(misure(d), prima);
+    });
+
+    test('salvata e riaperta e\' ancora una griglia', () {
+      final d = griglia(9)..gruppo = 'g';
+      final j = d.toJson((s) => s);
+      final r = Disposizione.daJson(j, (s) => s)!..adatta(vista, minima);
+      expect((r.viva, r.gruppo), (true, 'g'));
+      expect(r.contenuto(vista), d.contenuto(vista));
+      expect(Disposizione.rinomina(j, (s) => 'x\$s')!['griglia'], isTrue);
+    });
   });
 
   test('una scheda nascosta torna dov\'era con le stesse misure, in qualunque ordine', () {
@@ -202,7 +312,8 @@ void main() {
     d.nascondi('c');
     d.griglia(['a', 'b'], area);
     d.mostra('c', const Size(405, 125));
-    expect(d.visibili, hasLength(2), reason: 'non ci sta: prende il posto di quello attivo');
+    expect(d.riquadri.map((r) => r.scheda), ['a', 'b', 'c'], reason: 'nella griglia rientra in fondo');
+    expect(d.attivo.scheda, 'c');
     // Riquadro singolo e' la vista a schede: i posti si dimenticano.
     d.mostra(d.visibili.contains('a') ? 'a' : 'b');
     d.griglia(['a', 'b'], area);

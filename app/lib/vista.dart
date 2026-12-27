@@ -4,7 +4,9 @@
 
 import 'dart:math';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/lampo.dart';
 import 'package:osf_app/riquadri.dart';
@@ -79,6 +81,7 @@ class TestataRiquadro extends InheritedWidget {
     required this.nascosta,
     required this.spenta,
     required this.azioni,
+    this.scorre = false,
     this.nome,
     this.trascina,
     required super.child,
@@ -96,6 +99,9 @@ class TestataRiquadro extends InheritedWidget {
   /// Sessione scollegata: intestazione e contenuto in grigio.
   final bool spenta;
   final List<Widget> azioni;
+
+  /// I riquadri non stanno tutti nella vista: Maiusc+rotella li scorre.
+  final bool scorre;
 
   /// Nome dato alla scheda, al posto di quello della sessione.
   final String? nome;
@@ -125,10 +131,20 @@ class TestataRiquadro extends InheritedWidget {
       divisa != old.divisa ||
       nascosta != old.nascosta ||
       spenta != old.spenta ||
+      scorre != old.scorre ||
       azioni.length != old.azioni.length ||
       nome != old.nome ||
       trascina != old.trascina;
 }
+
+/// Altezza dell'intestazione quando ci sono altri riquadri.
+const altezzaTestata = 30.0;
+
+/// Spazio fra il bordo del riquadro e i caratteri del terminale.
+const margineTerminale = 6.0;
+
+/// Riga sopra il terminale con «Connetti» o «Disconnetti»; con i passi dopo il login e' alta cosi'.
+const altezzaComandi = 28.0;
 
 /// Intestazione della pagina di una sessione; `null` a schermo intero.
 PreferredSizeWidget? testataPagina(
@@ -153,14 +169,14 @@ PreferredSizeWidget? testataPagina(
           cursor: SystemMouseCursors.grab,
           child: SizedBox(
             width: double.infinity,
-            height: divisa ? 30 : 40,
+            height: divisa ? altezzaTestata : 40,
             child: Align(alignment: Alignment.centerLeft, child: titolo),
           ),
         ),
       ),
     },
     automaticallyImplyLeading: indietro,
-    toolbarHeight: divisa ? 30 : null,
+    toolbarHeight: divisa ? altezzaTestata : null,
     titleSpacing: divisa ? 10 : null,
     backgroundColor: spenta
         ? (divisa && t!.attiva ? Osf.spentoAttivo : Osf.spento)
@@ -185,6 +201,7 @@ class VistaRiquadri extends StatefulWidget {
   const VistaRiquadri({
     super.key,
     required this.disposizione,
+    required this.minima,
     required this.sessioni,
     required this.trascinabili,
     required this.lampo,
@@ -200,6 +217,9 @@ class VistaRiquadri extends StatefulWidget {
   });
 
   final Disposizione disposizione;
+
+  /// Misura minima di un riquadro della griglia.
+  final Size minima;
 
   /// Tutte le sessioni aperte, per chiave della scheda.
   /// `azioni` si aggiungono ai pulsanti dell'intestazione, per primi.
@@ -231,20 +251,96 @@ class VistaRiquadri extends StatefulWidget {
   final ValueChanged<Size> onArea;
 
   @override
-  State<VistaRiquadri> createState() => _VistaRiquadriState();
+  State<VistaRiquadri> createState() => VistaRiquadriState();
 }
 
-class _VistaRiquadriState extends State<VistaRiquadri> {
+class VistaRiquadriState extends State<VistaRiquadri> {
   /// Ultima posizione di ogni sessione: una nascosta conserva la misura, cosi' il server non
   /// riceve cambi di dimensione per una finestra che non si vede.
   final Map<String, Rect> _ultime = {};
   Rect? _zona;
   Size _area = Size.zero;
 
+  /// I riquadri non stanno tutti nella vista.
+  bool _scorre = false;
+  final _scorri = ScrollController();
+
+  /// Da fare dopo il prossimo layout: rimettere lo scorrimento di un'area, poi mostrare un riquadro.
+  double? _ripristina;
+  String? _daMostrare;
+
+  @override
+  void initState() {
+    super.initState();
+    _scorri.addListener(() {
+      if (widget.aSchermoIntero == null && _ripristina == null) widget.disposizione.scorrimento = _scorri.offset;
+    });
+  }
+
+  @override
+  void didUpdateWidget(VistaRiquadri oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final uscita = oldWidget.aSchermoIntero != null && widget.aSchermoIntero == null;
+    if (oldWidget.disposizione != widget.disposizione || uscita) {
+      _ripristina = widget.disposizione.scorrimento;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _dopoLayout());
+    }
+  }
+
+  @override
+  void dispose() {
+    _scorri.dispose();
+    super.dispose();
+  }
+
+  /// Scorre fin dove il riquadro della scheda si vede per intero; se si vede gia', resta ferma.
+  void portaInVista(String chiave) {
+    _daMostrare = chiave;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _dopoLayout());
+  }
+
+  void _dopoLayout() {
+    if (!mounted || !_scorri.hasClients) return;
+    final p = _scorri.position;
+    if (_ripristina case final v?) {
+      _scorri.jumpTo(v.clamp(0, p.maxScrollExtent));
+      _ripristina = null;
+    }
+    final m = _daMostrare == null || widget.aSchermoIntero != null
+        ? null
+        : widget.disposizione.geometria(_area).riquadri[widget.disposizione.riquadroDi(_daMostrare!)];
+    _daMostrare = null;
+    if (m == null) return;
+    // Piu' alto della vista: se ne mostra l'inizio.
+    final a = min(m.top, max(p.pixels, m.bottom - p.viewportDimension)).clamp(0.0, p.maxScrollExtent);
+    if ((a - p.pixels).abs() < 1) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scorri.jumpTo(a);
+    } else {
+      _scorri.animateTo(a, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+    }
+  }
+
+  /// Maiusc+rotella scorre la griglia ovunque si trovi il mouse. Senza Maiusc ci pensa la vista stessa, dove i
+  /// terminali non se la prendono.
+  void _rotella(PointerSignalEvent e) {
+    if (!_scorre || e is! PointerScrollEvent || !HardwareKeyboard.instance.isShiftPressed) return;
+    // Alcuni sistemi con Maiusc la danno gia' in orizzontale.
+    final passo = e.scrollDelta.dy != 0 ? e.scrollDelta.dy : e.scrollDelta.dx;
+    GestureBinding.instance.pointerSignalResolver.register(e, (_) => _scorri.position.pointerScroll(passo));
+  }
+
+  /// Sopra una sessione la rotella e' sua, anche quando il terminale e' gia' in fondo: la griglia non deve partire
+  /// di colpo. L'intestazione invece la lascia passare.
+  void _trattieni(PointerSignalEvent e) {
+    if (!_scorre || e is! PointerScrollEvent || HardwareKeyboard.instance.isShiftPressed) return;
+    if (e.localPosition.dy > altezzaTestata) GestureBinding.instance.pointerSignalResolver.register(e, (_) {});
+  }
+
   ({Riquadro riquadro, Lato lato, Rect zona})? _bersaglio(Offset globale) {
     if (widget.aSchermoIntero != null) return null;
     final p = (context.findRenderObject()! as RenderBox).globalToLocal(globale);
-    return widget.disposizione.bersaglio(p, _area);
+    return widget.disposizione.bersaglio(p + Offset(0, _scorri.hasClients ? _scorri.offset : 0), _area);
   }
 
   Widget _sessione(
@@ -268,12 +364,14 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
           enabled: visibile,
           child: Listener(
             onPointerDown: r == null ? null : (_) => _attiva(r),
+            onPointerSignal: _trattieni,
             child: ClipRect(
               child: TestataRiquadro(
                 attiva: r != null && r == widget.disposizione.attivo,
                 divisa: widget.disposizione.divisa,
                 nascosta: intera,
                 spenta: spenta,
+                scorre: _scorre && !intera,
                 nome: nome,
                 trascina: r != null && widget.trascinabili ? (chiave: chiave, titolo: titolo) : null,
                 azioni: [
@@ -320,6 +418,7 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
       builder: (context, vincoli) {
         _area = vincoli.biggest;
         widget.onArea(_area);
+        d.adatta(_area, widget.minima);
         final g = d.geometria(_area);
         _ultime.removeWhere((k, _) => !widget.sessioni.containsKey(k));
         for (final MapEntry(key: r, value: m) in g.riquadri.entries) {
@@ -327,6 +426,9 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
         }
         if (widget.aSchermoIntero case final s?) _ultime[s] = Offset.zero & _area;
         final intero = widget.aSchermoIntero != null;
+        final contenuto = intero ? _area : d.contenuto(_area);
+        _scorre = contenuto.height > _area.height;
+        final barre = ScrollConfiguration.of(context);
         return DragTarget<SchedaTrascinata>(
           onMove: (e) {
             final b = _bersaglio(e.offset);
@@ -338,108 +440,155 @@ class _VistaRiquadriState extends State<VistaRiquadri> {
             setState(() => _zona = null);
             if (_bersaglio(e.offset) case final b?) widget.onRilascio(e.data.chiave, b.riquadro, b.lato);
           },
-          builder: (context, _, _) => Stack(
-            children: [
-              const Positioned.fill(child: ColoredBox(color: Osf.centro)),
-              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :spenta, :corpo, :azioni))
-                  in widget.sessioni.entries)
-                _sessione(k, titolo, nome, spenta, corpo, azioni, d.riquadroDi(k), _ultime[k] ?? Offset.zero & _area),
-              for (final MapEntry(key: k, value: (:titolo, nome: _, :colore, spenta: _, corpo: _, azioni: _))
-                  in widget.sessioni.entries)
-                if (colore != null && (intero ? widget.aSchermoIntero == k : d.riquadroDi(k) != null))
-                  Positioned.fromRect(
-                    key: ValueKey(('colore', k)),
-                    rect: _ultime[k]!,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        key: Key('bordo-colore:$titolo'),
-                        decoration: BoxDecoration(border: Border.all(color: colore, width: 3)),
-                      ),
-                    ),
-                  ),
-              if (!intero) ...[
-                for (final MapEntry(key: r, value: m) in g.riquadri.entries)
-                  if (r.scheda == null)
-                    Positioned.fromRect(
-                      key: ObjectKey(r),
-                      rect: m,
-                      child: Listener(onPointerDown: (_) => _attiva(r), child: widget.vuoto(r)),
-                    ),
-                for (final (i, x) in g.divisori.indexed)
-                  Positioned.fromRect(
-                    key: ValueKey(('divisore', i)),
-                    rect: x.area,
-                    child: _DivisoreTrascinabile(
-                      key: Key('divisore:$i'),
-                      inRiga: x.divisione.inRiga,
-                      quota: x.divisione.pesi[x.indice] / (x.divisione.pesi[x.indice] + x.divisione.pesi[x.altro]),
-                      onTrascina: (delta) => setState(() => d.trascina(x, delta)),
-                      onPareggia: () {
-                        setState(() => d.pareggia(x));
-                        widget.onProporzioni();
-                      },
-                      onFine: widget.onProporzioni,
-                    ),
-                  ),
-                if (d.divisa)
-                  Positioned.fromRect(
-                    // Dentro il bordo colorato, se c'e': sovrapposti, i due colori si mescolerebbero.
-                    rect: g.riquadri[d.attivo]!.deflate(widget.sessioni[d.attivo.scheda]?.colore == null ? 0 : 3),
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        key: const Key('riquadro-attivo'),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: widget.sessioni[d.attivo.scheda]?.spenta ?? false ? Osf.grigio : Osf.focus,
-                            width: 1.5,
+          // Sempre gli stessi widget, si scorra o no: cosi' le sessioni non vengono ricreate.
+          builder: (context, _, _) => Listener(
+            onPointerSignal: _rotella,
+            child: ColoredBox(
+              color: Osf.centro,
+              child: Scrollbar(
+                key: const Key('barra-griglia'),
+                controller: _scorri,
+                thumbVisibility: _scorre,
+                trackVisibility: _scorre,
+                child: ScrollConfiguration(
+                  behavior: barre.copyWith(scrollbars: false),
+                  child: SingleChildScrollView(
+                    controller: _scorri,
+                    physics: const ClampingScrollPhysics(),
+                    child: ScrollConfiguration(
+                      behavior: barre,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: SizedBox.fromSize(
+                          size: contenuto,
+                          child: Stack(
+                            children: [
+                              for (final MapEntry(key: k, value: (:titolo, :nome, colore: _, :spenta, :corpo, :azioni))
+                                  in widget.sessioni.entries)
+                                _sessione(
+                                  k,
+                                  titolo,
+                                  nome,
+                                  spenta,
+                                  corpo,
+                                  azioni,
+                                  d.riquadroDi(k),
+                                  _ultime[k] ?? Offset.zero & _area,
+                                ),
+                              for (final MapEntry(
+                                    key: k,
+                                    value: (:titolo, nome: _, :colore, spenta: _, corpo: _, azioni: _),
+                                  )
+                                  in widget.sessioni.entries)
+                                if (colore != null && (intero ? widget.aSchermoIntero == k : d.riquadroDi(k) != null))
+                                  Positioned.fromRect(
+                                    key: ValueKey(('colore', k)),
+                                    rect: _ultime[k]!,
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        key: Key('bordo-colore:$titolo'),
+                                        decoration: BoxDecoration(border: Border.all(color: colore, width: 3)),
+                                      ),
+                                    ),
+                                  ),
+                              if (!intero) ...[
+                                for (final MapEntry(key: r, value: m) in g.riquadri.entries)
+                                  if (r.scheda == null)
+                                    Positioned.fromRect(
+                                      key: ObjectKey(r),
+                                      rect: m,
+                                      child: Listener(onPointerDown: (_) => _attiva(r), child: widget.vuoto(r)),
+                                    ),
+                                for (final (i, x) in g.divisori.indexed)
+                                  Positioned.fromRect(
+                                    key: ValueKey(('divisore', i)),
+                                    rect: x.area,
+                                    child: _DivisoreTrascinabile(
+                                      key: Key('divisore:$i'),
+                                      inRiga: x.divisione.inRiga,
+                                      quota:
+                                          x.divisione.pesi[x.indice] /
+                                          (x.divisione.pesi[x.indice] + x.divisione.pesi[x.altro]),
+                                      onTrascina: (delta) => setState(() => d.trascina(x, delta)),
+                                      onPareggia: () {
+                                        setState(() => d.pareggia(x));
+                                        widget.onProporzioni();
+                                      },
+                                      onFine: widget.onProporzioni,
+                                    ),
+                                  ),
+                                if (d.divisa)
+                                  Positioned.fromRect(
+                                    // Dentro il bordo colorato, se c'e': sovrapposti, i due colori si mescolerebbero.
+                                    rect: g.riquadri[d.attivo]!.deflate(
+                                      widget.sessioni[d.attivo.scheda]?.colore == null ? 0 : 3,
+                                    ),
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        key: const Key('riquadro-attivo'),
+                                        decoration: BoxDecoration(
+                                          border: Border.all(
+                                            color: widget.sessioni[d.attivo.scheda]?.spenta ?? false
+                                                ? Osf.grigio
+                                                : Osf.focus,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                // Sopra al contenuto: il terminale non cambia misura.
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: ValueListenableBuilder(
+                                      valueListenable: widget.lampo,
+                                      builder: (context, l, _) =>
+                                          switch (l == null ? null : g.riquadri[d.riquadroDi(l.chiave)]) {
+                                            final m? => Stack(
+                                              children: [
+                                                Positioned.fromRect(
+                                                  rect: m,
+                                                  child: DecoratedBox(
+                                                    key: const Key('lampo-riquadro'),
+                                                    decoration: BoxDecoration(
+                                                      border: Border.all(
+                                                        color: Osf.accento.withValues(alpha: l!.acceso ? 1 : 0.35),
+                                                        width: 4,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            null => const SizedBox.shrink(),
+                                          },
+                                    ),
+                                  ),
+                                ),
+                                if (_zona case final z?)
+                                  Positioned.fromRect(
+                                    rect: z.deflate(3),
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        key: const Key('zona-rilascio'),
+                                        decoration: BoxDecoration(
+                                          color: Osf.focus.withValues(alpha: 0.25),
+                                          border: Border.all(color: Osf.accento, width: 2),
+                                          borderRadius: BorderRadius.circular(Osf.raggio),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                // Sopra al contenuto: il terminale non cambia misura.
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: ValueListenableBuilder(
-                      valueListenable: widget.lampo,
-                      builder: (context, l, _) => switch (l == null ? null : g.riquadri[d.riquadroDi(l.chiave)]) {
-                        final m? => Stack(
-                          children: [
-                            Positioned.fromRect(
-                              rect: m,
-                              child: DecoratedBox(
-                                key: const Key('lampo-riquadro'),
-                                decoration: BoxDecoration(
-                                  border: Border.all(
-                                    color: Osf.accento.withValues(alpha: l!.acceso ? 1 : 0.35),
-                                    width: 4,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        null => const SizedBox.shrink(),
-                      },
-                    ),
-                  ),
                 ),
-                if (_zona case final z?)
-                  Positioned.fromRect(
-                    rect: z.deflate(3),
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        key: const Key('zona-rilascio'),
-                        decoration: BoxDecoration(
-                          color: Osf.focus.withValues(alpha: 0.25),
-                          border: Border.all(color: Osf.accento, width: 2),
-                          borderRadius: BorderRadius.circular(Osf.raggio),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ],
+              ),
+            ),
           ),
         );
       },
