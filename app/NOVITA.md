@@ -5,6 +5,13 @@
 - Cancellazioni, dischi, riavvii e spegnimenti si confermano comunque, ogni volta. Nel registro i comandi partiti senza chiedere sono «consentito senza conferma e inviato», anche nei 10 minuti.
 - Corretto: il segno AI nell'intestazione della sessione restava fermo quando cambiavi i permessi dell'agente, mentre quello sulla scheda era giusto. Ora dicono la stessa cosa.
 
+## 0.1.65 · 2026-12-27
+
+- Sincronizzazione fra i tuoi PC: cartelle, sessioni, profili, Quick Commands e impronte dei server passano da un PC all'altro attraverso un tuo repo GitHub privato, in un unico file cifrato qui. Password, chiavi e aspetto restano su ogni PC. Si attiva da Strumenti › Sincronizzazione, che guida nella creazione di repo e token.
+- Parte da sola: aprendo il vault, poco dopo ogni modifica, ogni 5 minuti e chiudendo l'app. Lo stato si vede in basso a destra; Ctrl+Maiusc+Y sincronizza subito.
+- Se la stessa voce cambia su due PC, l'app chiede quale versione tenere. Finché non scegli ognuno tiene la sua.
+- Prima di attivarla aggiorna l'app su tutti i PC: le versioni precedenti non aprono un vault che contiene la chiave della sincronizzazione.
+
 ## 0.1.64 · 2026-12-27
 
 - La barra dei Quick Commands mostra sempre tutti i comandi: quando la finestra si stringe vanno a capo su più righe, quando si allarga la barra torna a una riga. Prima quelli in più si raggiungevano con la rotella.

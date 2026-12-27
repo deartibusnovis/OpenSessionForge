@@ -1,7 +1,7 @@
 # osf-sincronia · motore della sincronizzazione (R09)
 
-Unisce i dati di più dispositivi e prepara il file cifrato da depositare. Non usa la rete, non legge file e non è ancora
-nell'app.
+Unisce i dati di più dispositivi e scambia il file cifrato con un repo GitHub privato. Non tocca i file dell'app: li legge e li
+scrive l'app (`app/rust/src/api/sincronia.rs`).
 
 ## Cosa contiene
 
@@ -44,6 +44,22 @@ vede solo la dimensione arrotondata.
 La chiave ha 256 bit casuali. Il codice di recupero la contiene per intero, con un controllo sugli errori di copiatura:
 14 gruppi di 4 caratteri, senza lettere che si confondono. **Vale quanto la chiave.**
 
+## Il deposito
+
+`github` usa le API REST di GitHub con un token limitato a quel repo («Contents» in lettura e scrittura); `git` non serve.
+
+- A ogni lettura controlla che il repo sia privato. Se è diventato pubblico si ferma: non legge e non scrive.
+- Quando scrive indica la versione che sostituisce. Se un altro dispositivo ha scritto prima, GitHub rifiuta e si ricomincia
+  dallo scaricamento.
+- I messaggi dei commit sono sempre «Sincronizzazione», senza nomi. Autore e ora di ogni commit restano visibili a chi ha
+  accesso al repo.
+
+`giro` esegue una sincronizzazione completa. Riprova se nel frattempo cambiano i dati, di qua o di là, e si ferma prima di
+scrivere se è la prima unione con dati già pubblicati: serve la conferma dell'utente. Un file sparito dal repo o più vecchio
+dell'ultimo visto è un errore, non viene sostituito in automatico.
+
+Chiave e token stanno nel vault dell'app (formato 3, vedi [vault/README.md](../vault/README.md)).
+
 ## Limiti
 
 - Un dispositivo nuovo non può riconoscere un file vecchio ma autentico. Gli altri sì, dal numero di generazione.
@@ -52,6 +68,8 @@ La chiave ha 256 bit casuali. Il codice di recupero la contiene per intero, con 
 - Un profilo con identificativi diversi sui due dispositivi prende quello pubblicato: chi chiama deve spostare i segreti del
   vault (`Dati::identifica_profili`).
 - Un gruppo di comandi si riconosce dal nome: rinominarlo equivale a toglierlo e crearne uno nuovo.
+- Non ancora provato con il servizio vero, solo con un server finto. In particolare la documentazione di GitHub non dice con
+  quale errore rifiuta una versione superata: il codice non ne dipende, rilegge e confronta.
 - Il modulo non ha ricevuto una revisione indipendente.
 
 Prove: `cargo test`, solo con dati sintetici. `tests/casuale.rs` genera 400 storie di modifiche fra tre dispositivi;

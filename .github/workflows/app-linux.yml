@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", ".github/workflows/app-linux.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", "sincronia/**", ".github/workflows/app-linux.yml"]
   pull_request:
-    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", ".github/workflows/app-linux.yml"]
+    paths: ["app/**", "core/**", "ssh/**", "rdp/**", "vault/**", "esterni/**", "accesso/**", "aggiornamento/**", "video/**", "mcp/**", "sincronia/**", ".github/workflows/app-linux.yml"]
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
         prove:
           - linux r02 cartella menu griglia aree blocco passi
           - profili struttura riconnetti gruppi vault blocco_gruppo aggiornamento
-          - riepilogo finestra sftp comandi dashlane vault_timer
+          - riepilogo finestra sftp comandi dashlane vault_timer sincronia
           - linguette accesso viste disattiva esporta hello
     defaults:
       run:

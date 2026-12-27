@@ -54,6 +54,7 @@ import 'package:osf_app/registrazione.dart';
 import 'package:osf_app/src/rust/api/rdp.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/sftp.dart';
+import 'package:osf_app/sincronia.dart';
 import 'package:osf_app/struttura.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/trascina.dart';
@@ -257,6 +258,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   bool _tastiComandi = true;
   final _comandiConfermati = <ComandoRapido, Set<String>>{};
   final _agenti = AgentiAi();
+  late final _sincronia = Sincronizzatore(
+    percorsoArchivio: widget.percorsoArchivio,
+    archivio: () => _archivio,
+    // Con una finestra aperta l'utente sta modificando una copia dei dati, che al salvataggio vincerebbe.
+    occupata: () => !mounted || widget.blocco.bloccata || !(ModalRoute.of(context)?.isCurrent ?? true),
+    cambiato: _datiSincronizzati,
+  );
   final _lampo = Lampo();
   RiquadroMinimo _riquadroMinimo = riquadroMinimoPredefinito;
 
@@ -2540,7 +2548,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   /// Chiude l'app dopo aver chiuso i file delle registrazioni in corso.
-  void _esci() {
+  Future<void> _esci() async {
+    if (!await inviaPrimaDiUscire(context, _sincronia)) return;
     _fermaRegistrazioni();
     esciApp();
   }
@@ -3045,6 +3054,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       scAlbero: () => _pannelli(albero: !_mostraAlbero),
       if (a != null) scProfili: () => _profili(a),
       scBloccaApp: _bloccaApp,
+      if (_sincronia.attiva) scSincronizza: () => sincronizzaAdesso(context, _sincronia),
       if (_schede.isNotEmpty) ...{
         scDividiDestra: () => _dividi(Lato.destra),
         scDividiSotto: () => _dividi(Lato.sotto),
@@ -3267,6 +3277,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           ),
           VoceMenu('Quick Commands...', id: 'comandi', azione: a == null ? null : _modificaComandi),
           _menuVault(),
+          menuSincronia(context, _sincronia),
           VoceMenu('Blocca app', scorciatoia: scBloccaApp, azione: _bloccaApp),
           VoceMenu('Agenti AI...', id: 'agenti-ai', azione: _apriAgenti),
           VoceMenu('Terminale SSH di prova', azione: () => _apriPagina(const PaginaTerminale())),
@@ -3621,12 +3632,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _bloccaScadute(ora);
     });
     vaultCambiato.addListener(_aggiornaVault);
+    _sincronia
+      ..addListener(_aggiornaVault)
+      ..avvia();
     helloAttivo.addListener(_cambiatoHello);
     profiliCambiati.addListener(_rileggi);
     ascoltaBloccoDiSistema();
     // La x della finestra: prima di uscire si chiudono i file delle registrazioni.
     _cicloVita = AppLifecycleListener(
       onExitRequested: () async {
+        if (!await inviaPrimaDiUscire(context, _sincronia)) return AppExitResponse.cancel;
         _fermaRegistrazioni();
         return AppExitResponse.exit;
       },
@@ -3648,7 +3663,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           _salvaUi();
         },
         sessioniAperte: () => _tutte.where((s) => s.connessa.value).length,
-        esci: () async => _esci(),
+        esci: _esci,
       )..automatico(_avvisaVersioni);
     }
     if (controllaDcliDaSolo) {
@@ -3691,6 +3706,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _diretta.dispose();
     _agenti.dispose();
     _lampo.dispose();
+    _sincronia.dispose();
     _composizione.dispose();
     _versioni?.dispose();
     _controlloDcli?.cancel();
@@ -4099,6 +4115,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _rileggiVoci(a, annulla: annulla);
       _leggiProfili(a);
     });
+  }
+
+  /// Dalla sincronizzazione sono arrivati dati nuovi, gia' salvati e gia' in `a`.
+  void _datiSincronizzati(Archivio a) {
+    if (!mounted) return;
+    if (_archivio == null) return setState(() => _mostra(a));
+    setState(() => _leggiInsiemi(a));
+    _rileggi();
   }
 
   void _leggiProfili(Archivio a) {
@@ -5043,6 +5067,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             style: const TextStyle(fontSize: 11.5, color: Osf.tenue),
           ),
           const Spacer(),
+          SpiaSincronia(_sincronia),
           if (_rapporto.isNotEmpty)
             TextButton(
               key: const Key('mostra-rapporto'),

@@ -57,7 +57,7 @@ mod a_coppie {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Conflitto {
     pub punto: Punto,
     /// `None` = non impostato, o elemento assente.

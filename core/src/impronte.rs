@@ -19,7 +19,8 @@ fn chiave(tipo: &str, host: &str, porta: u16) -> String {
     format!("{tipo}:{}:{porta}", host.to_ascii_lowercase())
 }
 
-fn leggi_tutte(file: &Path) -> io::Result<BTreeMap<String, String>> {
+/// Tutte le impronte, per chiave.
+pub fn leggi_tutte(file: &Path) -> io::Result<BTreeMap<String, String>> {
     match fs::read(file) {
         Ok(d) => serde_json::from_slice(&d).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
@@ -36,11 +37,16 @@ pub fn nota(file: &Path, tipo: &str, host: &str, porta: u16) -> io::Result<Optio
 pub fn registra(file: &Path, tipo: &str, host: &str, porta: u16, impronta: &str) -> io::Result<()> {
     let mut tutte = leggi_tutte(file)?;
     tutte.insert(chiave(tipo, host, porta), impronta.to_owned());
+    salva_tutte(file, &tutte)
+}
+
+/// Sostituisce tutte le impronte. Scrittura atomica.
+pub fn salva_tutte(file: &Path, tutte: &BTreeMap<String, String>) -> io::Result<()> {
     if let Some(c) = file.parent() {
         fs::create_dir_all(c)?;
     }
     let tmp = file.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(&tutte).map_err(io::Error::other)?)?;
+    fs::write(&tmp, serde_json::to_vec_pretty(tutte).map_err(io::Error::other)?)?;
     fs::rename(&tmp, file)
 }
 

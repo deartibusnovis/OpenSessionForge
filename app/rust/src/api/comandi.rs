@@ -68,7 +68,7 @@ struct Import {
     note: Vec<String>,
 }
 
-fn file(archivio: Option<String>) -> Result<std::path::PathBuf> {
+pub(super) fn file(archivio: Option<String>) -> Result<std::path::PathBuf> {
     Ok(comandi::percorso_accanto(&percorso_archivio(archivio)?))
 }
 

@@ -14,8 +14,9 @@ L'app lo usa dalla 0.1.6 tramite `app/rust/src/api/vault.rs`.
 
 Il file rivela quante voci esistono, non nomi, host o lunghezza delle password.
 
-La versione è 2 se almeno una password sta in un vault esterno (vedi [esterni/README.md](../esterni/README.md)), altrimenti 1. Il numero
-rivela quindi che c'è un collegamento, non quale voce sia. Le app fino alla 0.1.27 aprono solo la versione 1.
+La versione è 3 se contiene chiave e token della sincronizzazione (vedi [sincronia/README.md](../sincronia/README.md)), 2 se
+almeno una password sta in un vault esterno (vedi [esterni/README.md](../esterni/README.md)), altrimenti 1. Il numero rivela quindi
+quali funzioni si usano, non quale voce sia. Le app fino alla 0.1.27 aprono solo la versione 1, quelle fino alla 0.1.64 anche la 2.
 
 ## Regole
 

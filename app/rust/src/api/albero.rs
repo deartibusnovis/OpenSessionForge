@@ -206,7 +206,7 @@ pub(super) fn carica_profili(archivio: Option<String>) -> Result<Profili> {
     Profili::carica(&file_profili(archivio)?).map_err(|e| anyhow!("{e}"))
 }
 
-fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
+pub(super) fn file_impronte(archivio: Option<String>) -> Result<std::path::PathBuf> {
     Ok(impronte::percorso_accanto(&percorso_archivio(archivio)?))
 }
 
@@ -1117,7 +1117,7 @@ pub(super) fn leggi_portata(portata: &str) -> Result<Portata> {
     })
 }
 
-fn nome_proprieta(p: Proprieta) -> &'static str {
+pub(super) fn nome_proprieta(p: Proprieta) -> &'static str {
     match p {
         Proprieta::Porta => "porta",
         Proprieta::Profilo => "profilo",
