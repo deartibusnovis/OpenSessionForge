@@ -64,7 +64,9 @@ Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia l
 - Registrazione video RDP (R14): oggi usa il codificatore H.264 di Windows (Media Foundation), e su Linux il menu indica «solo Windows». Per Linux ne va scelto uno, verificando licenza e disponibilità.
 - Aggiornamento con un clic (R19): il codice prevede già la piattaforma `linux-x64`, ma si pubblica solo lo zip Windows. La sostituzione della cartella dell'app non vale per un pacchetto installato dal sistema, quindi dipende dal formato scelto.
 
-**Decisione aperta:** la distribuzione di riferimento, da cui dipende il formato del pacchetto (per esempio AppImage, `.deb` o `.rpm`).
+**Formato dei pacchetti**, deciso il 25 dicembre 2026: prima `.rpm`, poi `.deb`.
+
+**Decisione aperta:** la distribuzione su cui fare le prove.
 
 ## Opzioni come in Xshell
 

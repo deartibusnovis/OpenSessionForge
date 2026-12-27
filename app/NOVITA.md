@@ -11,6 +11,7 @@
 - Il «−» di un riquadro ora lo mette da parte: un clic sulla sua linguetta lo riporta dov'era, con le stesse misure, senza prendere il posto di un altro.
 - Il clic su un host nell'elenco fa lampeggiare anche il bordo della sua sessione, non solo la linguetta.
 - La riga azzurra dell'area attiva sta sopra il nome.
+- Quick Commands su più righe: ogni riga parte quando il terminale è pronto. Prima, se una riga faceva una domanda e la successiva era la risposta, il comando restava fermo. Ctrl+C ferma le righe non ancora partite.
 
 ## 0.1.59 · 2026-12-24
 

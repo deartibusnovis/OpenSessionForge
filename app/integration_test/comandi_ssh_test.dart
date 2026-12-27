@@ -72,6 +72,8 @@ void main() {
             comando('Primo', r'echo "f1-$((40+2))"'),
             // Arriva come dalla tastiera: `read` prende la seconda riga, non quello che si batte dopo.
             comando('Righe', "read -p 'n: ' v\nciao\necho \"letto-\$v-\$((1+1))\""),
+            // Un server lento a fare la domanda, e una riga che non mostra nessun prompt.
+            comando('Lenta', "sleep 1; read -p 'n: ' v\nciao\ncat > /dev/null; echo \"lenta-\$v-\$((3+3))\"\nx\ny"),
             comando('Tutti', r'echo "gruppo-$((50+5))"', inviaA: 'gruppo'),
             comando('Chiede', r'echo "chiede-$((60+6))"', conferma: true),
           ],
@@ -98,6 +100,8 @@ void main() {
     }
 
     Future<void> tocca(String chiave) async {
+      // La barra dei comandi scorre: gli ultimi possono stare fuori.
+      if (chiave.startsWith('quick:')) await t.ensureVisible(k(chiave));
       await t.tap(k(chiave));
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();
@@ -135,6 +139,20 @@ void main() {
     await arriva([2], 'f1-42', n: 2);
     await tocca('quick:Righe');
     await arriva([2], 'letto-ciao-2');
+
+    // Ciò che si scrive intanto aspetta; Ctrl+C lascia perdere le righe non ancora partite.
+    await tocca('quick:Lenta');
+    terminali[2].textInput('z');
+    await t.pump(const Duration(seconds: 6));
+    terminali[2].textInput('\r');
+    await t.pump(const Duration(milliseconds: 300));
+    terminali[2].textInput('\x04');
+    await arriva([2], 'lenta-ciao-6');
+    expect(terminali[2].buffer.getText(), contains('\ny\nz\n'));
+    await tocca('quick:Lenta');
+    terminali[2].textInput('\x03');
+    await t.pump(const Duration(seconds: 3));
+    expect(volte(2, 'lenta-ciao-6'), 1);
 
     // Conferma ogni volta, anche per una scheda sola.
     for (var n = 1; n <= 2; n++) {
