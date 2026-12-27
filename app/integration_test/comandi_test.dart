@@ -192,6 +192,12 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    // Anche prima di aprire una sessione la linguetta apre la barra.
+    await tocca('mostra-comandi');
+    expect(k('quick-crea'), findsOneWidget);
+    await tocca('mostra-comandi');
+    expect(k('quick-commands'), findsNothing);
+
     for (final n in ['Azienda', 'Azienda/Linux', linux]) {
       if (k('nodo:$linux/host-a').evaluate().isEmpty) await tocca('nodo:$n');
     }

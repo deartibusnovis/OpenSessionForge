@@ -4743,34 +4743,57 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     onImporta: _archivio == null ? null : () => _importaComandi(_archivio!),
   );
 
+  /// `sotto` con la barra dei Quick Commands. Non fissata sta sopra, così i terminali non cambiano misura.
+  List<Widget> _conComandi(Widget sotto) => [
+    Expanded(
+      child: Stack(
+        children: [
+          Positioned.fill(child: sotto),
+          if (_barraComandiInVista && !_fissoComandi)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: PannelloSopra(richiusura: _richiusura, child: _barraComandi()),
+            ),
+        ],
+      ),
+    ),
+    if (_barraComandiInVista && _fissoComandi) _barraComandi(),
+  ];
+
   /// Centro: schede delle sessioni aperte, oppure un invito ad aprirne una.
   Widget _centro() {
     final conAree = _mostraAree || _aree.length > 1;
     if (_tutte.isEmpty && !conAree) {
-      return ColoredBox(
-        color: Osf.centro,
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.terminal, size: 40, color: Osf.bordoMenu),
-              const SizedBox(height: 12),
-              Text(
-                _archivio == null
-                    ? 'Importa le sessioni di Xshell per iniziare'
-                    : 'Doppio clic su una sessione per aprirla in una scheda',
-                style: const TextStyle(color: Osf.tenue),
+      return Column(
+        children: _conComandi(
+          ColoredBox(
+            color: Osf.centro,
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.terminal, size: 40, color: Osf.bordoMenu),
+                  const SizedBox(height: 12),
+                  Text(
+                    _archivio == null
+                        ? 'Importa le sessioni di Xshell per iniziare'
+                        : 'Doppio clic su una sessione per aprirla in una scheda',
+                    style: const TextStyle(color: Osf.tenue),
+                  ),
+                  if (_archivio == null) ...[
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      key: const Key('importa'),
+                      onPressed: _importaSessioni,
+                      icon: const Icon(Icons.download, size: 16),
+                      label: const Text('Importa da Xshell'),
+                    ),
+                  ],
+                ],
               ),
-              if (_archivio == null) ...[
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  key: const Key('importa'),
-                  onPressed: _importaSessioni,
-                  icon: const Icon(Icons.download, size: 16),
-                  label: const Text('Importa da Xshell'),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       );
@@ -4808,91 +4831,76 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             compone: _staComponendo,
             onFerma: _fermaDiretta,
           ),
-        Expanded(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: VistaRiquadri(
-                  key: _chiaveVista,
-                  disposizione: _vista,
-                  sessioni: {
-                    // Anche quelle delle altre aree, nascoste: smontarle chiuderebbe le connessioni.
-                    for (final sc in _tutte)
-                      sc.chiave: (
-                        titolo: sc.titolo,
-                        nome: sc.nome,
-                        colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
-                        spenta: sc.spenta,
-                        corpo: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
-                            // Senza intestazione il segno sta sopra il terminale.
-                            if (_intero == SchermoIntero.sessione && _collegataAi(sc))
-                              Positioned(
-                                top: 6,
-                                right: 20,
-                                child: SegnoAgente(
-                                  key: Key('intero-ai:${sc.titolo}'),
-                                  invio: _invioAi(sc),
-                                  liberaFino: _senzaConferma(sc),
-                                  onScollega: () => _scollegaAi(sc),
-                                ),
-                              ),
-                          ],
+        ..._conComandi(
+          VistaRiquadri(
+            key: _chiaveVista,
+            disposizione: _vista,
+            sessioni: {
+              // Anche quelle delle altre aree, nascoste: smontarle chiuderebbe le connessioni.
+              for (final sc in _tutte)
+                sc.chiave: (
+                  titolo: sc.titolo,
+                  nome: sc.nome,
+                  colore: _diretta.riceve(sc.chiave) && !_direttaInPausa ? Osf.errore : tinte[_coloreDi(sc)],
+                  spenta: sc.spenta,
+                  corpo: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      FocusScope(node: sc.fuoco, child: _corpoScheda(sc)),
+                      // Senza intestazione il segno sta sopra il terminale.
+                      if (_intero == SchermoIntero.sessione && _collegataAi(sc))
+                        Positioned(
+                          top: 6,
+                          right: 20,
+                          child: SegnoAgente(
+                            key: Key('intero-ai:${sc.titolo}'),
+                            invio: _invioAi(sc),
+                            liberaFino: _senzaConferma(sc),
+                            onScollega: () => _scollegaAi(sc),
+                          ),
                         ),
-                        azioni: [
-                          if (_collegataAi(sc))
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: Center(
-                                child: SegnoAgente(
-                                  key: Key('riquadro-ai:${sc.titolo}'),
-                                  invio: _invioAi(sc),
-                                  liberaFino: _senzaConferma(sc),
-                                  onScollega: () => _scollegaAi(sc),
-                                ),
-                              ),
-                            ),
-                          if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
-                          if (sc.haContenuto && !sc.bloccata)
-                            pulsanteRiquadro(
-                              Key('blocca:${sc.titolo}'),
-                              Icons.lock_outline,
-                              'Blocca sessione (Ctrl+Maiusc+L)',
-                              () => _bloccaScheda(sc),
-                            ),
-                        ],
+                    ],
+                  ),
+                  azioni: [
+                    if (_collegataAi(sc))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Center(
+                          child: SegnoAgente(
+                            key: Key('riquadro-ai:${sc.titolo}'),
+                            invio: _invioAi(sc),
+                            liberaFino: _senzaConferma(sc),
+                            onScollega: () => _scollegaAi(sc),
+                          ),
+                        ),
                       ),
-                  },
-                  trascinabili: !_schedeBloccate,
-                  lampo: _lampo,
-                  aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
-                  vuoto: _riquadroVuoto,
-                  onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
-                  onTogli: (r) => _cambiaVista(() => r.scheda == null ? _vista.togli(r) : _vista.nascondi(r.scheda!)),
-                  onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
-                  onSchermoIntero: (r) {
-                    _cambiaVista(() => _vista.attivo = r);
-                    _schermoIntero(SchermoIntero.sessione);
-                  },
-                  onRilascio: (scheda, su, lato) => _cambiaVista(() => _vista.sposta(scheda, su, lato)),
-                  onProporzioni: _salvaVista,
-                  onArea: (a) => _areaVista = a,
+                    if (_diretta.riceve(sc.chiave)) _segnoDiretta(Key('riquadro-in-diretta:${sc.titolo}')),
+                    if (sc.haContenuto && !sc.bloccata)
+                      pulsanteRiquadro(
+                        Key('blocca:${sc.titolo}'),
+                        Icons.lock_outline,
+                        'Blocca sessione (Ctrl+Maiusc+L)',
+                        () => _bloccaScheda(sc),
+                      ),
+                  ],
                 ),
-              ),
-              // Non fissata sta sopra i terminali, che cosi' non cambiano misura.
-              if (_barraComandiInVista && !_fissoComandi)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: PannelloSopra(richiusura: _richiusura, child: _barraComandi()),
-                ),
-            ],
+            },
+            trascinabili: !_schedeBloccate,
+            lampo: _lampo,
+            aSchermoIntero: _intero == SchermoIntero.sessione ? _vista.attivo.scheda : null,
+            vuoto: _riquadroVuoto,
+            onAttiva: (r) => _cambiaVista(() => _vista.attivo = r),
+            onTogli: (r) => _cambiaVista(() => r.scheda == null ? _vista.togli(r) : _vista.nascondi(r.scheda!)),
+            onChiudi: (k) => _chiudiScheda(_schede.indexWhere((s) => s.chiave == k)),
+            onSchermoIntero: (r) {
+              _cambiaVista(() => _vista.attivo = r);
+              _schermoIntero(SchermoIntero.sessione);
+            },
+            onRilascio: (scheda, su, lato) => _cambiaVista(() => _vista.sposta(scheda, su, lato)),
+            onProporzioni: _salvaVista,
+            onArea: (a) => _areaVista = a,
           ),
         ),
-        if (_barraComandiInVista && _fissoComandi) _barraComandi(),
         if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
           _Maniglia(
             key: const Key('maniglia-componi'),
