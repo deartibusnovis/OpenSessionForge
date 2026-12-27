@@ -177,6 +177,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Disposizione get _vista => _area.vista;
   Size _areaVista = const Size(800, 600);
   final _chiaveVista = GlobalKey<VistaRiquadriState>();
+  final _chiaveComandi = GlobalKey();
 
   Map<String, dynamic>? get _ultimaVista => _area.ultimaVista;
   Map<String, ({List<String> riquadri, String? attiva})> get _compressi => _area.compressi;
@@ -1342,7 +1343,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       SnackBar(
         content: Text(testo),
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, BarraComandi.altezza + 34),
+        margin: EdgeInsets.fromLTRB(
+          12,
+          0,
+          12,
+          (_chiaveComandi.currentContext?.size?.height ?? BarraComandi.altezza) + 34,
+        ),
       ),
     );
 
@@ -4774,6 +4780,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   Widget _barraComandi() => BarraComandi(
+    key: _chiaveComandi,
     insieme: switch (_schedaAttiva) {
       final s? => _insiemeDi(s),
       null => null,
