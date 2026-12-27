@@ -22,6 +22,9 @@ ExclusiveArch:  x86_64
 # fc-list, per la scelta dei caratteri.
 Requires:       fontconfig
 Requires:       hicolor-icon-theme
+# Flutter le carica all'avvio e rpm non le trova da se': senza GLES l'app si chiude subito.
+Requires:       libglvnd-egl
+Requires:       libglvnd-gles
 
 %description
 Open source connection manager for SSH, SFTP and RDP. Folders pass profiles, ports and other
