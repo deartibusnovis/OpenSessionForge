@@ -29,7 +29,7 @@ fi
 echo 'ok  nessuna libreria mancante'
 
 dnf install -y -q xorg-x11-server-Xvfb openbox dbus-daemon xdotool xprop ImageMagick desktop-file-utils \
-  mesa-dri-drivers mesa-libEGL mesa-libGL util-linux procps-ng
+  mesa-dri-drivers mesa-libEGL mesa-libGL weston util-linux procps-ng
 verifica 'voce di menu valida' desktop-file-validate "/usr/share/applications/$ID.desktop"
 
 useradd -m lab-user
@@ -66,7 +66,26 @@ colori=$(identify -format %k "$1/avvio.png")
 [ "$colori" -gt 100 ] || { echo "NON RIUSCITA: finestra vuota ($colori colori)"; cat "$1/app.log"; exit 1; }
 echo "ok  l'interfaccia si disegna"
 kill -0 $APP || { echo 'NON RIUSCITA: chiusa da sola'; cat "$1/app.log"; exit 1; }
-xdotool windowclose "$finestra" || true
+kill $APP
+wait $APP 2>/dev/null || true
+
+# La stessa app come finestra Wayland, che GTK sceglie da se' nei desktop di oggi.
+export XDG_RUNTIME_DIR=/tmp/wayland-prova
+mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+weston --backend=headless --renderer=gl --socket=wayland-prova --width=1600 --height=1000 >"$1/weston.log" 2>&1 &
+for _ in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/wayland-prova" ] && break; sleep 0.5; done
+env -u DISPLAY GDK_BACKEND=wayland WAYLAND_DISPLAY=wayland-prova WAYLAND_DEBUG=client \
+  opensessionforge >"$1/app-wayland.log" 2>&1 &
+APP=$!
+sleep 12
+kill -0 $APP || { echo 'NON RIUSCITA: su Wayland si chiude da sola'; tail -40 "$1/app-wayland.log" "$1/weston.log"; exit 1; }
+grep -q 'set_app_id("dev.opensessionforge.osf_app")' "$1/app-wayland.log" ||
+  { echo 'NON RIUSCITA: su Wayland la finestra non corrisponde alla voce di menu'; tail -40 "$1/app-wayland.log"; exit 1; }
+# I fotogrammi dell'interfaccia arrivano al compositore.
+[ "$(grep -c 'wl_surface.*commit()' "$1/app-wayland.log")" -gt 3 ] ||
+  { echo 'NON RIUSCITA: su Wayland non si disegna'; tail -40 "$1/app-wayland.log"; exit 1; }
+echo 'ok  si avvia e si disegna su Wayland'
+kill $APP
 AVVIO
 chmod 755 /tmp/avvio.sh
 runuser -u lab-user -- dbus-run-session -- /tmp/avvio.sh "$SCHERMATE"
