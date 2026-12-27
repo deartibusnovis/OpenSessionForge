@@ -1,3 +1,8 @@
+## 0.1.61 · 2026-12-27
+
+- Il gruppo scelto dal tasto destro su una scheda, o dal menu Schede, ora si salva sulla sua sessione: torna quando la riapri, dai Recenti o dall'elenco, e dopo un riavvio. Prima valeva solo per quella scheda e si perdeva chiudendola.
+- «Annulla» rimette com'era. «Come la cartella» toglie il gruppo dato alla sessione. Nome e colore restano della sola scheda.
+
 ## 0.1.60 · 2026-12-25
 
 - Collegando una cartella o una sessione a un'area di lavoro, le schede già aperte di quegli host ci passano subito, senza scollegarsi. Prima valeva solo per quelle aperte dopo.

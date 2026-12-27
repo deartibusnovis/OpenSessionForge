@@ -368,10 +368,13 @@ una sessione, o dal pannello proprietà, con anteprima, portata e «Annulla». L
 - «Ordinamento», nello stesso menu, riordina una volta le schede dell'area che si vede: «Alfabetico» (i numeri contano come
   numeri, `web-2` prima di `web-10`) o «Recente» (dall'ultima usata). La freccia dice il verso; scegliendo un ordine che c'è
   già lo si inverte. I gruppi restano uniti e le schede nuove vanno in fondo (0.1.55).
-- Il tasto destro su una scheda cambia nome («Rinomina...»), colore e gruppo di quella sola scheda; «Come la sessione» torna
+- Il tasto destro su una scheda cambia nome («Rinomina...») e colore di quella sola scheda; «Come la sessione» torna
   all'ereditato. La sessione nell'albero non cambia.
+- Il gruppo scelto da una scheda si salva invece sulla sua sessione, con «Annulla»: torna quando la si riapre, dai Recenti o
+  dall'elenco, e dopo un riavvio. «Come la cartella» lo toglie dalla sessione (0.1.61). Le schede messe in un gruppo con una
+  versione precedente lo tengono finché restano nella disposizione salvata.
 - «Colore» ha una freccia a destra che apre i colori accanto al menu, con la spunta su quello scelto (0.1.21). Una scheda
-  duplicata tiene nome, colore e gruppo dati alla scheda di partenza.
+  duplicata tiene nome e colore dati alla scheda di partenza.
 - «Riapri ultima disposizione» riporta anche nome, colore e gruppo dati alle singole schede (`ultimiAspetti` in `ui.json`).
 - Con almeno un colore o un gruppo nell'albero l'archivio passa alla versione 5, che le app precedenti non leggono. La copia
   di prima resta accanto, con il numero della sua versione (per esempio `archivio.v3.json`).
