@@ -64,6 +64,7 @@ Dalla richiesta l'utente può sospendere le conferme per 10 minuti, solo in quel
 comunque per ciò che cancella, tocca i dischi, riavvia o spegne, e dove non si vede cosa parte (cronologia, Invio da solo): qui
 `rischio.rs` guarda tutte le parole del comando, anche dentro `sh -c '...'` o `pct exec ... --`. Copie, spostamenti e scritture su
 file passano, anche se possono sovrascrivere. La sospensione finisce prima con il blocco, la connessione caduta o il permesso tolto.
+«Consenti sempre» segue le stesse regole ma non scade: dura finché si chiude la scheda o l'app, o si toglie a mano.
 
 Sono a rischio cancellazioni e copie, riavvii, dischi, servizi, pacchetti, permessi, firewall, scritture su file, script e
 interpreti, configurazione di apparati, modifiche a database, cronologia (`!!`), risposte come `yes`, Invio da solo, e tutto ciò

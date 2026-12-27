@@ -425,6 +425,46 @@ void main() {
     await calma();
     final fuoco = FocusManager.instance.primaryFocus;
     expect((fuoco?.debugLabel, fuoco == inVista), ('terminale', false), reason: '$fuoco');
+    // «Consenti sempre»: non scade, e resta dopo un blocco e una riconnessione.
+    final aperta = nuova['name'] as String;
+    final libera = find.descendant(of: k('ai:$aperta'), matching: find.text('AI attiva · senza conferme'));
+    id = nuova['window_id'] as String;
+    e = await esegui('sh -c "echo uno-\$((2+1))"', conferma: 'ai:invia-sempre');
+    expect(e.testo, contains('uno-3'));
+    avanti += const Duration(hours: 5);
+    await t.pump(const Duration(seconds: 2));
+    expect(libera, findsOneWidget);
+    final liberaRiquadro = find.descendant(
+      of: k('riquadro-ai:$aperta'),
+      matching: find.text('AI attiva · senza conferme'),
+    );
+    expect(liberaRiquadro, findsOneWidget);
+    await menuScheda(aperta, 'blocca-sessione');
+    await attendi(() => k('blocco:password').evaluate().isNotEmpty, 'password del blocco');
+    await t.enterText(k('blocco:password'), 'temp-1');
+    await t.enterText(k('blocco:ripeti'), 'temp-1');
+    await t.tap(k('vault:conferma'));
+    await attendi(() => k('bloccata:$aperta').evaluate().isNotEmpty, 'scheda bloccata');
+    e = await esegui('sh -c "echo mai"');
+    expect(e.testo, contains('bloccata'));
+    await t.enterText(find.byWidgetPredicate((w) => w is TextField && '${w.key}'.contains('sblocco:')), 'temp-1');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await attendi(() => k('bloccata:$aperta').evaluate().isEmpty, 'scheda sbloccata');
+    await t.tap(find.text('Disconnetti').hitTestable());
+    await calma();
+    await menuScheda(aperta, 'riconnetti');
+    await client.chiama(t, 'wait_for', con: {'window_id': id, 'timeout_seconds': 8});
+    e = await esegui('sh -c "echo due-\$((2+2))"');
+    expect(e.testo, contains('due-4'));
+    e = await esegui('rmdir /tmp/osf-non-esiste', conferma: 'ai:invia');
+    expect(e.errore, isFalse, reason: e.testo);
+    await menuScheda(aperta, 'ai-conferma');
+    expect(libera, findsNothing);
+    expect(liberaRiquadro, findsNothing);
+    e = await esegui('sh -c "echo tre"', conferma: 'ai:non-inviare');
+    expect(e.errore, isTrue);
+    id = nelVecchio;
+
     // A vault chiuso non chiede la password principale.
     chiudiVault();
     expect((await apri())['state'], contains('il vault è chiuso'));

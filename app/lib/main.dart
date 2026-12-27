@@ -379,7 +379,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     connessa.addListener(() {
       final s = _tutte.where((s) => s.chiave == id).firstOrNull;
       s?.caduta = !connessa.value && !_schede.contains(s);
-      if (!connessa.value) s?.senzaConferma = null;
+      if (!connessa.value) s?.fineSenzaConferma();
       if (connessa.value) {
         s?.haContenuto = true;
         _inattivita.tocca(id, _orologio.adesso());
@@ -2184,8 +2184,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     // Anche quelle delle altre aree, che restano collegate.
     for (final s in _tutte) {
       s.chiusa.value = s.bloccata || widget.blocco.bloccata;
-      // Chi blocca se ne va: al ritorno i comandi si confermano di nuovo.
-      if (s.chiusa.value) s.senzaConferma = null;
+      // Chi blocca se ne va: al ritorno i 10 minuti non valgono più.
+      if (s.chiusa.value) s.fineSenzaConferma();
     }
     widget.blocco.bloccata ? _fermaDiretta('app bloccata') : _controllaDiretta();
   }
@@ -2356,14 +2356,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// dove c'è «sola lettura» o «mai» non si scrive.
   InvioMcp _invioAi(_Scheda s) => _collegataAi(s) && consensoDi(_voceDi(s)).siScrive ? s.invioAi : InvioMcp.no;
 
-  /// Fino a che ora in questa scheda le conferme sono sospese; `null` se si chiedono.
-  String? _senzaConferma(_Scheda s) {
+  /// Se in questa scheda le conferme sono sospese adesso.
+  SenzaConferma? _senzaConferma(_Scheda s) {
     final t = s.senzaConferma;
-    return t != null && _invioAi(s) != InvioMcp.no && _orologio.adesso() < t.fine ? t.ora : null;
+    return t != null && _invioAi(s) != InvioMcp.no && t.vale(_orologio.adesso()) ? t : null;
   }
 
   void _finisciSenzaConferma(Duration ora) {
-    final finite = _tutte.where((s) => s.senzaConferma != null && ora >= s.senzaConferma!.fine).toList();
+    final finite = _tutte.where((s) => !(s.senzaConferma?.vale(ora) ?? true)).toList();
     if (finite.isEmpty || !mounted) return;
     setState(() {
       for (final s in finite) {
@@ -2408,11 +2408,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final fine = DateTime.now().add(durataSenzaConferma);
       String due(int n) => '$n'.padLeft(2, '0');
       setState(
-        () => s.senzaConferma = (
-          fine: _orologio.adesso() + durataSenzaConferma,
-          ora: '${due(fine.hour)}:${due(fine.minute)}',
+        () => s.senzaConferma = SenzaConferma.finoA(
+          _orologio.adesso() + durataSenzaConferma,
+          '${due(fine.hour)}:${due(fine.minute)}',
         ),
       );
+    }
+    if (r == RispostaComando.siSempre && mounted && _tutte.contains(s) && _invioAi(s) != InvioMcp.no) {
+      setState(() => s.senzaConferma = const SenzaConferma.sempre());
     }
     return r != RispostaComando.no;
   }
@@ -3423,7 +3426,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                               child: SegnoAgente(
                                 key: Key('ai:${sc.titolo}'),
                                 invio: _invioAi(sc),
-                                liberaFino: _senzaConferma(sc),
+                                senzaConferma: _senzaConferma(sc),
                                 onScollega: () => _scollegaAi(sc),
                               ),
                             ),
@@ -4921,7 +4924,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                           child: SegnoAgente(
                             key: Key('intero-ai:${sc.titolo}'),
                             invio: _invioAi(sc),
-                            liberaFino: _senzaConferma(sc),
+                            senzaConferma: _senzaConferma(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -4930,12 +4933,13 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   azioni: [
                     if (_collegataAi(sc))
                       Padding(
+                        key: ValueKey(('ai', _invioAi(sc), _senzaConferma(sc) != null, _senzaConferma(sc)?.ora)),
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Center(
                           child: SegnoAgente(
                             key: Key('riquadro-ai:${sc.titolo}'),
                             invio: _invioAi(sc),
-                            liberaFino: _senzaConferma(sc),
+                            senzaConferma: _senzaConferma(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -5750,8 +5754,13 @@ class _Scheda {
     senzaConferma = null;
   }
 
-  /// L'utente ha sospeso le conferme: fino a quando, sull'orologio dell'app e come ora da mostrare.
-  ({Duration fine, String ora})? senzaConferma;
+  /// L'utente ha sospeso le conferme.
+  SenzaConferma? senzaConferma;
+
+  /// Blocco o disconnessione: resta solo la sospensione senza scadenza.
+  void fineSenzaConferma() {
+    if (senzaConferma?.aTempo ?? false) senzaConferma = null;
+  }
 
   /// Ordine dell'ultimo uso: il numero più alto è la scheda usata per ultima.
   int usata = 0;

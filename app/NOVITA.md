@@ -1,3 +1,10 @@
+## 0.1.66 · 2026-12-27
+
+- Agenti AI: nella finestra che chiede se un comando può partire, accanto a «Consenti per 10 minuti» c'è «Consenti sempre». Vale solo per quella scheda, finché la chiudi o chiudi l'app. Resta anche se la connessione cade e la riapri; con la scheda bloccata l'agente è fermo, poi riprende.
+- Il segno sulla scheda diventa «AI attiva · senza conferme». Per tornare a confermare: tasto destro sulla scheda › «Torna a confermare i comandi dell'agente AI».
+- Cancellazioni, dischi, riavvii e spegnimenti si confermano comunque, ogni volta. Nel registro i comandi partiti senza chiedere sono «consentito senza conferma e inviato», anche nei 10 minuti.
+- Corretto: il segno AI nell'intestazione della sessione restava fermo quando cambiavi i permessi dell'agente, mentre quello sulla scheda era giusto. Ora dicono la stessa cosa.
+
 ## 0.1.64 · 2026-12-27
 
 - La barra dei Quick Commands mostra sempre tutti i comandi: quando la finestra si stringe vanno a capo su più righe, quando si allarga la barra torna a una riga. Prima quelli in più si raggiungevano con la rotella.
