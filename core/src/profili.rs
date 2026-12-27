@@ -168,17 +168,22 @@ impl Profili {
         Ok(Self { voci: f.profili })
     }
 
+    /// La versione piu' bassa del formato che contiene questi profili.
+    pub fn versione_minima(&self) -> u32 {
+        if self.voci.values().any(|p| p.metodo == Metodo::Dashlane) {
+            4
+        } else if self.voci.values().any(|p| p.metodo == Metodo::Agente) {
+            3
+        } else if self.voci.values().any(|p| !p.id.is_empty()) {
+            2
+        } else {
+            1
+        }
+    }
+
     pub fn salva(&self, file: &Path) -> Result<(), ErroreProfili> {
         let f = FileProfili {
-            versione: if self.voci.values().any(|p| p.metodo == Metodo::Dashlane) {
-                4
-            } else if self.voci.values().any(|p| p.metodo == Metodo::Agente) {
-                3
-            } else if self.voci.values().any(|p| !p.id.is_empty()) {
-                2
-            } else {
-                1
-            },
+            versione: self.versione_minima(),
             profili: self.voci.clone(),
         };
         let json = serde_json::to_vec_pretty(&f).map_err(|e| ErroreProfili::Formato(e.to_string()))?;

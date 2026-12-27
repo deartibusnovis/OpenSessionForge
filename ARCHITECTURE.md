@@ -99,8 +99,12 @@ Il crate `aggiornamento/` controlla l'elenco firmato delle versioni e prepara qu
 
 ## Sincronizzazione
 
-Prima proposta con WebDAV via HTTPS e cifratura autenticata lato client. Sincronizzare identificatori, gerarchia e sole proprietà esplicite. Escludere i segreti per impostazione iniziale. Usare un archivio nativo separato dagli originali Xshell.
+Il deposito è un repo GitHub **privato** dell'utente, diverso da quello del codice, con un solo file cifrato sul dispositivo. Il motore è nel crate `sincronia/` (`osf-sincronia`), senza rete: regole, formato e limiti sono in [sincronia/README.md](sincronia/README.md). L'app non lo usa ancora.
 
-Conservare la revisione di partenza. Scrivere con ETag forte e [If-Match](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1). Se la precondizione fallisce, rileggere e confrontare base, copia locale e remota. Richiedere conferma per conflitti, eliminazioni contro modifiche e cambi di identità ereditata. Se il server non garantisce scritture condizionali sospendere la scrittura automatica.
+- **Cosa:** cartelle, sessioni, archiviati e cestino, profili, Quick Commands e impronte dei server. Restano locali password, host approvati, percorsi delle chiavi su file, aspetto (`ui.json`) e agenti abbinati.
+- **Unione:** campo per campo, fra ultima versione comune, locale e remota. In conflitto ognuno tiene il suo valore finché l'utente non sceglie; il resto continua a passare. Alla prima unione manca una versione comune, quindi ogni differenza è una domanda.
+- **Scrittura:** si pubblica indicando la versione di partenza. Se nel frattempo è cambiata si rilegge e si unisce di nuovo. Il trasporto sta dietro un'interfaccia: un server WebDAV con scritture condizionali ([If-Match](https://www.rfc-editor.org/rfc/rfc9110.html#section-13.1.1)) resta possibile.
+- **Versioni:** il file dichiara i formati che servono per leggerlo, i più bassi che bastano. Un'app più vecchia si ferma senza leggere né scrivere.
+- **Identità ereditata:** un profilo o un host cambiato altrove arriva senza domande, ma gli host approvati restano locali: prima di inviare una password alla nuova destinazione il vault chiede conferma.
 
-Aggiornare all'apertura e su richiesta. Su [iOS](https://developer.apple.com/documentation/backgroundtasks/choosing-background-strategies-for-your-app) prevedere sospensioni. Mostrare lo stato reale della connessione e offrire riconnessione esplicita senza ripetere comandi.
+Da fare: accesso con un token per dispositivo limitato al repo dei dati, chiave e token nel vault, interfaccia, collegamenti a Dashlane, cambio della chiave e ripristino di una versione precedente. Su [iOS](https://developer.apple.com/documentation/backgroundtasks/choosing-background-strategies-for-your-app) prevedere sospensioni. Mostrare lo stato reale della connessione e offrire riconnessione esplicita senza ripetere comandi.
