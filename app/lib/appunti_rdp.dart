@@ -27,7 +27,7 @@ class AppuntiCondivisi {
   Object? _noti;
 
   /// Cosa distingue gli appunti di adesso; `null` se non c'e' testo. Dove il sistema non li numera
-  /// (Linux, solo per le prove) vale il testo stesso.
+  /// (Linux) vale il testo stesso.
   Future<Object?> _adesso() async {
     final n = _sequenza();
     if (n != 0) return await conAppunti(Clipboard.hasStrings) ? n : null;

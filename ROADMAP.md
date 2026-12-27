@@ -45,28 +45,25 @@ Un altro progetto racconta che SignPath gli ha chiesto [citazioni esterne indipe
 
 ## Versione Linux
 
-Pianificata dopo il consolidamento delle versioni Windows in corso. Non cambia le condizioni delle fasi. Stato verificato nel codice il 22 dicembre 2026.
+Avviata il 27 dicembre 2026, su richiesta, per Fedora x86_64: prima il pacchetto `.rpm`, poi il `.deb`. Non cambia le condizioni delle fasi.
 
-**Base disponibile.** Flutter e Rust compilano già per Linux, dove l'app gira solo per sviluppo e prove: import, albero, vault, terminale SSH e desktop RDP contro server di laboratorio, su schermo virtuale X11 (Xvfb). Archivio e vault hanno già un percorso Linux (`~/.config/opensessionforge/`). La CI prova su Ubuntu i crate Rust, non l'app.
-
-**Prima versione**, senza registrazione video RDP e senza aggiornamento con un clic:
+**Prima versione**, di prova: SSH, SFTP e RDP, senza registrazione video RDP e senza aggiornamento con un clic. Il pacchetto si crea con `app/tool/rilascio.sh`. Il workflow `app-linux` esegue le prove dell'interfaccia, poi installa, avvia e rimuove il pacchetto su Fedora pulita.
 
 | Attività | Situazione attuale | Condizione per avanzare |
 |---|---|---|
-| Pacchetto installabile | Nessuno. Mancano anche icona e voce di menu, e la finestra si intitola ancora `osf_app` | Installazione, avvio dal menu e rimozione su una macchina pulita, senza toccare i dati dell'utente |
-| Schermo intero (R11) | Il comando nativo esiste solo nel runner Windows: su Linux la sessione riempie la finestra | Entrata e uscita su X11 e Wayland |
-| Blocco insieme al sistema (R04, R15) | Il vault si chiude con il blocco dello schermo solo su Windows | Il vault si chiude anche al blocco dello schermo Linux |
-| CI | L'app si compila e si prova solo su Windows | Compilazione e prove dell'app su Linux a ogni PR |
-| Prove su un desktop vero | Mai eseguite | Scorciatoie, appunti, tastiera italiana e scala dello schermo verificati su X11 e Wayland |
+| Pacchetto installabile | `.rpm` con icona e voce di menu, non firmato | Installazione, avvio dal menu e rimozione sul PC di chi lo usa, senza toccare i dati |
+| Schermo intero (R11) | Provato su X11 virtuale | Entrata e uscita su Wayland |
+| Blocco insieme al sistema (R04, R15) | Il vault si chiude al segnale di GNOME e KDE Plasma, provato con un segnale simulato | Prova con il blocco vero del desktop |
+| Prove su un desktop vero | Su Fedora 45 con GNOME e Wayland: installazione, avvio, dati copiati da Windows, vault, SSH con Dashlane | Scorciatoie, appunti, tastiera italiana e scala dello schermo verificati su Wayland |
+
+I dati si portano da Windows copiando la cartella `%APPDATA%\OpenSessionForge` in `~/.config/opensessionforge`: i passi sono in [LEGGIMI-linux.txt](app/tool/LEGGIMI-linux.txt). Le due copie restano indipendenti fino alla sincronizzazione (R09).
 
 **In seguito:**
 
+- Pubblicazione del pacchetto con le versioni Windows, e firma dell'`.rpm`.
+- Pacchetto `.deb`.
+- Avviso di nuova versione (R19): su Linux è spento, perché il catalogo firmato contiene solo i pacchetti Windows. La sostituzione della cartella dell'app non vale per un pacchetto installato dal sistema: l'avviso può rimandare al pacchetto nuovo, oppure si crea un repository dnf.
 - Registrazione video RDP (R14): oggi usa il codificatore H.264 di Windows (Media Foundation), e su Linux il menu indica «solo Windows». Per Linux ne va scelto uno, verificando licenza e disponibilità.
-- Aggiornamento con un clic (R19): il codice prevede già la piattaforma `linux-x64`, ma si pubblica solo lo zip Windows. La sostituzione della cartella dell'app non vale per un pacchetto installato dal sistema, quindi dipende dal formato scelto.
-
-**Formato dei pacchetti**, deciso il 25 dicembre 2026: prima `.rpm`, poi `.deb`.
-
-**Decisione aperta:** la distribuzione su cui fare le prove.
 
 ## Opzioni come in Xshell
 

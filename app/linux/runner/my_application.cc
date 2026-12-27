@@ -7,6 +7,10 @@
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  FlMethodChannel* system_channel;
+  FlMethodChannel* window_channel;
+  GDBusConnection* session_bus;
+  guint lock_subscriptions[2];
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -14,6 +18,64 @@ G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// "osf/finestra": schermoIntero(bool) toggles full screen, as on Windows.
+static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
+                             gpointer user_data) {
+  FlValue* args = fl_method_call_get_args(call);
+  g_autoptr(FlMethodResponse) response = nullptr;
+  if (g_strcmp0(fl_method_call_get_name(call), "schermoIntero") == 0 &&
+      args != nullptr && fl_value_get_type(args) == FL_VALUE_TYPE_BOOL) {
+    GtkWindow* window = GTK_WINDOW(user_data);
+    if (fl_value_get_bool(args)) {
+      gtk_window_fullscreen(window);
+    } else {
+      gtk_window_unfullscreen(window);
+    }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else {
+    response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+  }
+  g_autoptr(GError) error = nullptr;
+  if (!fl_method_call_respond(call, response, &error)) {
+    g_warning("Failed to send response: %s", error->message);
+  }
+}
+
+// ActiveChanged(true) from the desktop screen saver: the session was locked.
+static void screen_lock_cb(GDBusConnection* connection, const gchar* sender,
+                           const gchar* path, const gchar* interface,
+                           const gchar* signal, GVariant* parameters,
+                           gpointer user_data) {
+  if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(b)"))) {
+    return;
+  }
+  gboolean active = FALSE;
+  g_variant_get(parameters, "(b)", &active);
+  if (active) {
+    fl_method_channel_invoke_method(MY_APPLICATION(user_data)->system_channel,
+                                    "bloccato", nullptr, nullptr, nullptr,
+                                    nullptr);
+  }
+}
+
+// Only the owner of the screen saver name is heard, not any program on the bus.
+static void watch_screen_lock(MyApplication* self) {
+  // GNOME, then KDE Plasma and the other desktops using the freedesktop name.
+  static const gchar* const names[] = {"org.gnome.ScreenSaver",
+                                       "org.freedesktop.ScreenSaver"};
+  g_autoptr(GError) error = nullptr;
+  self->session_bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+  if (self->session_bus == nullptr) {
+    g_warning("Screen lock not watched: %s", error->message);
+    return;
+  }
+  for (gsize i = 0; i < G_N_ELEMENTS(names); i++) {
+    self->lock_subscriptions[i] = g_dbus_connection_signal_subscribe(
+        self->session_bus, names[i], names[i], "ActiveChanged", nullptr,
+        nullptr, G_DBUS_SIGNAL_FLAGS_NONE, screen_lock_cb, self, nullptr);
+  }
 }
 
 // Implements GApplication::activate.
@@ -33,7 +95,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "osf_app");
+  gtk_window_set_title(window, "OpenSessionForge");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
@@ -55,6 +117,17 @@ static void my_application_activate(GApplication* application) {
   gtk_widget_realize(GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+
+  FlBinaryMessenger* messenger =
+      fl_engine_get_binary_messenger(fl_view_get_engine(view));
+  g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
+  self->system_channel =
+      fl_method_channel_new(messenger, "osf/sistema", FL_METHOD_CODEC(codec));
+  self->window_channel =
+      fl_method_channel_new(messenger, "osf/finestra", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(
+      self->window_channel, window_method_cb, window, nullptr);
+  watch_screen_lock(self);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }
@@ -102,6 +175,17 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  if (self->session_bus != nullptr) {
+    for (guint& id : self->lock_subscriptions) {
+      if (id != 0) {
+        g_dbus_connection_signal_unsubscribe(self->session_bus, id);
+        id = 0;
+      }
+    }
+  }
+  g_clear_object(&self->session_bus);
+  g_clear_object(&self->system_channel);
+  g_clear_object(&self->window_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

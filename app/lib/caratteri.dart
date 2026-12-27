@@ -127,7 +127,7 @@ Future<List<CarattereInstallato>> _leggiDalSistema() async {
     final voci = await const MethodChannel('osf/finestra').invokeListMethod<Map<Object?, Object?>>('caratteri');
     return [for (final v in voci ?? const []) (nome: v['nome']! as String, fisso: v['fisso']! as bool)];
   }
-  // Linux, per sviluppo e prove: 100 e' la spaziatura fissa di fontconfig.
+  // Linux: 100 e' la spaziatura fissa di fontconfig.
   final r = await Process.run('fc-list', ['--format', '%{family[0]}\t%{spacing}\n']);
   return [
     for (final riga in (r.stdout as String).split('\n'))

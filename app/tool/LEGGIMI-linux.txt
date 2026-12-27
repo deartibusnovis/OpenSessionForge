@@ -1,0 +1,31 @@
+OpenSessionForge per Linux (Fedora x86_64), versione di prova
+============================================================
+
+Installazione e rimozione
+- sudo dnf install ./opensessionforge-*.rpm
+- sudo dnf remove opensessionforge     (i dati in ~/.config/opensessionforge restano)
+- Si avvia dal menu delle applicazioni o con il comando opensessionforge.
+
+Portare qui le sessioni dal PC Windows
+1. Chiudi OpenSessionForge su tutti e due i PC. Qui la versione deve essere uguale o piu' recente.
+2. Copia il contenuto di %APPDATA%\OpenSessionForge in ~/.config/opensessionforge
+   (se la cartella non c'e', creala; se c'e' gia', mettine prima da parte una copia).
+3. Avvia l'app. Il vault si apre con la stessa password principale.
+- Copia tutta la cartella insieme: archivio.json contiene le sessioni, profili.json i profili, vault.osf le
+  password cifrate, known_hosts.json le impronte dei server. Usa un mezzo di cui ti fidi e poi cancella la copia.
+- Le chiavi SSH indicate con un percorso di Windows (C:\...) vanno scelte di nuovo nel profilo.
+- Dashlane: serve dcli per Linux (https://cli.dashlane.com/install). In /usr/local/bin/dcli l'app lo trova da
+  sola; altrimenti si indica in Vault > Dashlane. Il primo accesso si fa nel terminale con: dcli sync
+- Gli agenti AI vanno abbinati di nuovo: agenti.json non serve copiarlo.
+- Le due copie sono indipendenti: cio' che cambi su un PC non arriva all'altro.
+In alternativa, File > Importa > Sessioni da Xshell legge una copia della cartella Sessions di Xshell 8.
+
+Limiti su Linux
+- Niente registrazione video delle schede RDP e niente Windows Hello.
+- Niente avviso di nuova versione: si installa il pacchetto nuovo sopra il vecchio.
+
+Dove sono i dati
+- ~/.config/opensessionforge              archivio, profili, vault cifrato e impronte confermate
+- ~/.local/state/opensessionforge/mcp     token degli agenti AI abbinati
+
+Licenza Apache 2.0 e licenze dei componenti: /usr/share/licenses/opensessionforge
