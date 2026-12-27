@@ -987,7 +987,49 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   Future<void> _nuovoGruppo(_Scheda s) async {
     final scelta = await nuovoGruppo(context, titolo: 'Nuovo gruppo per ${s.titolo}');
-    _cambiaAspetto(s, scelta, (v) => s.gruppo = v);
+    if (scelta == null || !mounted) return _tastieraAllaScheda();
+    _salvaGruppo(s, scelta.valore);
+  }
+
+  /// Il gruppo scelto da una scheda si salva sulla sua sessione, così torna a ogni apertura; con «Annulla».
+  /// `null` = quello della cartella, `''` = nessuno. Senza più la sessione nell'albero vale per la sola scheda.
+  void _salvaGruppo(_Scheda s, String? valore) {
+    final (a, voce, proprio) = (_archivio, _voceDi(s), s.gruppo);
+    if (a == null || voce == null) return _cambiaAspetto(s, (valore: valore), (v) => s.gruppo = v);
+    final salvato = voce.proprieta.where((p) => p.nome == 'gruppo' && p.locale).firstOrNull;
+    if (valore == null ? salvato == null : salvato != null && (salvato.valore ?? '') == valore) {
+      return _cambiaAspetto(s, (valore: null), (v) => s.gruppo = v);
+    }
+    try {
+      a.applica(percorso: voce.percorso, proprieta: 'gruppo', valore: valore, portata: 'cartella');
+      a.salvaLocale(percorso: widget.percorsoArchivio);
+    } catch (e) {
+      _mostraErrore(testoErrore(e));
+      return;
+    }
+    setState(() {
+      s.gruppo = null;
+      _rileggiVoci(a);
+      // Messa in un gruppo nascosto, sparirebbe sotto il mouse.
+      if (_schede.contains(s)) _riapriGruppo(_gruppoDi(s));
+    });
+    _salvaVista();
+    _tastieraAllaScheda();
+    final fatto = a.annullabile();
+    _mostraAnnullabile(
+      switch (_gruppoDi(s)) {
+        final g? => '«${voce.nome}» è nel gruppo «$g», anche alle prossime aperture.',
+        null => '«${voce.nome}» non è più in un gruppo.',
+      },
+      () {
+        if (_archivio != a || a.annullabile() != fatto) {
+          return _mostraErrore('Nel frattempo hai fatto altre modifiche: cambia il gruppo dal tasto destro.');
+        }
+        s.gruppo = proprio;
+        _annullaModifica(a);
+        _salvaVista();
+      },
+    );
   }
 
   /// Mentre la finestra era aperta la scheda puo' essersi chiusa.
@@ -1036,16 +1078,23 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// metterla e, se è in un gruppo, cosa fare con tutto il gruppo.
   List<VoceMenu> _vociGruppo(_Scheda? s) {
     if (s == null) return const [VoceMenu('Nessuna scheda aperta', id: 'gruppo:vuoto')];
-    void metti(String? g) => _cambiaAspetto(s, (valore: g), (v) => s.gruppo = v);
+    void metti(String? g) => _salvaGruppo(s, g);
+    final voce = _voceDi(s);
+    final salvato = voce?.proprieta.where((p) => p.nome == 'gruppo' && p.locale).firstOrNull;
+    final suo = s.gruppo ?? (salvato == null ? null : salvato.valore ?? '');
+    final sopra = voce == null || !voce.percorso.contains('/')
+        ? null
+        : _voci.where((v) => v.percorso == voce.percorso.substring(0, voce.percorso.lastIndexOf('/'))).firstOrNull;
+    final ereditato = _aspettoDi(sopra, 'gruppo') ?? '';
     return [
       VoceMenu(
-        'Come la sessione: ${_aspettoDi(_voceDi(s), 'gruppo') ?? 'nessun gruppo'}',
+        'Come la cartella: ${ereditato.isEmpty ? 'nessun gruppo' : ereditato}',
         id: 'gruppo:eredita',
-        spunta: s.gruppo == null,
+        spunta: suo == null,
         azione: () => metti(null),
       ),
-      VoceMenu('Nessun gruppo', id: 'gruppo:nessuno', spunta: s.gruppo == '', azione: () => metti('')),
-      for (final g in _gruppiNoti()) VoceMenu(g, id: 'gruppo:nome:$g', spunta: s.gruppo == g, azione: () => metti(g)),
+      VoceMenu('Nessun gruppo', id: 'gruppo:nessuno', spunta: suo == '', azione: () => metti('')),
+      for (final g in _gruppiNoti()) VoceMenu(g, id: 'gruppo:nome:$g', spunta: suo == g, azione: () => metti(g)),
       VoceMenu('Nuovo gruppo...', id: 'gruppo:nuovo', azione: () => _nuovoGruppo(s)),
       if (_gruppoDi(s) case final g?) ..._azioniGruppo(g),
     ];

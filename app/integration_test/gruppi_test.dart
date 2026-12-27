@@ -200,7 +200,7 @@ void main() {
     expect(find.byKey(const Key('intero:host-b')), findsOneWidget);
     expect(find.byKey(const Key('intero:srv-ssh')), findsNothing);
 
-    // Nome, colore e gruppo di una sola scheda: la sessione nell'albero non cambia.
+    // Nome e colore sono della sola scheda; il gruppo si salva sulla sessione.
     await destro(t, 'scheda:host-b', 'scheda-menu:Rinomina...');
     await t.enterText(find.byKey(const Key('campo-nome')), 'log');
     await t.pump();
@@ -233,7 +233,8 @@ void main() {
     final voce = t.getRect(find.byKey(const Key('scheda-menu:colore')));
     final viola = t.getRect(find.byKey(const Key('colore:viola')));
     expect(voce.overlaps(viola), isFalse);
-    expect(find.text('Annulla'), findsNothing);
+    // «Annulla» c'è solo nell'avviso del gruppo appena cambiato.
+    expect(find.text('Annulla').evaluate().length, find.byType(SnackBarAction).evaluate().length);
     await t.tapAt(const Offset(5, 870));
     await attendi(t);
     expect(find.byKey(const Key('colore:viola')), findsNothing);
@@ -250,10 +251,10 @@ void main() {
     expect(bordo(t, 'log'), tinte['viola']);
     expect((jsonDecode(ui.readAsStringSync()) as Map)['ultimiAspetti'], [
       <String, dynamic>{},
-      {'nome': 'log', 'colore': 'viola', 'gruppo': ''},
+      {'nome': 'log', 'colore': 'viola'},
     ]);
 
-    // Duplicata, la copia ha nome, colore e gruppo dati alla sola scheda.
+    // Duplicata, la copia ha nome e colore dati alla sola scheda, e il gruppo della sessione.
     await destro(t, 'scheda:log', 'scheda-menu:Duplica');
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'log', 'log (2)']);
     expect(bordo(t, 'log (2)'), tinte['viola']);
@@ -269,8 +270,86 @@ void main() {
     expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b']);
     expect(bordo(t, 'host-b'), tinte['rosso']);
 
-    // «Annulla» toglie il gruppo dalla cartella e la barra si aggiorna.
+    // «Annulla» rimette il gruppo di prima della cartella e la barra si aggiorna.
+    await destro(t, 'nodo:$linux', 'menu:gruppo');
+    await t.enterText(find.byKey(const Key('campo-nome')), 'Altro');
+    await t.pump();
+    await tocca(t, 'conferma-nome');
+    await tocca(t, 'applica');
+    expect(barra(t), ['gruppo:Altro', 'host-a', 'host-b']);
     await menu(t, ['Modifica', 'annulla']);
+    expect(barra(t), ['gruppo:Produzione', 'host-a', 'host-b']);
+  });
+
+  testWidgets('il gruppo scelto dalla scheda resta alla sessione', (t) async {
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final f = '${tmp.path}${Platform.pathSeparator}ricordato.json';
+    Archivio.importa(percorso: percorsoLab).salvaLocale(percorso: f);
+
+    Future<void> avvia() async {
+      await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: f));
+      await attendi(t);
+      for (final n in ['Azienda', 'Azienda/Linux', linux]) {
+        if (find.byKey(Key('nodo:$n/')).evaluate().isEmpty &&
+            find.byKey(Key('nodo:$linux/host-a')).evaluate().isEmpty) {
+          await t.tap(find.byKey(Key('nodo:$n')));
+        }
+        await attendi(t);
+      }
+    }
+
+    /// Doppio clic, come sui Recenti e nell'elenco.
+    Future<void> doppio(String chiave) async {
+      await t.tap(find.byKey(Key(chiave)));
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      await t.tap(find.byKey(Key(chiave)));
+      await attendi(t);
+    }
+
+    await avvia();
+    await apri(t, '$linux/host-a');
+    await destro(t, 'scheda:host-a', 'scheda-menu:gruppo');
+    await tocca(t, 'scheda-menu:gruppo:nuovo');
+    await t.enterText(find.byKey(const Key('campo-nome')), 'Nodi');
+    await t.pump();
+    await tocca(t, 'conferma-nome');
+    expect(barra(t), ['gruppo:Nodi', 'host-a']);
+
+    // Chiusa, il gruppo torna dai Recenti, dall'elenco e dopo un riavvio.
+    await tocca(t, 'chiudi:host-a');
+    await doppio('recente:$linux/host-a');
+    expect(barra(t), ['gruppo:Nodi', 'host-a']);
+    await tocca(t, 'chiudi:host-a');
+    await doppio('nodo:$linux/host-a');
+    expect(barra(t), ['gruppo:Nodi', 'host-a']);
+    await tocca(t, 'chiudi:host-a');
+    await avvia();
+    await doppio('recente:$linux/host-a');
+    expect(barra(t), ['gruppo:Nodi', 'host-a']);
+
+    // Un'altra sessione sceglie lo stesso gruppo; «Annulla» la rimette com'era, le altre restano.
+    await apri(t, '$linux/host-b');
+    await destro(t, 'scheda:host-b', 'scheda-menu:gruppo');
+    await tocca(t, 'scheda-menu:gruppo:nome:Nodi');
+    String? gruppo(String n) =>
+        Archivio.caricaLocale(percorso: f)!
+            .voci()
+            .firstWhere((v) => v.percorso == '$linux/$n')
+            .proprieta
+            .firstWhere((p) => p.nome == 'gruppo')
+            .valore;
+    expect([gruppo('host-a'), gruppo('host-b')], ['Nodi', 'Nodi']);
+    t.widget<SnackBarAction>(find.byType(SnackBarAction)).onPressed();
+    await attendi(t);
+    expect([gruppo('host-a'), gruppo('host-b')], ['Nodi', null]);
+    expect(barra(t), ['gruppo:Nodi', 'host-a', 'host-b']);
+    await destro(t, 'scheda:host-a', 'scheda-menu:gruppo');
+    expect(find.text('Come la cartella: nessun gruppo'), findsOneWidget);
+    await tocca(t, 'scheda-menu:gruppo:eredita');
     expect(barra(t), ['host-a', 'host-b']);
+    expect(gruppo('host-a'), isNull);
   });
 }
