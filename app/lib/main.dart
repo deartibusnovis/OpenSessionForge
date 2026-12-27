@@ -686,12 +686,16 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (a != null && a.rinominaArea(vecchio: area.nome, nuovo: nome) > 0) {
         a.salvaLocale(percorso: widget.percorsoArchivio);
       }
+      a?.rinominaAreaComandi(archivio: widget.percorsoArchivio, vecchio: area.nome, nuovo: nome);
     } catch (e) {
       return _mostraErrore(testoErrore(e));
     }
     setState(() {
       area.nome = nome;
-      if (_archivio case final a?) _rileggiVoci(a, spostaSchede: false);
+      if (_archivio case final a?) {
+        _leggiInsiemi(a);
+        _rileggiVoci(a, spostaSchede: false);
+      }
     });
     _salvaUi();
   }
@@ -1249,8 +1253,28 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
   }
 
-  /// L'insieme scelto solo per la scheda vince su quello della sessione; vuoto = nessuno.
-  String? _insiemeDi(_Scheda s) => _effettivo(s, s.insieme, proprietaComandi);
+  /// L'insieme scelto a mano per la scheda vince su quello automatico; vuoto = nessuno.
+  String? _insiemeDi(_Scheda s) => switch (s.insieme) {
+    null => _insiemeAutomatico(s)?.nome,
+    '' => null,
+    final nome => nome,
+  };
+
+  /// Vince il più specifico: gruppo di schede, poi sessione o cartella, poi area. `da` dice da dove arriva.
+  ({String nome, String da})? _insiemeAutomatico(_Scheda s) {
+    final suo = _voceDi(s)?.proprieta.where((p) => p.nome == proprietaComandi).firstOrNull;
+    if (suo?.origine == 'non applicabile') return null;
+    if (_gruppoDi(s) case final g?) {
+      final i = _insiemi.where((i) => i.gruppi.contains(g)).firstOrNull;
+      if (i != null) return (nome: i.nome, da: 'dal gruppo «$g»');
+    }
+    if (suo?.valore case final nome? when nome.isNotEmpty) return (nome: nome, da: 'dalla sessione');
+    // «Nessuno» scelto su sessione o cartella ferma anche l'area.
+    if (suo != null && suo.origine != 'predefinito') return null;
+    final area = _aree.where((a) => a.schede.contains(s)).firstOrNull?.nome;
+    final i = _insiemi.where((i) => i.aree.contains(area)).firstOrNull;
+    return i == null ? null : (nome: i.nome, da: 'dall\'area «$area»');
+  }
 
   /// I comandi della scheda attiva: vuoti senza un insieme, `null` se quello indicato non esiste più.
   List<ComandoRapido>? get _comandiInVista {
@@ -1336,6 +1360,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     final esito = await modificaInsiemi(
       context,
       insiemi: _insiemi,
+      luoghi: (
+        nodi: [
+          for (final v in _voci)
+            if (v.cartella) v.percorso,
+        ],
+        gruppi: _gruppiNoti(),
+        aree: [for (final x in _aree) x.nome],
+      ),
       insieme: insieme,
       indice: indice,
       nuovo: nuovo,
@@ -1372,7 +1404,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Future<void> _menuInsieme(Offset dove) async {
     final s = _schedaAttiva;
     if (s == null) return;
-    final suo = _aspettoDi(_voceDi(s), proprietaComandi);
+    final auto = _insiemeAutomatico(s);
     final presente = s.insieme;
     PopupMenuEntry<VoidCallback> voce(String chiave, String testo, bool scelta, VoidCallback azione) =>
         CheckedPopupMenuItem(key: Key('quick-scelta:$chiave'), value: azione, checked: scelta, child: Text(testo));
@@ -1382,7 +1414,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       items: [
         voce(
           'sessione',
-          'Come la sessione: ${suo == null || suo.isEmpty ? 'nessun insieme' : suo}',
+          'Automatico: ${auto == null ? 'nessun gruppo' : '${auto.nome}, ${auto.da}'}',
           presente == null,
           () => s.insieme = null,
         ),
@@ -1391,7 +1423,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         PopupMenuItem(
           key: const Key('quick-modifica'),
           value: () => _modificaComandi(insieme: _insiemeDi(s)),
-          child: const Text('Modifica gli insiemi...'),
+          child: const Text('Modifica i gruppi di comandi...'),
         ),
         PopupMenuItem(value: _commutaBarraComandi, child: const Text('Nascondi la barra')),
       ],

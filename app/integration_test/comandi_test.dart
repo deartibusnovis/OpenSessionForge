@@ -14,6 +14,7 @@ import 'package:osf_app/linguette.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/vista.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/comandi.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
 
 import 'riga_proprieta.dart';
@@ -119,7 +120,7 @@ void main() {
     expect(salvati.existsSync(), isTrue);
 
     // La barra ora sceglie l'insieme, ma la sessione non ha ancora un insieme.
-    expect(insieme(), 'Nessun insieme');
+    expect(insieme(), 'Nessun gruppo');
     expect(k('quick-vuoto'), findsOneWidget);
 
     // Dalla cartella alla sessione; la scheda aperta segue subito.
@@ -151,7 +152,7 @@ void main() {
     await tocca('quick-insieme');
     await tocca('quick-modifica');
     expect(t.widget<TextButton>(k('insieme:elimina')).onPressed, isNull);
-    expect(find.textContaining('Impostato su $linux'), findsOneWidget);
+    expect(find.textContaining('Usato in: $linux'), findsOneWidget);
     await scrivi('insieme:nome', 'Server');
     await tocca('insiemi:salva');
     expect(insieme(), 'Server');
@@ -253,6 +254,84 @@ void main() {
     await tocca('fissa-comandi');
     await riavvia();
     expect(k('quick-commands'), findsOneWidget);
+  });
+
+  testWidgets('«Usa in»: area, cartella e gruppo di schede, vince il più specifico', (t) async {
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final altro = Directory('${tmp.path}${sep}usa')..createSync();
+    final archivio = '${altro.path}${sep}archivio.json';
+    ComandoRapido comando(String n) =>
+        ComandoRapido(nome: n, testo: 'uptime', inviaA: 'attiva', invio: true, conferma: false);
+    InsiemeDaSalvare gruppo(String n) =>
+        InsiemeDaSalvare(nome: n, comandi: [comando('Di $n')], impostatoSu: const [], gruppi: const [], aree: const []);
+    final a = Archivio.importa(percorso: percorsoLab)
+      ..applica(percorso: linux, proprieta: 'gruppo', valore: 'nodi', portata: 'cartella')
+      ..salvaLocale(percorso: archivio)
+      ..salvaInsiemiComandi(archivio: archivio, insiemi: [gruppo('A'), gruppo('B'), gruppo('C')]);
+    expect(a.insiemiComandi(archivio: archivio).length, 3);
+    await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    Future<void> tocca(String chiave) async {
+      await t.ensureVisible(k(chiave));
+      await t.pumpAndSettle();
+      await t.tap(k(chiave));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    // Nella finestra: sceglie un gruppo di comandi e dove si usa.
+    Future<void> usa(String gruppo, String dove, {String? nota}) async {
+      await tocca('menu:Strumenti');
+      await tocca('menu:comandi');
+      await tocca('insiemi:$gruppo');
+      await tocca('insieme:usa-in');
+      await t.enterText(k('usa-in:cerca'), dove.split(':').last);
+      await t.pumpAndSettle();
+      await tocca('usa-in:$dove');
+      if (nota != null) expect(find.text(nota), findsOneWidget);
+      await tocca('usa-in:ok');
+      expect(t.widget<TextButton>(k('insieme:elimina')).onPressed, isNull, reason: 'in uso');
+      await tocca('insiemi:salva');
+    }
+
+    for (final n in ['Azienda', 'Azienda/Linux', linux]) {
+      if (k('nodo:$linux/host-a').evaluate().isEmpty) await tocca('nodo:$n');
+    }
+    await tocca('nodo:$linux/host-a');
+    await tocca('apri:$linux/host-a');
+    expect(k('quick-vuoto'), findsOneWidget);
+    await usa('A', 'area:Principale');
+    expect(k('quick:Di A'), findsOneWidget);
+    await usa('B', 'nodo:$linux');
+    expect(k('quick:Di B'), findsOneWidget, reason: 'la cartella vince sull\'area');
+    await usa('C', 'gruppo:nodi');
+    expect(k('quick:Di C'), findsOneWidget, reason: 'il gruppo di schede vince sulla cartella');
+    await tocca('quick-insieme');
+    expect(find.text('Automatico: C, dal gruppo «nodi»'), findsOneWidget);
+    await tocca('quick-scelta:nome:A');
+    expect(k('quick:Di A'), findsOneWidget, reason: 'la scelta a mano vince su tutto');
+    await tocca('quick-insieme');
+    await tocca('quick-scelta:sessione');
+
+    // Un gruppo di schede ha un gruppo di comandi solo: passa da C ad A.
+    await usa('A', 'gruppo:nodi', nota: 'Prende il posto di «C»');
+    expect(k('quick:Di A'), findsOneWidget);
+
+    // L'area cambia nome e tiene i suoi comandi.
+    await tocca('menu:Visualizza');
+    await tocca('menu:aree');
+    await tocca('menu:rinomina-area');
+    await t.enterText(k('campo-nome'), 'Casa');
+    await t.pump();
+    await tocca('conferma-nome');
+    final dopo = {
+      for (final i in Archivio.caricaLocale(percorso: archivio)!.insiemiComandi(archivio: archivio))
+        i.nome: (i.impostatoSu.join(), i.gruppi.join(), i.aree.join()),
+    };
+    expect(dopo, {'A': ('', 'nodi', 'Casa'), 'B': (linux, '', ''), 'C': ('', '', '')});
   });
 
   testWidgets('import da Xshell, assegnato a cartelle e sessioni', (t) async {

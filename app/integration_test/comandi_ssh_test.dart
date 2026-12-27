@@ -68,6 +68,9 @@ void main() {
       insiemi: [
         InsiemeDaSalvare(
           nome: 'Lab',
+          impostatoSu: const [],
+          gruppi: const [],
+          aree: const [],
           comandi: [
             comando('Primo', r'echo "f1-$((40+2))"'),
             // Arriva come dalla tastiera: `read` prende la seconda riga, non quello che si batte dopo.
