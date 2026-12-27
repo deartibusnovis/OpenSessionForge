@@ -14,7 +14,9 @@ Portare qui le sessioni dal PC Windows
 - Copia tutta la cartella insieme: archivio.json contiene le sessioni, profili.json i profili, vault.osf le
   password cifrate, known_hosts.json le impronte dei server. Usa un mezzo di cui ti fidi e poi cancella la copia.
 - Le chiavi SSH indicate con un percorso di Windows (C:\...) vanno scelte di nuovo nel profilo.
-- Dashlane: serve dcli per Linux, da indicare in Vault > Dashlane.
+- Dashlane: serve dcli per Linux (https://cli.dashlane.com/install). In /usr/local/bin/dcli l'app lo trova da
+  sola; altrimenti si indica in Vault > Dashlane. Il primo accesso si fa nel terminale con: dcli sync
+- Gli agenti AI vanno abbinati di nuovo: agenti.json non serve copiarlo.
 - Le due copie sono indipendenti: cio' che cambi su un PC non arriva all'altro.
 In alternativa, File > Importa > Sessioni da Xshell legge una copia della cartella Sessions di Xshell 8.
 

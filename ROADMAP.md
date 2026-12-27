@@ -54,7 +54,7 @@ Avviata il 27 dicembre 2026, su richiesta, per Fedora x86_64: prima il pacchetto
 | Pacchetto installabile | `.rpm` con icona e voce di menu, non firmato | Installazione, avvio dal menu e rimozione sul PC di chi lo usa, senza toccare i dati |
 | Schermo intero (R11) | Provato su X11 virtuale | Entrata e uscita su Wayland |
 | Blocco insieme al sistema (R04, R15) | Il vault si chiude al segnale di GNOME e KDE Plasma, provato con un segnale simulato | Prova con il blocco vero del desktop |
-| Prove su un desktop vero | Mai eseguite | Scorciatoie, appunti, tastiera italiana e scala dello schermo verificati su Wayland |
+| Prove su un desktop vero | Su Fedora 45 con GNOME e Wayland: installazione, avvio, dati copiati da Windows, vault, SSH con Dashlane | Scorciatoie, appunti, tastiera italiana e scala dello schermo verificati su Wayland |
 
 I dati si portano da Windows copiando la cartella `%APPDATA%\OpenSessionForge` in `~/.config/opensessionforge`: i passi sono in [LEGGIMI-linux.txt](app/tool/LEGGIMI-linux.txt). Le due copie restano indipendenti fino alla sincronizzazione (R09).
 
