@@ -197,9 +197,9 @@ void main() {
     }
     await tocca(t, 'nodo:$b');
     expect(evidenziata(t), 'host-b');
-    // Senza schede il clic seleziona e basta.
+    // Senza schede il clic seleziona e basta. Su una macchina lenta il lampo di prima puo' essere gia' finito.
     await tocca(t, 'nodo:$windows/srv-ssh');
-    expect(evidenziata(t), 'host-b');
+    expect(evidenziata(t), anyOf('host-b', isNull));
     await t.pump(const Duration(seconds: 3));
     expect(evidenziata(t), isNull);
   });

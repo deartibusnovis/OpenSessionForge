@@ -21,7 +21,8 @@ dnf install -y -q "$RPM"
 verifica 'installato' rpm -q opensessionforge
 verifica 'file intatti' rpm -V opensessionforge
 # Solo adesso cio' che serve alla prova, cosi' una dipendenza dimenticata si nota.
-if ldd "$APP/opensessionforge" "$APP/osf-mcp" "$APP"/lib/*.so | grep 'not found'; then
+# I plugin trovano quella di Flutter perche' l'app l'ha gia' caricata: da soli va indicata.
+if LD_LIBRARY_PATH=$APP/lib ldd "$APP/opensessionforge" "$APP/osf-mcp" "$APP"/lib/*.so | grep 'not found'; then
   echo 'NON RIUSCITA: librerie mancanti'
   exit 1
 fi
