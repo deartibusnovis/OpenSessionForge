@@ -58,16 +58,39 @@ void main() {
     expect(find.byTooltip('Sessione bloccata'), findsOneWidget);
   });
 
-  testWidgets('tanti comandi: stessa altezza, si scorre con la rotella', (t) async {
-    await barra(t, comandi: [for (var i = 0; i < 30; i++) _comando('Comando $i')]);
-    expect(t.getSize(find.byType(BarraComandi)).height, BarraComandi.altezza);
-    expect(find.text('Comando 29').hitTestable(), findsNothing);
-    final topo = TestPointer(1, PointerDeviceKind.mouse)..hover(t.getCenter(find.byKey(const Key('quick-elenco'))));
-    for (var i = 0; i < 20; i++) {
-      await t.sendEventToBinding(topo.scroll(const Offset(0, 400)));
-      await t.pump();
+  testWidgets('tanti comandi: tutti in vista, la barra cresce e si riabbassa con la finestra', (t) async {
+    addTearDown(t.view.reset);
+    t.view.devicePixelRatio = 1;
+    final comandi = [for (var i = 0; i < 8; i++) _comando('Comando $i', inviaA: i == 3 ? 'area' : 'attiva')];
+    Future<double> alta(double larga) async {
+      t.view.physicalSize = Size(larga, 800);
+      await barra(t, comandi: comandi);
+      for (final c in comandi) {
+        expect(find.text(c.nome).hitTestable(), findsOneWidget, reason: '${c.nome} a $larga');
+      }
+      return t.getSize(find.byType(BarraComandi)).height;
     }
-    expect(find.text('Comando 29').hitTestable(), findsOneWidget);
+
+    expect(await alta(3000), BarraComandi.altezza);
+    final due = await alta(1400);
+    expect(due, greaterThan(BarraComandi.altezza));
+    expect(await alta(700), greaterThan(due));
+    expect(await alta(3000), BarraComandi.altezza);
+  });
+
+  testWidgets('in una finestra minima la barra lascia posto al terminale e scorre', (t) async {
+    addTearDown(t.view.reset);
+    t.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 500);
+    await barra(t, comandi: [for (var i = 0; i < 30; i++) _comando('Comando $i con un nome più largo della barra')]);
+    expect(t.getSize(find.byType(BarraComandi)).height, 200);
+    final ultimo = find.byKey(const Key('quick:Comando 29 con un nome più largo della barra'));
+    expect(ultimo.hitTestable(), findsNothing);
+    final topo = TestPointer(1, PointerDeviceKind.mouse)..hover(t.getCenter(find.byType(BarraComandi)));
+    await t.sendEventToBinding(topo.scroll(const Offset(0, 5000)));
+    await t.pump();
+    expect(ultimo.hitTestable(), findsOneWidget);
   });
 
   testWidgets('un insieme che non esiste più si riconosce', (t) async {
@@ -75,7 +98,7 @@ void main() {
     expect(find.textContaining('«Linux» non esiste più'), findsOneWidget);
   });
 
-  testWidgets('senza insiemi la barra propone di crearne uno o importarli, alta uguale', (t) async {
+  testWidgets('senza insiemi la barra propone di crearne uno o importarli, anche stretta', (t) async {
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -100,11 +123,8 @@ void main() {
         ),
       ),
     );
-    expect(t.getSize(find.byType(BarraComandi)).height, BarraComandi.altezza);
     expect(find.byKey(const Key('quick-insieme')), findsNothing);
     await t.tap(find.byKey(const Key('quick-crea')));
-    await t.drag(find.byKey(const Key('quick-elenco')), const Offset(-300, 0));
-    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('quick-importa')));
     expect(premuti, ['crea', 'importa']);
   });

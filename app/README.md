@@ -479,8 +479,9 @@ terminali e si richiude con le stesse regole; Ctrl+F1...F12 valgono anche a barr
 - Ctrl+F1 ... Ctrl+F12 mandano i primi dodici, nell'ordine della barra. Dove non c'è un comando, o con l'opzione spenta
   (Opzioni › Terminale), il tasto arriva al server.
 - Una scheda bloccata ha la barra spenta e gli invii a più schede la saltano. Gli agenti AI non vedono i gruppi di comandi.
-- La barra è alta sempre uguale, così i terminali non cambiano misura passando da una scheda all'altra: i comandi che non ci
-  stanno si raggiungono con la rotella.
+- La barra mostra sempre tutti i comandi (dalla 0.1.64): quelli che non ci stanno vanno a capo, e allargando la finestra torna
+  a una riga. I terminali cedono lo spazio, o lo riprendono, anche passando a una scheda con un altro gruppo di comandi. Oltre
+  il 40% dell'altezza della finestra la barra si ferma e scorre, per lasciare posto al terminale.
 - I gruppi di comandi stanno in `quick_commands.json`, accanto all'archivio, in chiaro: niente password. Rinominandone uno, cartelle e
   sessioni lo seguono; uno in uso non si elimina. Con almeno un gruppo impostato l'archivio passa alla versione 13, che le
   app precedenti non leggono.
