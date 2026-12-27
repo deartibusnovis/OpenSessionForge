@@ -249,7 +249,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Quick Commands (R07): gli insiemi, la barra, e per ogni comando a più schede chi lo ha già avuto con
   /// una conferma.
   List<InsiemeComandi> _insiemi = const [];
-  bool _mostraComandi = true;
+
+  /// Barra dei Quick Commands aperta o chiusa dall'utente; `null` = aperta quando c'è almeno un insieme.
+  bool? _mostraComandi;
   bool _tastiComandi = true;
   final _comandiConfermati = <ComandoRapido, Set<String>>{};
   final _agenti = AgentiAi();
@@ -1248,9 +1250,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return _insiemi.where((i) => i.nome == nome).firstOrNull?.comandi;
   }
 
-  /// La barra c'è solo quando serve: con almeno un insieme e una scheda aperta.
-  bool get _barraComandiInVista =>
-      _mostraComandi && _insiemi.isNotEmpty && _schede.isNotEmpty && _intero != SchermoIntero.sessione;
+  bool get _comandiAperti => _mostraComandi ?? _insiemi.isNotEmpty;
+
+  bool get _barraComandiInVista => _comandiAperti && _intero != SchermoIntero.sessione;
 
   /// Manda un Quick Command. Come in «Invia a», verso più schede si conferma la prima volta e quando cambia chi
   /// riceve. Verso la scheda attiva, con la digitazione in diretta accesa, va a chi è in diretta.
@@ -1305,6 +1307,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _nuovoComando() {
     final s = _schedaAttiva;
     _modificaComandi(insieme: s == null ? null : _insiemeDi(s), nuovo: true);
+  }
+
+  /// Dalla barra ancora vuota: il primo insieme creato si vede subito nella scheda attiva.
+  Future<void> _primoInsieme() async {
+    final s = _schedaAttiva;
+    await _modificaComandi(nuovo: true);
+    // Più di uno, per esempio importati da lì: non si indovina quale.
+    if (!mounted || s == null || _insiemi.length != 1) return;
+    if (_insiemeDi(s) == null) setState(() => s.insieme = _insiemi.single.nome);
   }
 
   Future<void> _modificaComandi({String? insieme, int? indice, bool nuovo = false}) async {
@@ -1393,7 +1404,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   }
 
   void _commutaBarraComandi() {
-    setState(() => _mostraComandi = !_mostraComandi);
+    setState(() => _mostraComandi = !_comandiAperti);
     _salvaUi();
   }
 
@@ -3095,7 +3106,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                 spunta: _mostraComponi,
                 azione: _mostraComponi ? _chiudiComponi : (_schede.isEmpty ? null : _apriComponi),
               ),
-              VoceMenu('Quick Commands', id: 'barra-comandi', spunta: _mostraComandi, azione: _commutaBarraComandi),
+              VoceMenu('Quick Commands', id: 'barra-comandi', spunta: _comandiAperti, azione: _commutaBarraComandi),
             ],
           ),
           VoceMenu(
@@ -3642,7 +3653,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
       _tastiComandi = dati['tastiComandi'] as bool? ?? true;
-      _mostraComandi = dati['barraComandi'] as bool? ?? true;
+      // Fino alla 0.1.60 «vero» era solo il valore iniziale, non una scelta.
+      _mostraComandi = dati['quickCommands'] as bool? ?? (dati['barraComandi'] == false ? false : null);
       _bloccoDopo = minutiBlocco.contains(dati['bloccoDopo']) ? dati['bloccoDopo'] as int : 0;
       _sessioniDopo = minutiBlocco.contains(dati['sessioniDopo']) ? dati['sessioniDopo'] as int : 0;
       helloAttivo.value = _helloSalvato = dati['hello'] as bool? ?? false;
@@ -3717,7 +3729,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'copiaSelezione': _copiaSelezione,
           'incollaDestro': _incollaDestro,
           'tastiComandi': _tastiComandi,
-          'barraComandi': _mostraComandi,
+          'quickCommands': ?_mostraComandi,
           'bloccoDopo': _bloccoDopo,
           'sessioniDopo': _sessioniDopo,
           'vaultDopo': _vaultDopo,
@@ -4402,6 +4414,15 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         premi: () => _pannelli(proprieta: !_mostraProprieta),
       ),
     ],
+    basso: [
+      if (_archivio != null)
+        (
+          chiave: const Key('mostra-comandi'),
+          testo: 'Quick Commands',
+          aperta: _comandiAperti,
+          premi: _commutaBarraComandi,
+        ),
+    ],
   );
 
   /// Intestazione dei pannelli laterali (maiuscoletto 11px, come nel mockup).
@@ -4829,6 +4850,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onComando: _mandaComando,
             onMenu: _menuComando,
             onNuovo: _nuovoComando,
+            onCrea: _insiemi.isEmpty ? _primoInsieme : null,
+            onImporta: _archivio == null ? null : () => _importaComandi(_archivio!),
           ),
         if (_mostraComponi && _intero != SchermoIntero.sessione) ...[
           _Maniglia(

@@ -77,8 +77,17 @@ void main() {
     }
     await tocca('nodo:$linux/host-a');
     await tocca('apri:$linux/host-a');
-    // Senza insiemi la barra non c'è: l'app resta quella di prima.
+    // Senza insiemi c'è solo la linguetta; la barra dice da dove si comincia. Annullando non cambia nulla.
     expect(k('quick-commands'), findsNothing);
+    await tocca('mostra-comandi');
+    await tocca('quick-crea');
+    expect(k('comando:nome'), findsOneWidget);
+    await t.tap(find.text('Annulla'));
+    await attendi();
+    expect(k('quick-importa'), findsOneWidget);
+    await tocca('mostra-comandi');
+    expect(k('quick-commands'), findsNothing);
+    await tocca('mostra-comandi');
 
     // Due insiemi dalla finestra.
     await tocca('menu:Strumenti');
@@ -106,7 +115,7 @@ void main() {
     expect(k('insiemi:salva'), findsNothing);
     expect(salvati.existsSync(), isTrue);
 
-    // La barra compare, ma la sessione non ha ancora un insieme.
+    // La barra ora sceglie l'insieme, ma la sessione non ha ancora un insieme.
     expect(insieme(), 'Nessun insieme');
     expect(k('quick-vuoto'), findsOneWidget);
 
@@ -161,7 +170,37 @@ void main() {
     await tocca('menu:Pannelli');
     await tocca('menu:barra-comandi');
     expect(k('quick-commands'), findsNothing);
-    expect((jsonDecode(File('${tmp.path}${sep}ui.json').readAsStringSync()) as Map)['barraComandi'], isFalse);
+    expect((jsonDecode(File('${tmp.path}${sep}ui.json').readAsStringSync()) as Map)['quickCommands'], isFalse);
+  });
+
+  testWidgets('il primo insieme creato dalla barra vuota vale per la scheda attiva', (t) async {
+    t.view
+      ..physicalSize = const Size(1440, 880)
+      ..devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final altro = Directory('${tmp.path}${sep}primo')..createSync();
+    final archivio = '${altro.path}${sep}archivio.json';
+    Archivio.importa(percorso: percorsoLab).salvaLocale(percorso: archivio);
+    await t.pumpWidget(OsfApp(key: UniqueKey(), percorsoIniziale: percorsoLab, percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    Future<void> tocca(String chiave) async {
+      await t.tap(k(chiave));
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+    }
+
+    for (final n in ['Azienda', 'Azienda/Linux', linux]) {
+      if (k('nodo:$linux/host-a').evaluate().isEmpty) await tocca('nodo:$n');
+    }
+    await tocca('nodo:$linux/host-a');
+    await tocca('apri:$linux/host-a');
+    await tocca('mostra-comandi');
+    await tocca('quick-crea');
+    await t.enterText(k('comando:nome'), 'Disco');
+    await t.enterText(k('comando:testo'), 'df -h');
+    await tocca('insiemi:salva');
+    expect(k('quick:Disco'), findsOneWidget);
+    expect(k('quick-crea'), findsNothing);
   });
 
   testWidgets('import da Xshell, assegnato a cartelle e sessioni', (t) async {
