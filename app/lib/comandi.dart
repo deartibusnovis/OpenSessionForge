@@ -1,7 +1,7 @@
+import 'dart:math' as math;
 // Quick Commands (R07): la barra sotto i terminali con l'insieme della scheda attiva, la scelta
 // dell'insieme per una cartella o sessione e la finestra per modificare gli insiemi.
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/aspetto.dart';
@@ -40,8 +40,8 @@ const destinazioni = {
   'area': (scelta: 'Tutte quelle dell\'area', nota: 'a tutte', ambito: Ambito.tutte),
 };
 
-/// Barra con i comandi dell'insieme della scheda attiva. Alta sempre uguale: cambiando scheda i
-/// terminali non cambiano misura. I comandi che non ci stanno si raggiungono con la rotella.
+/// Barra con i comandi dell'insieme della scheda attiva. Si vedono sempre tutti: quelli che non ci stanno
+/// vanno a capo, e la barra torna a una riga quando c'è spazio.
 class BarraComandi extends StatelessWidget {
   const BarraComandi({
     super.key,
@@ -59,6 +59,7 @@ class BarraComandi extends StatelessWidget {
     this.onImporta,
   });
 
+  /// Con una riga sola, bordo compreso.
   static const altezza = 36.0;
 
   /// Nome dell'insieme, `null` se la scheda non ne ha uno.
@@ -86,84 +87,104 @@ class BarraComandi extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: const Key('quick-commands'),
-    height: altezza,
+    // Con tanti comandi in una finestra piccola il terminale deve restare usabile: oltre, la barra scorre.
+    constraints: BoxConstraints(
+      minHeight: altezza,
+      maxHeight: math.max(altezza, MediaQuery.sizeOf(context).height * 0.4),
+    ),
     padding: const EdgeInsets.symmetric(horizontal: 6),
     decoration: const BoxDecoration(
       color: Osf.pannello,
       border: Border(top: BorderSide(color: Osf.bordo)),
     ),
-    child: Row(
-      children: [
-        Expanded(child: onCrea != null ? _inizio() : _conInsiemi()),
-        Puntina(key: const Key('fissa-comandi'), fissa: fissa, premi: onFissa),
-      ],
+    child: SingleChildScrollView(
+      primary: false,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: onCrea != null ? _inizio() : _conInsiemi()),
+          _inRiga(Puntina(key: const Key('fissa-comandi'), fissa: fissa, premi: onFissa)),
+        ],
+      ),
     ),
   );
 
-  /// Scorre come i comandi: in una finestra stretta non ci sta tutto.
-  Widget _inizio() => _Scorrevole(
-    children: [
-      const Center(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 6),
-          child: Text('Quick Commands', style: TextStyle(color: Osf.tenue, fontSize: 12.5)),
-        ),
-      ),
-      for (final (chiave, testo, azione) in [
-        ('quick-crea', 'Crea...', onCrea),
-        ('quick-importa', 'Importa da Xshell...', onImporta),
-      ])
-        Padding(
-          padding: const EdgeInsets.only(right: 5),
-          child: Center(
-            child: TextButton(
-              key: Key(chiave),
-              style: _stile(Osf.rialzato, Osf.bordoForte, Osf.testo),
-              onPressed: azione,
-              child: Text(testo),
-            ),
-          ),
-        ),
-      const Center(
-        child: Text('Pulsanti con i comandi che usi spesso.', style: TextStyle(color: Osf.attenuato, fontSize: 12)),
-      ),
-    ],
+  /// Ciò che sta ai lati resta sulla prima riga.
+  static Widget _inRiga(Widget figlio) => SizedBox(
+    height: altezza - 1,
+    child: Center(widthFactor: 1, child: figlio),
   );
 
+  static Widget _aCapo(List<Widget> figli) => Container(
+    constraints: const BoxConstraints(minHeight: altezza - 1),
+    alignment: Alignment.centerLeft,
+    padding: const EdgeInsets.symmetric(vertical: 6.5),
+    child: Wrap(
+      key: const Key('quick-elenco'),
+      spacing: 5,
+      runSpacing: 5,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: figli,
+    ),
+  );
+
+  Widget _inizio() => _aCapo([
+    const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 6),
+      child: Text('Quick Commands', style: TextStyle(color: Osf.tenue, fontSize: 12.5)),
+    ),
+    for (final (chiave, testo, azione) in [
+      ('quick-crea', 'Crea...', onCrea),
+      ('quick-importa', 'Importa da Xshell...', onImporta),
+    ])
+      TextButton(
+        key: Key(chiave),
+        style: _stile(Osf.rialzato, Osf.bordoForte, Osf.testo),
+        onPressed: azione,
+        child: Text(testo),
+      ),
+    const Text('Pulsanti con i comandi che usi spesso.', style: TextStyle(color: Osf.attenuato, fontSize: 12)),
+  ]);
+
   Widget _conInsiemi() => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Builder(
-        builder: (ctx) => Tooltip(
-          message: 'Quick Commands: scegli il gruppo di comandi per questa scheda',
-          child: TextButton(
-            key: const Key('quick-insieme'),
-            style: _stile(Osf.bluSfondo, Osf.bordoForte, Osf.accento),
-            onPressed: () {
-              final r = ctx.findRenderObject()! as RenderBox;
-              onInsieme(r.localToGlobal(Offset.zero));
-            },
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(insieme ?? 'Nessun gruppo', overflow: TextOverflow.ellipsis),
-                ),
-                const Icon(Icons.arrow_drop_up, size: 18),
-              ],
+      _inRiga(
+        Builder(
+          builder: (ctx) => Tooltip(
+            message: 'Quick Commands: scegli il gruppo di comandi per questa scheda',
+            child: TextButton(
+              key: const Key('quick-insieme'),
+              style: _stile(Osf.bluSfondo, Osf.bordoForte, Osf.accento),
+              onPressed: () {
+                final r = ctx.findRenderObject()! as RenderBox;
+                onInsieme(r.localToGlobal(Offset.zero));
+              },
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(insieme ?? 'Nessun gruppo', overflow: TextOverflow.ellipsis),
+                  ),
+                  const Icon(Icons.arrow_drop_up, size: 18),
+                ],
+              ),
             ),
           ),
         ),
       ),
       const SizedBox(width: 6),
       Expanded(child: _comandi()),
-      IconButton(
-        key: const Key('quick-nuovo'),
-        tooltip: 'Aggiungi un comando',
-        iconSize: 16,
-        visualDensity: VisualDensity.compact,
-        onPressed: onNuovo,
-        icon: const Icon(Icons.add),
+      _inRiga(
+        IconButton(
+          key: const Key('quick-nuovo'),
+          tooltip: 'Aggiungi un comando',
+          iconSize: 16,
+          visualDensity: VisualDensity.compact,
+          onPressed: onNuovo,
+          icon: const Icon(Icons.add),
+        ),
       ),
     ],
   );
@@ -171,28 +192,21 @@ class BarraComandi extends StatelessWidget {
   Widget _comandi() {
     final voci = comandi;
     if (voci == null || voci.isEmpty) {
-      return Text(
-        voci == null
-            ? 'Il gruppo di comandi «$insieme» non esiste più: scegline un altro.'
-            : insieme == null && motivo != null
-            ? motivo!
-            : insieme == null
-            ? 'Scegli un gruppo di comandi, o impostalo su cartella o sessione in Proprietà › quick commands.'
-            : 'Nessun comando: aggiungine uno con +.',
-        key: const Key('quick-vuoto'),
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Osf.tenue, fontSize: 12),
-      );
+      return _aCapo([
+        Text(
+          voci == null
+              ? 'Il gruppo di comandi «$insieme» non esiste più: scegline un altro.'
+              : insieme == null && motivo != null
+              ? motivo!
+              : insieme == null
+              ? 'Scegli un gruppo di comandi, o impostalo su cartella o sessione in Proprietà › quick commands.'
+              : 'Nessun comando: aggiungine uno con +.',
+          key: const Key('quick-vuoto'),
+          style: const TextStyle(color: Osf.tenue, fontSize: 12),
+        ),
+      ]);
     }
-    return _Scorrevole(
-      children: [
-        for (final (i, c) in voci.indexed)
-          Padding(
-            padding: const EdgeInsets.only(right: 5),
-            child: Center(child: _pulsante(i, c)),
-          ),
-      ],
-    );
+    return _aCapo([for (final (i, c) in voci.indexed) _pulsante(i, c)]);
   }
 
   Widget _pulsante(int i, ComandoRapido c) {
@@ -209,17 +223,19 @@ class BarraComandi extends StatelessWidget {
           key: Key('quick:${c.nome}'),
           style: _stile(Osf.rialzato, c.inviaA == 'attiva' ? Osf.bordoForte : Osf.sovrascritto, Osf.testo),
           onPressed: motivo == null ? () => onComando(c) : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          // Va a capo solo se il pulsante, da solo, è più largo della barra.
+          child: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Text(c.nome),
-              if (nota.isNotEmpty) ...[
-                const SizedBox(width: 6),
+              Text(c.nome, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (nota.isNotEmpty)
                 Text(
                   nota,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 11, color: Osf.attenuato, fontWeight: FontWeight.w400),
                 ),
-              ],
             ],
           ),
         ),
@@ -231,7 +247,9 @@ class BarraComandi extends StatelessWidget {
     backgroundColor: sfondo,
     foregroundColor: testo,
     side: BorderSide(color: bordo),
-    minimumSize: const Size(0, 26),
+    // Con il margine di `_aCapo` fa l'altezza di una riga: i pulsanti restano allineati a ciò che sta ai lati.
+    minimumSize: const Size(0, 22),
+    visualDensity: VisualDensity.standard,
     padding: const EdgeInsets.symmetric(horizontal: 9),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     textStyle: const TextStyle(fontFamily: Osf.ui, fontSize: 12.5, fontWeight: FontWeight.w500),
@@ -243,45 +261,6 @@ String anteprimaComando(String testo) {
   final righe = testo.trimRight().split('\n');
   final prime = [for (final r in righe.take(8)) r.length > 100 ? '${r.substring(0, 100)}…' : r];
   return [...prime, if (righe.length > 8) '… altre ${righe.length - 8} righe'].join('\n');
-}
-
-/// Riga che scorre in orizzontale anche con la rotella verticale.
-class _Scorrevole extends StatefulWidget {
-  const _Scorrevole({required this.children});
-  final List<Widget> children;
-
-  @override
-  State<_Scorrevole> createState() => _ScorrevoleState();
-}
-
-class _ScorrevoleState extends State<_Scorrevole> {
-  final _scorri = ScrollController();
-
-  @override
-  void dispose() {
-    _scorri.dispose();
-    super.dispose();
-  }
-
-  void _rotella(PointerSignalEvent e) {
-    if (e is! PointerScrollEvent || !_scorri.hasClients) return;
-    final delta = e.scrollDelta.dy != 0 ? e.scrollDelta.dy : e.scrollDelta.dx;
-    GestureBinding.instance.pointerSignalResolver.register(e, (_) {
-      final p = _scorri.position;
-      _scorri.jumpTo((p.pixels + delta).clamp(p.minScrollExtent, p.maxScrollExtent));
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    onPointerSignal: _rotella,
-    child: ListView(
-      key: const Key('quick-elenco'),
-      controller: _scorri,
-      scrollDirection: Axis.horizontal,
-      children: widget.children,
-    ),
-  );
 }
 
 /// Sceglie l'insieme di una cartella o sessione: `valore` `null` = eredita, `''` = nessuno.
