@@ -244,7 +244,13 @@ class AgentiAi extends ChangeNotifier {
 
 /// «AI» se un agente legge soltanto, «AI attiva» se può scrivere, su una scheda o un riquadro; un clic scollega subito.
 class SegnoAgente extends StatelessWidget {
-  const SegnoAgente({super.key, required this.onScollega, this.invio = InvioMcp.no, this.senzaConferma});
+  const SegnoAgente({
+    super.key,
+    required this.onScollega,
+    this.invio = InvioMcp.no,
+    this.senzaConferma,
+    this.completo = false,
+  });
 
   final VoidCallback onScollega;
 
@@ -254,12 +260,19 @@ class SegnoAgente extends StatelessWidget {
   /// Se l'utente ha sospeso le conferme.
   final SenzaConferma? senzaConferma;
 
+  /// Controllo completo: non chiede mai.
+  final bool completo;
+
   @override
   Widget build(BuildContext context) {
     final scrive = invio != InvioMcp.no;
+    final pieno = scrive && completo;
     final libera = scrive ? senzaConferma : null;
-    final colore = scrive ? Osf.sovrascritto : Osf.accento;
+    final colore = pieno ? Osf.errore : (scrive ? Osf.sovrascritto : Osf.accento);
     final cosa = switch (invio) {
+      _ when pieno =>
+        'scrive senza chiedere mai, nemmeno per cancellare o riavviare. Per toglierle il controllo completo: '
+            'tasto destro sulla scheda',
       _ when libera != null =>
         '${libera.aTempo ? 'fino alle ${libera.ora}' : 'finché chiudi la scheda'} scrive senza conferme, '
             'salvo cancellazioni, dischi e spegnimenti. Per tornare a confermare: tasto destro sulla scheda',
@@ -275,17 +288,24 @@ class SegnoAgente extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
           decoration: BoxDecoration(
-            color: scrive ? colore.withValues(alpha: 0.15) : Osf.bluSfondo,
+            color: pieno ? Osf.rossoPieno : (scrive ? colore.withValues(alpha: 0.15) : Osf.bluSfondo),
             border: Border.all(color: colore),
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
-            '${scrive ? 'AI attiva' : 'AI'}${switch (libera) {
-              null => '',
-              SenzaConferma(:final ora?) => ' · libera fino alle $ora',
-              _ => ' · senza conferme',
-            }}',
-            style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: colore),
+            pieno
+                ? 'AI · controllo completo'
+                : '${scrive ? 'AI attiva' : 'AI'}${switch (libera) {
+                    null => '',
+                    SenzaConferma(:final ora?) => ' · libera fino alle $ora',
+                    _ => ' · senza conferme',
+                  }}',
+            style: TextStyle(
+              fontSize: 11,
+              height: 1.2,
+              fontWeight: FontWeight.w600,
+              color: pieno ? Colors.white : colore,
+            ),
           ),
         ),
       ),
@@ -545,16 +565,46 @@ class _ConfermaState extends State<_Conferma> with _Domanda<_Conferma, RispostaC
   );
 }
 
-/// Chiede come un agente può scrivere in una finestra; `null` se si rinuncia.
-Future<InvioMcp?> scegliInvio(BuildContext context, String finestra) {
-  var scelta = InvioMcp.conferma;
-  return showDialog<InvioMcp>(
+/// Pallino su un gruppo o un'area: almeno una sua scheda è in controllo completo.
+class PallinoCompleto extends StatelessWidget {
+  const PallinoCompleto({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.only(left: 6),
+    child: Tooltip(
+      message: 'Un agente AI ha il controllo completo di almeno una scheda',
+      child: Icon(Icons.circle, size: 9, color: Osf.errore),
+    ),
+  );
+}
+
+/// Come un agente può scrivere in una scheda.
+enum SceltaInvio { conferma, rischio, completo }
+
+/// Chiede come un agente può scrivere; `null` se si rinuncia. `dove` è la scheda, il gruppo o l'area.
+/// `completabili`: le schede a cui si può dare il controllo completo adesso. `escluse` ed `escluseCompleto`:
+/// quelle che restano com'erano, con il motivo.
+Future<SceltaInvio?> scegliInvio(
+  BuildContext context,
+  String dove, {
+  bool insieme = false,
+  required List<String> completabili,
+  List<String> escluse = const [],
+  List<String> escluseCompleto = const [],
+}) {
+  var scelta = SceltaInvio.conferma;
+  return showDialog<SceltaInvio>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) {
-        Widget voce(InvioMcp v, String titolo, String nota) => ListTile(
+        Widget voce(SceltaInvio v, String titolo, String nota, {bool rossa = false, bool attiva = true}) => ListTile(
           key: Key('ai:invio:${v.name}'),
           selected: v == scelta,
+          enabled: attiva,
+          selectedColor: rossa ? Osf.errore : null,
+          iconColor: rossa && attiva ? Osf.errore : null,
+          textColor: rossa && attiva ? Osf.errore : null,
           leading: Icon(v == scelta ? Icons.radio_button_checked : Icons.radio_button_off, size: 18),
           title: Text(titolo),
           subtitle: Text(nota),
@@ -563,31 +613,42 @@ Future<InvioMcp?> scegliInvio(BuildContext context, String finestra) {
         return FinestraRidimensionabile(
           chiave: 'ai-invio',
           larghezza: 560,
-          altezza: 420,
+          altezza: 500,
           larghezzaMin: 400,
           altezzaMin: 300,
-          titolo: Text('Lascia scrivere l\'agente AI in $finestra'),
+          titolo: Text('Lascia scrivere l\'agente AI in $dove'),
           contenuto: Material(
             type: MaterialType.transparency,
             child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  voce(InvioMcp.conferma, 'Confermo ogni comando', 'Nulla parte senza il tuo clic. Consigliato.'),
+                  voce(SceltaInvio.conferma, 'Confermo ogni comando', 'Nulla parte senza il tuo clic. Consigliato.'),
                   voce(
-                    InvioMcp.rischio,
+                    SceltaInvio.rischio,
                     'Confermo solo quelli a rischio',
                     'Cancellazioni, riavvii, servizi, pacchetti, permessi, dischi, scritture su file, script. '
                         'Gli altri partono da soli.',
                   ),
-                  const Padding(
-                    padding: EdgeInsets.all(12),
+                  voce(
+                    SceltaInvio.completo,
+                    'Controllo completo',
+                    completabili.isEmpty
+                        ? 'Serve una sessione collegata e non bloccata.'
+                        : 'Pericoloso: non chiede mai, nemmeno per cancellazioni, dischi e riavvii.',
+                    rossa: true,
+                    attiva: completabili.isNotEmpty,
+                  ),
+                  if (escluse.isNotEmpty) _restano(escluse),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
                     child: Text(
                       'L\'app non può riconoscere tutto: un alias o uno script dal nome innocuo può fare danni. '
                       'I comandi partono con il tuo utente su quel server.\n\n'
-                      'Vale per tutti i client abbinati, solo in questa scheda e finché non la chiudi. '
-                      'Ogni invio finisce nel registro.',
-                      style: TextStyle(color: Osf.attenuato, fontSize: 12.5),
+                      'Vale per tutti i client abbinati, '
+                      '${insieme ? 'nelle schede aperte adesso, ognuna' : 'solo in questa scheda e'} finché non la '
+                      'chiudi. Ogni invio finisce nel registro.',
+                      style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
                     ),
                   ),
                 ],
@@ -598,7 +659,13 @@ Future<InvioMcp?> scegliInvio(BuildContext context, String finestra) {
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annulla')),
             FilledButton(
               key: const Key('ai:permetti'),
-              onPressed: () => Navigator.pop(ctx, scelta),
+              onPressed: () async {
+                if (scelta == SceltaInvio.completo) {
+                  final si = await _avvisoCompleto(ctx, completabili, escluseCompleto);
+                  if (!si || !ctx.mounted) return;
+                }
+                Navigator.pop(ctx, scelta);
+              },
               child: const Text('Permetti'),
             ),
           ],
@@ -607,6 +674,64 @@ Future<InvioMcp?> scegliInvio(BuildContext context, String finestra) {
     ),
   );
 }
+
+Widget _restano(List<String> escluse) => Padding(
+  padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+  child: Text(
+    'Restano com\'erano: ${escluse.join(', ')}.',
+    key: const Key('ai:escluse'),
+    style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
+  ),
+);
+
+/// Il secondo avviso, con i nomi delle schede. Invio annulla.
+Future<bool> _avvisoCompleto(BuildContext context, List<String> schede, List<String> escluse) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.warning_amber, color: Osf.errore),
+        title: const Text('Dare all\'agente AI il controllo completo?'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  schede.join(', '),
+                  key: const Key('ai:completo-schede'),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Ogni comando parte subito, con il tuo utente: anche ciò che cancella, formatta i dischi o spegne. '
+                  'Se un server stampa istruzioni ostili e l\'agente ci casca, nessuna conferma lo ferma.\n\n'
+                  'Finisce se blocchi la scheda, se la connessione cade o se la chiudi. '
+                  'Un clic sul segno rosso scollega l\'agente.',
+                ),
+                if (escluse.isNotEmpty) _restano(escluse),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('ai:completo-annulla'),
+            autofocus: true,
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Annulla'),
+          ),
+          FilledButton(
+            key: const Key('ai:completo-si'),
+            style: FilledButton.styleFrom(backgroundColor: Osf.rossoPieno, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Dai il controllo completo'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 String _quando(int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);

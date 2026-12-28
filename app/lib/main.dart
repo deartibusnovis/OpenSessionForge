@@ -819,6 +819,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             value: () => _sbloccaInsieme('l\'area «${area.nome}»', area.schede),
             child: const Text('Sblocca area...'),
           ),
+        for (final v in _vociInvioAi('«${area.nome}»', area.schede))
+          PopupMenuItem(
+            key: Key('area-menu:${v.id}'),
+            height: altezzaVoceMenu(),
+            enabled: v.azione != null,
+            value: v.azione,
+            child: Text(v.testo),
+          ),
         PopupMenuItem(
           key: const Key('area-menu:rinomina'),
           height: altezzaVoceMenu(),
@@ -1119,6 +1127,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       ),
       if (schede.any((s) => s.bloccata))
         VoceMenu('Sblocca gruppo...', id: 'sblocca-gruppo', azione: () => _sbloccaInsieme('il gruppo «$g»', schede)),
+      ..._vociInvioAi('«$g»', schede),
       VoceMenu('Chiudi il gruppo', azione: () => _chiudiSchede(_schedeDelGruppo(g))),
     ];
   }
@@ -2325,6 +2334,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           id: 'ai-conferma',
           azione: () => setState(() => s.senzaConferma = null),
         ),
+      if (_completoAi(s))
+        VoceMenu(
+          'Togli il controllo completo all\'agente AI',
+          id: 'ai-completo',
+          azione: () => setState(() => s.completoAi = false),
+        ),
     ],
     VoceMenu(
       'Invia a...',
@@ -2385,6 +2400,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return t != null && _invioAi(s) != InvioMcp.no && t.vale(_orologio.adesso()) ? t : null;
   }
 
+  /// Se in questa scheda un agente non chiede mai.
+  bool _completoAi(_Scheda s) => s.completoAi && _invioAi(s) != InvioMcp.no;
+
   void _finisciSenzaConferma(Duration ora) {
     final finite = _tutte.where((s) => !(s.senzaConferma?.vale(ora) ?? true)).toList();
     if (finite.isEmpty || !mounted) return;
@@ -2407,18 +2425,75 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     return VoceMenu(
       si ? 'Lascia scrivere l\'agente AI...' : 'Agente AI: qui non può scrivere',
       id: 'ai-invio',
-      azione: si ? () => _permettiInvioAi(s) : null,
+      azione: si ? () => _permettiInvioAi(s.titolo, [s]) : null,
     );
   }
 
-  Future<void> _permettiInvioAi(_Scheda s) async {
+  /// Perché un agente non può scrivere in una scheda, se è così.
+  String? _nienteInvioAi(_Scheda s) {
+    if (s.comandi == null) return s.protocollo;
+    final consenso = consensoDi(_voceDi(s));
+    if (!consenso.siScrive) return consenso == ConsensoAi.mai ? 'accesso AI «mai»' : 'sola lettura';
+    return s.bloccata ? 'bloccata' : null;
+  }
+
+  /// Il controllo completo finisce con la connessione: senza non comincia nemmeno.
+  String? _nienteCompletoAi(_Scheda s) => _nienteInvioAi(s) ?? (s.connessa.value ? null : 'non collegata');
+
+  /// Le voci del menu di un gruppo o di un'area. Valgono per le schede aperte in quel momento.
+  List<VoceMenu> _vociInvioAi(String dove, List<_Scheda> schede) => [
+    VoceMenu(
+      'Lascia scrivere l\'agente AI...',
+      id: 'ai-invio-insieme',
+      azione: schede.every((s) => _nienteInvioAi(s) != null)
+          ? null
+          : () => _permettiInvioAi(dove, [...schede], insieme: true),
+    ),
+    if (schede.any((s) => _invioAi(s) != InvioMcp.no))
+      VoceMenu(
+        'Non lasciare più scrivere l\'agente AI',
+        id: 'ai-basta-insieme',
+        azione: () => setState(() {
+          for (final s in schede) {
+            s.invioAi = InvioMcp.no;
+          }
+        }),
+      ),
+  ];
+
+  Future<void> _permettiInvioAi(String dove, List<_Scheda> schede, {bool insieme = false}) async {
     if (!_agenti.attivo) await _apriAgenti();
     if (!mounted || !_agenti.attivo) return;
-    final scelta = await scegliInvio(context, s.titolo);
-    if (scelta == null || !mounted || !_agenti.attivo || !_tutte.contains(s)) return;
+    List<String> escluse(String? Function(_Scheda) perche) => [
+      for (final s in schede)
+        if (perche(s) case final p?) '${s.titolo} ($p)',
+    ];
+    final scelta = await scegliInvio(
+      context,
+      dove,
+      insieme: insieme,
+      completabili: [
+        for (final s in schede)
+          if (_nienteCompletoAi(s) == null) s.titolo,
+      ],
+      escluse: insieme ? escluse(_nienteInvioAi) : const [],
+      escluseCompleto: insieme ? escluse(_nienteCompletoAi) : const [],
+    );
+    if (scelta == null || !mounted || !_agenti.attivo) return;
+    // Mentre si decideva una scheda può essersi chiusa, bloccata o scollegata.
+    final perche = switch (scelta) {
+      SceltaInvio.completo => _nienteCompletoAi,
+      _ when insieme => _nienteInvioAi,
+      _ => (_) => null,
+    };
     setState(() {
-      s.ai = true;
-      s.invioAi = scelta;
+      for (final s in schede) {
+        if (!_tutte.contains(s) || perche(s) != null) continue;
+        s
+          ..ai = true
+          ..invioAi = scelta == SceltaInvio.conferma ? InvioMcp.conferma : InvioMcp.rischio
+          ..completoAi = scelta == SceltaInvio.completo;
+      }
     });
   }
 
@@ -2477,6 +2552,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           leggibile: _collegataAi(s),
           invio: _invioAi(s),
           senzaConferma: _senzaConferma(s) != null,
+          completo: _completoAi(s),
           impedimento: c.scrivibile?.call().impedimento,
           rigaAMeta: c.scrivibile?.call().rigaAMeta ?? false,
           schermoIntero: c.scrivibile?.call().schermoIntero ?? false,
@@ -3471,6 +3547,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                                 key: Key('ai:${sc.titolo}'),
                                 invio: _invioAi(sc),
                                 senzaConferma: _senzaConferma(sc),
+                                completo: _completoAi(sc),
                                 onScollega: () => _scollegaAi(sc),
                               ),
                             ),
@@ -3543,6 +3620,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             quante: _schedeDelGruppo(g).length,
             compresso: _compressi.containsKey(g),
             bloccato: _schedeDelGruppo(g).every((s) => s.bloccata),
+            completo: _schedeDelGruppo(g).any(_completoAi),
             onTap: () => _comprimi(g),
             onMenu: (dove) => _menuGruppo(g, dove),
           ),
@@ -4944,6 +5022,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                     attiva: a == _area,
                     caduta: a.schede.any((s) => s.caduta),
                     bloccata: a.schede.isNotEmpty && a.schede.every((s) => s.bloccata),
+                    completo: a.schede.any(_completoAi),
                   ),
               ],
               onScegli: (i) => _vaiAArea(_aree[i]),
@@ -4990,6 +5069,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                             key: Key('intero-ai:${sc.titolo}'),
                             invio: _invioAi(sc),
                             senzaConferma: _senzaConferma(sc),
+                            completo: _completoAi(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -4998,13 +5078,20 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                   azioni: [
                     if (_collegataAi(sc))
                       Padding(
-                        key: ValueKey(('ai', _invioAi(sc), _senzaConferma(sc) != null, _senzaConferma(sc)?.ora)),
+                        key: ValueKey((
+                          'ai',
+                          _invioAi(sc),
+                          _completoAi(sc),
+                          _senzaConferma(sc) != null,
+                          _senzaConferma(sc)?.ora,
+                        )),
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Center(
                           child: SegnoAgente(
                             key: Key('riquadro-ai:${sc.titolo}'),
                             invio: _invioAi(sc),
                             senzaConferma: _senzaConferma(sc),
+                            completo: _completoAi(sc),
                             onScollega: () => _scollegaAi(sc),
                           ),
                         ),
@@ -5818,13 +5905,18 @@ class _Scheda {
   set invioAi(InvioMcp i) {
     _invioAi = i;
     senzaConferma = null;
+    completoAi = false;
   }
 
   /// L'utente ha sospeso le conferme.
   SenzaConferma? senzaConferma;
 
+  /// Controllo completo: un agente non chiede mai. Tolto, si torna a confermare i comandi a rischio.
+  bool completoAi = false;
+
   /// Blocco o disconnessione: resta solo la sospensione senza scadenza.
   void fineSenzaConferma() {
+    completoAi = false;
     if (senzaConferma?.aTempo ?? false) senzaConferma = null;
   }
 

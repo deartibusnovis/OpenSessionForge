@@ -237,6 +237,9 @@ class FinestraMcp {
   /// Per qualche minuto l'utente non vuole conferme qui, salvo che per cio' che si chiede sempre.
   final bool senzaConferma;
 
+  /// Controllo completo: non si chiede mai.
+  final bool completo;
+
   /// Perche' adesso non ci si puo' scrivere, consenso a parte.
   final String? impedimento;
 
@@ -252,6 +255,7 @@ class FinestraMcp {
     required this.leggibile,
     required this.invio,
     required this.senzaConferma,
+    required this.completo,
     this.impedimento,
     required this.rigaAMeta,
     required this.schermoIntero,
@@ -266,6 +270,7 @@ class FinestraMcp {
       leggibile.hashCode ^
       invio.hashCode ^
       senzaConferma.hashCode ^
+      completo.hashCode ^
       impedimento.hashCode ^
       rigaAMeta.hashCode ^
       schermoIntero.hashCode;
@@ -282,6 +287,7 @@ class FinestraMcp {
           leggibile == other.leggibile &&
           invio == other.invio &&
           senzaConferma == other.senzaConferma &&
+          completo == other.completo &&
           impedimento == other.impedimento &&
           rigaAMeta == other.rigaAMeta &&
           schermoIntero == other.schermoIntero;

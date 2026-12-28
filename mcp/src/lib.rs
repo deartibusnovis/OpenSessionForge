@@ -216,6 +216,10 @@ pub struct Finestra {
     pub stato: String,
     #[serde(default)]
     pub invio: Invio,
+    /// Controllo completo. E' a parte, e non un altro `Invio`, perche' dopo un aggiornamento dell'app
+    /// puo' esserci ancora in giro il ponte di prima: un campo in piu' lo ignora.
+    #[serde(default)]
+    pub completo: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

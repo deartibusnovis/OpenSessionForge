@@ -7186,7 +7186,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FinestraMcp dco_decode_finestra_mcp(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10) throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11) throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return FinestraMcp(
       chiave: dco_decode_String(arr[0]),
       nome: dco_decode_String(arr[1]),
@@ -7195,9 +7195,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       leggibile: dco_decode_bool(arr[4]),
       invio: dco_decode_invio_mcp(arr[5]),
       senzaConferma: dco_decode_bool(arr[6]),
-      impedimento: dco_decode_opt_String(arr[7]),
-      rigaAMeta: dco_decode_bool(arr[8]),
-      schermoIntero: dco_decode_bool(arr[9]),
+      completo: dco_decode_bool(arr[7]),
+      impedimento: dco_decode_opt_String(arr[8]),
+      rigaAMeta: dco_decode_bool(arr[9]),
+      schermoIntero: dco_decode_bool(arr[10]),
     );
   }
 
@@ -8938,6 +8939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_leggibile = sse_decode_bool(deserializer);
     var var_invio = sse_decode_invio_mcp(deserializer);
     var var_senzaConferma = sse_decode_bool(deserializer);
+    var var_completo = sse_decode_bool(deserializer);
     var var_impedimento = sse_decode_opt_String(deserializer);
     var var_rigaAMeta = sse_decode_bool(deserializer);
     var var_schermoIntero = sse_decode_bool(deserializer);
@@ -8949,6 +8951,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       leggibile: var_leggibile,
       invio: var_invio,
       senzaConferma: var_senzaConferma,
+      completo: var_completo,
       impedimento: var_impedimento,
       rigaAMeta: var_rigaAMeta,
       schermoIntero: var_schermoIntero,
@@ -11054,6 +11057,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.leggibile, serializer);
     sse_encode_invio_mcp(self.invio, serializer);
     sse_encode_bool(self.senzaConferma, serializer);
+    sse_encode_bool(self.completo, serializer);
     sse_encode_opt_String(self.impedimento, serializer);
     sse_encode_bool(self.rigaAMeta, serializer);
     sse_encode_bool(self.schermoIntero, serializer);

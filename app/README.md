@@ -587,6 +587,13 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
   destro, con un blocco, se cade la connessione o togliendo il permesso di scrivere. Il tempo passato con il PC sospeso conta.
 - Dalla 0.1.66 «Consenti sempre» fa lo stesso senza scadenza, finché si chiude la scheda o l'app: resta dopo un blocco o una
   riconnessione. Non si salva e non passa alle copie della scheda. Si toglie dal tasto destro o togliendo il permesso di scrivere.
+- Dalla 0.1.70 c'è «Controllo completo», dopo un secondo avviso: non si chiede mai, nemmeno per cancellare. Serve una scheda collegata
+  e non bloccata. Segno rosso pieno. Blocco della scheda o dell'app, connessione caduta e «Togli il controllo completo» riportano
+  a confermare i comandi a rischio. Non si può scegliere per le schede aperte da un agente.
+- Dalla 0.1.70 il permesso si dà e si toglie anche dal tasto destro di un gruppo o di un'area. È una scorciatoia: lo scrive su
+  ogni scheda SSH aperta in quel momento, quindi chi entra dopo non lo riceve e chi esce lo tiene. Restano fuori, elencate con
+  il motivo, RDP, SFTP, schede bloccate e quelle che l'albero tiene in «sola lettura» o «mai». Un pallino rosso segna gruppi e
+  aree con almeno una scheda in controllo completo.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
   password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI attiva».
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB

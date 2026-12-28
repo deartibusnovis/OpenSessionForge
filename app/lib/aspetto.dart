@@ -257,6 +257,7 @@ class EtichettaGruppo extends StatelessWidget {
     required this.quante,
     required this.compresso,
     required this.bloccato,
+    this.completo = false,
     required this.onTap,
     required this.onMenu,
   });
@@ -268,6 +269,9 @@ class EtichettaGruppo extends StatelessWidget {
 
   /// Tutte le schede del gruppo sono bloccate.
   final bool bloccato;
+
+  /// Un agente AI ha il controllo completo di almeno una scheda.
+  final bool completo;
   final VoidCallback onTap;
   final ValueChanged<Offset> onMenu;
 
@@ -311,6 +315,7 @@ class EtichettaGruppo extends StatelessWidget {
                         padding: const EdgeInsets.only(left: 4),
                         child: Icon(Icons.lock_outline, key: Key('gruppo-bloccato:$nome'), size: 12, color: tinta),
                       ),
+                    if (completo) PallinoCompleto(key: Key('gruppo-completo:$nome')),
                   ],
                 ),
               ),

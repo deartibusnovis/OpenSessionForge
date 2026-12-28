@@ -27,6 +27,9 @@ abstract final class Osf {
   static const focus = Color(0xFF3B82F6);
   static const errore = Color(0xFFF85149);
 
+  /// Fondo sotto un testo bianco.
+  static const rossoPieno = Color(0xFFB62324);
+
   static const cartella = Color(0xFFE3B341);
   static const ssh = Color(0xFF7CB7FF);
   static const rdp = Color(0xFFC39BFF);

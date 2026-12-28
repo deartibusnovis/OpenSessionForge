@@ -463,6 +463,85 @@ void main() {
     expect(liberaRiquadro, findsNothing);
     e = await esegui('sh -c "echo tre"', conferma: 'ai:non-inviare');
     expect(e.errore, isTrue);
+
+    // Controllo completo: serve un secondo sì, e poi non si chiede nemmeno per cancellare.
+    Finder completo(String scheda) =>
+        find.descendant(of: k('ai:$scheda'), matching: find.text('AI · controllo completo'));
+    await menuScheda(aperta, 'ai-invio');
+    await menuScheda(aperta, 'ai-invio');
+    await tocca('ai:invio:completo');
+    await tocca('ai:permetti');
+    expect(t.widget<Text>(k('ai:completo-schede')).data, aperta);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await calma();
+    expect(k('ai:completo-si'), findsNothing, reason: 'Invio annulla');
+    expect(completo(aperta), findsNothing);
+    await tocca('ai:permetti');
+    await tocca('ai:completo-si');
+    expect(completo(aperta), findsOneWidget);
+    expect(
+      find.descendant(of: k('riquadro-ai:$aperta'), matching: find.text('AI · controllo completo')),
+      findsOneWidget,
+    );
+    e = await esegui('rmdir /tmp/osf-non-esiste');
+    expect(e.errore, isFalse, reason: e.testo);
+    // Tolto, si torna a confermare i comandi a rischio.
+    await menuScheda(aperta, 'ai-completo');
+    expect(completo(aperta), findsNothing);
+    e = await esegui('rmdir /tmp/osf-non-esiste', conferma: 'ai:invia');
+    expect(e.errore, isFalse, reason: e.testo);
+
+    // Per tutto un gruppo: solo le schede collegate, le altre si vedono con il motivo.
+    await menuScheda(aperta, 'gruppo');
+    await tocca('scheda-menu:gruppo:nuovo');
+    await t.enterText(k('campo-nome'), 'Prova');
+    await t.pump();
+    await tocca('conferma-nome');
+    Future<void> insieme(String su, String menu) async {
+      await t.tap(k(su), buttons: kSecondaryMouseButton);
+      await calma();
+      await tocca('$menu:ai-invio-insieme');
+      await tocca('ai:invio:completo');
+      await tocca('ai:permetti');
+    }
+
+    await insieme('gruppo:Prova', 'scheda-menu');
+    expect(t.widget<Text>(k('ai:completo-schede')).data, contains(aperta));
+    expect(t.widget<Text>(k('ai:escluse').last).data, contains('non collegata'));
+    await tocca('ai:completo-si');
+    expect(completo(aperta), findsOneWidget);
+    expect(k('gruppo-completo:Prova'), findsOneWidget);
+    e = await esegui('rmdir /tmp/osf-non-esiste');
+    expect(e.errore, isFalse, reason: e.testo);
+    // La connessione che cade lo spegne, solo lì, e riconnettersi non lo riaccende.
+    await t.tap(find.text('Disconnetti').hitTestable());
+    await calma();
+    expect(completo(aperta), findsNothing);
+    await menuScheda(aperta, 'riconnetti');
+    await client.chiama(t, 'wait_for', con: {'window_id': id, 'timeout_seconds': 8});
+    e = await esegui('rmdir /tmp/osf-non-esiste', conferma: 'ai:invia');
+    expect(e.errore, isFalse, reason: e.testo);
+
+    // Per un'area, vista da un'altra; e si toglie a tutte insieme.
+    await tocca('menu:Visualizza');
+    await tocca('menu:aree');
+    await tocca('menu:nuova-area');
+    await t.enterText(k('campo-nome'), 'Vuota');
+    await t.pump();
+    await tocca('conferma-nome');
+    await insieme('area:Principale', 'area-menu');
+    await tocca('ai:completo-si');
+    expect(k('area-completo:Principale'), findsOneWidget);
+    expect(k('area-completo:Vuota'), findsNothing);
+    e = await esegui('rmdir /tmp/osf-non-esiste');
+    expect(e.errore, isFalse, reason: e.testo);
+    await t.tap(k('area:Principale'), buttons: kSecondaryMouseButton);
+    await calma();
+    await tocca('area-menu:ai-basta-insieme');
+    expect(k('area-completo:Principale'), findsNothing);
+    e = await esegui('uptime');
+    expect(e.testo, contains('sola lettura'));
+    await tocca('area:Principale');
     id = nelVecchio;
 
     // A vault chiuso non chiede la password principale.
