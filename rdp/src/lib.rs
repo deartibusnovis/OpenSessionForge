@@ -439,6 +439,8 @@ fn ciclo(
     let mut canale_risoluzione: Option<Instant> = None;
     let attesa = std::env::var("OSF_ATTESA").ok().and_then(|v| v.parse().ok()).map_or(ATTESA_APPUNTI, Duration::from_secs);
     let mut era_pronto = false;
+    let mut pronto_da: Option<Instant> = None;
+    let ritardo = std::env::var("OSF_RITARDO").ok().and_then(|v| v.parse().ok()).map_or(Duration::ZERO, Duration::from_secs);
     diag(&format!("ciclo avviato, attesa {attesa:?}"));
     let mut stato_input = Database::new();
     let mut cambiato = false;
@@ -504,6 +506,7 @@ fn ciclo(
         }
         if !era_pronto && appunti(&mut attivo).is_some_and(|c| c.pronto()) {
             era_pronto = true;
+            pronto_da = Some(Instant::now());
             diag("appunti pronti");
         }
         for a in appunti(&mut attivo).map(Canale::azioni).unwrap_or_default() {
@@ -541,6 +544,7 @@ fn ciclo(
         // Finche' il server non apre il canale la richiesta resta in attesa.
         if canale_risoluzione
             .is_some_and(|t| t.elapsed() >= attesa || appunti(&mut attivo).is_none_or(|c| c.pronto()))
+            && pronto_da.is_none_or(|t| t.elapsed() >= ritardo)
             && let Some(d) = risoluzione.da_inviare(Instant::now())
             && let Some(f) = attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
         {

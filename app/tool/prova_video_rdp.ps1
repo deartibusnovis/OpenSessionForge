@@ -33,6 +33,7 @@ Scrivi 'avviato'
 $ultimo = ''
 while ($true) {
     Start-Sleep 1
+    Scrivi 'giro'
     try {
         $testo = [string](Get-Clipboard -Raw)
         if ($testo -ne $ultimo) { Scrivi "letto: $testo"; $ultimo = $testo }
@@ -48,6 +49,7 @@ $dir = Join-Path $env:RUNNER_TEMP 'video-rdp'
 New-Item -ItemType Directory -Force $dir | Out-Null
 flutter test integration_test/video_rdp_test.dart -d windows `
     --dart-define=OSF_RDP_PASSWORD=$password --dart-define=OSF_RDP_NLA=true `
+    --dart-define=OSF_PRIMA=$env:OSF_PRIMA `
     --dart-define=OSF_VIDEO_DIR=$($dir.Replace('\', '/')) `
     --dart-define=OSF_APPUNTI_DIARIO=$($diario.Replace('\', '/'))
 $esito = $LASTEXITCODE

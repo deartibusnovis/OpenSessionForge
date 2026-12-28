@@ -10,8 +10,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5]
-        corretta: ['si', 'no']
+        n: [1, 2, 3, 4, 5, 6]
+        prima: ['', 'testo-di-prima']
+        ritardo: [0, 3]
+    env:
+      OSF_PRIMA: ${{ matrix.prima }}
+      OSF_RITARDO: ${{ matrix.ritardo }}
     defaults:
       run:
         working-directory: app
@@ -23,6 +27,4 @@ jobs:
         with:
           flutter-version: 3.50.3
           channel: stable
-      - if: matrix.corretta == 'no'
-        run: git checkout c0ee093 -- lib/appunti_rdp.dart
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
