@@ -1,5 +1,6 @@
 //! Prove del vault con soli dati sintetici.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -549,4 +550,48 @@ fn esportazione_solo_con_la_principale() {
     v.collega(altro.clone(), esterno, []).unwrap();
     let r = Vault::esporta(&c.file(), &s(PRINCIPALE), &[altro]);
     assert!(matches!(r, Err(ErroreVault::NelVaultEsterno)));
+}
+
+#[test]
+fn collegamenti_dalla_sincronizzazione() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    let propria = v.schede().unwrap().next().unwrap().ambito.clone();
+    let host = ssh("host-a.example.invalid");
+    for (id, voce) in [("resta", "v1"), ("cambia", "v2"), ("via", "v3"), ("titolo", "v4")] {
+        v.collega(profilo(id), dashlane(voce), [host.clone()]).unwrap();
+    }
+    let titolo = Esterno {
+        titolo: "Altro titolo".into(),
+        ..dashlane("v4")
+    };
+    let voluti = BTreeMap::from([
+        (profilo("resta"), dashlane("v1")),
+        (profilo("cambia"), dashlane("v9")),
+        (profilo("titolo"), titolo.clone()),
+        (profilo("nuovo"), dashlane("v5")),
+        (propria.clone(), dashlane("v6")),
+    ]);
+    // «cambia» conta due volte: tolto e rimesso.
+    assert_eq!(v.allinea_collegamenti(&voluti).unwrap(), 5);
+    let prima = fs::read(c.file()).unwrap();
+    assert_eq!(v.allinea_collegamenti(&voluti).unwrap(), 0);
+    assert_eq!(
+        fs::read(c.file()).unwrap(),
+        prima,
+        "niente da cambiare, niente scrittura"
+    );
+
+    let v = riapri(&c, PRINCIPALE).unwrap();
+    let origine = |id: &str| v.origine(&profilo(id), &host);
+    for (id, voce) in [("resta", dashlane("v1")), ("titolo", titolo)] {
+        assert!(matches!(origine(id), Ok(Origine::Esterno(e)) if e == voce), "{id}");
+    }
+    // Voce nuova: gli host approvati per quella di prima non valgono.
+    for id in ["cambia", "nuovo"] {
+        assert!(matches!(origine(id), Err(ErroreVault::HostNonApprovato(_))), "{id}");
+    }
+    assert!(matches!(origine("via"), Err(ErroreVault::Assente)));
+    let sua = v.schede().unwrap().find(|s| s.ambito == propria).unwrap();
+    assert!(sua.esterno.is_none(), "la password salvata qui resta");
 }

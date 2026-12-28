@@ -11,8 +11,12 @@ import 'package:osf_app/menu.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
 import 'package:osf_app/src/rust/api/sincronia.dart' as rust;
+import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vault.dart';
+
+part 'sincronia_chiave.dart';
+part 'sincronia_versioni.dart';
 
 /// Come si mostra lo stato: colore, testo della barra, spiegazione.
 typedef StatoVisibile = ({Color colore, String testo, String spiegazione});
@@ -43,10 +47,14 @@ class Sincronizzatore extends ChangeNotifier {
   Timer? _timer;
   bool _chiuso = false;
   bool _inFinestra = false;
+  bool _vaultAperto = false;
   String _firma = '';
 
-  /// Com'erano i file all'ultimo giro riuscito; `null` = in questo avvio nessuno.
-  String? _inviata;
+  /// Un salvataggio dell'ultimo giro è stato rimandato: l'interfaccia era occupata.
+  bool _rimandato = false;
+
+  /// Com'erano i file all'ultimo giro riuscito, con e senza il vault; `null` = in questo avvio nessuno.
+  (String, String)? _inviata;
   DateTime? _modificata;
   DateTime? _provata;
   Future<rust.EsitoSincronia>? _giro;
@@ -124,18 +132,29 @@ class Sincronizzatore extends ChangeNotifier {
 
   void avvisiLetti() => _avvisi = const [];
 
-  /// Data e dimensione dei file sincronizzati: cambiano a ogni salvataggio, da qualunque parte dell'app arrivi.
-  String _leggiFirma() {
+  /// Data e dimensione dei file sincronizzati: cambiano a ogni salvataggio, da qualunque parte dell'app arrivi. Del
+  /// vault passano solo i collegamenti a Dashlane, ma da fuori non si vede cosa è cambiato.
+  String _leggiFirma({bool conVault = true}) {
     final a = File(percorsoArchivioLocale(percorso: percorsoArchivio));
     return [
-      for (final nome in [a.uri.pathSegments.last, 'profili.json', 'quick_commands.json', 'known_hosts.json'])
+      for (final nome in [
+        a.uri.pathSegments.last,
+        'profili.json',
+        'quick_commands.json',
+        'known_hosts.json',
+        if (conVault) 'vault.osf',
+      ])
         if (File('${a.parent.path}${Platform.pathSeparator}$nome').statSync() case final s
             when s.type != FileSystemEntityType.notFound)
           '$nome ${s.modified.microsecondsSinceEpoch} ${s.size}',
     ].join(';');
   }
 
-  bool get _inSospeso => attiva && _inviata != null && _leggiFirma() != _inviata;
+  /// Qualcosa può non essere ancora partito.
+  bool get _inSospeso => attiva && _inviata != null && _leggiFirma() != _inviata!.$1;
+
+  /// Qualcosa non è di certo partito.
+  bool get _daInviare => attiva && _inviata != null && _leggiFirma(conVault: false) != _inviata!.$2;
 
   void _batti() {
     if (!attiva || inCorso) return;
@@ -146,6 +165,10 @@ class Sincronizzatore extends ChangeNotifier {
       _modificata = adesso;
     }
     if (stato.testo != _testoMostrato) _avvisa();
+    // Solo a vault aperto si sa quali password sono collegate a Dashlane.
+    final aperto = statoVault(archivio: percorsoArchivio).aperto;
+    if (aperto && !_vaultAperto) _provata = null;
+    _vaultAperto = aperto;
     if (_daConfermare != null || occupata()) return;
     final prima = _config!.pronta;
     if (!_prepara()) return;
@@ -201,8 +224,9 @@ class Sincronizzatore extends ChangeNotifier {
   Future<rust.EsitoSincronia> _esegui(bool confermato, List<rust.SceltaSincronia> scelte) async {
     _provata = DateTime.now();
     _modificata = null;
-    var firma = _leggiFirma();
-    var rimandato = false;
+    _firma = _leggiFirma();
+    var inviata = (_firma, _leggiFirma(conVault: false));
+    _rimandato = false;
     rust.EsitoSincronia e;
     try {
       _prepara();
@@ -211,18 +235,7 @@ class Sincronizzatore extends ChangeNotifier {
         confermato: confermato,
         scelte: scelte,
         applica: () async {
-          if (_chiuso || (!_inFinestra && occupata())) {
-            rimandato = true;
-            return;
-          }
-          final a = archivio() ?? Archivio.vuoto();
-          final prima = _leggiFirma();
-          a.applicaSincronia();
-          final dopo = _leggiFirma();
-          if (prima != dopo) {
-            firma = _firma = dopo;
-            cambiato(a);
-          }
+          if (_applica((a) => a.applicaSincronia())) inviata = (_firma, _leggiFirma(conVault: false));
         },
       );
     } catch (errore) {
@@ -235,7 +248,7 @@ class Sincronizzatore extends ChangeNotifier {
       );
     }
     if (_chiuso) return e;
-    if (rimandato && e.problema != null) {
+    if (_rimandato && e.problema != null) {
       // Non è un guasto: si rifà appena la finestra aperta si chiude.
       _provata = null;
       return e;
@@ -248,7 +261,7 @@ class Sincronizzatore extends ChangeNotifier {
     }
     _daConfermare = e.daConfermare;
     if (e.daConfermare == null) {
-      _inviata = firma;
+      _inviata = inviata;
       _nonInviate = 0;
       _conflitti = e.conflitti;
       _avvisi = [..._avvisi, ...e.avvisi];
@@ -256,6 +269,54 @@ class Sincronizzatore extends ChangeNotifier {
       _config = rust.configSincronia(archivio: percorsoArchivio);
     }
     return e;
+  }
+
+  /// Fa scrivere i dati a Rust nel thread dell'interfaccia e aggiorna ciò che si vede. Vero se i file sono cambiati.
+  bool _applica(void Function(Archivio a) scrivi) {
+    if (_chiuso || (!_inFinestra && occupata())) {
+      _rimandato = true;
+      return false;
+    }
+    final a = archivio() ?? Archivio.vuoto();
+    final (prima, dati) = (_leggiFirma(), _leggiFirma(conVault: false));
+    scrivi(a);
+    final dopo = _leggiFirma();
+    if (prima == dopo) return false;
+    _firma = dopo;
+    if (_leggiFirma(conVault: false) != dati) cambiato(a);
+    // Le password collegate possono venire da un'altra voce.
+    vaultCambiato.value++;
+    return true;
+  }
+
+  /// Pubblica i dati di questo PC al posto del file vecchio o mancante nel repo.
+  Future<void> riparti() async {
+    while (_giro != null) {
+      await _giro;
+    }
+    _inFinestra = true;
+    try {
+      await rust.ripartiSincronia(
+        archivio: percorsoArchivio,
+        applica: () async => _applica((a) => a.applicaSincronia()),
+      );
+    } finally {
+      _inFinestra = false;
+    }
+  }
+
+  /// Rimette i dati di una versione già aperta, poi li manda agli altri PC.
+  Future<void> ripristina(String commit) async {
+    while (_giro != null) {
+      await _giro;
+    }
+    _inFinestra = true;
+    try {
+      _applica((a) => a.ripristinaVersione(archivio: percorsoArchivio, commit: commit));
+    } finally {
+      _inFinestra = false;
+    }
+    await sincronizza(daFinestra: true);
   }
 
   /// Giorni alla scadenza del token, `null` se non scade o è già passata da rinnovare altrove.
@@ -310,6 +371,13 @@ class Sincronizzatore extends ChangeNotifier {
           colore: Osf.errore,
           testo: 'File vecchio o mancante nel repo',
           spiegazione: '$_testoProblema. Niente viene sostituito.',
+        ),
+        rust.ProblemaSincronia.nonApribile => (
+          colore: Osf.errore,
+          testo: 'La chiave è cambiata',
+          spiegazione:
+              'Il file nel repo non si apre con la chiave di questo PC. Se l\'hai cambiata da un altro PC, inserisci il '
+              'codice nuovo.',
         ),
         _ => (colore: Osf.errore, testo: 'Sincronizzazione ferma', spiegazione: _testoProblema),
       };
@@ -446,6 +514,8 @@ class _RiquadroStato extends StatelessWidget {
         'Apri GitHub',
         () => _apri(contesto, 'https://github.com/${s.config!.repo}'),
       ),
+      rust.ProblemaSincronia.superato => ('Riparti da questo PC...', () => ripartiDaQui(contesto, s)),
+      rust.ProblemaSincronia.nonApribile => ('Inserisci il codice nuovo', () => inserisciCodice(contesto, s)),
       _ when s.daConfermare != null => ('Vedi e conferma', () => confermaPrimaUnione(contesto, s)),
       _ when s.conflitti.isNotEmpty => ('Vedi conflitti', () => mostraConflitti(contesto, s)),
       _ when (s.giorniToken ?? 99) <= 30 => ('Rinnova il token', () => rinnovaToken(contesto, s)),
@@ -600,17 +670,6 @@ class _ConfigurazioneState extends State<_Configurazione> {
     if (mounted) setState(() => _inCorso = false);
   }
 
-  /// Copia il codice e lo toglie dagli appunti dopo mezzo minuto, se è ancora lì.
-  Future<void> _copia() async {
-    final codice = _nuovo;
-    await Clipboard.setData(ClipboardData(text: codice));
-    Timer(const Duration(seconds: 30), () async {
-      if ((await Clipboard.getData(Clipboard.kTextPlain))?.text == codice) {
-        await Clipboard.setData(const ClipboardData(text: ''));
-      }
-    });
-  }
-
   List<Widget> _corpo() => switch (_passo) {
     0 => [
       _nota(
@@ -667,27 +726,12 @@ class _ConfigurazioneState extends State<_Configurazione> {
         'Questo è il primo PC: ho creato la chiave che cifra i dati. Il codice qui sotto serve per aggiungere gli '
         'altri e per recuperare tutto se li perdi.',
       ),
-      RiquadroCodice(_nuovo),
-      Row(
-        spacing: 10,
-        children: [
-          OutlinedButton(key: const Key('sincronia:copia'), onPressed: _copia, child: const Text('Copia il codice')),
-          Expanded(child: _nota('Gli appunti si svuotano dopo 30 secondi')),
-        ],
-      ),
-      _riga(
-        Osf.sovrascritto,
+      ..._daSalvare(
+        _nuovo,
         'Salvalo adesso in Dashlane, come nota sicura. Chi ha il codice e il file legge i tuoi dati; senza codice '
         'nessuno può recuperarli.',
-      ),
-      CheckboxListTile(
-        key: const Key('sincronia:salvato'),
-        value: _salvato,
-        onChanged: _inCorso ? null : (v) => setState(() => _salvato = v ?? false),
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: const Text('L\'ho salvato in Dashlane'),
+        _salvato,
+        _inCorso ? null : (v) => setState(() => _salvato = v),
       ),
     ],
   };
@@ -770,6 +814,42 @@ class _ConfigurazioneState extends State<_Configurazione> {
     );
   }
 }
+
+/// Copia il codice e lo toglie dagli appunti dopo mezzo minuto, se è ancora lì.
+Future<void> _copiaCodice(String codice) async {
+  await Clipboard.setData(ClipboardData(text: codice));
+  Timer(const Duration(seconds: 30), () async {
+    if ((await Clipboard.getData(Clipboard.kTextPlain))?.text == codice) {
+      await Clipboard.setData(const ClipboardData(text: ''));
+    }
+  });
+}
+
+/// Un codice nuovo che l'utente deve salvare prima di andare avanti.
+List<Widget> _daSalvare(String codice, String avviso, bool salvato, void Function(bool salvato)? cambia) => [
+  RiquadroCodice(codice),
+  Row(
+    spacing: 10,
+    children: [
+      OutlinedButton(
+        key: const Key('sincronia:copia'),
+        onPressed: () => _copiaCodice(codice),
+        child: const Text('Copia il codice'),
+      ),
+      Expanded(child: _nota('Gli appunti si svuotano dopo 30 secondi')),
+    ],
+  ),
+  _riga(Osf.sovrascritto, avviso),
+  CheckboxListTile(
+    key: const Key('sincronia:salvato'),
+    value: salvato,
+    onChanged: cambia == null ? null : (v) => cambia(v ?? false),
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: const Text('L\'ho salvato in Dashlane'),
+  ),
+];
 
 /// Il codice di recupero, a gruppi.
 class RiquadroCodice extends StatelessWidget {
@@ -905,11 +985,17 @@ class _ConflittiState extends State<_Conflitti> {
   });
 
   Future<void> _applica() async {
+    final s = widget.sincronia;
+    // La voce di Dashlane sta nel vault, che nel frattempo può essersi chiuso.
+    if (_conflitti.any((c) => c.collegamento && _scelte.containsKey(c.id)) &&
+        await chiediSblocco(context, s.percorsoArchivio) != UsoVault.usa) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _inCorso = true;
       _errore = null;
     });
-    final s = widget.sincronia;
     final e = await s.sincronizza(
       daFinestra: true,
       scelte: [for (final MapEntry(:key, :value) in _scelte.entries) rust.SceltaSincronia(id: key, qui: value)],
@@ -1167,7 +1253,7 @@ Future<void> impostazioniSincronia(BuildContext context, Sincronizzatore s) => s
       return FinestraRidimensionabile(
         chiave: 'sincronia-impostazioni',
         larghezza: 540,
-        altezza: 380,
+        altezza: 460,
         larghezzaMin: 400,
         altezzaMin: 280,
         titolo: const Text('Sincronizzazione'),
@@ -1190,6 +1276,16 @@ Future<void> impostazioniSincronia(BuildContext context, Sincronizzatore s) => s
                     runSpacing: 8,
                     children: [
                       OutlinedButton(
+                        key: const Key('sincronia:versioni'),
+                        onPressed: () => mostraVersioni(ctx, s),
+                        child: const Text('Versioni precedenti...'),
+                      ),
+                      OutlinedButton(
+                        key: const Key('sincronia:cambia-chiave'),
+                        onPressed: () => cambiaChiave(ctx, s),
+                        child: const Text('Cambia la chiave...'),
+                      ),
+                      OutlinedButton(
                         key: const Key('sincronia:rinnova'),
                         onPressed: () => rinnovaToken(ctx, s),
                         child: const Text('Rinnova il token'),
@@ -1205,6 +1301,11 @@ Future<void> impostazioniSincronia(BuildContext context, Sincronizzatore s) => s
                         child: const Text('Disattiva'),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  _nota(
+                    'Password collegate a Dashlane: passa solo il collegamento alla voce, mai la password. Sull\'altro '
+                    'PC servono Dashlane attivo e il tuo ok la prima volta che si usa con un server.',
                   ),
                 ],
               ),
@@ -1232,7 +1333,7 @@ Future<bool> inviaPrimaDiUscire(BuildContext context, Sincronizzatore s) async {
     }
     attesa?.close();
   }
-  if (!s._inSospeso || !context.mounted) return true;
+  if (!s._daInviare || !context.mounted) return true;
   return await showDialog<bool>(
         context: context,
         builder: (ctx) => FinestraRidimensionabile(

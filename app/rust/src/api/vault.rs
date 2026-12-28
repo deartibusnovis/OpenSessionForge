@@ -119,6 +119,17 @@ pub(super) fn con_vault<T>(
     f(v).map_err(testo)
 }
 
+/// Come [`con_vault`], ma non conta come uso: per cio' che l'app fa da sola, che non deve tenere aperto il vault.
+/// `None` se e' chiuso.
+pub(super) fn vault_se_aperto<T>(
+    file: &Path,
+    f: impl FnOnce(&mut Vault) -> Result<T, ErroreVault>,
+) -> Result<Option<T>> {
+    let mut g = aperto();
+    let v = g.as_mut().filter(|v| v.percorso() == file);
+    v.map(|v| f(v).map_err(testo)).transpose()
+}
+
 pub(super) fn testo(e: ErroreVault) -> anyhow::Error {
     anyhow!("{e}")
 }

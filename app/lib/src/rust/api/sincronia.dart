@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `adesso`, `avviso`, `campo`, `carica`, `collega`, `conflitto`, `copia_prima`, `elemento`, `fallito`, `leggi_dati`, `nodo`, `percorso`, `prendi`, `problema`, `profilo`, `quanti`, `ricorda`, `salva`, `scrivi_pronti`, `semplice`, `testo_json`, `valore`
+// These functions are ignored because they are not marked as `pub`: `adesso`, `adotta`, `avviso`, `campo`, `carica`, `collega`, `collegamento`, `collegato`, `conflitto`, `copia_prima`, `elemento`, `fallito`, `leggi_ambito`, `leggi_collegamenti`, `leggi_dati`, `memoria`, `nodo`, `nome_breve`, `percorso`, `prendi`, `problema`, `profilo`, `quanti`, `ricorda`, `ricorda`, `salva_collegamenti`, `salva`, `scrivi_ambito`, `scrivi_pronti`, `semplice`, `serve_vault`, `testo_json`, `valore`, `versione_aperta`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Collegamento`, `Disco`, `File`, `Nomi`, `Pronti`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `eq`, `fmt`, `leggi`, `salva`
 
@@ -73,6 +73,39 @@ bool preparaSincronia({String? archivio}) => RustLib.instance.api.crateApiSincro
 /// Toglie chiave e token dalla memoria: l'app si blocca.
 void dimenticaSincronia() => RustLib.instance.api.crateApiSincroniaDimenticaSincronia();
 
+/// Errore se non e' la password principale del vault.
+Future<void> verificaPrincipale({String? archivio, required String principale}) =>
+    RustLib.instance.api.crateApiSincroniaVerificaPrincipale(archivio: archivio, principale: principale);
+
+/// Cifra il file nel repo con la chiave di `codice`, che l'utente ha gia' salvato, e la usa da ora in poi. Gli altri
+/// PC si fermano finche' non la ricevono. Vault aperto. Dopo un errore si ripete con lo stesso codice.
+Future<void> cambiaChiaveSincronia({String? archivio, required String codice}) =>
+    RustLib.instance.api.crateApiSincroniaCambiaChiaveSincronia(archivio: archivio, codice: codice);
+
+/// La chiave e' stata cambiata da un altro PC: controlla che `codice` apra il file nel repo e la usa. Vault aperto.
+Future<void> inserisciCodiceNuovo({String? archivio, required String codice}) =>
+    RustLib.instance.api.crateApiSincroniaInserisciCodiceNuovo(archivio: archivio, codice: codice);
+
+/// Il file nel repo e' sparito o e' piu' vecchio dell'ultimo visto: pubblica i dati di questo PC al suo posto.
+/// `applica` come in [`sincronizza`].
+Future<void> ripartiSincronia({String? archivio, required FutureOr<void> Function() applica}) =>
+    RustLib.instance.api.crateApiSincroniaRipartiSincronia(archivio: archivio, applica: applica);
+
+/// Le versioni nel repo, dalla piu' recente. `pagina` parte da 1.
+Future<PaginaVersioni> versioniSincronia({String? archivio, required int pagina}) =>
+    RustLib.instance.api.crateApiSincroniaVersioniSincronia(archivio: archivio, pagina: pagina);
+
+/// Scarica e apre una versione, e dice quale dispositivo l'ha scritta. Resta in memoria fino a
+/// [`dimentica_versioni`].
+Future<String> apriVersione({String? archivio, required String commit}) =>
+    RustLib.instance.api.crateApiSincroniaApriVersione(archivio: archivio, commit: commit);
+
+void dimenticaVersioni() => RustLib.instance.api.crateApiSincroniaDimenticaVersioni();
+
+/// `commit`: gia' aperta con [`apri_versione`].
+Future<AnteprimaVersione> anteprimaVersione({String? archivio, required String commit}) =>
+    RustLib.instance.api.crateApiSincroniaAnteprimaVersione(archivio: archivio, commit: commit);
+
 /// Sincronizza. Alla prima unione con dati gia' nel repo si ferma e dice cosa farebbe, se non e' `confermato`.
 /// Quando ci sono dati da salvare chiama `applica`, che nel thread dell'interfaccia deve chiamare
 /// [`Archivio::applica_sincronia`]; se non lo fa si riprova.
@@ -88,8 +121,43 @@ Future<EsitoSincronia> sincronizza({
   applica: applica,
 );
 
-/// Quante voci di questo PC non sono ancora nel repo, conflitti aperti esclusi.
+/// Quante voci di questo PC non sono ancora nel repo, conflitti aperti esclusi. Zero se non si puo' sapere, perche'
+/// la chiave non e' in memoria.
 Future<int> daInviare({String? archivio}) => RustLib.instance.api.crateApiSincroniaDaInviare(archivio: archivio);
+
+/// Cosa cambierebbe con [`Archivio::ripristina_versione`], a nomi.
+class AnteprimaVersione {
+  final List<String> tornano;
+  final List<String> spariscono;
+  final List<String> cambiano;
+  final int uguali;
+
+  /// Contiene collegamenti a Dashlane, ma il vault e' chiuso.
+  final bool serveVault;
+
+  const AnteprimaVersione({
+    required this.tornano,
+    required this.spariscono,
+    required this.cambiano,
+    required this.uguali,
+    required this.serveVault,
+  });
+
+  @override
+  int get hashCode =>
+      tornano.hashCode ^ spariscono.hashCode ^ cambiano.hashCode ^ uguali.hashCode ^ serveVault.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AnteprimaVersione &&
+          runtimeType == other.runtimeType &&
+          tornano == other.tornano &&
+          spariscono == other.spariscono &&
+          cambiano == other.cambiano &&
+          uguali == other.uguali &&
+          serveVault == other.serveVault;
+}
 
 /// Com'e' configurata la sincronizzazione; `None` se non e' attiva.
 class ConfigSincronia {
@@ -138,6 +206,9 @@ class ConflittoSincronia {
   /// L'impronta di un server: non si sceglie mai insieme alle altre.
   final bool impronta;
 
+  /// La voce di Dashlane di una password: per scegliere serve il vault aperto.
+  final bool collegamento;
+
   const ConflittoSincronia({
     required this.id,
     required this.titolo,
@@ -145,11 +216,18 @@ class ConflittoSincronia {
     required this.qui,
     required this.altrove,
     required this.impronta,
+    required this.collegamento,
   });
 
   @override
   int get hashCode =>
-      id.hashCode ^ titolo.hashCode ^ dettaglio.hashCode ^ qui.hashCode ^ altrove.hashCode ^ impronta.hashCode;
+      id.hashCode ^
+      titolo.hashCode ^
+      dettaglio.hashCode ^
+      qui.hashCode ^
+      altrove.hashCode ^
+      impronta.hashCode ^
+      collegamento.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -161,7 +239,8 @@ class ConflittoSincronia {
           dettaglio == other.dettaglio &&
           qui == other.qui &&
           altrove == other.altrove &&
-          impronta == other.impronta;
+          impronta == other.impronta &&
+          collegamento == other.collegamento;
 }
 
 class EsitoSincronia {
@@ -213,6 +292,21 @@ class EsitoSincronia {
           avvisi == other.avvisi &&
           ricevuto == other.ricevuto &&
           da == other.da;
+}
+
+class PaginaVersioni {
+  final List<VersioneSincronia> versioni;
+  final bool altre;
+
+  const PaginaVersioni({required this.versioni, required this.altre});
+
+  @override
+  int get hashCode => versioni.hashCode ^ altre.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PaginaVersioni && runtimeType == other.runtimeType && versioni == other.versioni && altre == other.altre;
 }
 
 /// Cosa c'e' da unire la prima volta.
@@ -275,4 +369,25 @@ class SceltaSincronia {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SceltaSincronia && runtimeType == other.runtimeType && id == other.id && qui == other.qui;
+}
+
+/// Una versione del file nel repo.
+class VersioneSincronia {
+  final String commit;
+
+  /// `AAAA-MM-GGThh:mm:ssZ`.
+  final String quando;
+
+  const VersioneSincronia({required this.commit, required this.quando});
+
+  @override
+  int get hashCode => commit.hashCode ^ quando.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VersioneSincronia &&
+          runtimeType == other.runtimeType &&
+          commit == other.commit &&
+          quando == other.quando;
 }

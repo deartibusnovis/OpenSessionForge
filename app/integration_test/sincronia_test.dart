@@ -1,5 +1,5 @@
 // Sincronizzazione nell'app: configurazione guidata sul primo e sul secondo PC, unione, conflitti, giro automatico,
-// stati di errore, uscita. GitHub è finto: un server HTTP locale che risponde come le sue API.
+// stati di errore, uscita, cambio della chiave, versioni precedenti. GitHub è finto: un server HTTP locale che risponde come le sue API.
 // Esecuzione dalla cartella app/: flutter test integration_test/sincronia_test.dart -d linux (o windows).
 
 import 'dart:convert';
@@ -15,6 +15,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/sincronia.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/esterni.dart';
 import 'package:osf_app/src/rust/api/sincronia.dart' as rust;
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
@@ -40,6 +41,9 @@ class GithubFinto {
   int scritture = 0;
   String get _sha => 'sha$scritture';
 
+  /// Com'era il file dopo ogni commit. Il primo ha il numero 1.
+  final storia = <List<int>>[];
+
   Future<void> chiudi() => _server.close(force: true);
 
   Future<void> _rispondi(HttpRequest r) async {
@@ -48,6 +52,8 @@ class GithubFinto {
       _ when guasto => (503, {}),
       _ when r.headers.value('authorization') != 'Bearer $accettato' => (401, {'message': 'Bad credentials'}),
       'GET' when r.uri.path == '/repos/lab/dati' => (200, {'private': privato}),
+      'GET' when r.uri.path.endsWith('/commits') => (200, _commit(r.uri.queryParameters)),
+      'GET' when r.uri.queryParameters['ref'] != null => _allora(r.uri.queryParameters['ref']!),
       'GET' when file == null => (404, {'message': 'Not Found'}),
       'GET' => (200, {'sha': _sha, 'encoding': 'base64', 'content': base64.encode(file!)}),
       'PUT' => _scrivi(jsonDecode(corpo) as Map<String, dynamic>),
@@ -61,9 +67,30 @@ class GithubFinto {
     await r.response.close();
   }
 
+  /// Un'ora fra un commit e l'altro.
+  List<Object> _commit(Map<String, String> q) {
+    final quanti = int.parse(q['per_page']!);
+    final salta = (int.parse(q['page']!) - 1) * quanti;
+    return [
+      for (var n = storia.length; n > 0; n--)
+        {
+          'sha': n.toRadixString(16),
+          'commit': {
+            'committer': {'date': '2026-12-20T${'${n % 24}'.padLeft(2, '0')}:00:00Z'},
+          },
+        },
+    ].skip(salta).take(quanti).toList();
+  }
+
+  (int, Object) _allora(String commit) {
+    final contenuto = storia[int.parse(commit, radix: 16) - 1];
+    return (200, {'sha': 'sha$commit', 'encoding': 'base64', 'content': base64.encode(contenuto)});
+  }
+
   (int, Object) _scrivi(Map<String, dynamic> d) {
     if (d['sha'] != (file == null ? null : _sha)) return (409, {'message': 'does not match'});
     file = base64.decode(d['content'] as String);
+    storia.add(file!);
     scritture++;
     return (
       200,
@@ -381,5 +408,117 @@ void main() {
     expect(k('sincronia:stato'), findsNothing);
     expect(github.file, isNotNull);
     expect(rust.configSincronia(archivio: pc('uno')), isNull);
+  });
+
+  testWidgets('voce di Dashlane, chiave nuova, versioni precedenti, ripartenza', (t) async {
+    prepara('uno', (_) {});
+    prepara('due', (_) {});
+    final codice = await primoPc(t);
+    final dati = Archivio.caricaLocale(percorso: pc('uno'))!.connessione(percorso: hostA, archivio: pc('uno'));
+    final host = HostVault(protocollo: 'SSH', host: dati.host, porta: dati.porta);
+    RiferimentoVault rif(String nome) => RiferimentoVault(archivio: pc(nome), profilo: '', sessione: dati.sessione);
+
+    // Collegare una password a Dashlane parte come ogni altra modifica, ma non va in chiaro da nessuna parte.
+    collegaDashlane(rif: rif('uno'), voce: 'voce-sintetica', titolo: 'Server lab', approvati: [host]);
+    await attendi(t, () => github.scritture == 2, 'collegamento inviato');
+    await aspettaStato(t, 'Sincronizzato adesso');
+    for (final f in File(pc('uno')).parent.listSync().whereType<File>()) {
+      expect(utf8.decode(f.readAsBytesSync(), allowMalformed: true), isNot(contains('Server lab')), reason: f.path);
+    }
+
+    await avvia(t, 'due');
+    await configura(t, 'due');
+    await avanti(t, () => c('sincronia:codice'), 'codice richiesto');
+    await scrivi(t, 'sincronia:codice', codice);
+    await avanti(t, () => c('sincronia:unisci'), 'conferma della prima unione');
+    await t.tap(k('sincronia:unisci'));
+    await t.pump();
+    await aspettaStato(t, 'Sincronizzato adesso');
+    expect(originePassword(rif: rif('due')).voce, 'Server lab');
+    expect(cercaNelVault(rif: rif('due'), passphrase: false, destinazione: host), EsitoVault.daApprovare);
+
+    // Chiave nuova dal secondo PC.
+    await menu(t, 'impostazioni');
+    await fotografa(t, '10-impostazioni');
+    await tocca(t, 'sincronia:cambia-chiave');
+    await scrivi(t, 'vault:principale', 'sbagliata di prova');
+    await avanti(t, () => c('sincronia:errore'), 'password sbagliata');
+    await scrivi(t, 'vault:principale', principale);
+    await fotografa(t, '11-cambia');
+    await avanti(t, () => c('sincronia:nuovo-codice'), 'codice nuovo');
+    final nuovo = t.widget<SelectableText>(k('sincronia:nuovo-codice')).data!;
+    expect(nuovo, isNot(codice));
+    final prima = github.scritture;
+    await tocca(t, 'sincronia:salvato');
+    await fotografa(t, '12-codice');
+    await avanti(t, () => !c('sincronia:nuovo-codice'), 'chiave cambiata');
+    expect(github.scritture, prima + 1);
+    await aspettaStato(t, 'Sincronizzato adesso');
+
+    // Il primo si ferma, poi riparte con il codice nuovo.
+    await avvia(t, 'uno');
+    await menu(t, 'adesso');
+    await scrivi(t, 'vault:principale', principale);
+    await t.tap(k('vault:conferma'));
+    await t.pump();
+    await aspettaStato(t, 'La chiave è cambiata');
+    await tocca(t, 'sincronia:stato');
+    await fotografa(t, '13-cambiata');
+    await tocca(t, 'sincronia:azione');
+    await scrivi(t, 'sincronia:codice', codice);
+    await t.tap(k('vault:conferma'));
+    await t.pump();
+    await attendi(t, () => find.textContaining('non apre').evaluate().isNotEmpty, 'codice vecchio rifiutato');
+    await scrivi(t, 'sincronia:codice', nuovo);
+    await fotografa(t, '14-inserisci');
+    await t.tap(k('vault:conferma'));
+    await t.pump();
+    await aspettaStato(t, 'Sincronizzato adesso');
+
+    // Una modifica e una cartella nuova, poi indietro.
+    final a = Archivio.caricaLocale(percorso: pc('uno'))!;
+    final hostPrima = hostSalvato('uno', hostB);
+    final n = github.scritture;
+    a.modificaDato(percorso: hostB, campo: 'host', valore: 'cambiato.example.invalid');
+    a.creaCartella(nome: 'Di troppo');
+    a.salvaLocale(percorso: pc('uno'));
+    await attendi(t, () => github.scritture == n + 1, 'modifica inviata');
+    await aspettaStato(t, 'Sincronizzato adesso');
+    await menu(t, 'impostazioni');
+    await t.tap(k('sincronia:versioni'));
+    await t.pump();
+    // La prima versione ha ancora la chiave di prima.
+    await attendi(t, () => find.text('non leggibile').evaluate().length == 2, 'versioni aperte');
+    await tocca(t, 'sincronia:versione:1');
+    await attendi(t, () => find.text('Spariscono').evaluate().isNotEmpty, 'anteprima');
+    expect(find.text('Di troppo'), findsOneWidget);
+    expect(find.text('host-b'), findsOneWidget);
+    await fotografa(t, '15-versioni');
+    await t.tap(k('sincronia:ripristina'));
+    await t.pump();
+    await attendi(t, () => !c('sincronia:ripristina'), 'ripristino');
+    await t.tap(find.text('Chiudi').last);
+    await t.pumpAndSettle();
+    expect(github.scritture, n + 2);
+    expect(hostSalvato('uno', hostB), hostPrima);
+    expect(k('nodo:Di troppo'), findsNothing);
+    expect(originePassword(rif: rif('uno')).voce, 'Server lab');
+    final copie = File(pc('uno')).parent.listSync().whereType<Directory>().map((d) => d.path);
+    expect(copie.where((p) => p.contains('copia-prima-ripristino')), hasLength(1));
+
+    // Il messaggio in basso copre la barra di stato finché non sparisce.
+    await attendi(t, () => find.byType(SnackBar).evaluate().isEmpty, 'messaggio sparito');
+    // Qualcuno svuota il repo: solo con la conferma si riparte da qui.
+    github.file = null;
+    await menu(t, 'adesso');
+    await aspettaStato(t, 'File vecchio o mancante nel repo');
+    expect(github.scritture, n + 2);
+    await tocca(t, 'sincronia:stato');
+    await tocca(t, 'sincronia:azione');
+    await fotografa(t, '16-riparti');
+    await t.tap(k('sincronia:riparti'));
+    await t.pump();
+    await aspettaStato(t, 'Sincronizzato adesso');
+    expect(github.scritture, n + 3);
   });
 }

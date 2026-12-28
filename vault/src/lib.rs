@@ -439,6 +439,54 @@ impl Vault {
         })
     }
 
+    /// I collegamenti arrivati dalla sincronizzazione sostituiscono quelli di qui; chi manca viene tolto. Le password
+    /// salvate qui non si toccano. Una voce nuova parte senza host approvati: su questo dispositivo l'utente non ha
+    /// ancora detto a quali server puo' andare. Restituisce quanti ne ha cambiati.
+    pub fn allinea_collegamenti(&mut self, voluti: &BTreeMap<Ambito, Esterno>) -> Result<usize, ErroreVault> {
+        let mut restano = voluti.clone();
+        let (mut tolti, mut titoli) = (Vec::new(), Vec::new());
+        for (id, s) in self.stato()?.indice.iter().filter(|(_, s)| s.tipo == Tipo::Password) {
+            let voluto = restano.remove(&s.ambito);
+            let Some(e) = &s.esterno else { continue };
+            match voluto {
+                Some(v) if v == *e => {}
+                Some(v) if (v.fornitore, &v.voce) == (e.fornitore, &e.voce) => titoli.push((id.clone(), v)),
+                altra => {
+                    tolti.push(id.clone());
+                    restano.extend(altra.map(|v| (s.ambito.clone(), v)));
+                }
+            }
+        }
+        let persi = tolti.len() + titoli.len();
+        if persi == 0 && restano.is_empty() {
+            return Ok(0);
+        }
+        self.modifica(|file, chiave, indice| {
+            for id in &tolti {
+                indice.remove(id);
+                file.voci.remove(id);
+            }
+            for (id, e) in titoli {
+                indice.get_mut(&id).ok_or(ErroreVault::Assente)?.esterno = Some(e);
+            }
+            let nuovi = restano.len();
+            for (ambito, e) in restano {
+                let id = cifra::id_casuale()?;
+                let voce = chiave.sigilla(&cifra::riempi(&Segreto::new(e.voce.clone())), &file.contesto_voce(&id))?;
+                let scheda = Scheda {
+                    ambito,
+                    tipo: Tipo::Password,
+                    approvati: BTreeSet::new(),
+                    esterno: Some(e),
+                    nonce: voce.nonce.clone(),
+                };
+                indice.insert(id.clone(), scheda);
+                file.voci.insert(id, voce);
+            }
+            Ok(persi + nuovi)
+        })
+    }
+
     /// Approva altre destinazioni per una password gia' salvata.
     pub fn approva(
         &mut self,

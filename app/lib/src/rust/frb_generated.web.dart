@@ -226,6 +226,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnteprimaLoginPrompts dco_decode_anteprima_login_prompts(dynamic raw);
 
   @protected
+  AnteprimaVersione dco_decode_anteprima_versione(dynamic raw);
+
+  @protected
   AperturaMcp dco_decode_apertura_mcp(dynamic raw);
 
   @protected
@@ -501,6 +504,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ValoreRisolto> dco_decode_list_valore_risolto(dynamic raw);
 
   @protected
+  List<VersioneSincronia> dco_decode_list_versione_sincronia(dynamic raw);
+
+  @protected
   List<VoceAlbero> dco_decode_list_voce_albero(dynamic raw);
 
   @protected
@@ -586,6 +592,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   OriginePassword dco_decode_origine_password(dynamic raw);
+
+  @protected
+  PaginaVersioni dco_decode_pagina_versioni(dynamic raw);
 
   @protected
   ParametriRdp dco_decode_parametri_rdp(dynamic raw);
@@ -679,6 +688,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ValoreRisolto dco_decode_valore_risolto(dynamic raw);
+
+  @protected
+  VersioneSincronia dco_decode_versione_sincronia(dynamic raw);
 
   @protected
   VersioneTrovata dco_decode_versione_trovata(dynamic raw);
@@ -861,6 +873,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AnteprimaLoginPrompts sse_decode_anteprima_login_prompts(SseDeserializer deserializer);
+
+  @protected
+  AnteprimaVersione sse_decode_anteprima_versione(SseDeserializer deserializer);
 
   @protected
   AperturaMcp sse_decode_apertura_mcp(SseDeserializer deserializer);
@@ -1138,6 +1153,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ValoreRisolto> sse_decode_list_valore_risolto(SseDeserializer deserializer);
 
   @protected
+  List<VersioneSincronia> sse_decode_list_versione_sincronia(SseDeserializer deserializer);
+
+  @protected
   List<VoceAlbero> sse_decode_list_voce_albero(SseDeserializer deserializer);
 
   @protected
@@ -1223,6 +1241,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   OriginePassword sse_decode_origine_password(SseDeserializer deserializer);
+
+  @protected
+  PaginaVersioni sse_decode_pagina_versioni(SseDeserializer deserializer);
 
   @protected
   ParametriRdp sse_decode_parametri_rdp(SseDeserializer deserializer);
@@ -1316,6 +1337,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ValoreRisolto sse_decode_valore_risolto(SseDeserializer deserializer);
+
+  @protected
+  VersioneSincronia sse_decode_versione_sincronia(SseDeserializer deserializer);
 
   @protected
   VersioneTrovata sse_decode_versione_trovata(SseDeserializer deserializer);
@@ -1583,6 +1607,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_anteprima_login_prompts(AnteprimaLoginPrompts self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_anteprima_versione(AnteprimaVersione self, SseSerializer serializer);
 
   @protected
   void sse_encode_apertura_mcp(AperturaMcp self, SseSerializer serializer);
@@ -1861,6 +1888,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_valore_risolto(List<ValoreRisolto> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_versione_sincronia(List<VersioneSincronia> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_voce_albero(List<VoceAlbero> self, SseSerializer serializer);
 
   @protected
@@ -1946,6 +1976,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_origine_password(OriginePassword self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_pagina_versioni(PaginaVersioni self, SseSerializer serializer);
 
   @protected
   void sse_encode_parametri_rdp(ParametriRdp self, SseSerializer serializer);
@@ -2039,6 +2072,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_valore_risolto(ValoreRisolto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_versione_sincronia(VersioneSincronia self, SseSerializer serializer);
 
   @protected
   void sse_encode_versione_trovata(VersioneTrovata self, SseSerializer serializer);
