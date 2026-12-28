@@ -393,7 +393,10 @@ suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
   un'area la blocca con una password, la rinomina o la elimina. «Elimina» (0.1.60) ha due voci: «Lascia schede aperte», che
-  le passa alla prima area che resta, e «Chiudi tutte le schede», che chiede conferma se qualcuna è collegata.
+  le passa alla prima area che resta, e «Chiudi anche le schede», che chiede conferma se qualcuna è collegata.
+- «Chiudi tutte le schede» (0.1.67), sul tasto destro di un'area, la svuota anche se se ne sta guardando un'altra. L'area
+  e i suoi collegamenti restano. Chiede conferma se qualche sessione è collegata; le schede chiuse non tornano con
+  «Annulla».
 - Un'area collegata a cartelle o sessioni si elimina togliendo anche il collegamento, dopo una conferma che le nomina.
   «Annulla» rimette collegamento, area e schede, tranne quelle chiuse (0.1.60).
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -386,7 +387,27 @@ void main() {
     expect(schede(t), ['host-a']);
     expect(pagine(t), aperte);
 
-    // «Chiudi tutte le schede» toglie solo quelle dell'area, anche se se ne guarda un'altra.
+    // «Chiudi tutte le schede» svuota un'area che non si vede: l'area e il collegamento della cartella restano.
+    await tocca(t, 'area:Principale');
+    final prima = pagine(t);
+    await destro(t, 'area:Sua', 'area-menu:chiudi-schede');
+    expect(find.byKey(const Key('conferma-chiudi-schede')), findsNothing, reason: 'nessuna connessione attiva');
+    expect(schede(t), ['srv-ssh']);
+    expect(aree(t), contains('Sua'));
+    expect(su('Sua'), 'collegata');
+    expect(pagine(t), hasLength(prima.length - 1));
+    // Vuota: la voce c'è ma è spenta.
+    await t.tap(find.byKey(const Key('area:Sua')), buttons: kSecondaryMouseButton);
+    await attendi(t);
+    expect(t.widget<PopupMenuItem<VoidCallback>>(find.byKey(const Key('area-menu:chiudi-schede'))).enabled, isFalse);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await attendi(t);
+    // La cartella collegata apre ancora lì.
+    await apri(t, '$linux/host-a');
+    expect(schede(t), ['host-a']);
+    expect(pagine(t), hasLength(prima.length));
+
+    // «Elimina», «Chiudi anche le schede» toglie solo quelle dell'area, anche se se ne guarda un'altra.
     await tocca(t, 'area:Principale');
     await destro(t, 'area:Casa', 'area-menu:elimina');
     await tocca(t, 'area-menu:chiudi');
