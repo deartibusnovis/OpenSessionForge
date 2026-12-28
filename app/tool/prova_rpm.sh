@@ -105,7 +105,7 @@ fallisce_con() { # testo comando...
   if uscita=$("$@" 2>&1); then return 1; fi
   grep -q "$testo" <<<"$uscita" || { echo "$uscita"; return 1; }
 }
-chiedi() { runuser -u lab-user -- pkexec "$APP/osf-installa-rpm" "$1/versioni.json" "$1/pacchetto.rpm"; }
+chiedi() { runuser -u lab-user -- pkexec --disable-internal-agent "$APP/osf-installa-rpm" "$1/versioni.json" "$1/pacchetto.rpm"; }
 SCARICATI=/home/lab-user/scaricati
 runuser -u lab-user -- mkdir -p "$SCARICATI"
 runuser -u lab-user -- cp "$PROVA/versioni.json" "$SCARICATI/"
@@ -115,7 +115,7 @@ mkdir -p /run/dbus
 /usr/lib/polkit-1/polkitd --no-debug >/tmp/polkitd.log 2>&1 &
 sleep 2
 verifica 'richiesta di password registrata' pkaction --action-id dev.opensessionforge.aggiorna
-verifica 'senza autorizzazione non si installa' fallisce_con 'uthoriz' chiedi "$SCARICATI"
+verifica 'senza autorizzazione non si installa' fallisce_con 'authentication agent\|Not authorized' chiedi "$SCARICATI"
 cat >/etc/polkit-1/rules.d/00-prova.rules <<'REGOLA'
 polkit.addRule(function(action, subject) {
   if (action.id == "dev.opensessionforge.aggiorna" && subject.user == "lab-user") return polkit.Result.YES;

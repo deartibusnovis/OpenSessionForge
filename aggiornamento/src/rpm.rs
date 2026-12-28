@@ -88,6 +88,8 @@ impl Rpm {
         copia_dati(dati, &copie.join(format!("prima-di-{versione}")))
             .map_err(|e| format!("la copia dei dati non è riuscita: {e}"))?;
         let uscita = Command::new(&self.pkexec)
+            // Solo la finestra del desktop: senza, la domanda finirebbe nel terminale che ha avviato l'app.
+            .arg("--disable-internal-agent")
             .arg(self.app.join(INSTALLATORE))
             .args([self.catalogo(), self.pacchetto()])
             .stdin(Stdio::null())

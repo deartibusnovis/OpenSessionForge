@@ -122,7 +122,7 @@ mod app {
 
     #[test]
     fn installa_e_copia_i_dati() {
-        let (c, rpm, dati) = banco(r#"printf '%s\n' "$1" >"$0.diario"; cat "$2" "$3" >>"$0.diario""#);
+        let (c, rpm, dati) = banco(r#"printf '%s\n' "$2" >"$0.diario"; cat "$3" "$4" >>"$0.diario""#);
         rpm.installa(&dati, "9.9.9").unwrap();
         let atteso = format!("{}\nelencopacchetto finto", rpm.app.join(INSTALLATORE).display());
         assert_eq!(fs::read_to_string(c.join("pkexec.diario")).unwrap(), atteso);
