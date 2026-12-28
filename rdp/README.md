@@ -14,6 +14,10 @@ Connessione RDP dietro un'interfaccia propria di OpenSessionForge:
   grafica vecchia e chiede di ridisegnare.
 - `nla: true` attiva CredSSP (NTLM, senza accesso a un KDC Kerberos).
 
+Limite aperto: se il desktop remoto legge gli appunti proprio mentre cambia la risoluzione, a volte la richiesta o la
+risposta si perde e lì gli appunti restano bloccati fino alla riconnessione. Visto in CI con Windows Server, con un
+programma che li legge ogni secondo durante tre cambi di risoluzione: 7 volte su 24. Causa non ancora trovata.
+
 `third_party/ironrdp-pdu` è una copia di ironrdp-pdu 0.12.0 con una correzione per la chiave di
 licenza di xrdp (vedi `OSF-PATCH.md`).
 

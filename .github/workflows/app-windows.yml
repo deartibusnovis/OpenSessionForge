@@ -10,13 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        n: [1, 2, 3, 4, 5, 6]
-        prima: ['', 'testo-di-prima']
-        ritardo: [0, 3]
-    env:
-      OSF_PRIMA: ${{ matrix.prima }}
-      OSF_RITARDO: ${{ matrix.ritardo }}
-    defaults:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+            defaults:
       run:
         working-directory: app
     steps:
@@ -27,4 +22,5 @@ jobs:
         with:
           flutter-version: 3.50.3
           channel: stable
+      - run: powershell -Command "Set-Clipboard 'resto-di-prima'; Get-Clipboard"
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1

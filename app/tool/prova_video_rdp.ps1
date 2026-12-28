@@ -33,7 +33,6 @@ Scrivi 'avviato'
 $ultimo = ''
 while ($true) {
     Start-Sleep 1
-    Scrivi 'giro'
     try {
         $testo = [string](Get-Clipboard -Raw)
         if ($testo -ne $ultimo) { Scrivi "letto: $testo"; $ultimo = $testo }
@@ -44,21 +43,22 @@ while ($true) {
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' osf-appunti -Force -Value `
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $cartella\ciclo.ps1" | Out-Null
 
-$env:OSF_DIAG = "$cartella\rust.txt"
+# Si parte senza testo negli appunti, che le prove precedenti possono aver lasciato: il ciclo qui sopra lo
+# chiederebbe al PC ogni secondo mentre la prova cambia risoluzione, e una richiesta che cade in quell'istante
+# si perde e blocca gli appunti del desktop remoto (limite aperto, vedi rdp/README.md).
+Add-Type -AssemblyName System.Windows.Forms
+[Windows.Forms.Clipboard]::Clear()
+
 $dir = Join-Path $env:RUNNER_TEMP 'video-rdp'
 New-Item -ItemType Directory -Force $dir | Out-Null
 flutter test integration_test/video_rdp_test.dart -d windows `
     --dart-define=OSF_RDP_PASSWORD=$password --dart-define=OSF_RDP_NLA=true `
-    --dart-define=OSF_PRIMA=$env:OSF_PRIMA `
     --dart-define=OSF_VIDEO_DIR=$($dir.Replace('\', '/')) `
     --dart-define=OSF_APPUNTI_DIARIO=$($diario.Replace('\', '/'))
 $esito = $LASTEXITCODE
 Write-Output "Diario del desktop remoto, ora $(Get-Date -Format HH:mm:ss):"
 if (Test-Path $diario) { Get-Content $diario } else { Write-Output 'mai avviato' }
-Write-Output 'DIAG-RUST'; Get-Content $env:OSF_DIAG
-Write-Output 'DIAG-PROCESSI'; Get-Process rdpclip,powershell -ErrorAction SilentlyContinue | Format-Table Name,Id,SessionId,StartTime | Out-String
-Write-Output "DIAG-BOOT $((Get-CimInstance Win32_OperatingSystem).LastBootUpTime)"
-exit $esito
+if ($esito) { exit $esito }
 
 # Rilegge i file con il decodificatore di Windows.
 Set-Location ..\video
