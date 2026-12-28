@@ -48,7 +48,7 @@ pub struct FinestraApp {
     pub leggibile: bool,
     /// Cosa puo' scriverci un agente. Conta solo se e' leggibile.
     pub invio: Invio,
-    /// Per qualche minuto l'utente non vuole conferme qui, salvo che per cio' che si chiede sempre.
+    /// L'utente per ora non vuole conferme qui, salvo che per cio' che si chiede sempre.
     pub senza_conferma: bool,
     /// Perche' adesso non ci si puo' scrivere, consenso a parte.
     pub impedimento: Option<String>,
@@ -63,7 +63,7 @@ pub struct DaConfermare {
     pub azione: String,
     /// Perche' sembra a rischio; manca se si conferma tutto.
     pub motivo: Option<String>,
-    /// Si chiede ogni volta: togliere le conferme per qualche minuto non basterebbe.
+    /// Si chiede ogni volta: sospendere le conferme non basterebbe.
     pub sempre: bool,
 }
 
@@ -738,7 +738,7 @@ impl Server {
         if segna(if da_confermare {
             "confermato e inviato"
         } else if delicata {
-            "consentito per 10 minuti e inviato"
+            "consentito senza conferma e inviato"
         } else {
             "inviato"
         })

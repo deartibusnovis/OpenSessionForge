@@ -47,6 +47,21 @@ ConsensoAi consensoDi(VoceAlbero? v) {
 /// Quanto dura «Consenti per 10 minuti» su una scheda.
 const durataSenzaConferma = Duration(minutes: 10);
 
+/// In una scheda l'utente ha sospeso le conferme.
+class SenzaConferma {
+  /// Fino a `fine` sull'orologio dell'app; `ora` è quella da mostrare. Un blocco o una disconnessione la chiudono.
+  const SenzaConferma.finoA(Duration this.fine, String this.ora);
+
+  /// Finché si chiude la scheda, anche dopo un blocco o una riconnessione.
+  const SenzaConferma.sempre() : fine = null, ora = null;
+
+  final Duration? fine;
+  final String? ora;
+
+  bool get aTempo => fine != null;
+  bool vale(Duration adesso) => fine == null || adesso < fine!;
+}
+
 /// Una finestra può collegarsi da sé o staccarsi, ma non scavalca il «mai» dell'albero.
 bool aiPuoLeggere(ConsensoAi albero, {required bool? scheda, required bool tutte}) =>
     albero != ConsensoAi.mai && (scheda ?? (tutte || albero != ConsensoAi.nonDetto));
@@ -229,23 +244,25 @@ class AgentiAi extends ChangeNotifier {
 
 /// «AI» se un agente legge soltanto, «AI attiva» se può scrivere, su una scheda o un riquadro; un clic scollega subito.
 class SegnoAgente extends StatelessWidget {
-  const SegnoAgente({super.key, required this.onScollega, this.invio = InvioMcp.no, this.liberaFino});
+  const SegnoAgente({super.key, required this.onScollega, this.invio = InvioMcp.no, this.senzaConferma});
 
   final VoidCallback onScollega;
 
   /// Se può scrivere il segno cambia colore e testo.
   final InvioMcp invio;
 
-  /// Ora fino a cui scrive senza conferme, se l'utente le ha sospese.
-  final String? liberaFino;
+  /// Se l'utente ha sospeso le conferme.
+  final SenzaConferma? senzaConferma;
 
   @override
   Widget build(BuildContext context) {
     final scrive = invio != InvioMcp.no;
-    final libera = scrive ? liberaFino : null;
+    final libera = scrive ? senzaConferma : null;
     final colore = scrive ? Osf.sovrascritto : Osf.accento;
     final cosa = switch (invio) {
-      _ when libera != null => 'fino alle $libera scrive senza conferme, salvo cancellazioni, dischi e spegnimenti',
+      _ when libera != null =>
+        '${libera.aTempo ? 'fino alle ${libera.ora}' : 'finché chiudi la scheda'} scrive senza conferme, '
+            'salvo cancellazioni, dischi e spegnimenti. Per tornare a confermare: tasto destro sulla scheda',
       InvioMcp.no => 'può leggere schermo e scrollback',
       InvioMcp.conferma => 'legge, e scrive ciò che confermi',
       InvioMcp.rischio => 'legge e scrive; confermi solo i comandi a rischio',
@@ -263,7 +280,11 @@ class SegnoAgente extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text(
-            '${scrive ? 'AI attiva' : 'AI'}${libera == null ? '' : ' · libera fino alle $libera'}',
+            '${scrive ? 'AI attiva' : 'AI'}${switch (libera) {
+              null => '',
+              SenzaConferma(:final ora?) => ' · libera fino alle $ora',
+              _ => ' · senza conferme',
+            }}',
             style: TextStyle(fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: colore),
           ),
         ),
@@ -385,6 +406,9 @@ enum RispostaComando {
 
   /// Sì, e per [durataSenzaConferma] in questa scheda non si chiede più.
   siPerUnPo,
+
+  /// Sì, e finché si chiude la scheda non si chiede più.
+  siSempre,
 }
 
 /// Chiede se un comando può partire. Senza risposta si chiude da sé e vale come un no.
@@ -480,7 +504,8 @@ class _ConfermaState extends State<_Conferma> with _Domanda<_Conferma, RispostaC
             Text(
               widget.cosa.sempre
                   ? 'Un comando così si conferma ogni volta.'
-                  : 'Con «Consenti per 10 minuti» parte questo e poi, solo in questa scheda, anche i prossimi. '
+                  : '«Per 10 minuti» e «Consenti sempre» fanno partire questo e poi, solo in questa scheda, anche i prossimi. '
+                        '«Sempre» vale finché chiudi la scheda o l\'app. '
                         'Cancellazioni, dischi e spegnimenti li confermi comunque.',
               key: const Key('ai:nota-tempo'),
               style: const TextStyle(color: Osf.attenuato, fontSize: 12.5),
@@ -498,12 +523,18 @@ class _ConfermaState extends State<_Conferma> with _Domanda<_Conferma, RispostaC
           onPressed: () => _chiudi(RispostaComando.no),
           child: const Text('Non inviare'),
         ),
-        if (!widget.cosa.sempre)
+        if (!widget.cosa.sempre) ...[
           TextButton(
             key: const Key('ai:invia-dieci'),
             onPressed: _pronto ? () => _chiudi(RispostaComando.siPerUnPo) : null,
             child: const Text('Consenti per 10 minuti'),
           ),
+          TextButton(
+            key: const Key('ai:invia-sempre'),
+            onPressed: _pronto ? () => _chiudi(RispostaComando.siSempre) : null,
+            child: const Text('Consenti sempre'),
+          ),
+        ],
         FilledButton(
           key: const Key('ai:invia'),
           onPressed: _pronto ? () => _chiudi(RispostaComando.si) : null,

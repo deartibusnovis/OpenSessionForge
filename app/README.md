@@ -569,6 +569,8 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
 - Dalla 0.1.54 «Consenti per 10 minuti», nella conferma, sospende le richieste in quella scheda. Cancellazioni, dischi, riavvii e
   spegnimenti si confermano comunque, come cronologia e Invio da solo. Il segno sulla scheda dice fino a che ora; si torna a confermare prima dal tasto
   destro, con un blocco, se cade la connessione o togliendo il permesso di scrivere. Il tempo passato con il PC sospeso conta.
+- Dalla 0.1.66 «Consenti sempre» fa lo stesso senza scadenza, finché si chiude la scheda o l'app: resta dopo un blocco o una
+  riconnessione. Non si salva e non passa alle copie della scheda. Si toglie dal tasto destro o togliendo il permesso di scrivere.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
   password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI attiva».
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB

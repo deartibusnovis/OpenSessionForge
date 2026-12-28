@@ -554,7 +554,7 @@ async fn conferme_sospese() {
     c.usa("run_command", comando("uptime")).await;
     assert_eq!(chieste(), 2);
     let esiti: Vec<_> = b.server.eventi(9).unwrap().into_iter().rev().map(|e| e.esito).collect();
-    let sospesa = "consentito per 10 minuti e inviato";
+    let sospesa = "consentito senza conferma e inviato";
     let confermato = "confermato e inviato";
     assert_eq!(esiti, ["inviato", sospesa, confermato, sospesa, confermato]);
 }

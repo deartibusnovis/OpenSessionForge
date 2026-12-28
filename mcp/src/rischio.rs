@@ -379,7 +379,7 @@ const MACCHINE: &[&str] = &["qm", "pct", "pvesh", "virsh", "ha-manager"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Giudizio {
     pub motivo: &'static str,
-    /// Si chiede anche dove l'utente ha tolto le conferme per qualche minuto: cancella, tocca i dischi,
+    /// Si chiede anche dove l'utente ha sospeso le conferme: cancella, tocca i dischi,
     /// spegne, o esegue una riga che non si vede.
     pub sempre: bool,
 }

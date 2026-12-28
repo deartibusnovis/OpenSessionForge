@@ -4,6 +4,7 @@
 
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -98,6 +99,8 @@ class TestataRiquadro extends InheritedWidget {
 
   /// Sessione scollegata: intestazione e contenuto in grigio.
   final bool spenta;
+
+  /// Si ridisegnano quando cambiano le loro chiavi: chi cambia aspetto deve cambiare chiave.
   final List<Widget> azioni;
 
   /// I riquadri non stanno tutti nella vista: Maiusc+rotella li scorre.
@@ -132,7 +135,7 @@ class TestataRiquadro extends InheritedWidget {
       nascosta != old.nascosta ||
       spenta != old.spenta ||
       scorre != old.scorre ||
-      azioni.length != old.azioni.length ||
+      !listEquals([for (final a in azioni) a.key], [for (final a in old.azioni) a.key]) ||
       nome != old.nome ||
       trascina != old.trascina;
 }

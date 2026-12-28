@@ -37,9 +37,18 @@ void main() {
     expect(risposta(), RispostaComando.siPerUnPo);
   });
 
+  testWidgets('consenti sempre', (t) async {
+    final risposta = await apri(t, sempre: false);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.byKey(const Key('ai:invia-sempre')));
+    await t.pumpAndSettle();
+    expect(risposta(), RispostaComando.siSempre);
+  });
+
   testWidgets('per una cancellazione si conferma solo quella; senza risposta è un no', (t) async {
     final risposta = await apri(t, sempre: true);
     expect(find.byKey(dieci), findsNothing);
+    expect(find.byKey(const Key('ai:invia-sempre')), findsNothing);
     expect(find.text('Un comando così si conferma ogni volta.'), findsOneWidget);
     await t.pump(attesaAbbinamento);
     await t.pumpAndSettle();
