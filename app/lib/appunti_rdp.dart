@@ -71,7 +71,7 @@ class AppuntiCondivisi {
       // Il server riceve un rifiuto e l'incolla non fa nulla.
     }
     // In Windows gli appunti svuotati contengono un testo vuoto: riannunciarlo farebbe ripartire subito
-    // un'altra richiesta, all'infinito, e il desktop remoto smette di chiedere anche i testi veri.
+    // un'altra richiesta, all'infinito.
     if (testo != null && testo.isEmpty) {
       _rispondi(null);
       return;

@@ -43,6 +43,12 @@ while ($true) {
 New-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' osf-appunti -Force -Value `
     "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $cartella\ciclo.ps1" | Out-Null
 
+# Si parte senza testo negli appunti, che le prove precedenti possono aver lasciato: il ciclo qui sopra lo
+# chiederebbe al PC ogni secondo mentre la prova cambia risoluzione, e una richiesta che cade in quell'istante
+# si perde e blocca gli appunti del desktop remoto (limite aperto, vedi rdp/README.md).
+Add-Type -AssemblyName System.Windows.Forms
+[Windows.Forms.Clipboard]::Clear()
+
 $dir = Join-Path $env:RUNNER_TEMP 'video-rdp'
 New-Item -ItemType Directory -Force $dir | Out-Null
 flutter test integration_test/video_rdp_test.dart -d windows `
