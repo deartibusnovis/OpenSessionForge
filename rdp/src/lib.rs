@@ -415,6 +415,16 @@ fn operazioni(ingresso: Ingresso) -> Vec<Operation> {
     }
 }
 
+fn diag(t: &str) {
+    use std::io::Write as _;
+    if let Ok(p) = std::env::var("OSF_DIAG")
+        && let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(p)
+    {
+        let ora = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let _ = writeln!(f, "{}.{:03} {t}", ora / 1000 % 86400, ora % 1000);
+    }
+}
+
 fn ciclo(
     risultato: ConnectionResult,
     mut framed: Incorniciato,
@@ -427,6 +437,9 @@ fn ciclo(
     let (mut attivo, mut immagine) = fase_attiva(risultato);
     let mut risoluzione = Risoluzione::nuova(iniziali);
     let mut canale_risoluzione: Option<Instant> = None;
+    let attesa = std::env::var("OSF_ATTESA").ok().and_then(|v| v.parse().ok()).map_or(ATTESA_APPUNTI, Duration::from_secs);
+    let mut era_pronto = false;
+    diag(&format!("ciclo avviato, attesa {attesa:?}"));
     let mut stato_input = Database::new();
     let mut cambiato = false;
     let mut ultimo = Instant::now() - INTERVALLO_FOTOGRAMMI;
@@ -489,7 +502,12 @@ fn ciclo(
                 Err(mpsc::TryRecvError::Empty) => break,
             }
         }
+        if !era_pronto && appunti(&mut attivo).is_some_and(|c| c.pronto()) {
+            era_pronto = true;
+            diag("appunti pronti");
+        }
         for a in appunti(&mut attivo).map(Canale::azioni).unwrap_or_default() {
+            diag(&format!("azione {a:?}"));
             let c = attivo
                 .get_svc_processor_mut::<CliprdrClient>()
                 .expect("canale presente");
@@ -518,14 +536,16 @@ fn ciclo(
         }
         if canale_risoluzione.is_none() && attivo.display_control_capabilities().is_some() {
             canale_risoluzione = Some(Instant::now());
+            diag("canale risoluzione");
         }
         // Finche' il server non apre il canale la richiesta resta in attesa.
         if canale_risoluzione
-            .is_some_and(|t| t.elapsed() >= ATTESA_APPUNTI || appunti(&mut attivo).is_none_or(|c| c.pronto()))
+            .is_some_and(|t| t.elapsed() >= attesa || appunti(&mut attivo).is_none_or(|c| c.pronto()))
             && let Some(d) = risoluzione.da_inviare(Instant::now())
             && let Some(f) = attivo.encode_resize(d.larghezza.into(), d.altezza.into(), Some(d.scala.into()), None)
         {
             uscite.push_back(ActiveStageOutput::ResponseFrame(f.map_err(|e| p(&e))?));
+            diag(&format!("risoluzione inviata {}x{}", d.larghezza, d.altezza));
             risoluzione.inviata(d, Instant::now());
         }
         while let Some(u) = uscite.pop_front() {
@@ -533,6 +553,7 @@ fn ciclo(
                 ActiveStageOutput::ResponseFrame(f) => framed.write_all(&f).map_err(|e| p(&e))?,
                 ActiveStageOutput::GraphicsUpdate(_) => cambiato = true,
                 ActiveStageOutput::DeactivateAll => {
+                    diag("DeactivateAll");
                     let (nuova, altre) = riattiva(&riattivazione, &mut attivo, &mut framed)?;
                     immagine = nuova;
                     uscite.extend(altre);
