@@ -1,3 +1,11 @@
+## 0.1.67 · 2026-12-28
+
+- Sincronizzazione: le password collegate a Dashlane si ritrovano sugli altri PC. Passa solo il collegamento alla voce, mai la password: serve Dashlane attivo anche lì, e la prima volta l'app chiede l'ok per ogni server. Una password salvata nel vault di un PC resta com'è.
+- Versioni precedenti (Strumenti › Sincronizzazione › Impostazioni): scegli una versione, vedi cosa torna, sparisce e cambia, e la ripristini. Prima l'app salva una copia dei dati di adesso.
+- «Cambia la chiave...», se hai perso un PC o qualcuno può aver visto il codice di recupero. Gli altri PC si fermano finché non inserisci il codice nuovo.
+- Se il file nel repo sparisce o torna a una versione vecchia, puoi ripartire dai dati di un PC. L'app non lo fa mai da sola.
+- Aggiorna tutti i PC: appena c'è una password collegata a Dashlane, quelli con la 0.1.65 e la 0.1.66 smettono di sincronizzare e chiedono una versione più recente. I loro dati restano.
+
 ## 0.1.66 · 2026-12-27
 
 - Agenti AI: nella finestra che chiede se un comando può partire, accanto a «Consenti per 10 minuti» c'è «Consenti sempre». Vale solo per quella scheda, finché la chiudi o chiudi l'app. Resta anche se la connessione cade e la riapri; con la scheda bloccata l'agente è fermo, poi riprende.
