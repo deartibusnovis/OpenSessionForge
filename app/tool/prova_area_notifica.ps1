@@ -29,7 +29,8 @@ function Avvia([string]$allaX) {
     # Senza BOM: l'app legge UTF-8 semplice.
     [IO.File]::WriteAllText($ui, "{`"allaX`":`"$allaX`",`"aperte`":[]}")
     $script:app = Start-Process $exe -PassThru
-    Attendi { $script:finestra = [Prova.Win]::FindWindowW('FLUTTER_RUNNER_WIN32_WINDOW', $null); [Prova.Win]::IsWindowVisible($script:finestra) } 'finestra aperta'
+    # NullString: PowerShell passerebbe $null come titolo vuoto, e nessuna finestra ce l'ha.
+    Attendi { $script:finestra = [Prova.Win]::FindWindowW('FLUTTER_RUNNER_WIN32_WINDOW', [NullString]::Value); [Prova.Win]::IsWindowVisible($script:finestra) } 'finestra aperta'
     # La finestra si vede dal primo disegno, le opzioni si leggono subito dopo.
     Start-Sleep -Seconds 3
 }
@@ -41,7 +42,7 @@ try {
     Avvia 'orologio'
     [Prova.Win]::PostMessageW($finestra, $chiudi, 0, 0) | Out-Null
     Attendi { -not [Prova.Win]::IsWindowVisible($finestra) } 'finestra nascosta'
-    Attendi { (Get-Content $ui -Raw) -match '"avvisatoNascosta":true' } 'avviso ricordato'
+    Attendi { (Get-Content $ui -Raw -ErrorAction SilentlyContinue) -match '"avvisatoNascosta":true' } 'avviso ricordato'
     if ($app.HasExited) { throw 'la x ha chiuso l''app' }
 
     $seconda = Start-Process $exe -PassThru
