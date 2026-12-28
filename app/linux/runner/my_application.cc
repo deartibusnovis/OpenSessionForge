@@ -20,7 +20,8 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
 }
 
-// "osf/finestra": schermoIntero(bool) toggles full screen, as on Windows.
+// "osf/finestra": schermoIntero(bool) toggles full screen and riduci minimizes,
+// as on Windows. There is no icon next to the clock: GNOME has no place for it.
 static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
                              gpointer user_data) {
   FlValue* args = fl_method_call_get_args(call);
@@ -33,6 +34,9 @@ static void window_method_cb(FlMethodChannel* channel, FlMethodCall* call,
     } else {
       gtk_window_unfullscreen(window);
     }
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
+  } else if (g_strcmp0(fl_method_call_get_name(call), "riduci") == 0) {
+    gtk_window_iconify(GTK_WINDOW(user_data));
     response = FL_METHOD_RESPONSE(fl_method_success_response_new(nullptr));
   } else {
     response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());

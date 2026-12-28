@@ -4,6 +4,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/alla_x.dart';
 import 'package:osf_app/blocco.dart';
 import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/finestra.dart';
@@ -11,7 +12,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.68';
+const versioneApp = '0.1.69';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -24,6 +25,7 @@ enum DoppioClic {
 }
 
 typedef Opzioni = ({
+  AllaX allaX,
   bool chiudiConUltima,
   DoppioClic doppioClic,
   bool copiaSelezione,
@@ -149,6 +151,7 @@ class BarraMenu extends StatelessWidget {
 Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required bool vault}) {
   var scelta = attuali;
   Opzioni con({
+    AllaX? allaX,
     bool? chiudiConUltima,
     DoppioClic? doppioClic,
     bool? copiaSelezione,
@@ -161,6 +164,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     Caratteri? caratteri,
     RiquadroMinimo? riquadroMinimo,
   }) => (
+    allaX: allaX ?? scelta.allaX,
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
     copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
@@ -227,6 +231,19 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
               spacing: 20,
               children: [
                 Affiancati([
+                  DropdownButtonFormField<AllaX>(
+                    key: const Key('opzione:alla-x'),
+                    initialValue: scelta.allaX,
+                    isExpanded: true,
+                    style: testoCampo,
+                    decoration: const InputDecoration(
+                      labelText: 'Premendo la X della finestra',
+                      helperText: 'Se non la chiudi, le sessioni restano collegate. Per uscire: File › Esci.',
+                      helperMaxLines: 2,
+                    ),
+                    items: [for (final a in AllaX.disponibili) DropdownMenuItem(value: a, child: Text(a.testo))],
+                    onChanged: (v) => aggiorna(() => scelta = con(allaX: v)),
+                  ),
                   spunta(
                     'chiudi-con-ultima',
                     scelta.chiudiConUltima,

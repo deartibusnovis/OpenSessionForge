@@ -101,6 +101,7 @@ jobs:
       - run: powershell -ExecutionPolicy Bypass -File tool\rilascio.ps1
       # L'app vera si sostituisce con se stessa, conferma l'avvio e resta aperta.
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_aggiornamento.ps1
+      - run: powershell -ExecutionPolicy Bypass -File tool\prova_area_notifica.ps1
       - run: powershell -ExecutionPolicy Bypass -File tool\installer.ps1
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_installer.ps1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

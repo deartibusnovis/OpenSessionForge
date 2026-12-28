@@ -1,12 +1,14 @@
-// Runner Linux: schermo intero e chiusura del vault quando si blocca lo schermo. Servono un bus di
+// Runner Linux: schermo intero, riduzione a icona e chiusura del vault quando si blocca lo schermo. Servono un bus di
 // sessione senza un salvaschermo vero, un gestore di finestre e python3-gi.
 // Esecuzione dalla cartella app/: ./tool/prova_linux.sh integration_test/linux_test.dart
 
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:osf_app/alla_x.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/schermo_intero.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
@@ -39,6 +41,26 @@ void main() {
     await attendi(t, () => t.view.physicalSize == schermo, 'schermo intero');
     await finestraASchermoIntero(false);
     await attendi(t, () => t.view.physicalSize == prima, 'finestra di prima');
+  });
+
+  testWidgets('la x può ridurre la finestra a icona', (t) async {
+    await t.pumpWidget(OsfApp(percorsoArchivio: archivio));
+    await t.pumpAndSettle();
+    // Ridotta a icona l'app non disegna: qui si aspetta senza pump.
+    Future<void> visibile(bool si) async {
+      final limite = DateTime.now().add(const Duration(seconds: 20));
+      bool ora() => WidgetsBinding.instance.lifecycleState != AppLifecycleState.hidden;
+      while (ora() != si) {
+        if (DateTime.now().isAfter(limite)) fail('finestra ${si ? 'riaperta' : 'ridotta'}: non arrivata in 20 secondi');
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    expect(await togliFinestra(AllaX.riduci), isTrue);
+    await visibile(false);
+    final r = await Process.run('/usr/bin/python3', ['tool/riporta_finestre.py']);
+    expect(r.exitCode, 0, reason: '${r.stderr}');
+    await visibile(true);
   });
 
   for (final (nome, percorso) in [

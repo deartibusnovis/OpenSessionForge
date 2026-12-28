@@ -1318,7 +1318,11 @@ Future<void> impostazioniSincronia(BuildContext context, Sincronizzatore s) => s
 // ---------------------------------------------------------------- uscita
 
 /// Prima di chiudere l'app manda le ultime modifiche. Falso se l'utente preferisce restare.
-Future<bool> inviaPrimaDiUscire(BuildContext context, Sincronizzatore s) async {
+Future<bool> inviaPrimaDiUscire(
+  BuildContext context,
+  Sincronizzatore s, {
+  Future<void> Function()? primaDiChiedere,
+}) async {
   if (!s._inSospeso) return true;
   if (s.config!.pronta) {
     final attesa = ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -1333,7 +1337,9 @@ Future<bool> inviaPrimaDiUscire(BuildContext context, Sincronizzatore s) async {
     }
     attesa?.close();
   }
-  if (!s._daInviare || !context.mounted) return true;
+  if (!s._daInviare) return true;
+  await primaDiChiedere?.call();
+  if (!context.mounted) return true;
   return await showDialog<bool>(
         context: context,
         builder: (ctx) => FinestraRidimensionabile(
