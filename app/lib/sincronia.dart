@@ -325,21 +325,18 @@ class Sincronizzatore extends ChangeNotifier {
     return scade?.difference(DateTime.now()).inDays;
   }
 
-  String get _quando {
-    final secondi = _config?.ultimo ?? 0;
-    if (secondi == 0) return 'mai';
-    final passati = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(secondi * 1000));
-    if (passati.inMinutes < 1) return 'adesso';
-    if (passati.inHours < 1) return '${passati.inMinutes} min fa';
-    if (passati.inDays < 1) return passati.inHours == 1 ? '1 ora fa' : '${passati.inHours} ore fa';
-    return passati.inDays == 1 ? 'ieri' : '${passati.inDays} giorni fa';
-  }
+  /// Quando è riuscita l'ultima sincronizzazione, `null` se mai.
+  String? get _ultima => switch (_config?.ultimo ?? 0) {
+    0 => null,
+    final s => ultimaSincronizzazione(DateTime.fromMillisecondsSinceEpoch(s * 1000), DateTime.now()),
+  };
 
   StatoVisibile get stato {
     if (inCorso) {
       return (colore: Osf.accento, testo: 'Sincronizzo…', spiegazione: 'Puoi continuare a lavorare.');
     }
     final p = _problema;
+    final ultima = _ultima;
     if (p != null && p != rust.ProblemaSincronia.vaultChiuso) {
       final inviare = switch (_nonInviate) {
         0 => '',
@@ -349,7 +346,7 @@ class Sincronizzatore extends ChangeNotifier {
       return switch (p) {
         rust.ProblemaSincronia.rete => (
           colore: Osf.sovrascritto,
-          testo: 'Non sincronizzato$inviare',
+          testo: 'Non sincronizzato$inviare${ultima == null ? '' : ' · ultima: $ultima'}',
           spiegazione: '$_testoProblema. Riprova da sola.',
         ),
         rust.ProblemaSincronia.token => (
@@ -419,7 +416,7 @@ class Sincronizzatore extends ChangeNotifier {
     }
     return (
       colore: Osf.verde,
-      testo: _quando == 'mai' ? 'Mai sincronizzato' : 'Sincronizzato $_quando',
+      testo: ultima == null ? 'Mai sincronizzato' : 'Ultima sincronizzazione: $ultima',
       spiegazione: _da == null || _da == _config?.dispositivo
           ? 'Tutto inviato e ricevuto.'
           : 'Tutto inviato e ricevuto. Ultima versione scritta da «$_da».',
@@ -1318,7 +1315,11 @@ Future<void> impostazioniSincronia(BuildContext context, Sincronizzatore s) => s
 // ---------------------------------------------------------------- uscita
 
 /// Prima di chiudere l'app manda le ultime modifiche. Falso se l'utente preferisce restare.
-Future<bool> inviaPrimaDiUscire(BuildContext context, Sincronizzatore s) async {
+Future<bool> inviaPrimaDiUscire(
+  BuildContext context,
+  Sincronizzatore s, {
+  Future<void> Function()? primaDiChiedere,
+}) async {
   if (!s._inSospeso) return true;
   if (s.config!.pronta) {
     final attesa = ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -1333,7 +1334,9 @@ Future<bool> inviaPrimaDiUscire(BuildContext context, Sincronizzatore s) async {
     }
     attesa?.close();
   }
-  if (!s._daInviare || !context.mounted) return true;
+  if (!s._daInviare) return true;
+  await primaDiChiedere?.call();
+  if (!context.mounted) return true;
   return await showDialog<bool>(
         context: context,
         builder: (ctx) => FinestraRidimensionabile(

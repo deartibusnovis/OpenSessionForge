@@ -21,6 +21,7 @@ import 'package:osf_app/src/rust/api/comandi.dart';
 import 'package:osf_app/src/rust/api/mcp.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
 import 'package:osf_app/src/rust/frb_generated.dart';
+import 'package:osf_app/alla_x.dart';
 import 'package:osf_app/altro.dart';
 import 'package:osf_app/anteprima.dart';
 import 'package:osf_app/aree.dart';
@@ -214,6 +215,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Passando da fissati a no i pannelli conservano scorrimento e modifiche aperte.
   final _chiaveAlbero = GlobalKey();
   final _chiaveProprieta = GlobalKey();
+
+  /// Opzione: che cosa fa la x della finestra.
+  AllaX _allaX = AllaX.chiudi;
+
+  /// L'avviso «è ancora aperta» si mostra solo la prima volta che la finestra si nasconde.
+  bool _avvisatoNascosta = false;
 
   /// Opzione: chiusa l'ultima scheda si chiude anche l'app.
   bool _chiudiConUltima = false;
@@ -2557,9 +2564,21 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   /// Chiude l'app dopo aver chiuso i file delle registrazioni in corso.
   Future<void> _esci() async {
-    if (!await inviaPrimaDiUscire(context, _sincronia)) return;
+    // Dall'icona vicino all'orologio la finestra è nascosta: torna solo se c'è una domanda.
+    if (!await inviaPrimaDiUscire(context, _sincronia, primaDiChiedere: riportaFinestra)) return;
     _fermaRegistrazioni();
     esciApp();
+  }
+
+  /// La x della finestra quando non deve chiudere l'app. Falso se invece si esce.
+  Future<bool> _togliFinestra() async {
+    final avvisa = _allaX == AllaX.orologio && !_avvisatoNascosta;
+    if (!await togliFinestra(_allaX, avvisa: avvisa)) return false;
+    if (avvisa) {
+      _avvisatoNascosta = true;
+      _salvaUi();
+    }
+    return true;
   }
 
   void _fermaRegistrazioni() {
@@ -2958,6 +2977,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
 
   Future<void> _opzioni() async {
     final scelta = await chiediOpzioni(context, (
+      allaX: _allaX,
       chiudiConUltima: _chiudiConUltima,
       doppioClic: _doppioClic,
       avvisaVersioni: _avvisaVersioni,
@@ -2979,6 +2999,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       }
     }
     setState(() {
+      _allaX = scelta.allaX;
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
       _avvisaVersioni = scelta.avvisaVersioni;
@@ -3650,9 +3671,12 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     helloAttivo.addListener(_cambiatoHello);
     profiliCambiati.addListener(_rileggi);
     ascoltaBloccoDiSistema();
-    // La x della finestra: prima di uscire si chiudono i file delle registrazioni.
+    ascoltaEsciDaIcona(_esci);
+    // La x della finestra: se chiude l'app, prima si chiudono i file delle registrazioni.
     _cicloVita = AppLifecycleListener(
       onExitRequested: () async {
+        if (await _togliFinestra()) return AppExitResponse.cancel;
+        if (!mounted) return AppExitResponse.exit;
         if (!await inviaPrimaDiUscire(context, _sincronia)) return AppExitResponse.cancel;
         _fermaRegistrazioni();
         return AppExitResponse.exit;
@@ -3713,6 +3737,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     vaultCambiato.removeListener(_aggiornaVault);
     helloAttivo.removeListener(_cambiatoHello);
     profiliCambiati.removeListener(_rileggi);
+    ascoltaEsciDaIcona(null);
     _cicloVita.dispose();
     _nessunaScheda.dispose();
     _diretta.dispose();
@@ -3750,6 +3775,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       if (_tutte.isEmpty) _leggiAree(dati);
       _schedeBloccate = dati['schedeBloccate'] as bool? ?? false;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
+      _allaX = AllaX.daJson(dati['allaX']);
+      _avvisatoNascosta = dati['avvisatoNascosta'] as bool? ?? false;
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
       _incollaDestro = dati['incollaDestro'] as bool? ?? true;
@@ -3824,6 +3851,8 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'schedeBloccate': _schedeBloccate,
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
+          'allaX': _allaX.name,
+          'avvisatoNascosta': _avvisatoNascosta,
           'chiudiConUltima': _chiudiConUltima,
           'doppioClic': _doppioClic.name,
           'avvisaVersioni': _avvisaVersioni,

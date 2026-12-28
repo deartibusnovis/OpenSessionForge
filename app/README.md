@@ -506,6 +506,9 @@ quel codice. Cosa passa, regole dell'unione, formato e limiti: [sincronia/README
   `copia-prima-sincronia-<data>`, accanto all'archivio.
 - Parte da sola all'apertura del vault, 10 secondi dopo l'ultima modifica, ogni 5 minuti e alla chiusura dell'app, che aspetta al
   massimo 15 secondi e poi chiede. A mano: Ctrl+Maiusc+Y o lo stato in basso a destra. Con una finestra aperta aspetta che si chiuda.
+- La barra in basso dice quando è riuscita l'ultima sincronizzazione (0.1.69), anche se non c'era niente da passare: «Ultima
+  sincronizzazione: 19:01», con «ieri» o la data nei giorni dopo. Senza rete diventa «Non sincronizzato», con le voci da inviare e la
+  stessa ora, e l'app riprova da sola.
 - Chiave e token stanno nel vault. Aperto il vault una volta, restano in memoria finché l'app si chiude o si blocca.
 - Conflitti: si sceglie voce per voce, o «Tutto da questo PC» / «Tutto dall'altro PC», che lasciano fuori le impronte dei server.
 - Impostazioni: scadenza e rinnovo del token, codice di recupero (chiede la password principale), disattivazione. Il token si rinnova
@@ -609,6 +612,18 @@ Scorciatoie); Ctrl+V e Maiusc+Ins incollano, Ctrl+Ins copia, Ctrl+F1 ... Ctrl+F1
 i tasti vanno al desktop remoto, tranne le due scorciatoie dello schermo intero. «Chiudi tutte» e
 «Chiudi le altre» chiedono conferma solo se c'è una connessione attiva. In Strumenti › Opzioni › Schede: «Chiudi l'app con l'ultima
 scheda», spenta di serie, salvata in `ui.json`.
+
+Dalla 0.1.69 nella stessa pagina si sceglie che cosa fa la X della finestra (`lib/alla_x.dart`, `allaX` in `ui.json`):
+
+- «Chiudi l'app», di serie;
+- «Riduci a icona»;
+- «Nascondi vicino all'orologio», solo Windows: GNOME di norma non ha un posto per quelle icone. Un clic sull'icona riapre
+  la finestra, il tasto destro permette di uscire, e rilanciare l'app riporta la finestra nascosta invece di aprirne una
+  seconda. Se Windows rifiuta l'icona, la finestra si riduce a icona. La prova con l'app vera è
+  `tool/prova_area_notifica.ps1`.
+
+Finché l'app resta aperta sessioni, registrazioni, blocchi a tempo e sincronizzazione continuano. Le domande dell'app, come la
+conferma di un comando di un agente AI, si vedono solo riaprendo la finestra. Per aggiornare con l'installer bisogna prima uscire.
 
 Dalla 0.1.7 il doppio clic su una scheda chiede se duplicarla o chiuderla; in Opzioni si può fissare una delle
 due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) apre un'altra scheda della stessa

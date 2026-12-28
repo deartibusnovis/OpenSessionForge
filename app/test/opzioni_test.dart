@@ -1,12 +1,16 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/alla_x.dart';
 import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/menu.dart';
 import 'package:osf_app/tema.dart';
 
 const _partenza = (
+  allaX: AllaX.chiudi,
   chiudiConUltima: false,
   doppioClic: DoppioClic.chiedi,
   copiaSelezione: true,
@@ -79,6 +83,12 @@ void main() {
 
   testWidgets('Salva raccoglie le modifiche fatte in schede diverse', (t) async {
     final esito = await apri(t);
+    await t.tap(k('opzione:alla-x'));
+    await t.pumpAndSettle();
+    // L'orologio solo dove c'è.
+    expect(find.text(AllaX.orologio.testo), Platform.isWindows ? findsOneWidget : findsNothing);
+    await t.tap(find.text(AllaX.riduci.testo).last);
+    await t.pumpAndSettle();
     await t.tap(k('opzione:chiudi-con-ultima'));
     await vai(t, 'terminale');
     await t.tap(k('opzione:incolla-destro'));
@@ -100,6 +110,7 @@ void main() {
     await t.tap(k('opzioni:salva'));
     await t.pumpAndSettle();
     expect(esito.single, (
+      allaX: AllaX.riduci,
       chiudiConUltima: true,
       doppioClic: DoppioClic.chiedi,
       copiaSelezione: true,

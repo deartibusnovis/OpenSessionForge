@@ -9,6 +9,10 @@
 
 #include "win32_window.h"
 
+// Brings back the window of a copy of the app that is hidden next to the clock.
+// Returns false when there is none, so a new copy can start.
+bool ShowHiddenInstance();
+
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
  public:
@@ -41,6 +45,19 @@ class FlutterWindow : public Win32Window {
   // Removes the frame and covers the whole monitor, or restores the window
   // exactly as it was.
   void SetFullScreen(bool full_screen);
+
+  // Hides the window and leaves an icon next to the clock. If Windows refuses
+  // the icon the window is minimized instead, so it can always be reached.
+  void HideToTray(bool notify);
+
+  // Shows the window again, in front, and removes the icon.
+  void ShowFromTray();
+
+  bool AddTrayIcon(bool notify);
+  void RemoveTrayIcon();
+  void ShowTrayMenu(int x, int y);
+
+  bool in_tray_ = false;
 
   bool full_screen_ = false;
   LONG_PTR style_before_ = 0;

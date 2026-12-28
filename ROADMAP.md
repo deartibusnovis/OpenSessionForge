@@ -120,7 +120,7 @@ Da fare (R21), non ancora pianificato in una versione. La finestra Opzioni è gi
 | Disattiva lo zoom con Ctrl+rotella | No | Lo zoom c'è, non si può spegnere | Opzione per spegnerlo |
 | Apri in un editor il testo della stampa da terminale | No | Manca | Valutare se serve |
 | Scheda nuova come shell locale | No | Manca la shell locale | Decidere prima se aggiungerla |
-| Icona nell'area di notifica riducendo a icona o all'avvio | No | Manca | Opzione |
+| Icona nell'area di notifica riducendo a icona o all'avvio | No | Sì con la X della finestra, su Windows (0.1.69) | Riducendo a icona o all'avvio: opzione |
 | Schede visibili a schermo intero | Sì | Sì a schermo intero dell'app, no per la sola sessione | — |
 | Barra di scorrimento nascosta a schermo intero | Sì | Il terminale non ha una barra di scorrimento | Se si aggiunge, nasconderla a schermo intero |
 | Barra del titolo a schermo intero | Sì | Una barra per uscire, che compare in alto con il mouse | — |

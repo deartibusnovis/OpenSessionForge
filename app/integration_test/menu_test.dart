@@ -4,11 +4,13 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:osf_app/alla_x.dart';
 import 'package:osf_app/caratteri.dart';
 import 'package:osf_app/main.dart';
 import 'package:osf_app/menu.dart';
@@ -195,6 +197,62 @@ void main() {
     await t.pumpAndSettle();
     await t.binding.setSurfaceSize(null);
     await t.pumpAndSettle();
+  });
+
+  testWidgets('la x della finestra: chiude, riduce a icona, nasconde', (t) async {
+    final cartella = Directory.systemTemp.createTempSync('osf-alla-x-');
+    addTearDown(() => cartella.deleteSync(recursive: true));
+    final ui = File('${cartella.path}${Platform.pathSeparator}ui.json');
+    final chiamate = <(String, Object?)>[];
+    const canale = MethodChannel('osf/finestra');
+    final messaggi = t.binding.defaultBinaryMessenger;
+    messaggi.setMockMethodCallHandler(canale, (c) async {
+      chiamate.add((c.method, c.arguments));
+      return null;
+    });
+    addTearDown(() => messaggi.setMockMethodCallHandler(canale, null));
+    var uscite = 0;
+    final vera = esciApp;
+    esciApp = () async => uscite++;
+    addTearDown(() => esciApp = vera);
+
+    Future<AppExitResponse> premiX() => WidgetsBinding.instance.handleRequestAppExit();
+    Future<void> riapri() async {
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(OsfApp(percorsoArchivio: '${cartella.path}${Platform.pathSeparator}archivio.json'));
+      await t.pumpAndSettle();
+      chiamate.clear();
+    }
+
+    await riapri();
+    expect(await premiX(), AppExitResponse.exit);
+    expect(chiamate, isEmpty);
+
+    await menu(t, ['Strumenti', 'Opzioni...']);
+    await t.tap(find.byKey(const Key('opzione:alla-x')));
+    await t.pumpAndSettle();
+    await t.tap(find.text(AllaX.riduci.testo).last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('opzioni:salva')));
+    await t.pumpAndSettle();
+    expect(await premiX(), AppExitResponse.cancel);
+    await riapri();
+    expect(await premiX(), AppExitResponse.cancel);
+    expect(chiamate, [('riduci', null)]);
+
+    // Dove l'orologio non c'è, la stessa scelta riduce a icona.
+    ui.writeAsStringSync(jsonEncode({...jsonDecode(ui.readAsStringSync()) as Map, 'allaX': 'orologio'}));
+    await riapri();
+    expect(await premiX(), AppExitResponse.cancel);
+    expect(await premiX(), AppExitResponse.cancel);
+    expect(
+      chiamate,
+      Platform.isWindows ? [('nascondi', true), ('nascondi', false)] : [('riduci', null), ('riduci', null)],
+    );
+
+    // «Esci» dal menu dell'icona chiude davvero, qualunque sia la scelta.
+    await messaggi.handlePlatformMessage(canale.name, canale.codec.encodeMethodCall(const MethodCall('esci')), (_) {});
+    expect(uscite, 1);
   });
 
   testWidgets('menu compatti, caratteri scelti in Opzioni, Recenti svuotati e ripresi', (t) async {
