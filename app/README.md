@@ -506,6 +506,9 @@ quel codice. Cosa passa, regole dell'unione, formato e limiti: [sincronia/README
   `copia-prima-sincronia-<data>`, accanto all'archivio.
 - Parte da sola all'apertura del vault, 10 secondi dopo l'ultima modifica, ogni 5 minuti e alla chiusura dell'app, che aspetta al
   massimo 15 secondi e poi chiede. A mano: Ctrl+Maiusc+Y o lo stato in basso a destra. Con una finestra aperta aspetta che si chiuda.
+- La barra in basso dice quando è riuscita l'ultima sincronizzazione (0.1.69), anche se non c'era niente da passare: «Ultima
+  sincronizzazione: 19:01», con «ieri» o la data nei giorni dopo. Senza rete diventa «Non sincronizzato», con le voci da inviare e la
+  stessa ora, e l'app riprova da sola.
 - Chiave e token stanno nel vault. Aperto il vault una volta, restano in memoria finché l'app si chiude o si blocca.
 - Conflitti: si sceglie voce per voce, o «Tutto da questo PC» / «Tutto dall'altro PC», che lasciano fuori le impronte dei server.
 - Impostazioni: scadenza e rinnovo del token, codice di recupero (chiede la password principale), disattivazione. Il token si rinnova

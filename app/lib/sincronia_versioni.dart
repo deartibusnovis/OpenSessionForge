@@ -25,6 +25,10 @@ String giornoEOra(DateTime d, DateTime adesso) {
   };
 }
 
+/// Quando è riuscita l'ultima sincronizzazione, per la barra in basso: di oggi basta l'ora.
+String ultimaSincronizzazione(DateTime d, DateTime adesso) =>
+    giornoEOra(d, adesso).replaceFirst('Oggi, ', '').replaceFirst('Ieri', 'ieri');
+
 class _Versione {
   _Versione(this.commit, this.quando);
   final String commit;

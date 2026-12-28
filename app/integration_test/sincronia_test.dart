@@ -206,8 +206,11 @@ void main() {
   String errore(WidgetTester t) =>
       t.widget<Text>(find.descendant(of: k('sincronia:errore'), matching: find.byType(Text))).data!;
 
-  Future<void> aspettaStato(WidgetTester t, String testo) =>
-      attendi(t, () => c('sincronia:stato') && stato(t) == testo, testo);
+  Future<void> aspettaStato(WidgetTester t, Pattern testo) =>
+      attendi(t, () => c('sincronia:stato') && testo.matchAsPrefix(stato(t))?.end == stato(t).length, '$testo');
+
+  /// Tutto a posto, con l'ora dell'ultimo giro.
+  final aPosto = RegExp(r'Ultima sincronizzazione: (ieri, )?\d\d:\d\d');
 
   Future<void> avanti(WidgetTester t, bool Function() poi, String cosa) async {
     await t.tap(k('sincronia:avanti'));
@@ -239,7 +242,7 @@ void main() {
     await tocca(t, 'sincronia:salvato');
     await fotografa(t, '3-chiave');
     await avanti(t, () => !c('sincronia:avanti'), 'fine della configurazione');
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     return codice;
   }
 
@@ -272,7 +275,7 @@ void main() {
     expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, codice);
     await tocca(t, 'sincronia:salvato');
     await avanti(t, () => !c('sincronia:avanti'), 'fine della configurazione');
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     expect(github.scritture, 1);
     // Nel repo niente di leggibile, su disco niente segreti.
     expect(utf8.decode(github.file!, allowMalformed: true), isNot(contains('example.invalid')));
@@ -317,7 +320,7 @@ void main() {
     await t.tap(k('sincronia:applica'));
     await t.pump();
     await attendi(t, () => !c('sincronia:applica'), 'scelta applicata');
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     expect(hostSalvato('due', hostA), 'uno.example.invalid');
     // Arrivata dal primo PC, e visibile senza riavviare.
     expect(k('nodo:Dopo'), findsOneWidget);
@@ -331,7 +334,7 @@ void main() {
     await scrivi(t, 'vault:principale', principale);
     await t.tap(k('vault:conferma'));
     await t.pump();
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     expect(k('nodo:Solo sul due'), findsOneWidget);
   });
 
@@ -348,7 +351,7 @@ void main() {
     // Senza rete: resta tutto qui, e uscendo l'app lo dice.
     github.guasto = true;
     modifica('Prima');
-    await aspettaStato(t, 'Non sincronizzato, 1 voce da inviare');
+    await aspettaStato(t, RegExp(r'Non sincronizzato, 1 voce da inviare · ultima: (ieri, )?\d\d:\d\d'));
     final uscita = WidgetsBinding.instance.handleRequestAppExit();
     await attendi(t, () => c('sincronia:resta'), 'domanda prima di uscire');
     await fotografa(t, '7-uscita');
@@ -397,7 +400,7 @@ void main() {
     await scrivi(t, 'sincronia:token', 'token-nuovo');
     await t.tap(k('vault:conferma'));
     await t.pump();
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
 
     // Spenta: il file nel repo resta.
     await menu(t, 'impostazioni');
@@ -421,7 +424,7 @@ void main() {
     // Collegare una password a Dashlane parte come ogni altra modifica, ma non va in chiaro da nessuna parte.
     collegaDashlane(rif: rif('uno'), voce: 'voce-sintetica', titolo: 'Server lab', approvati: [host]);
     await attendi(t, () => github.scritture == 2, 'collegamento inviato');
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     for (final f in File(pc('uno')).parent.listSync().whereType<File>()) {
       expect(utf8.decode(f.readAsBytesSync(), allowMalformed: true), isNot(contains('Server lab')), reason: f.path);
     }
@@ -433,7 +436,7 @@ void main() {
     await avanti(t, () => c('sincronia:unisci'), 'conferma della prima unione');
     await t.tap(k('sincronia:unisci'));
     await t.pump();
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     expect(originePassword(rif: rif('due')).voce, 'Server lab');
     expect(cercaNelVault(rif: rif('due'), passphrase: false, destinazione: host), EsitoVault.daApprovare);
 
@@ -453,7 +456,7 @@ void main() {
     await fotografa(t, '12-codice');
     await avanti(t, () => !c('sincronia:nuovo-codice'), 'chiave cambiata');
     expect(github.scritture, prima + 1);
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
 
     // Il primo si ferma, poi riparte con il codice nuovo.
     await avvia(t, 'uno');
@@ -473,7 +476,7 @@ void main() {
     await fotografa(t, '14-inserisci');
     await t.tap(k('vault:conferma'));
     await t.pump();
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
 
     // Una modifica e una cartella nuova, poi indietro.
     final a = Archivio.caricaLocale(percorso: pc('uno'))!;
@@ -483,7 +486,7 @@ void main() {
     a.creaCartella(nome: 'Di troppo');
     a.salvaLocale(percorso: pc('uno'));
     await attendi(t, () => github.scritture == n + 1, 'modifica inviata');
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     await menu(t, 'impostazioni');
     await t.tap(k('sincronia:versioni'));
     await t.pump();
@@ -518,7 +521,7 @@ void main() {
     await fotografa(t, '16-riparti');
     await t.tap(k('sincronia:riparti'));
     await t.pump();
-    await aspettaStato(t, 'Sincronizzato adesso');
+    await aspettaStato(t, aPosto);
     expect(github.scritture, n + 3);
   });
 }
