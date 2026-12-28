@@ -1,9 +1,10 @@
 //! Sostituisce l'app con la versione preparata, mentre l'app e' chiusa. Lo avvia solo l'app:
 //! vedi `installa`. Argomenti: cartella dell'app, eseguibile, cartella dei dati, versione nuova.
+//! Con `riapri` e un eseguibile aspetta soltanto la chiusura dell'app e lo avvia (vedi `rpm`).
 #![windows_subsystem = "windows"]
 
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::time::Duration;
 
 use osf_aggiornamento::installa::{Installazione, aspetta_chiusura};
@@ -13,6 +14,21 @@ const ATTESA: Duration = Duration::from_secs(90);
 
 fn main() -> ExitCode {
     let argomenti: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [modo, eseguibile] = &argomenti[..]
+        && modo == "riapri"
+    {
+        aspetta_chiusura();
+        let avvio = Command::new(eseguibile)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        return if avvio.is_ok() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     let [app, eseguibile, dati, versione] = &argomenti[..] else {
         return ExitCode::from(2);
     };

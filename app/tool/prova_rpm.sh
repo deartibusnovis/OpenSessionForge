@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Prova del pacchetto .rpm in un container Fedora pulito: installa, avvia, reinstalla e rimuove davvero.
-# Uso, da root:  prova_rpm.sh pacchetto.rpm cartella-delle-schermate
+# Prova del pacchetto .rpm in un container Fedora pulito: installa, avvia, reinstalla, aggiorna e rimuove davvero.
+# Uso, da root:  prova_rpm.sh pacchetto.rpm cartella-delle-schermate cartella-di-prova   (l'ultima da rilascio.sh)
 # Solo in CI o in un container: aggiunge pacchetti e un utente al sistema.
 set -euo pipefail
 [ -n "${CI:-}" ] || { echo "Questa prova modifica il sistema: si esegue solo in CI." >&2; exit 1; }
 RPM=$(realpath "$1")
 mkdir -p "$2"
 SCHERMATE=$(realpath "$2")
+PROVA=$(realpath "$3")
 APP=/usr/lib/opensessionforge
 ID=dev.opensessionforge.osf_app
 
@@ -22,14 +23,14 @@ verifica 'installato' rpm -q opensessionforge
 verifica 'file intatti' rpm -V opensessionforge
 # Solo adesso cio' che serve alla prova, cosi' una dipendenza dimenticata si nota.
 # I plugin trovano quella di Flutter perche' l'app l'ha gia' caricata: da soli va indicata.
-if LD_LIBRARY_PATH=$APP/lib ldd "$APP/opensessionforge" "$APP/osf-mcp" "$APP"/lib/*.so | grep 'not found'; then
+if LD_LIBRARY_PATH=$APP/lib ldd "$APP/opensessionforge" "$APP"/osf-* "$APP"/lib/*.so | grep 'not found'; then
   echo 'NON RIUSCITA: librerie mancanti'
   exit 1
 fi
 echo 'ok  nessuna libreria mancante'
 
 dnf install -y -q xorg-x11-server-Xvfb openbox dbus-daemon xdotool xprop ImageMagick desktop-file-utils \
-  mesa-dri-drivers mesa-libEGL mesa-libGL weston util-linux procps-ng
+  mesa-dri-drivers mesa-libEGL mesa-libGL weston util-linux procps-ng polkit
 verifica 'voce di menu valida' desktop-file-validate "/usr/share/applications/$ID.desktop"
 
 useradd -m lab-user
@@ -38,6 +39,8 @@ runuser -u lab-user -- mkdir -p "$DATI"
 runuser -u lab-user -- sh -c "echo 'dati finti' > $DATI/segnaposto.txt"
 chown lab-user "$SCHERMATE"
 
+VERSIONE=$(rpm -q --qf '%{VERSION}' opensessionforge)
+export VERSIONE
 cat >/tmp/avvio.sh <<'AVVIO'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -50,13 +53,13 @@ opensessionforge >"$1/app.log" 2>&1 &
 APP=$!
 finestra=
 for _ in $(seq 60); do
-  finestra=$(xdotool search --onlyvisible --name '^OpenSessionForge$' | head -1 || true)
+  finestra=$(xdotool search --onlyvisible --name "^OpenSessionForge ${VERSIONE//./\\.}\$" | head -1 || true)
   [ -n "$finestra" ] && break
   kill -0 $APP || { echo 'NON RIUSCITA: chiusa da sola'; cat "$1/app.log"; exit 1; }
   sleep 0.5
 done
 [ -n "$finestra" ] || { echo 'NON RIUSCITA: la finestra non compare'; cat "$1/app.log"; exit 1; }
-echo 'ok  la finestra compare con il suo titolo'
+echo 'ok  la finestra compare con nome e versione nel titolo'
 xprop -id "$finestra" WM_CLASS | grep -q dev.opensessionforge.osf_app || { echo 'NON RIUSCITA: classe della finestra'; exit 1; }
 echo 'ok  la finestra corrisponde alla voce di menu'
 sleep 5
@@ -92,6 +95,46 @@ runuser -u lab-user -- dbus-run-session -- /tmp/avvio.sh "$SCHERMATE"
 
 dnf reinstall -y -q "$RPM"
 verifica 'reinstallato' rpm -V opensessionforge
+
+# Aggiornamento come lo chiede l'app: un utente normale, pkexec e la richiesta di OpenSessionForge. Al posto
+# della password una regola che autorizza solo quella azione: se pkexec ne usasse un'altra, fallirebbe.
+ha_versione() { [ "$(rpm -q --qf '%{VERSION}' opensessionforge)" = "$1" ]; }
+fallisce_con() { # testo comando...
+  local testo=$1 uscita
+  shift
+  if uscita=$("$@" 2>&1); then return 1; fi
+  grep -q "$testo" <<<"$uscita" || { echo "$uscita"; return 1; }
+}
+chiedi() { runuser -u lab-user -- pkexec --disable-internal-agent "$APP/osf-installa-rpm" "$1/versioni.json" "$1/pacchetto.rpm"; }
+SCARICATI=/home/lab-user/scaricati
+runuser -u lab-user -- mkdir -p "$SCARICATI"
+runuser -u lab-user -- cp "$PROVA/versioni.json" "$SCARICATI/"
+runuser -u lab-user -- cp "$PROVA/opensessionforge-9.9.9-1.x86_64.rpm" "$SCARICATI/pacchetto.rpm"
+mkdir -p /run/dbus
+[ -S /run/dbus/system_bus_socket ] || dbus-daemon --system --fork
+/usr/lib/polkit-1/polkitd --no-debug >/tmp/polkitd.log 2>&1 &
+sleep 2
+verifica 'richiesta di password registrata' pkaction --action-id dev.opensessionforge.aggiorna
+verifica 'senza autorizzazione non si installa' fallisce_con 'authentication agent\|Not authorized' chiedi "$SCARICATI"
+cat >/etc/polkit-1/rules.d/00-prova.rules <<'REGOLA'
+polkit.addRule(function(action, subject) {
+  if (action.id == "dev.opensessionforge.aggiorna" && subject.user == "lab-user") return polkit.Result.YES;
+});
+REGOLA
+sleep 2
+verifica 'rifiutata la firma di prova' fallisce_con 'firma valida' chiedi "$SCARICATI"
+verifica 'versione invariata' ha_versione "$VERSIONE"
+# Da qui l'installatore che accetta la chiave di prova.
+install -m 755 "$PROVA/osf-installa-rpm" "$APP/"
+echo 'x' >>"$SCARICATI/pacchetto.rpm"
+verifica 'rifiutato un pacchetto alterato' fallisce_con 'non corrisponde' chiedi "$SCARICATI"
+runuser -u lab-user -- cp "$PROVA/opensessionforge-9.9.9-1.x86_64.rpm" "$SCARICATI/pacchetto.rpm"
+verifica 'aggiornamento installato' chiedi "$SCARICATI"
+verifica 'versione nuova' ha_versione 9.9.9
+verifica 'file della versione nuova intatti' rpm -V opensessionforge
+verifica 'nessun residuo' sh -c '! ls -d /run/opensessionforge-*'
+install -m 755 "$PROVA/osf-installa-rpm" "$APP/"
+verifica 'la stessa versione non si reinstalla' fallisce_con 'non è più recente' chiedi "$SCARICATI"
 dnf remove -y -q opensessionforge
 verifica 'cartella dell'\''app rimossa' test ! -e "$APP"
 verifica 'comando rimosso' test ! -e /usr/bin/opensessionforge

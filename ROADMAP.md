@@ -55,11 +55,12 @@ Un altro progetto racconta che SignPath gli ha chiesto [citazioni esterne indipe
 
 Avviata il 27 dicembre 2026, su richiesta, per Fedora x86_64: prima il pacchetto `.rpm`, poi il `.deb`. Non cambia le condizioni delle fasi.
 
-**Prima versione**, di prova: SSH, SFTP e RDP, senza registrazione video RDP e senza aggiornamento con un clic. Il pacchetto si crea con `app/tool/rilascio.sh`. Il workflow `app-linux` esegue le prove dell'interfaccia, poi installa, avvia e rimuove il pacchetto su Fedora pulita.
+**Prima versione**, di prova: SSH, SFTP e RDP, senza registrazione video RDP. Dalla 0.1.68 anche avviso di nuova versione e aggiornamento con un clic. Il pacchetto si crea con `app/tool/rilascio.sh`. Il workflow `app-linux` esegue le prove dell'interfaccia, poi installa, avvia, aggiorna e rimuove il pacchetto su Fedora pulita.
 
 | Attività | Situazione attuale | Condizione per avanzare |
 |---|---|---|
 | Pacchetto installabile | `.rpm` con icona e voce di menu, non firmato | Installazione, avvio dal menu e rimozione sul PC di chi lo usa, senza toccare i dati |
+| Pubblicazione e aggiornamento (R19) | `.rpm` insieme alle versioni Windows, installato dall'app dopo la password | Un aggiornamento vero su un PC con Fedora |
 | Schermo intero (R11) | Provato su X11 virtuale | Entrata e uscita su Wayland |
 | Blocco insieme al sistema (R04, R15) | Il vault si chiude al segnale di GNOME e KDE Plasma, provato con un segnale simulato | Prova con il blocco vero del desktop |
 | Prove su un desktop vero | Su Fedora 45 con GNOME e Wayland: installazione, avvio, dati copiati da Windows, vault, SSH con Dashlane | Scorciatoie, appunti, tastiera italiana e scala dello schermo verificati su Wayland |

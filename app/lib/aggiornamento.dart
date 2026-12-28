@@ -4,6 +4,7 @@
 // non perde il focus. Scaricamento, firma e sostituzione dei file stanno in Rust (aggiornamento/).
 
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart' show AnyhowException;
@@ -27,7 +28,8 @@ abstract class Motore {
   Stream<double> scarica();
   void annulla();
 
-  /// Fa installare la versione pronta appena l'app si chiude.
+  /// Fa installare la versione pronta appena l'app si chiude; su Fedora la installa subito, dopo la
+  /// password. Quando finisce, l'app può uscire.
   Future<void> installaAllaChiusura();
 }
 
@@ -77,6 +79,12 @@ class Scaricamento extends Fase {
 class Pronta extends Fase {
   const Pronta(this.sessioni);
   final int sessioni;
+}
+
+/// Dopo «Riavvia ora», o subito se non ci sono sessioni. Su Fedora dura quanto la richiesta di
+/// password e l'installazione, con l'app ancora aperta; su Windows un istante.
+class Installazione extends Fase {
+  const Installazione();
 }
 
 class Fallito extends Fase {
@@ -135,7 +143,7 @@ class ControlloVersione extends ChangeNotifier {
   Fase _fase = const Scelta();
 
   /// Durante lo scaricamento e dopo, la versione trovata non deve cambiare sotto i piedi.
-  bool get _occupato => _fase is Scaricamento || _fase is Pronta;
+  bool get _occupato => _fase is Scaricamento || _fase is Pronta || _fase is Installazione;
 
   bool get popupAperto => _popup && _nuova != null;
   bool _popup = false;
@@ -215,6 +223,8 @@ class ControlloVersione extends ChangeNotifier {
   }
 
   Future<void> riavvia() async {
+    if (_fase is Installazione) return;
+    _passa(const Installazione());
     try {
       await _motore.installaAllaChiusura();
     } catch (e) {
@@ -472,6 +482,18 @@ class _Popup extends StatelessWidget {
           ),
         ],
         [secondario('Più tardi', 'posponi', controllo.posponi), primario('Riavvia ora', 'riavvia', controllo.riavvia)],
+      ),
+      Installazione() => (
+        [
+          riga(
+            Platform.isLinux
+                ? 'Fedora chiede la password e installa la versione nuova, poi l\'app si riapre.'
+                : 'Riavvio...',
+          ),
+          const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+        ],
+        const <Widget>[],
       ),
       Fallito(:final motivo) => (
         [riga('Aggiornamento non riuscito: $motivo.', colore: Osf.errore)],

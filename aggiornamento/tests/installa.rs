@@ -135,7 +135,7 @@ impl Banco {
         let avviso = fonte.cerca(Versione(9, 9, 1), "prova").unwrap().unwrap();
         let mut ultimo = 0;
         let zip = fonte
-            .scarica_zip(&avviso, &mut |n| {
+            .scarica_pacchetto(&avviso, &mut |n| {
                 ultimo = n;
                 true
             })
@@ -243,7 +243,7 @@ fn zip_alterato_rifiutato() {
     let b = banco();
     let fonte = pubblica(zip_di(&file(&b.inst, "9.9.2 buona")), true);
     let avviso = fonte.cerca(Versione(9, 9, 1), "prova").unwrap().unwrap();
-    let e = fonte.scarica_zip(&avviso, &mut |_| true).unwrap_err().to_string();
+    let e = fonte.scarica_pacchetto(&avviso, &mut |_| true).unwrap_err().to_string();
     assert!(e.contains("non corrisponde"), "{e}");
 }
 

@@ -1,3 +1,9 @@
+## 0.1.68 · 2026-12-28
+
+- Fedora: l'app avvisa quando esce una versione nuova e si aggiorna con un clic, come su Windows. Il sistema chiede la password, installa il pacchetto e l'app si riapre. Se annulli non cambia niente.
+- Fedora: il titolo della finestra mostra anche la versione, come su Windows.
+- Il pacchetto .rpm per Fedora ora si scarica dalla stessa pagina delle versioni Windows.
+
 ## 0.1.67 · 2026-12-28
 
 - Sincronizzazione: le password collegate a Dashlane si ritrovano sugli altri PC. Passa solo il collegamento alla voce, mai la password: serve Dashlane attivo anche lì, e la prima volta l'app chiede l'ok per ogni server. Una password salvata nel vault di un PC resta com'è.

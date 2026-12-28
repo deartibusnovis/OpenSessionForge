@@ -21,6 +21,9 @@ class MotoreFinto implements Motore {
   int ricerche = 0;
   int annullati = 0;
   int installazioni = 0;
+
+  /// Se c'è, l'installazione dura finché non si completa: su Fedora aspetta la password.
+  Completer<void>? installazione;
   StreamController<double> flusso = StreamController();
 
   @override
@@ -36,7 +39,10 @@ class MotoreFinto implements Motore {
   void annulla() => annullati++;
 
   @override
-  Future<void> installaAllaChiusura() async => installazioni++;
+  Future<void> installaAllaChiusura() async {
+    installazioni++;
+    await installazione?.future;
+  }
 }
 
 late MotoreFinto motore;
@@ -313,8 +319,30 @@ void main() {
     await t.tap(colorato);
     await t.pumpAndSettle();
     await t.tap(tasto('riavvia'));
-    await t.pumpAndSettle();
+    await t.pump();
     expect((motore.installazioni, uscite), (1, 1));
+    spegni(c);
+  });
+
+  testWidgets('password annullata: l\'app resta aperta, dice perché e si può riprovare', (t) async {
+    sessioni = 1;
+    final attesa = motore.installazione = Completer<void>();
+    final c = await avviata(t);
+    await t.tap(tasto('aggiorna'));
+    await t.pump();
+    unawaited(motore.flusso.close());
+    await t.pumpAndSettle();
+    await t.tap(tasto('riavvia'));
+    await t.pump();
+    // Durante l'attesa niente pulsanti e un secondo avvio non parte.
+    expect(tasto('riavvia'), findsNothing);
+    await c.riavvia();
+    expect((motore.installazioni, uscite), (1, 0));
+    attesa.completeError('password non data');
+    await t.pumpAndSettle();
+    expect(find.textContaining('password non data'), findsOneWidget);
+    expect(tasto('aggiorna'), findsOneWidget);
+    expect(uscite, 0);
     spegni(c);
   });
 

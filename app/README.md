@@ -639,6 +639,8 @@ un riquadro con le novità, che non toglie il focus al terminale:
 
 - «Aggiorna» scarica, verifica la firma, copia i dati, sostituisce l'app e riavvia. Con sessioni collegate chiede
   prima di chiuderle. Se la versione nuova non parte torna quella di prima.
+  Su Fedora (dalla 0.1.68, solo con l'app installata dall'.rpm) il sistema chiede la password e installa con `dnf`, poi l'app si
+  riapre; se annulli non cambia niente. Lì il ritorno alla versione di prima non è automatico.
 - «Posponi» ripropone il riquadro dopo 24 ore o al prossimo avvio; un clic sull'avviso lo riapre.
 - «Salta versione» tace fino alla versione successiva (`versioneSaltata` in `ui.json`).
 

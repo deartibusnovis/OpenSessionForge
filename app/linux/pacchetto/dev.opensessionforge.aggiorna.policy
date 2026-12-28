@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Testo della richiesta di password quando l'app si aggiorna. Il programma indicato installa solo
+     pacchetti del catalogo firmato, piu' recenti di quello presente. -->
+<policyconfig>
+  <vendor>OpenSessionForge</vendor>
+  <vendor_url>https://github.com/deartibusnovis/OpenSessionForge</vendor_url>
+  <action id="dev.opensessionforge.aggiorna">
+    <description>Update OpenSessionForge</description>
+    <description xml:lang="it">Aggiornare OpenSessionForge</description>
+    <message>Authentication is required to install the new version of OpenSessionForge</message>
+    <message xml:lang="it">Per installare la versione nuova di OpenSessionForge serve la password</message>
+    <icon_name>dev.opensessionforge.osf_app</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/opensessionforge/osf-installa-rpm</annotate>
+  </action>
+</policyconfig>

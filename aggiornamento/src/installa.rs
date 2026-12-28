@@ -288,7 +288,7 @@ fn insisti(mut azione: impl FnMut() -> io::Result<()>) -> io::Result<()> {
 }
 
 /// Copia i dati dell'utente in una cartella che compare solo quando e' completa.
-fn copia_dati(dati: &Path, copia: &Path) -> io::Result<()> {
+pub(crate) fn copia_dati(dati: &Path, copia: &Path) -> io::Result<()> {
     let parziale = copia.with_extension("parziale");
     elimina(&parziale)?;
     elimina(copia)?;
@@ -325,7 +325,7 @@ fn copia_cartella(da: &Path, a: &Path) -> io::Result<()> {
 }
 
 /// Tiene solo le copie piu' recenti.
-fn sfoltisci(copie: &Path) {
+pub(crate) fn sfoltisci(copie: &Path) {
     let Ok(voci) = fs::read_dir(copie) else { return };
     let mut nostre: Vec<_> = voci
         .flatten()
