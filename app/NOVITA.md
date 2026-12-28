@@ -3,6 +3,7 @@
 - Opzioni › Schede, «Premendo la X della finestra»: chiude l'app (come prima), la riduce a icona, oppure su Windows la nasconde vicino all'orologio. Con le ultime due le sessioni restano collegate.
 - Nascosta vicino all'orologio: un clic sull'icona riapre la finestra, il tasto destro dà «Apri OpenSessionForge» ed «Esci». Anche rilanciando l'app torna quella già aperta. Windows 11 può mettere l'icona sotto la freccetta «^»: da lì si trascina fuori.
 - Chiudono sempre davvero File › Esci, l'aggiornamento e «Chiudi l'app con l'ultima scheda».
+- Sincronizzazione: la barra in basso dice a che ora è riuscita l'ultima, anche quando manca la rete.
 
 ## 0.1.68 · 2026-12-28
 
