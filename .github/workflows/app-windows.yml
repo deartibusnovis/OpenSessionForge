@@ -51,6 +51,20 @@ jobs:
       - run: flutter test integration_test/griglia_test.dart -d windows
       - run: flutter test integration_test/gruppi_test.dart -d windows
       - run: flutter test integration_test/comandi_test.dart -d windows
+
+  # Il resto delle prove, in un lavoro a parte: tutte in fila arrivavano al limite di tempo.
+  test-2:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.3
+          channel: stable
       - run: flutter test integration_test/disattiva_test.dart -d windows
       - run: flutter test integration_test/aree_test.dart -d windows
       - run: flutter test integration_test/vault_test.dart -d windows

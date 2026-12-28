@@ -231,6 +231,10 @@ abstract class Archivio implements RustOpaqueInterface {
   /// Come [`Archivio::ripristina`], per una voce archiviata.
   String ripristinaArchiviata({required String id});
 
+  /// Torna ai dati di una versione aperta con [`apri_versione`], come se l'utente avesse rifatto le modifiche: il
+  /// giro dopo le porta agli altri PC. Prima copia i dati di adesso. Vero se l'albero e' cambiato.
+  bool ripristinaVersione({String? archivio, required String commit});
+
   /// Salva tutti gli insiemi e dove si usano: chi manca da `insiemi` si elimina, un nome cambiato si riporta
   /// nell'albero. L'albero si salva solo se cambia. Se qualcosa non va non cambia nulla.
   void salvaInsiemiComandi({String? archivio, required List<InsiemeDaSalvare> insiemi});

@@ -56,7 +56,7 @@ impl Dispositivo {
     }
 
     fn pubblica(&mut self, d: &mut Deposito, foto: Foto) {
-        let formati = foto.sviluppa(&self.dati).unwrap().formati();
+        let formati = foto.formati(&self.dati).unwrap();
         let (file, visto) = cassa::sigilla(&d.chiave, &foto, formati, self.nome, self.visto.as_ref()).unwrap();
         d.file = Some(file);
         d.scritture += 1;

@@ -393,7 +393,10 @@ suo tasto destro può nascondere il selettore.
 
 - Visualizza › Area di lavoro crea, rinomina ed elimina. Il selettore sopra le schede cambia area; il tasto destro su
   un'area la blocca con una password, la rinomina o la elimina. «Elimina» (0.1.60) ha due voci: «Lascia schede aperte», che
-  le passa alla prima area che resta, e «Chiudi tutte le schede», che chiede conferma se qualcuna è collegata.
+  le passa alla prima area che resta, e «Chiudi anche le schede», che chiede conferma se qualcuna è collegata.
+- «Chiudi tutte le schede» (0.1.67), sul tasto destro di un'area, la svuota anche se se ne sta guardando un'altra. L'area
+  e i suoi collegamenti restano. Chiede conferma se qualche sessione è collegata; le schede chiuse non tornano con
+  «Annulla».
 - Un'area collegata a cartelle o sessioni si elimina togliendo anche il collegamento, dopo una conferma che le nomina.
   «Annulla» rimette collegamento, area e schede, tranne quelle chiuse (0.1.60).
 - Le sessioni delle aree nascoste restano collegate e non ricevono mai la tastiera. Se una connessione cade, accanto al
@@ -507,7 +510,17 @@ quel codice. Cosa passa, regole dell'unione, formato e limiti: [sincronia/README
 - Conflitti: si sceglie voce per voce, o «Tutto da questo PC» / «Tutto dall'altro PC», che lasciano fuori le impronte dei server.
 - Impostazioni: scadenza e rinnovo del token, codice di recupero (chiede la password principale), disattivazione. Il token si rinnova
   dall'app, che avvisa un mese prima della scadenza.
-- `sincronia.json`, accanto all'archivio, ricorda repo, ultima versione comune e conflitti aperti. Non contiene segreti.
+- Password collegate a Dashlane (0.1.67): passa il collegamento alla voce, senza password né host approvati. Si riceve e si invia solo
+  a vault aperto; una password salvata nel vault non viene mai sostituita. Da quando ce n'è una nel repo, le versioni 0.1.65 e 0.1.66
+  si fermano e chiedono di aggiornare.
+- «Versioni precedenti...» (0.1.67): i commit del repo dei dati, chi li ha scritti e cosa cambierebbe tornandoci. Il ripristino vale
+  come una modifica fatta qui e arriva agli altri PC. Le impronte dei server restano quelle di adesso, i conflitti vanno risolti prima, e
+  una copia dei dati resta in `copia-prima-ripristino-<data>`. Le versioni cifrate con una chiave precedente non si leggono.
+- «Cambia la chiave...» (0.1.67): chiede la password principale, mostra il codice nuovo e solo dopo cifra di nuovo il file. Sugli altri
+  PC lo stato diventa «La chiave è cambiata» e un pulsante chiede il codice. Per un PC perso va revocato anche il suo token su GitHub.
+- File sparito dal repo o più vecchio dell'ultimo visto: l'app si ferma. «Riparti da questo PC...» pubblica i dati locali al suo posto.
+- `sincronia.json`, accanto all'archivio, ricorda repo, ultima versione comune e conflitti aperti. Dalla 0.1.67 questi dati sono
+  cifrati con la chiave della sincronizzazione.
 
 ## Blocco di sessione e app (0.1.18)
 

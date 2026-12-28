@@ -70,10 +70,13 @@ class AppuntiCondivisi {
     } on PlatformException {
       // Il server riceve un rifiuto e l'incolla non fa nulla.
     }
-    if (testo == null || testo.isEmpty) {
-      testo = null;
-      _noti = null;
+    // In Windows gli appunti svuotati contengono un testo vuoto: riannunciarlo farebbe ripartire subito
+    // un'altra richiesta, all'infinito.
+    if (testo != null && testo.isEmpty) {
+      _rispondi(null);
+      return;
     }
+    if (testo == null) _noti = null;
     _rispondi(testo);
     // Dopo un rifiuto serve un annuncio nuovo, altrimenti il server non richiede piu'.
     if (testo == null) await controlla();

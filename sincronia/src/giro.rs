@@ -11,11 +11,12 @@ use crate::cassa::{self, Visto};
 use crate::chiave::Chiave;
 use crate::deposito::{Deposito, ErroreDeposito};
 use crate::foto::{Dati, Foto};
-use crate::unione::{Avviso, Base, Conflitto, Esito, Scelta, unisci};
+use crate::unione::{Aperti, Avviso, Base, Conflitto, Esito, Scelta, unisci};
 
 const TENTATIVI: usize = 4;
 
-/// Cio' che il dispositivo ricorda. Non contiene segreti, ma ha gli stessi dati dell'archivio: va salvato accanto.
+/// Cio' che il dispositivo ricorda. Non contiene password, ma ha i dati dell'archivio e i collegamenti a Dashlane:
+/// va salvato accanto all'archivio, chiuso con [`cassa::sigilla_memoria`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Memoria {
     pub base: Base,
@@ -130,6 +131,11 @@ fn conta(locale: &Foto, remoto: &Foto) -> Conteggio {
     c
 }
 
+fn aperti(base: &Base, quali: impl Fn(&str) -> bool) -> Aperti {
+    let scelti = base.aperti.iter().filter(|(p, _)| quali(&p.elemento));
+    scelti.map(|(p, t)| (p.clone(), t.clone())).collect()
+}
+
 impl Giro<'_> {
     pub fn esegui(&self, locale: &mut dyn Locale, memoria: &mut Memoria) -> Result<Passaggio, ErroreGiro> {
         let mut resoconto = Resoconto::default();
@@ -158,18 +164,31 @@ impl Giro<'_> {
             let sostituiti = dati.identifica_profili(prima_volta.then_some(&aperta.foto))?;
             let foto = Foto::scatta(&dati)?;
             if prima_volta && !self.confermato {
-                return Ok(Passaggio::DaConfermare(conta(&foto, &aperta.foto)));
+                let nota = aperta.foto.con(&Foto::default(), |k| dati.ignora(k));
+                return Ok(Passaggio::DaConfermare(conta(&foto, &nota)));
             }
-            let mut nuova = Memoria {
-                base: memoria.base.clone(),
-                visto: Some(aperta.visto),
+            // Cio' di cui questo dispositivo non sa nulla resta fuori dall'unione. Nella base rimane com'era
+            // l'ultima volta che lo sapeva: quando lo sapra' di nuovo il confronto riparte da li'.
+            let ignora = |k: &str| dati.ignora(k);
+            let vuota = Foto::default();
+            let mut base = Base {
+                foto: memoria.base.foto.con(&vuota, ignora),
+                aperti: aperti(&memoria.base, |k| !ignora(k)),
             };
-            let esito = unisci(&nuova.base, &foto, &aperta.foto)?;
-            nuova.base = Base {
-                foto: aperta.foto,
+            let nota = aperta.foto.con(&vuota, ignora);
+            let esito = unisci(&base, &foto, &nota)?;
+            base = Base {
+                foto: nota,
                 aperti: esito.aperti.clone(),
             };
-            let esito = self.applica_scelte(esito, &mut nuova.base)?;
+            let esito = self.applica_scelte(esito, &mut base)?;
+            base.foto = base.foto.con(&memoria.base.foto, ignora);
+            base.aperti.append(&mut aperti(&memoria.base, ignora));
+            let nuova = Memoria {
+                base,
+                visto: Some(aperta.visto),
+            };
+            let remoto = esito.remoto.con(&aperta.foto, ignora);
             let dopo = esito.locale.sviluppa(&dati)?;
             if !salva(locale, &prima, &dopo, &sostituiti, &nuova)? {
                 continue;
@@ -183,13 +202,76 @@ impl Giro<'_> {
                 }
             }
             resoconto.conflitti = esito.conflitti;
-            if esito.remoto != memoria.base.foto {
-                if !self.pubblica(locale, &dopo, esito.remoto, Some(&letto.versione), memoria)? {
+            if remoto != aperta.foto {
+                if !self.pubblica(locale, &dopo, remoto, Some(&letto.versione), memoria)? {
                     continue;
                 }
                 resoconto.pubblicato = true;
             }
             return Ok(Passaggio::Fatto(resoconto));
+        }
+        Err(ErroreGiro::Conteso)
+    }
+
+    /// Ricifra con `nuova` il file nel repo, senza unire niente: cio' che un altro dispositivo ha scritto resta li' e
+    /// arriva al prossimo giro. Chi chiama salva poi la chiave e la memoria. Si puo' ripetere con la stessa chiave.
+    pub fn cambia_chiave(&self, nuova: &Chiave, memoria: &mut Memoria) -> Result<(), ErroreGiro> {
+        for _ in 0..TENTATIVI {
+            let letto = self.deposito.leggi()?.ok_or(ErroreGiro::FileSparito)?;
+            let ultimo = memoria.visto.as_ref();
+            let aperta = match cassa::apri(self.chiave, &letto.file, ultimo) {
+                Err(ErroreSincronia::NonApribile) => {
+                    // Gia' fatto: l'altra volta la risposta si era persa.
+                    memoria.visto = Some(cassa::apri(nuova, &letto.file, ultimo)?.visto);
+                    return Ok(());
+                }
+                a => a?,
+            };
+            let (file, visto) = cassa::sigilla(
+                nuova,
+                &aperta.foto,
+                aperta.formati,
+                self.dispositivo,
+                Some(&aperta.visto),
+            )?;
+            match self.deposito.scrivi(&file, Some(&letto.versione)) {
+                Ok(_) => {
+                    memoria.visto = Some(visto);
+                    return Ok(());
+                }
+                Err(ErroreDeposito::Cambiato) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Err(ErroreGiro::Conteso)
+    }
+
+    /// Il file nel repo e' sparito o e' piu' vecchio dell'ultimo visto, e l'utente vuole ripartire da qui: pubblica i
+    /// dati di questo dispositivo al suo posto. Se invece il file va bene non scrive niente.
+    pub fn riparti(&self, locale: &mut dyn Locale, memoria: &mut Memoria) -> Result<(), ErroreGiro> {
+        for _ in 0..TENTATIVI {
+            let letto = self.deposito.leggi()?;
+            if let Some(l) = &letto {
+                match cassa::apri(self.chiave, &l.file, memoria.visto.as_ref()) {
+                    Err(ErroreSincronia::Superato { .. }) => {}
+                    a => return Ok(a.map(|_| ())?),
+                }
+            }
+            let prima = locale.leggi().map_err(ErroreGiro::Locale)?;
+            let mut dati = prima.clone();
+            dati.identifica_profili(None)?;
+            if !salva(locale, &prima, &dati, &BTreeMap::new(), memoria)? {
+                continue;
+            }
+            let ignora = |k: &str| dati.ignora(k);
+            let foto = Foto::scatta(&dati)?.con(&memoria.base.foto, ignora);
+            let mut nuova = memoria.clone();
+            nuova.base.aperti = aperti(&memoria.base, ignora);
+            let versione = letto.as_ref().map(|l| l.versione.as_str());
+            if self.pubblica(locale, &dati, foto, versione, &mut nuova)? {
+                *memoria = nuova;
+                return Ok(());
+            }
         }
         Err(ErroreGiro::Conteso)
     }
@@ -216,14 +298,14 @@ impl Giro<'_> {
         sostituisce: Option<&str>,
         memoria: &mut Memoria,
     ) -> Result<bool, ErroreGiro> {
-        let formati = foto.sviluppa(dati)?.formati();
+        let formati = foto.formati(dati)?;
         let (file, visto) = cassa::sigilla(self.chiave, &foto, formati, self.dispositivo, memoria.visto.as_ref())?;
         match self.deposito.scrivi(&file, sostituisce) {
             Ok(_) => {}
             Err(ErroreDeposito::Cambiato) => return Ok(false),
             Err(e) => return Err(e.into()),
         }
-        memoria.base.foto = foto;
+        memoria.base.foto = foto.con(&memoria.base.foto, |k| dati.ignora(k));
         memoria.visto = Some(visto);
         // Se intanto l'utente ha modificato qualcosa la memoria nuova si salva lo stesso, con i dati di adesso: le
         // sue modifiche si confrontano con cio' che e' appena stato pubblicato.

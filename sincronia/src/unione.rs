@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ErroreSincronia;
-use crate::foto::{Campi, CampoFuori, FUORI, Foto, GENITORE, NOME, PASSI, TIPO, incoerente, rimandi, vivo};
+use crate::foto::{
+    Campi, CampoFuori, FUORI, Foto, GENITORE, NOME, PASSI, TIPO, incoerente, rimandi, stessa_voce, vivo,
+};
 
 /// Un campo di un elemento, o l'elemento intero se `campo` manca (da una parte non c'e' piu').
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -194,6 +196,9 @@ impl Unione<'_> {
                 metti(&mut nuovo_l, c, vr.cloned());
             } else if comune == Some(vr) {
                 metti(&mut nuovo_r, c, vl.cloned());
+            } else if stessa_voce(k, vl, vr) {
+                // Cambia solo il titolo, che ognuno ha letto da Dashlane: non e' una domanda.
+                metti(&mut nuovo_l, c, vr.cloned());
             } else {
                 self.aperti.insert(p, None);
             }

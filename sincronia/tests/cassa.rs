@@ -77,7 +77,14 @@ fn versione_vecchia_ma_autentica() {
     assert!(superato(apri(&d.chiave, &vecchio, w.visto.as_ref())));
     // Stesso numero ma contenuto diverso: qualcuno e' ripartito da una copia vecchia.
     let primo = apri(&d.chiave, &vecchio, None).unwrap();
-    let (ramo, _) = sigilla(&d.chiave, &primo.foto, w.dati.formati(), "x", Some(&primo.visto)).unwrap();
+    let (ramo, _) = sigilla(
+        &d.chiave,
+        &primo.foto,
+        w.foto().formati(&w.dati).unwrap(),
+        "x",
+        Some(&primo.visto),
+    )
+    .unwrap();
     assert!(superato(apri(&d.chiave, &ramo, w.visto.as_ref())));
     assert!(apri(&d.chiave, d.file.as_ref().unwrap(), w.visto.as_ref()).is_ok());
 }
@@ -87,7 +94,7 @@ fn formato_piu_recente_dell_app() {
     let (w, _, d) = coppia();
     let formati = Formati {
         archivio: Formati::NOTI.archivio + 1,
-        ..w.dati.formati()
+        ..w.foto().formati(&w.dati).unwrap()
     };
     let (file, _) = sigilla(&d.chiave, &w.foto(), formati, "nuova", None).unwrap();
     assert!(matches!(

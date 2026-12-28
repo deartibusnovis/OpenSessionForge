@@ -11,6 +11,7 @@ scrive l'app (`app/rust/src/api/sincronia.rs`).
 | Profili | Per identificativo: nome, utente, metodo con la sua chiave. Una rinomina non rompe le assegnazioni |
 | Quick Commands | Un campo per gruppo di comandi, uno per ogni assegnazione a gruppi di schede e aree |
 | Impronte dei server | Una per host e porta |
+| Password collegate a Dashlane | Una per profilo o sessione: identificativo e titolo della voce, mai la password né gli host approvati |
 
 Restano fuori password e valori segreti dei file Xshell, percorsi delle chiavi su file, revisioni e cartella di importazione.
 
@@ -27,6 +28,10 @@ Restano fuori password e valori segreti dei file Xshell, percorsi delle chiavi s
   spostamento già pubblicato. Entrambi con un avviso.
 - Protocollo e passi dopo il login si scelgono insieme quando non sono compatibili.
 - Un'impronta diversa da quella nota è sempre un conflitto, anche se l'ha cambiata un dispositivo solo.
+- I collegamenti a Dashlane si conoscono solo a vault aperto. A vault chiuso restano fuori dall'unione: nel repo rimangono
+  com'erano, e la versione comune resta quella dell'ultima volta che si conoscevano. Vale anche per chi ha una password salvata
+  nel vault: il collegamento non la sostituisce e non viene tolto agli altri.
+- Due collegamenti alla stessa voce con titoli diversi non sono un conflitto.
 
 `unione::unisci` indica in che ordine salvare e pubblicare perché una rete caduta a metà non perda nulla.
 
@@ -40,6 +45,11 @@ Restano fuori password e valori segreti dei file Xshell, percorsi delle chiavi s
 
 Dentro ci sono i formati necessari per leggere i dati, il numero di generazione, il nome del dispositivo e i dati. Fuori si
 vede solo la dimensione arrotondata.
+
+Con almeno un collegamento a Dashlane il formato dell'archivio dichiarato aumenta di 1000: le app fino alla 0.1.66, che non li
+conoscono, rispondono che serve una versione più recente invece di segnalare dati non validi.
+
+La memoria del dispositivo (ultima versione comune e conflitti aperti) si salva cifrata allo stesso modo, con testa `OSFMEMO1`.
 
 La chiave ha 256 bit casuali. Il codice di recupero la contiene per intero, con un controllo sugli errori di copiatura:
 14 gruppi di 4 caratteri, senza lettere che si confondono. **Vale quanto la chiave.**
@@ -58,6 +68,14 @@ La chiave ha 256 bit casuali. Il codice di recupero la contiene per intero, con 
 scrivere se è la prima unione con dati già pubblicati: serve la conferma dell'utente. Un file sparito dal repo o più vecchio
 dell'ultimo visto è un errore, non viene sostituito in automatico.
 
+Fuori dal giro normale ci sono tre operazioni, sempre volute dall'utente:
+
+- `Giro::cambia_chiave` cifra di nuovo il file del repo così com'è, senza unire. Ripeterla con la stessa chiave dopo una risposta
+  persa non fa danni. Le versioni già nel repo restano leggibili con la chiave di prima.
+- `ripristino::prepara` calcola i dati di una versione precedente e cosa cambia. Il risultato si salva come una modifica locale.
+  Restano di adesso le impronte dei server e, se quella versione non li conosceva, i collegamenti a Dashlane.
+- `Giro::riparti` pubblica i dati locali al posto di un file sparito o superato. Se il file va bene non scrive.
+
 Chiave e token stanno nel vault dell'app (formato 3, vedi [vault/README.md](../vault/README.md)).
 
 ## Limiti
@@ -68,8 +86,9 @@ Chiave e token stanno nel vault dell'app (formato 3, vedi [vault/README.md](../v
 - Un profilo con identificativi diversi sui due dispositivi prende quello pubblicato: chi chiama deve spostare i segreti del
   vault (`Dati::identifica_profili`).
 - Un gruppo di comandi si riconosce dal nome: rinominarlo equivale a toglierlo e crearne uno nuovo.
-- Non ancora provato con il servizio vero, solo con un server finto. In particolare la documentazione di GitHub non dice con
-  quale errore rifiuta una versione superata: il codice non ne dipende, rilegge e confronta.
+- Con GitHub vero sono provati configurazione, prima scrittura su un repo vuoto, aggiornamenti e unione fra due PC. Elenco delle
+  versioni, cambio della chiave e ripartenza solo con un server finto. La documentazione di GitHub non dice con quale errore
+  rifiuta una versione superata: il codice non ne dipende, rilegge e confronta.
 - Il modulo non ha ricevuto una revisione indipendente.
 
 Prove: `cargo test`, solo con dati sintetici. `tests/casuale.rs` genera 400 storie di modifiche fra tre dispositivi;
