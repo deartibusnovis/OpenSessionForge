@@ -39,6 +39,8 @@ runuser -u lab-user -- mkdir -p "$DATI"
 runuser -u lab-user -- sh -c "echo 'dati finti' > $DATI/segnaposto.txt"
 chown lab-user "$SCHERMATE"
 
+VERSIONE=$(rpm -q --qf '%{VERSION}' opensessionforge)
+export VERSIONE
 cat >/tmp/avvio.sh <<'AVVIO'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -51,13 +53,13 @@ opensessionforge >"$1/app.log" 2>&1 &
 APP=$!
 finestra=
 for _ in $(seq 60); do
-  finestra=$(xdotool search --onlyvisible --name '^OpenSessionForge$' | head -1 || true)
+  finestra=$(xdotool search --onlyvisible --name "^OpenSessionForge ${VERSIONE//./\\.}\$" | head -1 || true)
   [ -n "$finestra" ] && break
   kill -0 $APP || { echo 'NON RIUSCITA: chiusa da sola'; cat "$1/app.log"; exit 1; }
   sleep 0.5
 done
 [ -n "$finestra" ] || { echo 'NON RIUSCITA: la finestra non compare'; cat "$1/app.log"; exit 1; }
-echo 'ok  la finestra compare con il suo titolo'
+echo 'ok  la finestra compare con nome e versione nel titolo'
 xprop -id "$finestra" WM_CLASS | grep -q dev.opensessionforge.osf_app || { echo 'NON RIUSCITA: classe della finestra'; exit 1; }
 echo 'ok  la finestra corrisponde alla voce di menu'
 sleep 5
@@ -96,7 +98,6 @@ verifica 'reinstallato' rpm -V opensessionforge
 
 # Aggiornamento come lo chiede l'app: un utente normale, pkexec e la richiesta di OpenSessionForge. Al posto
 # della password una regola che autorizza solo quella azione: se pkexec ne usasse un'altra, fallirebbe.
-VERSIONE=$(rpm -q --qf '%{VERSION}' opensessionforge)
 ha_versione() { [ "$(rpm -q --qf '%{VERSION}' opensessionforge)" = "$1" ]; }
 fallisce_con() { # testo comando...
   local testo=$1 uscita

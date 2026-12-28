@@ -1,6 +1,7 @@
 ## 0.1.68 · 2026-12-28
 
 - Fedora: l'app avvisa quando esce una versione nuova e si aggiorna con un clic, come su Windows. Il sistema chiede la password, installa il pacchetto e l'app si riapre. Se annulli non cambia niente.
+- Fedora: il titolo della finestra mostra anche la versione, come su Windows.
 - Il pacchetto .rpm per Fedora ora si scarica dalla stessa pagina delle versioni Windows.
 
 ## 0.1.67 · 2026-12-28
