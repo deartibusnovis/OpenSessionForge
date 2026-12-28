@@ -721,7 +721,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Le voci per eliminare un'area. Senza schede non c'e' nulla da scegliere.
   List<VoceMenu> _vociElimina(_Area area) => [
     VoceMenu('Lascia schede aperte', id: 'lascia', azione: () => _eliminaArea(area)),
-    VoceMenu('Chiudi tutte le schede', id: 'chiudi', azione: () => _eliminaArea(area, chiudi: true)),
+    VoceMenu('Chiudi anche le schede', id: 'chiudi', azione: () => _eliminaArea(area, chiudi: true)),
   ];
 
   /// Elimina un'area, e il collegamento di cartelle e sessioni che vi si aprono. Le sue schede passano alla prima
@@ -817,6 +817,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           height: altezzaVoceMenu(),
           value: () => _rinominaArea(area),
           child: const Text('Rinomina...'),
+        ),
+        // L'area resta, con i suoi collegamenti: per togliere anche lei c'è «Elimina».
+        PopupMenuItem(
+          key: const Key('area-menu:chiudi-schede'),
+          height: altezzaVoceMenu(),
+          enabled: area.schede.isNotEmpty,
+          value: () => _chiudiSchede([...area.schede], area: area.nome),
+          child: const Text('Chiudi tutte le schede'),
         ),
         if (_aree.length > 1)
           area.schede.isEmpty
@@ -2593,8 +2601,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     _diretta.togli(s.chiave);
   }
 
-  /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma.
-  Future<void> _chiudiSchede(List<_Scheda> daChiudere) async {
+  /// Chiude più schede insieme; se qualcuna è collegata chiede prima conferma. `area` è il nome da mostrare
+  /// quando sono quelle di un'area, che può non essere quella che si vede.
+  Future<void> _chiudiSchede(List<_Scheda> daChiudere, {String? area}) async {
     final attive = daChiudere.where((s) => s.connessa.value).length;
     final copie = daChiudere.any((s) => s.inCopia.value);
     if (attive > 0) {
@@ -2605,7 +2614,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           larghezza: 420,
           altezza: 200,
           altezzaMin: 180,
-          titolo: Text('Chiudere ${daChiudere.length == 1 ? '1 scheda' : '${daChiudere.length} schede'}?'),
+          titolo: Text(
+            'Chiudere ${daChiudere.length == 1 ? '1 scheda' : '${daChiudere.length} schede'}'
+            '${area == null ? '' : ' dell\'area «$area»'}?',
+          ),
           contenuto: Text(
             '${attive == 1 ? 'Una connessione è attiva e verrà chiusa.' : '$attive connessioni sono attive e verranno chiuse.'}'
             '${copie ? ' C\'è una copia di file in corso: si ferma dov\'è.' : ''}',

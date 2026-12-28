@@ -420,6 +420,31 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(PaginaTerminale), findsOneWidget);
 
+    // Lo stesso dal tasto destro dell'area, anche se se ne guarda un'altra: la conferma dice quale.
+    for (final v in ['Visualizza', 'aree', 'nuova-area']) {
+      await t.tap(find.byKey(Key('menu:$v')));
+      await t.pumpAndSettle();
+    }
+    await t.enterText(find.byKey(const Key('campo-nome')), 'Vuota');
+    await t.pump();
+    await t.tap(find.byKey(const Key('conferma-nome')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('area:Principale')), buttons: kSecondaryMouseButton);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('area-menu:chiudi-schede')));
+    await t.pumpAndSettle();
+    expect(find.text("Chiudere 1 scheda dell'area «Principale»?"), findsOneWidget);
+    expect(find.text('Una connessione è attiva e verrà chiusa.'), findsOneWidget);
+    await t.tap(find.text('Annulla').last);
+    await t.pumpAndSettle();
+    expect(find.byType(PaginaTerminale, skipOffstage: false), findsOneWidget);
+    // Senza schede l'area si elimina senza chiedere.
+    await t.tap(find.byKey(const Key('area:Vuota')), buttons: kSecondaryMouseButton);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('area-menu:elimina')));
+    await t.pumpAndSettle();
+    expect(find.byType(PaginaTerminale), findsOneWidget);
+
     // La shell termina da se' (con un codice diverso da zero): la scheda si chiude.
     await t.pump(const Duration(seconds: 2));
     term.textInput('false\r');
