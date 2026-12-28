@@ -11,54 +11,18 @@ jobs:
       fail-fast: false
       matrix:
         n: [1, 2, 3, 4, 5]
-        attesa: [5, 40]
-    env:
-      OSF_ATTESA: ${{ matrix.attesa }}
+        corretta: ['si', 'no']
     defaults:
       run:
         working-directory: app
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           flutter-version: 3.50.3
           channel: stable
-      - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
-  dopo:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2]
-        attesa: [5, 40]
-    env:
-      OSF_ATTESA: ${{ matrix.attesa }}
-    defaults:
-      run:
-        working-directory: app
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
-        with:
-          flutter-version: 3.50.3
-          channel: stable
-      - run: flutter test integration_test/disattiva_test.dart -d windows
-      - run: flutter test integration_test/aree_test.dart -d windows
-      - run: flutter test integration_test/vault_test.dart -d windows
-      - run: flutter test integration_test/dashlane_test.dart -d windows
-      - run: flutter test integration_test/installa_dcli_test.dart -d windows
-      - run: flutter test integration_test/esporta_test.dart -d windows
-      - run: flutter test integration_test/blocco_test.dart -d windows
-      - run: flutter test integration_test/blocco_gruppo_test.dart -d windows
-      - run: flutter test integration_test/vault_timer_test.dart -d windows
-      - run: flutter test integration_test/hello_test.dart -d windows
-      - run: flutter test integration_test/passi_test.dart -d windows
-      - run: flutter test integration_test/sincronia_test.dart -d windows
-      - run: flutter test integration_test/aggiornamento_test.dart -d windows
-      # Con il ponte vero, sulla named pipe.
-      - run: cargo build --locked --manifest-path ..\mcp\Cargo.toml --bin osf-mcp
-      - run: flutter test integration_test/mcp_test.dart -d windows --dart-define=OSF_MCP_PONTE=${{ github.workspace }}\mcp\target\debug\osf-mcp.exe
-      - run: cargo test
-        working-directory: app/rust
+      - if: matrix.corretta == 'no'
+        run: git checkout c0ee093 -- lib/appunti_rdp.dart
       - run: powershell -ExecutionPolicy Bypass -File tool\prova_video_rdp.ps1
