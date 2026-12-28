@@ -8,6 +8,7 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{anyhow, bail, Context, Result};
 use flutter_rust_bridge::frb;
 use osf_aggiornamento::installa::Installazione;
+use osf_aggiornamento::rpm::Rpm;
 use osf_aggiornamento::{configurato, Avviso, Fonte, PIATTAFORMA};
 
 use super::albero::percorso_archivio;
@@ -42,8 +43,8 @@ fn semplice(e: impl std::fmt::Display) -> anyhow::Error {
 /// Falso se questa build non sa da dove aggiornarsi.
 #[frb(sync)]
 pub fn aggiornamenti_attivi() -> bool {
-    // Il catalogo contiene solo i pacchetti Windows: altrove direbbe sempre che non c'e' niente di nuovo.
-    configurato() && cfg!(windows)
+    // Su Linux solo l'app installata dal pacchetto: una copia estratta a mano non e' di dnf.
+    configurato() && (cfg!(windows) || Rpm::corrente().is_some())
 }
 
 /// Cerca una versione piu' recente di `installata`; `None` se non c'e'.
@@ -81,12 +82,16 @@ fn scarica(avanzamento: &StreamSink<f64>) -> Result<()> {
         .unwrap_or_else(PoisonError::into_inner)
         .clone();
     let avviso = avviso.context("nessuna versione da scaricare")?;
+    let rpm = Rpm::corrente();
     let installazione = Installazione::corrente()?;
-    installazione.controlla().map_err(semplice)?; // prima di scaricare per niente
+    if rpm.is_none() {
+        installazione.controlla().map_err(semplice)?; // prima di scaricare per niente
+    }
     let totale = avviso.pacchetto.dimensione as f64;
     let mut ultimo = 0;
-    let zip = fonte()?
-        .scarica_zip(&avviso, &mut |byte| {
+    let fonte = fonte()?;
+    let pacchetto = fonte
+        .scarica_pacchetto(&avviso, &mut |byte| {
             let percento = (byte as f64 / totale * 100.0) as u32;
             if percento != ultimo {
                 ultimo = percento;
@@ -95,7 +100,13 @@ fn scarica(avanzamento: &StreamSink<f64>) -> Result<()> {
             !ANNULLATO.load(Ordering::Relaxed)
         })
         .map_err(semplice)?;
-    installazione.prepara(&zip).map_err(semplice)
+    match rpm {
+        Some(rpm) => {
+            let catalogo = fonte.scarica_catalogo(avviso.versione).map_err(semplice)?;
+            rpm.prepara(&catalogo, &pacchetto).map_err(semplice)
+        }
+        None => installazione.prepara(&pacchetto).map_err(semplice),
+    }
 }
 
 #[frb(sync)]
@@ -104,6 +115,8 @@ pub fn annulla_scaricamento() {
 }
 
 /// Avvia `osf-aggiorna`, che sostituisce l'app appena questa si chiude: chi chiama deve uscire.
+/// Su Fedora installa subito, chiedendo la password, e `osf-aggiorna` riapre soltanto: puo' durare
+/// qualche minuto, e se fallisce l'app resta com'era.
 pub fn installa_alla_chiusura(percorso_archivio_app: Option<String>) -> Result<()> {
     let mut canale = CANALE.lock().unwrap_or_else(PoisonError::into_inner);
     if canale.is_some() {
@@ -117,16 +130,20 @@ pub fn installa_alla_chiusura(percorso_archivio_app: Option<String>) -> Result<(
     let archivio = percorso_archivio(percorso_archivio_app)?;
     let dati = archivio.parent().context("cartella dei dati non trovata")?;
     let versione = versione.context("nessuna versione da installare")?;
-    *canale = Some(
-        Installazione::corrente()?
-            .avvia(dati, &versione)
-            .map_err(semplice)?,
-    );
+    let avviato = match Rpm::corrente() {
+        Some(rpm) => rpm.installa(dati, &versione).and_then(|()| rpm.riapri()),
+        None => Installazione::corrente()?.avvia(dati, &versione),
+    };
+    *canale = Some(avviato.map_err(semplice)?);
     Ok(())
 }
 
 /// Da chiamare quando la finestra si vede: conferma a `osf-aggiorna` che questa versione funziona.
 /// Restituisce il motivo se l'ultimo aggiornamento e' stato annullato.
 pub fn app_avviata() -> Option<String> {
+    if let Some(rpm) = Rpm::corrente() {
+        rpm.pulisci(); // uno scaricamento mai installato
+        return None;
+    }
     Installazione::corrente().ok()?.avviata()
 }

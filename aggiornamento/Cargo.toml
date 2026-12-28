@@ -9,6 +9,8 @@ publish = false
 [features]
 # Strumento che prepara e firma il catalogo: serve solo a chi pubblica, mai nell'app.
 pubblica = ["dep:getrandom"]
+# Accetta anche una chiave di prova nota a tutti: solo per app/tool/prova_rpm.sh, mai in una build da distribuire.
+prova = []
 
 [[bin]]
 name = "osf-pubblica"
@@ -17,6 +19,10 @@ required-features = ["pubblica"]
 # Sostituisce i file mentre l'app e' chiusa: sta nello zip accanto all'eseguibile.
 [[bin]]
 name = "osf-aggiorna"
+
+# Installa l'.rpm scaricato: su Fedora lo avvia pkexec, da root.
+[[bin]]
+name = "osf-installa-rpm"
 
 # App finta per le prove dell'aggiornamento.
 [[bin]]

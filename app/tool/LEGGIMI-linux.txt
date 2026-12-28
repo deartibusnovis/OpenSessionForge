@@ -4,6 +4,7 @@ OpenSessionForge per Linux (Fedora x86_64), versione di prova
 Installazione e rimozione
 - sudo dnf install ./opensessionforge-*.rpm
 - sudo dnf remove opensessionforge     (i dati in ~/.config/opensessionforge restano)
+- Le versioni nuove le segnala l'app: Aggiorna le scarica e il sistema chiede la password per installarle.
 - Si avvia dal menu delle applicazioni o con il comando opensessionforge.
 
 Portare qui le sessioni dal PC Windows
@@ -22,7 +23,7 @@ In alternativa, File > Importa > Sessioni da Xshell legge una copia della cartel
 
 Limiti su Linux
 - Niente registrazione video delle schede RDP e niente Windows Hello.
-- Niente avviso di nuova versione: si installa il pacchetto nuovo sopra il vecchio.
+- Dopo un aggiornamento non si torna indietro da soli: sudo dnf downgrade ./opensessionforge-VERSIONE.rpm
 
 Dove sono i dati
 - ~/.config/opensessionforge              archivio, profili, vault cifrato e impronte confermate

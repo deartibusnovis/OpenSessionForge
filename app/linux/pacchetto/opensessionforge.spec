@@ -25,6 +25,9 @@ Requires:       hicolor-icon-theme
 # Flutter le carica all'avvio e rpm non le trova da se': senza GLES l'app si chiude subito.
 Requires:       libglvnd-egl
 Requires:       libglvnd-gles
+# Aggiornamento dall'app: la richiesta di password e chi installa.
+Requires:       /usr/bin/pkexec
+Requires:       /usr/bin/dnf
 
 %description
 Open source connection manager for SSH, SFTP and RDP. Folders pass profiles, ports and other
@@ -41,6 +44,7 @@ cp -a %{radice}/. %{buildroot}/
 %{cartella}
 /usr/bin/opensessionforge
 /usr/share/applications/%{id}.desktop
+/usr/share/polkit-1/actions/dev.opensessionforge.aggiorna.policy
 /usr/share/icons/hicolor/*/apps/%{id}.*
 %doc /usr/share/doc/opensessionforge
 %license /usr/share/licenses/opensessionforge

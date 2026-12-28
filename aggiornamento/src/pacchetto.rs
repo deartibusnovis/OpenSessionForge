@@ -1,4 +1,4 @@
-//! Lo zip di una versione: controllo dell'impronta ed estrazione.
+//! Il pacchetto di una versione: controllo dell'impronta ed estrazione dello zip.
 
 use std::fs;
 use std::io::{Cursor, Read};
@@ -11,9 +11,9 @@ use crate::catalogo::Pacchetto;
 /// Oltre questa dimensione, da estratto, lo zip e' sbagliato.
 const ESTRATTO_MASSIMO: u64 = 1024 * 1024 * 1024;
 
-pub fn verifica_zip(zip: &[u8], atteso: &Pacchetto) -> Result<(), String> {
-    let impronta: String = Sha256::digest(zip).iter().map(|b| format!("{b:02x}")).collect();
-    if zip.len() as u64 != atteso.dimensione || impronta != atteso.sha256 {
+pub fn verifica_pacchetto(byte: &[u8], atteso: &Pacchetto) -> Result<(), String> {
+    let impronta: String = Sha256::digest(byte).iter().map(|b| format!("{b:02x}")).collect();
+    if byte.len() as u64 != atteso.dimensione || impronta != atteso.sha256 {
         return Err("il file scaricato non corrisponde a quello firmato".into());
     }
     Ok(())

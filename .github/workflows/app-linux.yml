@@ -65,7 +65,7 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q
           clang cmake ninja-build pkg-config libgtk-3-dev rpm librsvg2-bin
       # Il numero cresce a ogni esecuzione: dnf riconosce come piu' recente anche una prova della stessa versione.
-      - run: ./tool/rilascio.sh ${{ github.run_number }}
+      - run: ./tool/rilascio.sh ${{ github.run_number }} prova-aggiornamento
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: OpenSessionForge-fedora-x86_64
@@ -74,6 +74,13 @@ jobs:
             app/dist/*.rpm.sha256
           if-no-files-found: error
           retention-days: 14
+      # Versione finta firmata con una chiave di prova: solo per il job fedora, non e' da installare.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: solo-per-le-prove
+          path: app/prova-aggiornamento
+          if-no-files-found: error
+          retention-days: 1
 
   fedora:
     needs: rpm
@@ -89,9 +96,13 @@ jobs:
         with:
           name: OpenSessionForge-fedora-x86_64
           path: pacchetto
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: solo-per-le-prove
+          path: prova
       - run: >-
           docker run --rm -e CI=1 -v "$PWD:/lavoro" -w /lavoro fedora:${{ matrix.fedora }}
-          bash -c 'app/tool/prova_rpm.sh pacchetto/*.rpm schermate'
+          bash -c 'app/tool/prova_rpm.sh pacchetto/*.rpm schermate prova'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
