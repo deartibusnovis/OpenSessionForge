@@ -8,9 +8,10 @@ use std::collections::BTreeMap;
 use comune::{A, B, laboratorio, testo};
 use osf_core::{Impostazione, Modifica, Proprieta, Valore};
 use osf_sincronia::ErroreSincronia;
+use osf_sincronia::cassa;
 use osf_sincronia::chiave::Chiave;
 use osf_sincronia::deposito::{Deposito, ErroreDeposito, Letto};
-use osf_sincronia::foto::Dati;
+use osf_sincronia::foto::{Collegamenti, Collegamento, Dati, Foto};
 use osf_sincronia::giro::{ErroreGiro, Giro, Locale, Memoria, Passaggio, Resoconto};
 use osf_sincronia::unione::{Conflitto, Scelta};
 
@@ -55,6 +56,8 @@ impl Deposito for Cloud {
 struct Pc {
     nome: &'static str,
     dati: Dati,
+    /// I collegamenti che ci sono anche a vault chiuso.
+    vault: Collegamenti,
     memoria: Memoria,
     su_disco: Memoria,
     sostituiti: BTreeMap<String, String>,
@@ -83,9 +86,13 @@ impl Locale for Disco<'_> {
             return Ok(false);
         }
         self.0.dati = dopo.clone();
+        if let Some(c) = &dopo.collegamenti {
+            self.0.vault = c.clone();
+        }
         self.0.sostituiti.extend(profili.clone());
         // Come se passasse dal disco.
-        self.0.su_disco = serde_json::from_str(&serde_json::to_string(memoria).unwrap()).unwrap();
+        let k = Chiave::casuale().unwrap();
+        self.0.su_disco = cassa::apri_memoria(&k, &cassa::sigilla_memoria(&k, memoria).unwrap()).unwrap();
         assert_eq!(self.0.su_disco, *memoria);
         Ok(true)
     }
@@ -96,6 +103,7 @@ impl Pc {
         Self {
             nome,
             dati: laboratorio(),
+            vault: Collegamenti::default(),
             memoria: Memoria::default(),
             su_disco: Memoria::default(),
             sostituiti: BTreeMap::new(),
@@ -134,6 +142,34 @@ impl Pc {
         }
     }
 
+    fn apri(&mut self) {
+        self.dati.collegamenti = Some(self.vault.clone());
+    }
+
+    fn chiudi(&mut self) {
+        self.dati.collegamenti = None;
+    }
+
+    /// Con `None` toglie il collegamento. A vault aperto.
+    fn collega(&mut self, di: &str, voce: Option<&str>) {
+        self.vault.occupati.remove(di);
+        match voce {
+            Some(v) => self.vault.voci.insert(di.into(), collegamento(v, "Server lab")),
+            None => self.vault.voci.remove(di),
+        };
+        self.apri();
+    }
+
+    fn password(&mut self, di: &str) {
+        self.vault.voci.remove(di);
+        self.vault.occupati.insert(di.into());
+        self.apri();
+    }
+
+    fn voce(&self, di: &str) -> Option<&str> {
+        self.vault.voci.get(di).map(|c| c.voce.as_str())
+    }
+
     fn imposta(&mut self, percorso: &str, proprieta: Proprieta, v: Valore) {
         let nodo = self.dati.albero.trova(percorso).unwrap().id.clone();
         let impostazione = Impostazione::Fissa(v);
@@ -148,6 +184,14 @@ impl Pc {
     fn valore(&self, percorso: &str, p: Proprieta) -> Option<Valore> {
         let id = &self.dati.albero.trova(percorso).unwrap().id;
         self.dati.albero.risolvi(id, p).unwrap().valore
+    }
+}
+
+fn collegamento(voce: &str, titolo: &str) -> Collegamento {
+    Collegamento {
+        fornitore: "dashlane".into(),
+        voce: voce.into(),
+        titolo: titolo.into(),
     }
 }
 
@@ -326,4 +370,235 @@ fn file_tolto_o_riportato_indietro() {
     let altra = Chiave::casuale().unwrap();
     let e = f.giro(&c, &altra, true, &[]);
     assert_eq!(e, Err(ErroreGiro::Dati(ErroreSincronia::NonApribile)));
+}
+
+const S: &str = "sessione:s1";
+const P: &str = "profilo:p1";
+
+#[test]
+fn collegamenti_a_vault_aperto() {
+    let (mut w, mut f, c, k) = coppia();
+    w.collega(S, Some("v1"));
+    f.apri();
+    assert!(w.sincronizza(&c, &k).pubblicato);
+    assert!(f.sincronizza(&c, &k).ricevuto);
+    assert_eq!(f.voce(S), Some("v1"));
+    f.collega(S, Some("v2"));
+    f.sincronizza(&c, &k);
+    w.sincronizza(&c, &k);
+    assert_eq!(w.voce(S), Some("v2"));
+    w.collega(S, None);
+    w.sincronizza(&c, &k);
+    f.sincronizza(&c, &k);
+    assert_eq!(f.voce(S), None);
+}
+
+#[test]
+fn collegamenti_a_vault_chiuso() {
+    let (mut w, mut f, c, k) = coppia();
+    w.collega(S, Some("v1"));
+    w.collega(P, Some("p"));
+    w.sincronizza(&c, &k);
+    // Chiuso: non riceve, non toglie, e non impedisce al resto di passare.
+    f.imposta(B, Proprieta::Porta, Valore::Intero(2022));
+    let r = f.sincronizza(&c, &k);
+    assert!(r.pubblicato && r.conflitti.is_empty());
+    assert!(!f.sincronizza(&c, &k).pubblicato, "niente di nuovo");
+    assert_eq!(f.voce(S), None);
+    w.sincronizza(&c, &k);
+    assert_eq!((w.voce(S), w.voce(P)), (Some("v1"), Some("p")));
+    // Aperto: arrivano.
+    f.apri();
+    let r = f.sincronizza(&c, &k);
+    assert!(r.ricevuto && !r.pubblicato && r.conflitti.is_empty());
+    assert_eq!((f.voce(S), f.voce(P)), (Some("v1"), Some("p")));
+    // Tolto da qui, e intanto l'altro chiude il vault e sincronizza due volte.
+    f.collega(S, None);
+    f.sincronizza(&c, &k);
+    w.chiudi();
+    w.sincronizza(&c, &k);
+    w.sincronizza(&c, &k);
+    assert_eq!(w.voce(S), Some("v1"));
+    w.apri();
+    assert!(!w.sincronizza(&c, &k).pubblicato);
+    assert_eq!((w.voce(S), w.voce(P)), (None, Some("p")));
+}
+
+#[test]
+fn una_password_salvata_qui_non_si_tocca() {
+    let (mut w, mut f, c, k) = coppia();
+    w.collega(S, Some("v1"));
+    f.password(S);
+    w.sincronizza(&c, &k);
+    f.sincronizza(&c, &k);
+    assert_eq!(f.voce(S), None);
+    assert!(f.vault.occupati.contains(S));
+    // Chi sostituisce il collegamento con una password non lo toglie all'altro.
+    f.collega(S, None);
+    f.sincronizza(&c, &k);
+    assert_eq!(f.voce(S), Some("v1"));
+    f.password(S);
+    assert!(!f.sincronizza(&c, &k).pubblicato);
+    w.sincronizza(&c, &k);
+    assert_eq!(w.voce(S), Some("v1"));
+}
+
+#[test]
+fn collegamenti_diversi() {
+    let (mut w, mut f, c, k) = coppia();
+    w.collega(S, Some("v1"));
+    w.collega(P, Some("p"));
+    f.collega(S, Some("v2"));
+    // Stessa voce, titolo letto in un altro momento: non e' un conflitto.
+    f.vault.voci.insert(P.into(), collegamento("p", ""));
+    f.apri();
+    w.sincronizza(&c, &k);
+    let r = f.sincronizza(&c, &k);
+    assert_eq!(r.conflitti.len(), 1, "{r:?}");
+    assert_eq!(f.vault.voci[P].titolo, "Server lab");
+    // Il conflitto resta aperto anche se nel frattempo il vault si chiude.
+    f.chiudi();
+    f.sincronizza(&c, &k);
+    f.apri();
+    assert_eq!(f.sincronizza(&c, &k).conflitti, r.conflitti);
+    let scelte = [(r.conflitti[0].clone(), Scelta::Locale)];
+    f.giro(&c, &k, true, &scelte).unwrap();
+    w.sincronizza(&c, &k);
+    assert_eq!((w.voce(S), f.voce(S)), (Some("v2"), Some("v2")));
+}
+
+#[test]
+fn collegamenti_e_app_vecchie() {
+    let (mut w, _, c, k) = coppia();
+    let formati = |c: &Cloud| {
+        cassa::apri(&k, &c.file.borrow().as_ref().unwrap().file, None)
+            .unwrap()
+            .formati
+    };
+    let prima = formati(&c);
+    assert_eq!(prima.collegamenti, 0);
+    w.collega(S, Some("v1"));
+    w.sincronizza(&c, &k);
+    // Per loro il formato dell'archivio e' troppo recente.
+    assert_eq!(formati(&c).archivio, prima.archivio + 1000);
+    w.collega(S, None);
+    w.sincronizza(&c, &k);
+    assert_eq!(formati(&c), prima);
+}
+
+/// Vault che si aprono e chiudono a caso: alla fine, con tutti aperti, i dispositivi hanno gli stessi collegamenti.
+#[test]
+fn collegamenti_a_caso() {
+    let mut seme = 7u64;
+    let mut caso = |n: u64| {
+        seme = seme.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seme >> 33) % n
+    };
+    let (mut w, mut f, c, k) = coppia();
+    for giro in 0..60 {
+        for _ in 0..6 {
+            let pc = if caso(2) == 0 { &mut w } else { &mut f };
+            let di = [S, P, "sessione:s2"][caso(3) as usize];
+            match caso(5) {
+                0 => pc.chiudi(),
+                1 => pc.apri(),
+                2 => pc.collega(di, None),
+                3 => pc.collega(di, Some(["v1", "v2", "v3"][caso(3) as usize])),
+                _ => {
+                    pc.sincronizza(&c, &k);
+                }
+            }
+        }
+        for _ in 0..2 {
+            for pc in [&mut w, &mut f] {
+                pc.apri();
+                let r = pc.sincronizza(&c, &k);
+                let scelte: Vec<_> = r.conflitti.into_iter().map(|c| (c, Scelta::Remoto)).collect();
+                pc.giro(&c, &k, true, &scelte).unwrap();
+            }
+        }
+        assert_eq!(w.vault, f.vault, "giro {giro}");
+        assert_eq!(Foto::scatta(&w.dati).unwrap(), w.memoria.base.foto);
+    }
+}
+
+#[test]
+fn chiave_nuova() {
+    let (mut w, mut f, c, k) = coppia();
+    let nuova = Chiave::casuale().unwrap();
+    f.imposta(B, Proprieta::Porta, Valore::Intero(2022));
+    f.sincronizza(&c, &k);
+    w.imposta(A, Proprieta::Porta, Valore::Intero(2222));
+    fn giro<'a>(c: &'a Cloud, k: &'a Chiave) -> Giro<'a> {
+        Giro {
+            deposito: c,
+            chiave: k,
+            dispositivo: "windows",
+            confermato: true,
+            scelte: &[],
+            adesso: 500,
+        }
+    }
+    // La risposta si perde: rifarlo con la stessa chiave va a buon fine senza riscrivere.
+    c.risposta_persa.replace(true);
+    assert!(giro(&c, &k).cambia_chiave(&nuova, &mut w.memoria).is_err());
+    let n = *c.scritture.borrow();
+    giro(&c, &k).cambia_chiave(&nuova, &mut w.memoria).unwrap();
+    assert_eq!(*c.scritture.borrow(), n);
+    // Una terza chiave non apre niente.
+    let e = giro(&c, &k).cambia_chiave(&Chiave::casuale().unwrap(), &mut w.memoria);
+    assert_eq!(e, Err(ErroreGiro::Dati(ErroreSincronia::NonApribile)));
+
+    let r = w.sincronizza(&c, &nuova);
+    assert!(r.ricevuto && r.pubblicato && r.conflitti.is_empty(), "{r:?}");
+    let e = f.giro(&c, &k, true, &[]);
+    assert_eq!(e, Err(ErroreGiro::Dati(ErroreSincronia::NonApribile)));
+    assert!(f.sincronizza(&c, &nuova).conflitti.is_empty());
+    for p in [&w, &f] {
+        assert_eq!(p.valore(A, Proprieta::Porta), Some(Valore::Intero(2222)));
+        assert_eq!(p.valore(B, Proprieta::Porta), Some(Valore::Intero(2022)));
+    }
+}
+
+#[test]
+fn ripartire_da_qui() {
+    let (mut w, mut f, c, k) = coppia();
+    let vecchio = c.file.borrow().clone();
+    w.collega(S, Some("v1"));
+    w.imposta(A, Proprieta::Porta, Valore::Intero(2222));
+    w.sincronizza(&c, &k);
+    f.apri();
+    f.sincronizza(&c, &k);
+    let riparti = |p: &mut Pc| {
+        let mut m = p.memoria.clone();
+        let g = Giro {
+            deposito: &c,
+            chiave: &k,
+            dispositivo: p.nome,
+            confermato: true,
+            scelte: &[],
+            adesso: 500,
+        };
+        let r = g.riparti(&mut Disco(p), &mut m);
+        p.memoria = m;
+        r
+    };
+    // Il file va bene: non scrive.
+    let n = *c.scritture.borrow();
+    riparti(&mut w).unwrap();
+    assert_eq!(*c.scritture.borrow(), n);
+    for indietro in [None, vecchio] {
+        c.file.replace(indietro);
+        assert!(w.giro(&c, &k, true, &[]).is_err());
+        // Con il vault chiuso i collegamenti gia' pubblicati restano.
+        w.chiudi();
+        riparti(&mut w).unwrap();
+        for p in [&mut w, &mut f] {
+            p.apri();
+            let r = p.sincronizza(&c, &k);
+            assert!(!r.pubblicato && !r.ricevuto && r.conflitti.is_empty(), "{r:?}");
+            assert_eq!(p.voce(S), Some("v1"));
+            assert_eq!(p.valore(A, Proprieta::Porta), Some(Valore::Intero(2222)));
+        }
+    }
 }

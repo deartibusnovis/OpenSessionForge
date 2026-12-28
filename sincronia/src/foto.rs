@@ -3,6 +3,9 @@
 //! Restano fuori i segreti, il percorso di una chiave su file (vale su un solo PC), le revisioni e la
 //! cartella da cui si e' importato. Il profilo impostato su un nodo e' indicato con il suo identificativo:
 //! cosi' una rinomina cambia un campo solo.
+//!
+//! Di una password collegata a Dashlane passa solo il collegamento, mai la password ne' gli host approvati. Quando
+//! un dispositivo non sa quali collegamenti ha, perche' il vault e' chiuso, non li tocca: vedi [`Dati::ignora`].
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -37,6 +40,30 @@ pub(crate) const TIPO: &str = "tipo";
 pub(crate) const PASSI: &str = "passi";
 pub(crate) const INSIEME: &str = "insieme";
 const PROPRIETA: &str = "p:";
+pub(crate) const COLLEGAMENTO: &str = "collegamento";
+pub(crate) const VOCE: &str = "voce";
+/// Con i collegamenti anche il formato dell'archivio sale di tanto: le app fino alla 0.1.66 non conoscono
+/// [`Formati::collegamenti`], e cosi' dicono di essere vecchie invece di trovare dati che non capiscono.
+const SALTO: u32 = 1000;
+
+/// Voce di un vault esterno da cui si legge una password.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Collegamento {
+    pub fornitore: String,
+    pub voce: String,
+    /// Solo da mostrare.
+    pub titolo: String,
+}
+
+/// I collegamenti di questo dispositivo, per proprietario: `profilo:<id>` o `sessione:<id>`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Collegamenti {
+    pub voci: BTreeMap<String, Collegamento>,
+    /// Chi ha una password salvata qui: un collegamento in arrivo non la sostituisce, e il fatto che qui manchi non
+    /// lo toglie agli altri.
+    pub occupati: BTreeSet<String>,
+}
 
 /// Cio' che si sincronizza, con i tipi del core.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,6 +73,8 @@ pub struct Dati {
     pub insiemi: Insiemi,
     /// Come in `known_hosts.json`: `ssh:host:porta` e impronta.
     pub impronte: BTreeMap<String, String>,
+    /// `None` = vault chiuso, non si sa quali siano.
+    pub collegamenti: Option<Collegamenti>,
 }
 
 /// Formati che un'app deve conoscere per leggere i dati senza perderne.
@@ -54,6 +83,8 @@ pub struct Formati {
     pub archivio: u32,
     pub profili: u32,
     pub comandi: u32,
+    #[serde(default)]
+    pub collegamenti: u32,
 }
 
 impl Formati {
@@ -61,13 +92,16 @@ impl Formati {
         archivio: archivio::VERSIONE,
         profili: profili::VERSIONE,
         comandi: comandi::VERSIONE,
+        collegamenti: 1,
     };
 
     pub fn controlla(&self) -> Result<(), ErroreSincronia> {
+        let salto = if self.collegamenti > 0 { SALTO } else { 0 };
         for (nome, serve, noto) in [
-            ("archivio", self.archivio, Self::NOTI.archivio),
+            ("archivio", self.archivio.saturating_sub(salto), Self::NOTI.archivio),
             ("profili", self.profili, Self::NOTI.profili),
             ("quick commands", self.comandi, Self::NOTI.comandi),
+            ("collegamenti", self.collegamenti, Self::NOTI.collegamenti),
         ] {
             if serve > noto {
                 return Err(ErroreSincronia::AppVecchia(format!("{nome} in formato {serve}")));
@@ -135,18 +169,28 @@ pub(crate) fn rimandi(k: &str, c: &Campi) -> Vec<String> {
     profilo.into_iter().chain(insieme).collect()
 }
 
+pub(crate) fn e_collegamento(k: &str) -> bool {
+    k.split_once(':').is_some_and(|(tipo, _)| tipo == COLLEGAMENTO)
+}
+
+/// Vero se due collegamenti portano alla stessa voce.
+pub(crate) fn stessa_voce(k: &str, a: Option<&Value>, b: Option<&Value>) -> bool {
+    let dove = |v: Option<&Value>| Some((v?.get("fornitore")?.clone(), v?.get("voce")?.clone()));
+    e_collegamento(k) && dove(a).is_some() && dove(a) == dove(b)
+}
+
 /// Vero se c'e' e non e' solo il ricordo di una cancellazione.
 pub(crate) fn vivo(c: &Campi) -> bool {
     !c.contains_key(CANCELLATO)
 }
 
 impl Dati {
-    pub fn formati(&self) -> Formati {
-        Formati {
-            archivio: archivio::versione_minima(&self.albero),
-            profili: self.profili.versione_minima(),
-            comandi: self.insiemi.versione_minima(),
-        }
+    /// Vero se di questo elemento il dispositivo non sa dire nulla: ne' che c'e', ne' che e' stato tolto.
+    pub fn ignora(&self, k: &str) -> bool {
+        let Some(di) = k.strip_prefix(COLLEGAMENTO).and_then(|r| r.strip_prefix(':')) else {
+            return false;
+        };
+        self.collegamenti.as_ref().is_none_or(|c| c.occupati.contains(di))
     }
 
     /// Da chiamare prima di ogni [`Foto::scatta`]: ogni profilo riceve un identificativo. Con `remoto`, alla prima
@@ -174,6 +218,20 @@ impl Dati {
                 p.id = id_casuale().map_err(|_| ErroreSincronia::Crittografia)?;
             }
         }
+        // Come nel vault: se il nuovo ha gia' una password resta quella.
+        if let Some(c) = &mut self.collegamenti {
+            for (vecchio, nuovo) in &sostituiti {
+                let (vecchio, nuovo) = (chiave("profilo", vecchio), chiave("profilo", nuovo));
+                if c.voci.contains_key(&nuovo) || c.occupati.contains(&nuovo) {
+                    continue;
+                }
+                if let Some(v) = c.voci.remove(&vecchio) {
+                    c.voci.insert(nuovo, v);
+                } else if c.occupati.remove(&vecchio) {
+                    c.occupati.insert(nuovo);
+                }
+            }
+        }
         Ok(sostituiti)
     }
 }
@@ -189,6 +247,25 @@ impl Foto {
 
     pub fn elemento(&self, k: &str) -> Option<&Campi> {
         self.0.get(k)
+    }
+
+    /// Cio' che un'app deve conoscere per leggere questa foto. `locale` come in [`Foto::sviluppa`].
+    pub fn formati(&self, locale: &Dati) -> Result<Formati, ErroreSincronia> {
+        let d = self.sviluppa(locale)?;
+        let collegamenti = self.0.keys().any(|k| e_collegamento(k));
+        Ok(Formati {
+            archivio: archivio::versione_minima(&d.albero) + if collegamenti { SALTO } else { 0 },
+            profili: d.profili.versione_minima(),
+            comandi: d.insiemi.versione_minima(),
+            collegamenti: collegamenti.into(),
+        })
+    }
+
+    /// Questa foto, con gli elementi scelti da `quali` presi da `altra`: compresi quelli che li' mancano.
+    pub(crate) fn con(&self, altra: &Self, quali: impl Fn(&str) -> bool) -> Self {
+        let resta = self.0.iter().filter(|(k, _)| !quali(k));
+        let presi = altra.0.iter().filter(|(k, _)| quali(k));
+        Self(resta.chain(presi).map(|(k, c)| (k.clone(), c.clone())).collect())
     }
 
     pub fn scatta(d: &Dati) -> Result<Self, ErroreSincronia> {
@@ -247,6 +324,9 @@ impl Foto {
             let campi = Campi::from([("impronta".into(), json!(impronta))]);
             f.insert(chiave("impronta", host), campi);
         }
+        for (di, c) in d.collegamenti.iter().flat_map(|c| &c.voci) {
+            f.insert(chiave(COLLEGAMENTO, di), Campi::from([(VOCE.into(), valore(c)?)]));
+        }
         Ok(Self(f))
     }
 
@@ -254,6 +334,7 @@ impl Foto {
     /// revisioni, che non si sincronizzano.
     pub fn sviluppa(&self, locale: &Dati) -> Result<Dati, ErroreSincronia> {
         let mut d = Dati::default();
+        let mut collegati = BTreeMap::new();
         let percorsi: BTreeMap<&str, &str> = locale
             .profili
             .voci
@@ -296,6 +377,9 @@ impl Foto {
                 }
                 "impronta" => {
                     d.impronte.insert(id.to_owned(), c.prendi("impronta")?);
+                }
+                COLLEGAMENTO => {
+                    collegati.insert(id.to_owned(), c.prendi(VOCE)?);
                 }
                 "nodo" if !vivo(campi) => {
                     cancellati.insert(id.to_owned(), c.prendi(CANCELLATO)?);
@@ -349,6 +433,10 @@ impl Foto {
         }
         d.albero.carica_fuori(fuori, cancellati).map_err(incoerente)?;
         d.albero.verifica_passi().map_err(incoerente)?;
+        d.collegamenti = locale.collegamenti.as_ref().map(|c| Collegamenti {
+            voci: collegati,
+            occupati: c.occupati.clone(),
+        });
         Ok(d)
     }
 }

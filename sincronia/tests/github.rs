@@ -43,6 +43,16 @@ fn rispondi(
     }
     let contenuti = format!("/repos/lab/dati/contents/{FILE}");
     match (metodo, percorso) {
+        ("GET", p) if p == format!("/repos/lab/dati/commits?path={FILE}&per_page=2&page=1") => {
+            let c = |sha: &str, ora: &str| json!({"sha": sha, "commit": {"committer": {"date": ora}}});
+            j(
+                200,
+                json!([c("ab12", "2026-12-28T10:41:00Z"), c("cd34", "2026-12-28T10:40:00Z")]),
+            )
+        }
+        ("GET", p) if p == format!("{contenuti}?ref=ab12") => {
+            j(200, json!({"sha": "sha0", "encoding": "base64", "content": "dW5v\n"}))
+        }
         ("GET", "/repos/lab/dati") => j(200, json!({"private": s.privato})),
         ("GET", p) if p == contenuti => match &s.file {
             None => j(404, json!({"message": "Not Found"})),
@@ -255,4 +265,21 @@ fn errori_riconosciuti() {
         panic!()
     };
     assert!(!causa.contains("lab"), "{causa}");
+}
+
+#[test]
+fn versioni_precedenti() {
+    let s = Server::nuovo();
+    let g = s.client("lab/dati", TOKEN);
+    let v = g.versioni(1, 2).unwrap();
+    assert_eq!(v.len(), 2);
+    assert_eq!(
+        (v[0].commit.as_str(), v[0].quando.as_str()),
+        ("ab12", "2026-12-28T10:41:00Z")
+    );
+    assert_eq!(g.versione("ab12").unwrap().as_deref(), Some(b"uno".as_slice()));
+    assert_eq!(g.versione("cd34").unwrap(), None);
+    let prima = s.stato.lock().unwrap().richieste.len();
+    assert!(g.versione("../altro").is_err());
+    assert_eq!(s.stato.lock().unwrap().richieste.len(), prima);
 }

@@ -5,7 +5,8 @@
 //! - [`cassa`]: il file unico, cifrato e autenticato, che va sul deposito;
 //! - [`chiave`]: la chiave del file e il codice di recupero;
 //! - [`deposito`] e [`github`]: dove sta il file, e il repo privato che lo contiene;
-//! - [`giro`]: una sincronizzazione completa.
+//! - [`giro`]: una sincronizzazione completa, il cambio della chiave e la ripartenza;
+//! - [`ripristino`]: il ritorno ai dati di una versione precedente.
 //!
 //! Regole e limiti sono nel README.
 
@@ -15,6 +16,7 @@ pub mod deposito;
 pub mod foto;
 pub mod giro;
 pub mod github;
+pub mod ripristino;
 pub mod unione;
 
 use std::fmt;

@@ -49,6 +49,14 @@ impl Repo {
     }
 }
 
+/// Una versione del file, cioe' un commit che lo ha cambiato.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Versione {
+    pub commit: String,
+    /// `AAAA-MM-GGThh:mm:ssZ`.
+    pub quando: String,
+}
+
 pub struct GitHub {
     client: Client,
     api: String,
@@ -176,9 +184,42 @@ impl GitHub {
         }
     }
 
+    /// Le versioni del file, dalla piu' recente, `quante` per pagina (da 1). L'ultima pagina ne ha di meno.
+    pub fn versioni(&self, pagina: u32, quante: u32) -> Result<Vec<Versione>, ErroreDeposito> {
+        let percorso = format!("/commits?path={FILE}&per_page={quante}&page={pagina}");
+        let r = in_json(self.chiedi(Method::GET, &percorso, "json", None)?)?;
+        let elenco = r.as_array().ok_or_else(|| ErroreDeposito::Risposta("commit".into()))?;
+        let versione = |c: &Value| {
+            let data = c.pointer("/commit/committer").unwrap_or(&Value::Null);
+            Ok(Versione {
+                commit: testo(c, "sha")?.to_owned(),
+                quando: testo(data, "date")?.to_owned(),
+            })
+        };
+        elenco.iter().map(versione).collect()
+    }
+
+    /// Il file com'era in quel commit; `None` se li' non c'era.
+    pub fn versione(&self, commit: &str) -> Result<Option<Vec<u8>>, ErroreDeposito> {
+        if commit.is_empty() || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Err(ErroreDeposito::Risposta("commit".into()));
+        }
+        let d = self.descrizione(&format!("?ref={commit}"))?;
+        d.map(|d| self.contenuto(&d)).transpose()
+    }
+
+    fn contenuto(&self, descrizione: &Value) -> Result<Vec<u8>, ErroreDeposito> {
+        if testo(descrizione, "encoding")? == "base64" {
+            let righe: String = testo(descrizione, "content")?.split_whitespace().collect();
+            return Base64::decode_vec(&righe).map_err(|_| ErroreDeposito::Risposta("base64".into()));
+        }
+        let blob = format!("/git/blobs/{}", testo(descrizione, "sha")?);
+        corpo(self.chiedi(Method::GET, &blob, "raw+json", None)?)
+    }
+
     /// Descrizione del file, con il contenuto se sta sotto 1 MB.
-    fn descrizione(&self) -> Result<Option<Value>, ErroreDeposito> {
-        match self.chiedi(Method::GET, &format!("/contents/{FILE}"), "object+json", None) {
+    fn descrizione(&self, quale: &str) -> Result<Option<Value>, ErroreDeposito> {
+        match self.chiedi(Method::GET, &format!("/contents/{FILE}{quale}"), "object+json", None) {
             Ok(r) => in_json(r).map(Some),
             Err(ErroreDeposito::Stato(404)) => Ok(None),
             Err(e) => Err(e),
@@ -189,16 +230,13 @@ impl GitHub {
 impl Deposito for GitHub {
     fn leggi(&self) -> Result<Option<Letto>, ErroreDeposito> {
         self.controlla()?;
-        let Some(d) = self.descrizione()? else { return Ok(None) };
-        let versione = testo(&d, "sha")?.to_owned();
-        let file = if testo(&d, "encoding")? == "base64" {
-            let righe: String = testo(&d, "content")?.split_whitespace().collect();
-            Base64::decode_vec(&righe).map_err(|_| ErroreDeposito::Risposta("base64".into()))?
-        } else {
-            let r = self.chiedi(Method::GET, &format!("/git/blobs/{versione}"), "raw+json", None)?;
-            corpo(r)?
+        let Some(d) = self.descrizione("")? else {
+            return Ok(None);
         };
-        Ok(Some(Letto { file, versione }))
+        Ok(Some(Letto {
+            file: self.contenuto(&d)?,
+            versione: testo(&d, "sha")?.to_owned(),
+        }))
     }
 
     fn scrivi(&self, file: &[u8], prima: Option<&str>) -> Result<String, ErroreDeposito> {
@@ -215,7 +253,7 @@ impl Deposito for GitHub {
             Err(ErroreDeposito::Stato(404)) => Err(ErroreDeposito::SolaLettura),
             // La documentazione non dice quale errore arriva se la versione e' cambiata: si guarda.
             Err(ErroreDeposito::Stato(n @ (409 | 422))) => {
-                let adesso = self.descrizione()?;
+                let adesso = self.descrizione("")?;
                 let adesso = adesso.as_ref().map(|d| testo(d, "sha")).transpose()?;
                 Err(if adesso == prima {
                     ErroreDeposito::Stato(n)
