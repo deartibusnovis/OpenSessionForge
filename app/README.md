@@ -632,6 +632,9 @@ Dalla 0.1.69 nella stessa pagina si sceglie che cosa fa la X della finestra (`li
 Finché l'app resta aperta sessioni, registrazioni, blocchi a tempo e sincronizzazione continuano. Le domande dell'app, come la
 conferma di un comando di un agente AI, si vedono solo riaprendo la finestra. Per aggiornare con l'installer bisogna prima uscire.
 
+Dalla 0.1.70, sempre lì, «X delle schede» la mette a sinistra, di serie, oppure a destra dopo il nome (`latoX` in `ui.json`,
+quindi per PC). I segni della scheda restano prima del nome e la X dei riquadri resta a destra.
+
 Dalla 0.1.7 il doppio clic su una scheda chiede se duplicarla o chiuderla; in Opzioni si può fissare una delle
 due scelte e saltare la domanda. «Duplica» (anche nel tasto destro) apre un'altra scheda della stessa
 sessione.

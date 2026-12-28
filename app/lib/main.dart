@@ -219,6 +219,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   /// Opzione: che cosa fa la x della finestra.
   AllaX _allaX = AllaX.chiudi;
 
+  /// Opzione: da che parte sta la x sulle schede.
+  LatoX _latoX = LatoX.sinistra;
+
   /// L'avviso «è ancora aperta» si mostra solo la prima volta che la finestra si nasconde.
   bool _avvisatoNascosta = false;
 
@@ -3054,6 +3057,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   Future<void> _opzioni() async {
     final scelta = await chiediOpzioni(context, (
       allaX: _allaX,
+      latoX: _latoX,
       chiudiConUltima: _chiudiConUltima,
       doppioClic: _doppioClic,
       avvisaVersioni: _avvisaVersioni,
@@ -3076,6 +3080,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     }
     setState(() {
       _allaX = scelta.allaX;
+      _latoX = scelta.latoX;
       _chiudiConUltima = scelta.chiudiConUltima;
       _doppioClic = scelta.doppioClic;
       _avvisaVersioni = scelta.avvisaVersioni;
@@ -3480,6 +3485,17 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       final spenta = sc.spenta;
       final segno = spenta ? Osf.grigio : Osf.focus;
       final colore = attiva ? segno : (visibile ? segno.withValues(alpha: 0.45) : Colors.transparent);
+      final xDestra = _latoX == LatoX.destra;
+      final chiudi = IconButton(
+        key: Key('chiudi:${sc.titolo}'),
+        tooltip: 'Chiudi',
+        iconSize: 14,
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+        padding: EdgeInsets.zero,
+        icon: const Icon(Icons.close),
+        onPressed: () => _chiudiScheda(i),
+      );
       return SfondoScheda(
         key: Key('scheda:${sc.titolo}'),
         lampo: _lampo,
@@ -3494,7 +3510,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
             onSecondaryTapUp: (e) => _menuScheda(sc, e.globalPosition),
             child: Container(
               height: 34,
-              padding: const EdgeInsets.only(left: 4, right: 12),
+              padding: xDestra ? const EdgeInsets.only(left: 12, right: 4) : const EdgeInsets.only(left: 4, right: 12),
               decoration: BoxDecoration(
                 border: Border(
                   top: BorderSide(color: colore, width: 2),
@@ -3505,17 +3521,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    key: Key('chiudi:${sc.titolo}'),
-                    tooltip: 'Chiudi',
-                    iconSize: 14,
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 24, height: 24),
-                    padding: EdgeInsets.zero,
-                    icon: const Icon(Icons.close),
-                    onPressed: () => _chiudiScheda(i),
-                  ),
-                  const SizedBox(width: 4),
+                  if (!xDestra) ...[chiudi, const SizedBox(width: 4)],
                   Flexible(
                     child: _trascinabile(
                       sc,
@@ -3594,6 +3600,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
                       ),
                     ),
                   ),
+                  if (xDestra) ...[const SizedBox(width: 4), chiudi],
                 ],
               ),
             ),
@@ -3854,6 +3861,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _schedeBloccate = dati['schedeBloccate'] as bool? ?? false;
       _recenti = [for (final p in dati['recenti'] as List<dynamic>? ?? const []) p as String];
       _allaX = AllaX.daJson(dati['allaX']);
+      _latoX = LatoX.values.asNameMap()[dati['latoX']] ?? LatoX.sinistra;
       _avvisatoNascosta = dati['avvisatoNascosta'] as bool? ?? false;
       _chiudiConUltima = dati['chiudiConUltima'] as bool? ?? false;
       _copiaSelezione = dati['copiaSelezione'] as bool? ?? true;
@@ -3930,6 +3938,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
           'recenti': _recenti,
           'mostraRecenti': _mostraRecenti,
           'allaX': _allaX.name,
+          'latoX': _latoX.name,
           'avvisatoNascosta': _avvisatoNascosta,
           'chiudiConUltima': _chiudiConUltima,
           'doppioClic': _doppioClic.name,

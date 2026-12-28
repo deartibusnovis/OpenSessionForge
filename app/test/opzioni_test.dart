@@ -11,6 +11,7 @@ import 'package:osf_app/tema.dart';
 
 const _partenza = (
   allaX: AllaX.chiudi,
+  latoX: LatoX.sinistra,
   chiudiConUltima: false,
   doppioClic: DoppioClic.chiedi,
   copiaSelezione: true,
@@ -89,6 +90,10 @@ void main() {
     expect(find.text(AllaX.orologio.testo), Platform.isWindows ? findsOneWidget : findsNothing);
     await t.tap(find.text(AllaX.riduci.testo).last);
     await t.pumpAndSettle();
+    await t.tap(k('opzione:lato-x'));
+    await t.pumpAndSettle();
+    await t.tap(find.text(LatoX.destra.testo).last);
+    await t.pumpAndSettle();
     await t.tap(k('opzione:chiudi-con-ultima'));
     await vai(t, 'terminale');
     await t.tap(k('opzione:incolla-destro'));
@@ -111,6 +116,7 @@ void main() {
     await t.pumpAndSettle();
     expect(esito.single, (
       allaX: AllaX.riduci,
+      latoX: LatoX.destra,
       chiudiConUltima: true,
       doppioClic: DoppioClic.chiedi,
       copiaSelezione: true,
