@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,6 +94,8 @@ void main() {
           ),
         ),
       );
+      // Appunti svuotati: all'accesso il server chiede quel testo vuoto, e non deve ricevere un altro annuncio.
+      await Clipboard.setData(const ClipboardData(text: ''));
       await t.enterText(find.byKey(const Key('rdp:impronta certificato')), impronta);
       await t.tap(find.byKey(const Key('connetti-rdp')));
       await attendi(t, () => find.byKey(const Key('rdp-immagine')).evaluate().isNotEmpty, 'primo fotogramma');

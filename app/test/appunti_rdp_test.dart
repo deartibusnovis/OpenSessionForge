@@ -113,6 +113,22 @@ void main() {
     expect(eventi.sublist(eventi.length - 2), ['risposta: null', 'offerta']);
   });
 
+  test('un testo vuoto si rifiuta una volta, senza riannunciarlo', () async {
+    // Windows dice che c'e' del testo anche quando e' vuoto, per esempio dopo aver svuotato gli appunti.
+    prepara(windows: true);
+    copia('');
+    a.attiva(true);
+    await pumpEventQueue();
+    eventi.clear();
+    await a.richiesti();
+    await a.controlla();
+    expect(eventi, ['risposta: null']);
+    copia('uno');
+    await a.controlla();
+    await a.richiesti();
+    expect(eventi, ['risposta: null', 'offerta', 'risposta: uno']);
+  });
+
   test('a scheda bloccata il server riceve un rifiuto, dopo lo sblocco un annuncio nuovo', () async {
     prepara(windows: true);
     copia('uno');

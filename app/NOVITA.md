@@ -6,6 +6,7 @@
 - Se il file nel repo sparisce o torna a una versione vecchia, puoi ripartire dai dati di un PC. L'app non lo fa mai da sola.
 - Aggiorna tutti i PC: appena c'è una password collegata a Dashlane, quelli con la 0.1.65 e la 0.1.66 smettono di sincronizzare e chiedono una versione più recente. I loro dati restano.
 - Tasto destro su un'area di lavoro: «Chiudi tutte le schede» la svuota e lascia l'area con i suoi collegamenti. Se qualche sessione è collegata chiede conferma. Dentro «Elimina», la voce che chiude anche le schede ora si chiama «Chiudi anche le schede».
+- Desktop remoto: se al collegamento gli appunti del PC erano stati svuotati, a volte gli appunti condivisi smettevano di funzionare per tutta la sessione.
 
 ## 0.1.66 · 2026-12-27
 
