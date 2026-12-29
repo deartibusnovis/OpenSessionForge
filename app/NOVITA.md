@@ -1,3 +1,12 @@
+## 0.1.70 · 2026-12-29
+
+- Opzioni › Schede, «X delle schede»: a sinistra come prima, oppure a destra dopo il nome. Vale su questo PC.
+- Agenti AI, nuova scelta in rosso «Controllo completo»: l'agente non chiede mai conferma, nemmeno per cancellazioni, dischi e riavvii. È pericolosa: un secondo avviso elenca le schede, e Invio annulla.
+- «Lascia scrivere l'agente AI...» ora c'è anche nel tasto destro di gruppi e aree di lavoro, con tutte e tre le scelte. Vale per le sessioni SSH aperte in quel momento, non per quelle che arrivano dopo. «Non lasciare più scrivere l'agente AI» lo toglie a tutte insieme.
+- Il segno sulla scheda diventa rosso pieno, «AI · controllo completo»; un pallino rosso segna il gruppo e l'area. Un clic sul segno scollega l'agente, «Togli il controllo completo» nel tasto destro torna a confermare i comandi a rischio.
+- Finisce se blocchi la scheda o l'app, se la connessione cade o se chiudi la scheda, e non si salva. Le password chieste dal server le digiti sempre tu, e dove l'albero dice «sola lettura» l'agente non scrive. Ogni comando è nel registro come «controllo completo».
+- Dopo l'aggiornamento riavvia il programma dell'agente, per esempio Claude Desktop.
+
 ## 0.1.69 · 2026-12-28
 
 - Opzioni › Schede, «Premendo la X della finestra»: chiude l'app (come prima), la riduce a icona, oppure su Windows la nasconde vicino all'orologio. Con le ultime due le sessioni restano collegate.

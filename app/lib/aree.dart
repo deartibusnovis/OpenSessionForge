@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/aspetto.dart';
 import 'package:osf_app/finestra.dart';
+import 'package:osf_app/mcp.dart';
 import 'package:osf_app/tema.dart';
 import 'package:osf_app/vista.dart';
 
@@ -148,7 +149,8 @@ class SelettoreAree extends StatelessWidget {
   });
 
   /// `caduta`: una connessione dell'area e' caduta mentre era nascosta. `bloccata`: lo sono tutte le sue schede.
-  final List<({String nome, int schede, bool attiva, bool caduta, bool bloccata})> aree;
+  /// `completo`: un agente AI ha il controllo completo di almeno una.
+  final List<({String nome, int schede, bool attiva, bool caduta, bool bloccata, bool completo})> aree;
   final ValueChanged<int> onScegli;
   final void Function(int area, Offset dove) onMenu;
   final VoidCallback onNuova;
@@ -183,7 +185,11 @@ class SelettoreAree extends StatelessWidget {
     ),
   );
 
-  Widget _voce(int i, ({String nome, int schede, bool attiva, bool caduta, bool bloccata}) a, bool sopra) {
+  Widget _voce(
+    int i,
+    ({String nome, int schede, bool attiva, bool caduta, bool bloccata, bool completo}) a,
+    bool sopra,
+  ) {
     final colore = a.attiva ? Osf.testo : Osf.attenuato;
     return Material(
       color: sopra || a.attiva ? Osf.selezione : Colors.transparent,
@@ -215,6 +221,7 @@ class SelettoreAree extends StatelessWidget {
                   padding: const EdgeInsets.only(left: 6),
                   child: Icon(Icons.lock_outline, key: Key('area-bloccata:${a.nome}'), size: 13, color: colore),
                 ),
+              if (a.completo) PallinoCompleto(key: Key('area-completo:${a.nome}')),
               if (a.caduta)
                 Padding(
                   padding: const EdgeInsets.only(left: 6),

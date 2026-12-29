@@ -25,6 +25,7 @@ struct Finta {
     lette: u32,
     invio: Invio,
     senza_conferma: bool,
+    completo: bool,
     impedimento: Option<String>,
     riga_a_meta: bool,
     /// Risposta alla conferma; `None` = l'utente non c'e'.
@@ -61,12 +62,13 @@ impl Interfaccia for App {
     }
 
     fn finestre(&self) -> Futuro<Vec<FinestraApp>> {
-        let (leggibile, invio, senza_conferma, impedimento, riga_a_meta) = {
+        let (leggibile, invio, senza_conferma, completo, impedimento, riga_a_meta) = {
             let f = self.0.lock().unwrap();
             (
                 !f.senza_consenso,
                 f.invio,
                 f.senza_conferma,
+                f.completo,
                 f.impedimento.clone(),
                 f.riga_a_meta,
             )
@@ -79,6 +81,7 @@ impl Interfaccia for App {
             leggibile,
             invio,
             senza_conferma,
+            completo,
             impedimento: impedimento.clone(),
             riga_a_meta,
             schermo_intero: false,
@@ -666,6 +669,49 @@ async fn apertura_solo_dove_si_puo() {
         let (t, errore) = c.usa(s, a).await;
         assert!(errore && t.contains("è bloccata") && !t.contains("Lab"), "{t}");
     }
+}
+
+/// Con il controllo completo non si chiede nemmeno per cancellare, ma permessi e registro restano.
+#[tokio::test]
+async fn controllo_completo() {
+    let app = App::con(|f| {
+        f.invio = Invio::Rischio;
+        f.completo = true;
+    });
+    let b = banco(&app);
+    let mut c = Client::vecchio(&b).await;
+    let id = c.finestra().await;
+    let comando = |testo: &str| json!({"window_id": id, "command": testo});
+    let (t, _) = c.usa("list_sessions", json!({})).await;
+    assert!(t.contains("nothing is confirmed"), "{t}");
+    for testo in ["uptime", "rm -rf x", "sudo reboot"] {
+        let (t, errore) = c.usa("run_command", comando(testo)).await;
+        assert!(!errore, "{testo}: {t}");
+    }
+    assert!(app.0.lock().unwrap().chieste.is_empty());
+    let eventi = b.server.eventi(9).unwrap();
+    assert!(eventi.len() == 3 && eventi.iter().all(|e| e.esito.starts_with("controllo completo")));
+
+    // Il segreto chiesto dal server lo digita l'utente anche qui.
+    app.0.lock().unwrap().impedimento = Some("il server chiede un segreto".into());
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("segreto"), "{t}");
+    {
+        let mut f = app.0.lock().unwrap();
+        f.impedimento = None;
+        f.invio = Invio::No;
+    }
+    let (t, errore) = c.usa("run_command", comando("uptime")).await;
+    assert!(errore && t.contains("sola lettura"), "{t}");
+    // Tolto, una cancellazione torna a chiedere.
+    {
+        let mut f = app.0.lock().unwrap();
+        f.invio = Invio::Rischio;
+        f.completo = false;
+        f.conferma = Some(true);
+    }
+    c.usa("run_command", comando("rm x")).await;
+    assert_eq!(app.0.lock().unwrap().chieste.len(), 1);
 }
 
 /// Di serie si scrive; la scelta resta dopo il riavvio, e un file della versione prima si legge ancora.

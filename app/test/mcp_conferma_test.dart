@@ -45,6 +45,52 @@ void main() {
     expect(risposta(), RispostaComando.siSempre);
   });
 
+  testWidgets('controllo completo: due sì, e le schede che restano fuori', (t) async {
+    SceltaInvio? scelta;
+    Future<void> apriScelta(List<String> completabili) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (c) => TextButton(
+              onPressed: () async => scelta = await scegliInvio(
+                c,
+                '«Prova»',
+                insieme: true,
+                completabili: completabili,
+                escluse: ['tre (RDP)'],
+                escluseCompleto: ['due (non collegata)', 'tre (RDP)'],
+              ),
+              child: const Text('apri'),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('apri'));
+      await t.pumpAndSettle();
+      expect(find.text('Restano com\'erano: tre (RDP).'), findsOneWidget);
+      await t.tap(find.byKey(const Key('ai:invio:completo')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('ai:permetti')));
+      await t.pumpAndSettle();
+    }
+
+    await apriScelta(['uno']);
+    expect(find.text('uno'), findsOneWidget);
+    expect(find.text('Restano com\'erano: due (non collegata), tre (RDP).'), findsOneWidget);
+    await t.tap(find.byKey(const Key('ai:completo-annulla')));
+    await t.pumpAndSettle();
+    expect((scelta, find.byKey(const Key('ai:permetti')).evaluate().length), (null, 1));
+    await t.tap(find.byKey(const Key('ai:permetti')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('ai:completo-si')));
+    await t.pumpAndSettle();
+    expect(scelta, SceltaInvio.completo);
+
+    // Senza schede adatte non si può scegliere: resta la conferma di tutto.
+    await apriScelta([]);
+    expect(scelta, SceltaInvio.conferma);
+  });
+
   testWidgets('per una cancellazione si conferma solo quella; senza risposta è un no', (t) async {
     final risposta = await apri(t, sempre: true);
     expect(find.byKey(dieci), findsNothing);

@@ -480,6 +480,9 @@ fn racconta(r: Risposta) -> (String, bool) {
 fn finestra(f: &Finestra) -> Value {
     let accesso = match f.invio {
         Invio::No => "read",
+        _ if f.completo => {
+            "read and send: nothing is confirmed, not even deletions or reboots. Ask the user in chat before anything destructive"
+        }
         Invio::Conferma => "read and send: the user confirms every command",
         Invio::Rischio => "read and send: the user confirms risky commands",
     };

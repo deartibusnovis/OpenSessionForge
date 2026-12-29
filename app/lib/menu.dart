@@ -12,7 +12,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.69';
+const versioneApp = '0.1.70';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -24,8 +24,18 @@ enum DoppioClic {
   final String testo;
 }
 
+/// Da che parte sta la x sulle schede; il nome finisce in `ui.json`.
+enum LatoX {
+  sinistra('A sinistra'),
+  destra('A destra');
+
+  const LatoX(this.testo);
+  final String testo;
+}
+
 typedef Opzioni = ({
   AllaX allaX,
+  LatoX latoX,
   bool chiudiConUltima,
   DoppioClic doppioClic,
   bool copiaSelezione,
@@ -152,6 +162,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
   var scelta = attuali;
   Opzioni con({
     AllaX? allaX,
+    LatoX? latoX,
     bool? chiudiConUltima,
     DoppioClic? doppioClic,
     bool? copiaSelezione,
@@ -165,6 +176,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     RiquadroMinimo? riquadroMinimo,
   }) => (
     allaX: allaX ?? scelta.allaX,
+    latoX: latoX ?? scelta.latoX,
     chiudiConUltima: chiudiConUltima ?? scelta.chiudiConUltima,
     doppioClic: doppioClic ?? scelta.doppioClic,
     copiaSelezione: copiaSelezione ?? scelta.copiaSelezione,
@@ -228,7 +240,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
             'schede',
             'Schede',
             Column(
-              spacing: 20,
+              spacing: 16,
               children: [
                 Affiancati([
                   DropdownButtonFormField<AllaX>(
@@ -250,6 +262,17 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
                     (v) => aggiorna(() => scelta = con(chiudiConUltima: v)),
                     'Chiudi l\'app con l\'ultima scheda',
                     'Vale per la x e per la scheda che si chiude da sola a fine sessione.',
+                  ),
+                ]),
+                Affiancati([
+                  DropdownButtonFormField<LatoX>(
+                    key: const Key('opzione:lato-x'),
+                    initialValue: scelta.latoX,
+                    isExpanded: true,
+                    style: testoCampo,
+                    decoration: const InputDecoration(labelText: 'X delle schede'),
+                    items: [for (final l in LatoX.values) DropdownMenuItem(value: l, child: Text(l.testo))],
+                    onChanged: (v) => aggiorna(() => scelta = con(latoX: v)),
                   ),
                   DropdownButtonFormField<DoppioClic>(
                     key: const Key('opzione:doppio-clic'),

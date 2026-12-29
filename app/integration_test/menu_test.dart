@@ -143,6 +143,25 @@ void main() {
     expect(File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync(), contains('"doppioClic":"chiudi"'));
     await menu(t, ['Finestra', 'vai:host-a']);
 
+    // La x passa a destra del nome, subito e su ogni scheda; il riquadro tiene la sua.
+    Rect x(String s) => t.getRect(find.byKey(Key('chiudi:$s')));
+    Rect nome(String s) => t.getRect(find.descendant(of: find.byKey(Key('scheda:$s')), matching: find.text(s)));
+    expect(x('host-a').right, lessThan(nome('host-a').left));
+    final riquadro = t.getRect(find.byKey(const Key('chiudi-riquadro:host-a')));
+    await menu(t, ['Strumenti', 'Opzioni...']);
+    await t.tap(find.byKey(const Key('opzione:lato-x')));
+    await t.pumpAndSettle();
+    await t.tap(find.text(LatoX.destra.testo).last);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('opzioni:salva')));
+    await t.pumpAndSettle();
+    for (final s in ['host-a', 'host-a (2)']) {
+      expect(x(s).left, greaterThan(nome(s).right));
+      expect(x(s).right, lessThanOrEqualTo(t.getRect(find.byKey(Key('scheda:$s'))).right));
+    }
+    expect(t.getRect(find.byKey(const Key('chiudi-riquadro:host-a'))), riquadro);
+    expect(File('${tmp.path}${Platform.pathSeparator}ui.json').readAsStringSync(), contains('"latoX":"destra"'));
+
     // Opzione spenta: chiudere l'ultima scheda lascia aperta l'app.
     await menu(t, ['Schede', 'chiudi-schede', 'chiudi-altre']);
     expect(find.byKey(const Key('scheda:host-a (2)')), findsNothing);

@@ -50,6 +50,8 @@ pub struct FinestraApp {
     pub invio: Invio,
     /// L'utente per ora non vuole conferme qui, salvo che per cio' che si chiede sempre.
     pub senza_conferma: bool,
+    /// Controllo completo: non si chiede mai, nemmeno cio' che altrimenti si chiede sempre.
+    pub completo: bool,
     /// Perche' adesso non ci si puo' scrivere, consenso a parte.
     pub impedimento: Option<String>,
     /// I tasti di un agente hanno lasciato qualcosa sulla riga: un comando vi si attaccherebbe.
@@ -609,6 +611,7 @@ impl Server {
                         nome: f.nome,
                         sessione: f.sessione,
                         invio: f.invio,
+                        completo: f.completo,
                     })
                     .collect();
                 return Risposta::Elenco { finestre, altre };
@@ -701,7 +704,7 @@ impl Server {
         let giudizio = rischio::giudizio(&azione, f.schermo_intero);
         let sempre = giudizio.is_some_and(|g| g.sempre);
         let delicata = f.invio == Invio::Conferma || giudizio.is_some();
-        let da_confermare = delicata && (sempre || !f.senza_conferma);
+        let da_confermare = !f.completo && delicata && (sempre || !f.senza_conferma);
         if da_confermare {
             let cosa = DaConfermare {
                 client: client.clone(),
@@ -735,7 +738,9 @@ impl Server {
             return rifiuta(ANNULLATO);
         }
         // Prima si scrive nel registro: senza una traccia non parte nulla.
-        if segna(if da_confermare {
+        if segna(if f.completo {
+            "controllo completo: inviato senza conferma"
+        } else if da_confermare {
             "confermato e inviato"
         } else if delicata {
             "consentito senza conferma e inviato"
