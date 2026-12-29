@@ -2582,6 +2582,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     if (!mounted || widget.blocco.bloccata || !_agenti.attivo || v == null) {
       return const AperturaMcp(errore: 'Questa sessione non si può più aprire.');
     }
+    final completo = _agenti.aperteCompleto;
     final chiave = _apri(v, daAgente: true);
     final s = _tutte.where((s) => s.chiave == chiave).firstOrNull;
     if (s == null) {
@@ -2598,6 +2599,10 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     await finita.future.timeout(attesa, onTimeout: () {});
     s.registratore!.inAvvio.removeListener(guarda);
     if (!mounted || !_tutte.contains(s)) return const AperturaMcp(errore: 'La scheda si è chiusa.');
+    // Solo ora: il controllo completo non esiste senza connessione, e intanto l'utente può aver cambiato idea.
+    if (completo && _agenti.aperteCompleto && s.invioAi == InvioMcp.rischio && _nienteCompletoAi(s) == null) {
+      setState(() => s.completoAi = true);
+    }
     return AperturaMcp(chiave: s.chiave);
   }
 

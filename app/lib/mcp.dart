@@ -114,7 +114,7 @@ String? cartellaMcp;
 class AgentiAi extends ChangeNotifier {
   static AgentiAi? _corrente;
 
-  StatoMcp _stato = const StatoMcp(attivo: false, tutte: false, aperte: InvioMcp.no, client: []);
+  StatoMcp _stato = const StatoMcp(attivo: false, tutte: false, aperte: InvioMcp.no, aperteCompleto: false, client: []);
   String? _archivio;
   bool _smontato = false;
 
@@ -123,6 +123,7 @@ class AgentiAi extends ChangeNotifier {
 
   /// Cosa si può scrivere nelle schede che un agente apre.
   InvioMcp get aperte => _stato.aperte;
+  bool get aperteCompleto => _stato.aperteCompleto;
   List<ClientMcp> get client => _stato.client;
   String? get archivio => _archivio;
 
@@ -229,6 +230,7 @@ class AgentiAi extends ChangeNotifier {
   void revoca(String id) => _subito(() => revocaMcp(id: id));
   void togliTutte() => _subito(togliTutteMcp);
   void scegliAperte(InvioMcp i) => _subito(() => scegliAperteMcp(invio: i));
+  void scegliAperteCompleto() => _subito(scegliAperteCompletoMcp);
   void scollegaTutto() => _subito(scollegaTuttoMcp);
 
   @override
@@ -661,7 +663,7 @@ Future<SceltaInvio?> scegliInvio(
               key: const Key('ai:permetti'),
               onPressed: () async {
                 if (scelta == SceltaInvio.completo) {
-                  final si = await _avvisoCompleto(ctx, completabili, escluseCompleto);
+                  final si = await _avvisoCompleto(ctx, completabili.join(', '), escluse: escluseCompleto);
                   if (!si || !ctx.mounted) return;
                 }
                 Navigator.pop(ctx, scelta);
@@ -684,8 +686,8 @@ Widget _restano(List<String> escluse) => Padding(
   ),
 );
 
-/// Il secondo avviso, con i nomi delle schede. Invio annulla.
-Future<bool> _avvisoCompleto(BuildContext context, List<String> schede, List<String> escluse) async =>
+/// Il secondo avviso: `dove` dice in quali schede. Invio annulla.
+Future<bool> _avvisoCompleto(BuildContext context, String dove, {List<String> escluse = const []}) async =>
     await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -699,7 +701,7 @@ Future<bool> _avvisoCompleto(BuildContext context, List<String> schede, List<Str
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  schede.join(', '),
+                  dove,
                   key: const Key('ai:completo-schede'),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
@@ -869,6 +871,11 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
     _agenti.aggiorna();
   }
 
+  Future<void> _aperteCompleto() async {
+    const dove = 'Ogni scheda che un agente aprirà da ora in poi, anche dopo un riavvio dell\'app';
+    if (await _avvisoCompleto(context, dove) && mounted) await _prova(_agenti.scegliAperteCompleto);
+  }
+
   Widget _titolo(String t) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
     child: Text(
@@ -988,12 +995,27 @@ class _FinestraAgentiState extends State<_FinestraAgenti> {
           ListTile(
             key: Key('ai:aperte:${i.name}'),
             dense: true,
-            selected: i == _agenti.aperte,
-            leading: Icon(i == _agenti.aperte ? Icons.radio_button_checked : Icons.radio_button_off, size: 18),
+            selected: !_agenti.aperteCompleto && i == _agenti.aperte,
+            leading: Icon(
+              !_agenti.aperteCompleto && i == _agenti.aperte ? Icons.radio_button_checked : Icons.radio_button_off,
+              size: 18,
+            ),
             title: Text(titolo),
             subtitle: Text(nota),
             onTap: _inCorso ? null : () => _prova(() => _agenti.scegliAperte(i)),
           ),
+        ListTile(
+          key: const Key('ai:aperte:completo'),
+          dense: true,
+          selected: _agenti.aperteCompleto,
+          selectedColor: Osf.errore,
+          iconColor: Osf.errore,
+          textColor: Osf.errore,
+          leading: Icon(_agenti.aperteCompleto ? Icons.radio_button_checked : Icons.radio_button_off, size: 18),
+          title: const Text('Controllo completo'),
+          subtitle: const Text('Pericoloso: non chiede mai, nemmeno per cancellazioni, dischi e riavvii'),
+          onTap: _inCorso || _agenti.aperteCompleto ? null : _aperteCompleto,
+        ),
         _titolo('COMANDI'),
         _nota(
           'Per far scrivere un agente: tasto destro sulla scheda › Lascia scrivere l\'agente AI. Vale solo per quella '

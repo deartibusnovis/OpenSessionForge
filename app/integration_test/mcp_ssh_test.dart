@@ -542,6 +542,23 @@ void main() {
     e = await esegui('uptime');
     expect(e.testo, contains('sola lettura'));
     await tocca('area:Principale');
+
+    // Anche per le schede che un agente apre: da collegata non chiede mai.
+    await tocca('menu:Strumenti');
+    await tocca('menu:agenti-ai');
+    await t.dragUntilVisible(k('ai:aperte:completo'), k('ai:elenco'), const Offset(0, -80));
+    await calma();
+    await tocca('ai:aperte:completo');
+    await tocca('ai:completo-si');
+    await t.tap(find.widgetWithText(FilledButton, 'Chiudi'));
+    await calma();
+    final libera2 = await apri();
+    id = libera2['window_id'] as String;
+    expect(libera2['access'], contains('nothing is confirmed'));
+    expect(completo('${libera2['name']}'), findsOneWidget);
+    await client.chiama(t, 'wait_for', con: {'window_id': id, 'timeout_seconds': 8});
+    e = await esegui('rmdir /tmp/osf-non-esiste');
+    expect(e.errore, isFalse, reason: e.testo);
     id = nelVecchio;
 
     // A vault chiuso non chiede la password principale.
