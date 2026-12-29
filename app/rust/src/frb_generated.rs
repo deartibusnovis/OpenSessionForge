@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.12.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1203410753;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 226048110;
 
 // Section: executor
 
@@ -9120,6 +9120,37 @@ fn wire__crate__api__aggiornamento__scarica_versione_impl(
         },
     )
 }
+fn wire__crate__api__mcp__scegli_aperte_completo_mcp_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "scegli_aperte_completo_mcp",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                (move || {
+                    let output_ok = crate::api::mcp::scegli_aperte_completo_mcp()?;
+                    Ok(output_ok)
+                })(),
+            )
+        },
+    )
+}
 fn wire__crate__api__mcp__scegli_aperte_mcp_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -12189,11 +12220,13 @@ impl SseDecode for crate::api::mcp::StatoMcp {
         let mut var_attivo = <bool>::sse_decode(deserializer);
         let mut var_tutte = <bool>::sse_decode(deserializer);
         let mut var_aperte = <crate::api::mcp::InvioMcp>::sse_decode(deserializer);
+        let mut var_aperteCompleto = <bool>::sse_decode(deserializer);
         let mut var_client = <Vec<crate::api::mcp::ClientMcp>>::sse_decode(deserializer);
         return crate::api::mcp::StatoMcp {
             attivo: var_attivo,
             tutte: var_tutte,
             aperte: var_aperte,
+            aperte_completo: var_aperteCompleto,
             client: var_client,
         };
     }
@@ -12613,23 +12646,23 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        206 => wire__crate__api__esterni__scegli_dcli_impl(port, ptr, rust_vec_len, data_len),
-        208 => {
+        207 => wire__crate__api__esterni__scegli_dcli_impl(port, ptr, rust_vec_len, data_len),
+        209 => {
             wire__crate__api__esporta__scrivi_csv_dashlane_impl(port, ptr, rust_vec_len, data_len)
         }
-        210 => wire__crate__api__sincronia__sincronizza_impl(port, ptr, rust_vec_len, data_len),
-        211 => {
+        211 => wire__crate__api__sincronia__sincronizza_impl(port, ptr, rust_vec_len, data_len),
+        212 => {
             wire__crate__api__esterni__sincronizza_dashlane_impl(port, ptr, rust_vec_len, data_len)
         }
-        212 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
-        213 => {
+        213 => wire__crate__api__rdp__sonda_impronta_rdp_impl(port, ptr, rust_vec_len, data_len),
+        214 => {
             wire__crate__api__terminale__sonda_impronta_ssh_impl(port, ptr, rust_vec_len, data_len)
         }
-        214 => wire__crate__api__esterni__stato_dashlane_impl(port, ptr, rust_vec_len, data_len),
-        219 => {
+        215 => wire__crate__api__esterni__stato_dashlane_impl(port, ptr, rust_vec_len, data_len),
+        220 => {
             wire__crate__api__sincronia__verifica_principale_impl(port, ptr, rust_vec_len, data_len)
         }
-        220 => {
+        221 => {
             wire__crate__api__sincronia__versioni_sincronia_impl(port, ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -12835,16 +12868,17 @@ fn pde_ffi_dispatcher_sync_impl(
         195 => wire__crate__api__albero__ricorda_impronta_impl(ptr, rust_vec_len, data_len),
         198 => wire__crate__api__passi__risposte_salvate_impl(ptr, rust_vec_len, data_len),
         200 => wire__crate__api__passi__salva_risposta_impl(ptr, rust_vec_len, data_len),
-        205 => wire__crate__api__mcp__scegli_aperte_mcp_impl(ptr, rust_vec_len, data_len),
-        207 => wire__crate__api__mcp__scollega_tutto_mcp_impl(ptr, rust_vec_len, data_len),
-        209 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
-        215 => wire__crate__api__mcp__stato_mcp_impl(ptr, rust_vec_len, data_len),
-        216 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
-        217 => wire__crate__api__mcp__togli_tutte_mcp_impl(ptr, rust_vec_len, data_len),
-        218 => wire__crate__api__vault__usi_vault_impl(ptr, rust_vec_len, data_len),
-        221 => wire__crate__api__rdp__video_disponibile_impl(ptr, rust_vec_len, data_len),
-        222 => wire__crate__api__esporta__voci_esportabili_impl(ptr, rust_vec_len, data_len),
-        223 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
+        205 => wire__crate__api__mcp__scegli_aperte_completo_mcp_impl(ptr, rust_vec_len, data_len),
+        206 => wire__crate__api__mcp__scegli_aperte_mcp_impl(ptr, rust_vec_len, data_len),
+        208 => wire__crate__api__mcp__scollega_tutto_mcp_impl(ptr, rust_vec_len, data_len),
+        210 => wire__crate__api__passi__segreti_dopo_un_salto_impl(ptr, rust_vec_len, data_len),
+        216 => wire__crate__api__mcp__stato_mcp_impl(ptr, rust_vec_len, data_len),
+        217 => wire__crate__api__vault__stato_vault_impl(ptr, rust_vec_len, data_len),
+        218 => wire__crate__api__mcp__togli_tutte_mcp_impl(ptr, rust_vec_len, data_len),
+        219 => wire__crate__api__vault__usi_vault_impl(ptr, rust_vec_len, data_len),
+        222 => wire__crate__api__rdp__video_disponibile_impl(ptr, rust_vec_len, data_len),
+        223 => wire__crate__api__esporta__voci_esportabili_impl(ptr, rust_vec_len, data_len),
+        224 => wire__crate__api__vault__voci_vault_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -14400,6 +14434,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::mcp::StatoMcp {
             self.attivo.into_into_dart().into_dart(),
             self.tutte.into_into_dart().into_dart(),
             self.aperte.into_into_dart().into_dart(),
+            self.aperte_completo.into_into_dart().into_dart(),
             self.client.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -16253,6 +16288,7 @@ impl SseEncode for crate::api::mcp::StatoMcp {
         <bool>::sse_encode(self.attivo, serializer);
         <bool>::sse_encode(self.tutte, serializer);
         <crate::api::mcp::InvioMcp>::sse_encode(self.aperte, serializer);
+        <bool>::sse_encode(self.aperte_completo, serializer);
         <Vec<crate::api::mcp::ClientMcp>>::sse_encode(self.client, serializer);
     }
 }

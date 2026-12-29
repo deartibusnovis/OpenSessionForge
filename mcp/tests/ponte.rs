@@ -726,4 +726,18 @@ async fn cosa_si_scrive_nelle_sessioni_aperte() {
     assert!(riletto.aperte() == Invio::No && riletto.attivo());
     riletto.scegli_aperte(Invio::Rischio).unwrap();
     assert!(!std::fs::read_to_string(&file).unwrap().contains("aperte"));
+
+    // Il controllo completo resta dopo il riavvio, ma non dopo un'altra scelta o a accesso spento.
+    let nuovo = || Server::nuovo(file.clone(), b.dir.join("mcp"), Box::new(App::default())).unwrap();
+    riletto.scegli_aperte_completo().unwrap();
+    let r = nuovo();
+    assert!(r.aperte_completo() && r.aperte() == Invio::Rischio);
+    r.scegli_aperte(Invio::Rischio).unwrap();
+    assert!(!r.aperte_completo() && !nuovo().aperte_completo());
+    r.scegli_aperte_completo().unwrap();
+    r.attiva(false).unwrap();
+    assert!(!r.aperte_completo() && !nuovo().aperte_completo());
+    r.scegli_aperte_completo().unwrap();
+    r.scollega_tutto().unwrap();
+    assert!(!nuovo().aperte_completo());
 }

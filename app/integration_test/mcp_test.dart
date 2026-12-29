@@ -206,6 +206,20 @@ void main() {
     r = await client.chiama(t, 'open_session', con: {'session': '$linux/host-b'});
     aperta = jsonDecode(r.testo) as Map<String, dynamic>;
     expect((aperta['name'], aperta['access']), ('host-b (3)', 'read'));
+    // Controllo completo: un secondo sì; senza connessione la scheda resta a confermare i comandi a rischio.
+    await agenti();
+    await scorri('ai:aperte:completo');
+    await tocca('ai:aperte:completo');
+    await tocca('ai:completo-annulla');
+    bool scelto(String c) => t.widget<ListTile>(k('ai:aperte:$c')).selected;
+    expect((scelto('no'), scelto('completo')), (true, false));
+    await tocca('ai:aperte:completo');
+    await tocca('ai:completo-si');
+    expect((scelto('no'), scelto('rischio'), scelto('completo')), (false, false, true));
+    await chiudi();
+    r = await client.chiama(t, 'open_session', con: {'session': '$linux/host-b'});
+    aperta = jsonDecode(r.testo) as Map<String, dynamic>;
+    expect(aperta['access'], contains('risky commands'));
     await accesso('mai');
     e = await client.elenco(t);
     expect(e.finestre, isEmpty, reason: '«mai» vale anche per le schede aperte da un agente');

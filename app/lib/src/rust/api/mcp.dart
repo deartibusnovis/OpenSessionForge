@@ -51,6 +51,9 @@ void togliTutteMcp() => RustLib.instance.api.crateApiMcpTogliTutteMcp();
 /// Cosa si puo' scrivere nelle schede che un agente aprira': quelle gia' aperte non cambiano.
 void scegliAperteMcp({required InvioMcp invio}) => RustLib.instance.api.crateApiMcpScegliAperteMcp(invio: invio);
 
+/// Controllo completo nelle schede che un agente aprira'.
+void scegliAperteCompletoMcp() => RustLib.instance.api.crateApiMcpScegliAperteCompletoMcp();
+
 void revocaMcp({required String id}) => RustLib.instance.api.crateApiMcpRevocaMcp(id: id);
 
 /// Spegne il server e toglie il consenso globale. Gli abbinamenti restano.
@@ -389,12 +392,21 @@ class StatoMcp {
 
   /// Cosa si puo' scrivere nelle schede aperte da un agente.
   final InvioMcp aperte;
+
+  /// In quelle schede un agente non chiede mai.
+  final bool aperteCompleto;
   final List<ClientMcp> client;
 
-  const StatoMcp({required this.attivo, required this.tutte, required this.aperte, required this.client});
+  const StatoMcp({
+    required this.attivo,
+    required this.tutte,
+    required this.aperte,
+    required this.aperteCompleto,
+    required this.client,
+  });
 
   @override
-  int get hashCode => attivo.hashCode ^ tutte.hashCode ^ aperte.hashCode ^ client.hashCode;
+  int get hashCode => attivo.hashCode ^ tutte.hashCode ^ aperte.hashCode ^ aperteCompleto.hashCode ^ client.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -404,6 +416,7 @@ class StatoMcp {
           attivo == other.attivo &&
           tutte == other.tutte &&
           aperte == other.aperte &&
+          aperteCompleto == other.aperteCompleto &&
           client == other.client;
 }
 

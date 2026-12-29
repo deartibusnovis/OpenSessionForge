@@ -1,3 +1,8 @@
+## 0.1.71 · 2026-12-29
+
+- Strumenti › Agenti AI, «Sessioni aperte da un agente»: anche qui c'è in rosso «Controllo completo», con il secondo avviso. Le schede che un agente apre da sé non chiedono mai conferma, nemmeno per le cancellazioni. Riguarda solo le sessioni con «accesso AI» su «Può aprirle».
+- Questa scelta resta anche dopo un riavvio dell'app. Si toglie scegliendone un'altra, spegnendo «Accetta agenti AI» o con «Scollega tutto». Sulla singola scheda finisce come prima: blocco, connessione caduta o «Togli il controllo completo».
+
 ## 0.1.70 · 2026-12-29
 
 - Opzioni › Schede, «X delle schede»: a sinistra come prima, oppure a destra dopo il nome. Vale su questo PC.

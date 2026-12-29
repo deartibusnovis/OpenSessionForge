@@ -114,6 +114,9 @@ struct Scelte {
     /// Cosa si puo' scrivere nelle finestre aperte da un agente. Si salva solo se non e' quello di serie.
     #[serde(default = "di_serie", skip_serializing_if = "e_di_serie")]
     aperte: Invio,
+    /// Nelle finestre aperte da un agente non si chiede mai. Si salva solo se c'e'.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    aperte_completo: bool,
 }
 
 fn di_serie() -> Invio {
@@ -131,6 +134,7 @@ impl Default for Scelte {
             tutte: false,
             abbinati: Vec::new(),
             aperte: di_serie(),
+            aperte_completo: false,
         }
     }
 }
@@ -240,8 +244,23 @@ impl Server {
     }
 
     pub fn scegli_aperte(&self, invio: Invio) -> io::Result<()> {
-        let toglie = (invio as u8) < (self.aperte() as u8);
-        self.cambia(toglie, |s| s.aperte = invio)
+        let toglie = self.aperte_completo() || (invio as u8) < (self.aperte() as u8);
+        self.cambia(toglie, |s| {
+            s.aperte = invio;
+            s.aperte_completo = false;
+        })
+    }
+
+    /// Controllo completo nelle finestre che un agente aprira'.
+    pub fn aperte_completo(&self) -> bool {
+        self.dentro().scelte.aperte_completo
+    }
+
+    pub fn scegli_aperte_completo(&self) -> io::Result<()> {
+        self.cambia(false, |s| {
+            s.aperte = Invio::Rischio;
+            s.aperte_completo = true;
+        })
     }
 
     pub fn client(&self) -> Vec<Client> {
@@ -292,6 +311,7 @@ impl Server {
         self.cambia(true, |s| {
             s.attivo = false;
             s.tutte = false;
+            s.aperte_completo = false;
         })
     }
 
@@ -299,7 +319,11 @@ impl Server {
     pub fn attiva(self: &Arc<Self>, si: bool) -> io::Result<()> {
         if !si {
             self.ferma();
-            return self.cambia(true, |s| s.attivo = false);
+            // Chi riaccende non deve ritrovarsi un agente che non chiede mai.
+            return self.cambia(true, |s| {
+                s.attivo = false;
+                s.aperte_completo = false;
+            });
         }
         self.ascolta()?;
         // Chi riaccende vuole collegare qualcuno: non deve aspettare la pausa dell'ultimo rifiuto.

@@ -589,7 +589,10 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
   riconnessione. Non si salva e non passa alle copie della scheda. Si toglie dal tasto destro o togliendo il permesso di scrivere.
 - Dalla 0.1.70 c'è «Controllo completo», dopo un secondo avviso: non si chiede mai, nemmeno per cancellare. Serve una scheda collegata
   e non bloccata. Segno rosso pieno. Blocco della scheda o dell'app, connessione caduta e «Togli il controllo completo» riportano
-  a confermare i comandi a rischio. Non si può scegliere per le schede aperte da un agente.
+  a confermare i comandi a rischio.
+- Dalla 0.1.71 si sceglie anche per le schede aperte da un agente, nella finestra Agenti AI e con lo stesso avviso. La scheda lo
+  riceve quando l'accesso riesce: se serve l'utente resta a confermare i comandi a rischio. La scelta è salvata in `agenti.json`;
+  la tolgono un'altra scelta, l'accesso spento e «Scollega tutto».
 - Dalla 0.1.70 il permesso si dà e si toglie anche dal tasto destro di un gruppo o di un'area. È una scorciatoia: lo scrive su
   ogni scheda SSH aperta in quel momento, quindi chi entra dopo non lo riceve e chi esce lo tiene. Restano fuori, elencate con
   il motivo, RDP, SFTP, schede bloccate e quelle che l'albero tiene in «sola lettura» o «mai». Un pallino rosso segna gruppi e

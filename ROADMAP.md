@@ -25,7 +25,7 @@ Anticipata il 27 dicembre 2026, ora che l'app gira su Windows e Fedora. Deposito
 ## Agenti AI (R17)
 
 - Tappa 1, sola lettura: dalla 0.1.36.
-- Tappa 2, invio di comandi: dalla 0.1.41. Consenso per scheda, conferma di tutto o dei soli comandi a rischio, registro. Dalla 0.1.54 le conferme si possono sospendere per 10 minuti in una scheda, dalla 0.1.66 anche finché la si chiude, salvo cancellazioni, dischi e spegnimenti. Dalla 0.1.70 «controllo completo» senza conferme, e permesso dato insieme alle schede di un gruppo o di un'area.
+- Tappa 2, invio di comandi: dalla 0.1.41. Consenso per scheda, conferma di tutto o dei soli comandi a rischio, registro. Dalla 0.1.54 le conferme si possono sospendere per 10 minuti in una scheda, dalla 0.1.66 anche finché la si chiude, salvo cancellazioni, dischi e spegnimenti. Dalla 0.1.70 «controllo completo» senza conferme, e permesso dato insieme alle schede di un gruppo o di un'area; dalla 0.1.71 anche per le schede aperte da un agente.
 - Tappa 3, apertura di sessioni: dalla 0.1.49. Solo dove «accesso AI» lo permette, senza conferma.
 - Da decidere: chiusura di sessioni da parte dell'agente, invio permesso per cartella, elenco dei comandi a rischio modificabile ed ereditabile.
 

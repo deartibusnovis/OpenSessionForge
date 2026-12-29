@@ -235,6 +235,8 @@ pub struct StatoMcp {
     pub tutte: bool,
     /// Cosa si puo' scrivere nelle schede aperte da un agente.
     pub aperte: InvioMcp,
+    /// In quelle schede un agente non chiede mai.
+    pub aperte_completo: bool,
     pub client: Vec<ClientMcp>,
 }
 
@@ -433,6 +435,7 @@ pub fn stato_mcp() -> StatoMcp {
             attivo: s.attivo(),
             tutte: s.tutte(),
             aperte: s.aperte().into(),
+            aperte_completo: s.aperte_completo(),
             client: s
                 .client()
                 .into_iter()
@@ -448,6 +451,7 @@ pub fn stato_mcp() -> StatoMcp {
             attivo: false,
             tutte: false,
             aperte: InvioMcp::No,
+            aperte_completo: false,
             client: Vec::new(),
         },
     }
@@ -478,6 +482,12 @@ pub fn togli_tutte_mcp() -> Result<()> {
 #[frb(sync)]
 pub fn scegli_aperte_mcp(invio: InvioMcp) -> Result<()> {
     Ok(server()?.scegli_aperte(invio.into())?)
+}
+
+/// Controllo completo nelle schede che un agente aprira'.
+#[frb(sync)]
+pub fn scegli_aperte_completo_mcp() -> Result<()> {
+    Ok(server()?.scegli_aperte_completo()?)
 }
 
 #[frb(sync)]
