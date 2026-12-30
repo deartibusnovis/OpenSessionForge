@@ -21,6 +21,7 @@ const _partenza = (
   bloccoDopo: 0,
   sessioniDopo: 0,
   vaultDopo: 0,
+  vaultChiuso: true,
   caratteri: caratteriPredefiniti,
   riquadroMinimo: riquadroMinimoPredefinito,
 );
@@ -107,6 +108,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Dopo 5 minuti').last);
     await t.pumpAndSettle();
+    await t.tap(k('opzione:vault-chiuso'));
     await vai(t, 'aggiornamenti');
     await t.tap(k('opzione:avvisa-versioni'));
     // Tornando indietro la scelta fatta prima è ancora lì.
@@ -126,6 +128,7 @@ void main() {
       bloccoDopo: 0,
       sessioniDopo: 15,
       vaultDopo: 5,
+      vaultChiuso: false,
       caratteri: caratteriPredefiniti,
       riquadroMinimo: riquadroMinimoPredefinito,
     ));
@@ -137,6 +140,7 @@ void main() {
     for (final c in ['opzione:blocco-dopo', 'opzione:sessioni-dopo', 'opzione:vault-dopo']) {
       expect(t.widget<DropdownButtonFormField<int>>(k(c)).onChanged, isNull);
     }
+    expect(t.widget<CheckboxListTile>(k('opzione:vault-chiuso')).onChanged, isNull);
     expect(find.textContaining('crea prima il vault'), findsOneWidget);
   });
 

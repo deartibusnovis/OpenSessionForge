@@ -206,9 +206,24 @@ connessione, SSH o SFTP. In RDP non si usa.
 - «Chiudi il vault» dopo l'ultimo uso (0.1.27), in Opzioni › Blocco e sicurezza: dopo 1, 5 o 15 minuti senza letture o modifiche il vault si
   chiude, anche mentre si usa la tastiera. App e sessioni restano aperte; finché girano i passi dopo il login il tempo
   non scorre, perché leggono le risposte al loro turno. Di serie è spento.
+- «Tieni chiuso il vault all'avvio» (0.1.72), nella stessa pagina: vedi [sotto](#vault-aperto-allavvio-0172).
 - I segreti salvati li legge solo Rust al momento della connessione. Quelli digitati passano dal campo di testo.
 - Dopo tre password principali errate l'attesa raddoppia, da 2 a 60 secondi. Il conteggio riparte riavviando l'app.
 - Il blocco per inattività è descritto [più sotto](#blocco-di-sessione-e-app-0118). Windows Hello qui sotto.
+
+### Vault aperto all'avvio (0.1.72)
+
+- Di serie il vault parte chiuso. Togliendo la spunta in Opzioni › Blocco e sicurezza, e scrivendo la password principale,
+  dal prossimo avvio si apre da solo.
+- La copia cifrata della chiave sta in `vault-avvio.json`, accanto al vault. La apre un valore casuale custodito da DPAPI su
+  Windows e dal portachiavi del desktop (Secret Service: GNOME, KDE) su Linux (`rust/src/custode.rs`). Su un altro PC, o con
+  un altro utente, il file non apre nulla e la scelta si spegne. Non entra nella sincronizzazione né nelle copie fatte
+  prima di un aggiornamento.
+- Lucchetto, chiusura a tempo e blocco dell'app buttano la copia: il prossimo avvio chiede la password principale, che la
+  ricrea. Win+L invece chiude il vault ma non la butta: per rientrare serve già l'accesso a Windows.
+- Su Linux con l'accesso automatico il portachiavi parte bloccato: il desktop chiede la sua password.
+- Windows Hello non cambia: dopo un'apertura da solo serve ancora una volta la password principale per prepararlo.
+- Le prove dell'interfaccia usano un portachiavi finto. Quello vero: `cargo test` su Windows, `tool/prova_portachiavi.sh` su Linux.
 
 ### Windows Hello (0.1.30)
 

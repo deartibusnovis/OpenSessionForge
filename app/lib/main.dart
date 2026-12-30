@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/appunti_rdp.dart';
 import 'package:osf_app/src/rust/api/aggiornamento.dart' show appAvviata;
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/avvio.dart';
 import 'package:osf_app/src/rust/api/blocco.dart' show bloccaConPrincipale, dimenticaBlocco;
 import 'package:osf_app/src/rust/api/comandi.dart';
 import 'package:osf_app/src/rust/api/mcp.dart';
@@ -3060,6 +3061,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
   void _apriPagina(Widget pagina) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => pagina));
 
   Future<void> _opzioni() async {
+    final vaultChiuso = !_vaultDaSolo;
     final scelta = await chiediOpzioni(context, (
       allaX: _allaX,
       latoX: _latoX,
@@ -3072,6 +3074,7 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       bloccoDopo: _bloccoDopo,
       sessioniDopo: _sessioniDopo,
       vaultDopo: _vaultDopo,
+      vaultChiuso: vaultChiuso,
       caratteri: caratteri.value,
       riquadroMinimo: _riquadroMinimo,
     ), vault: _vault.esiste);
@@ -3100,6 +3103,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
     });
     _versioni?.automatico(_avvisaVersioni);
     _salvaUi();
+    if (scelta.vaultChiuso != vaultChiuso) {
+      await scegliAvvio(context, widget.percorsoArchivio, chiuso: scelta.vaultChiuso);
+    }
   }
 
   /// Scorciatoie dell'app, prima che il tasto arrivi al terminale. In una scheda RDP attiva vanno
@@ -3779,6 +3785,9 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
       _errore = 'Archivio locale non leggibile: $e';
     }
     if (_archivio == null) _caricaUi();
+    apriAllAvvio(widget.percorsoArchivio).then((problema) {
+      if (problema != null && mounted) _mostraErrore(problema);
+    });
     // Dopo _caricaUi, che legge la versione saltata.
     if (creaMotore(versioneApp, widget.percorsoArchivio) case final motore?) {
       _versioni = ControlloVersione(
@@ -4511,6 +4520,14 @@ class _PaginaAlberoState extends State<PaginaAlbero> {
         },
       ),
     );
+  }
+
+  bool get _vaultDaSolo {
+    try {
+      return vaultDaSolo(archivio: widget.percorsoArchivio);
+    } catch (_) {
+      return false;
+    }
   }
 
   StatoVault get _vault {

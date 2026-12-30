@@ -1,3 +1,9 @@
+## 0.1.72 · 2026-12-30
+
+- Opzioni › Blocco e sicurezza, «Tieni chiuso il vault all'avvio»: è come prima finché resta la spunta. Se la togli, dal prossimo avvio il vault si apre da solo, senza password principale. Per toglierla la password serve una volta. Vale su questo PC e non passa dalla sincronizzazione.
+- La chiave la protegge il tuo account di Windows, o il portachiavi del desktop su Linux. Chi usa il tuo account, o un programma malevolo che ci gira, può quindi usare le password salvate.
+- Se chiudi il vault a mano, a tempo o bloccando l'app, al prossimo avvio la password serve ancora. Bloccare lo schermo del PC non cambia la scelta.
+
 ## 0.1.71 · 2026-12-29
 
 - Strumenti › Agenti AI, «Sessioni aperte da un agente»: anche qui c'è in rosso «Controllo completo», con il secondo avviso. Le schede che un agente apre da sé non chiedono mai conferma, nemmeno per le cancellazioni. Riguarda solo le sessioni con «accesso AI» su «Può aprirle».

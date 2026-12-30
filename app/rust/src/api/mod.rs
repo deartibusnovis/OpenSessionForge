@@ -1,5 +1,6 @@
 pub mod aggiornamento;
 pub mod albero;
+pub mod avvio;
 pub mod blocco;
 pub mod comandi;
 pub mod esporta;

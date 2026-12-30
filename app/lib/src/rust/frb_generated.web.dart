@@ -8,6 +8,7 @@
 
 import 'api/aggiornamento.dart';
 import 'api/albero.dart';
+import 'api/avvio.dart';
 import 'api/blocco.dart';
 import 'api/comandi.dart';
 import 'api/esporta.dart';
@@ -343,6 +344,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ErroreCopia dco_decode_errore_copia(dynamic raw);
+
+  @protected
+  EsitoAvvio dco_decode_esito_avvio(dynamic raw);
 
   @protected
   EsitoMcp dco_decode_esito_mcp(dynamic raw);
@@ -992,6 +996,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ErroreCopia sse_decode_errore_copia(SseDeserializer deserializer);
+
+  @protected
+  EsitoAvvio sse_decode_esito_avvio(SseDeserializer deserializer);
 
   @protected
   EsitoMcp sse_decode_esito_mcp(SseDeserializer deserializer);
@@ -1727,6 +1734,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_errore_copia(ErroreCopia self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_esito_avvio(EsitoAvvio self, SseSerializer serializer);
 
   @protected
   void sse_encode_esito_mcp(EsitoMcp self, SseSerializer serializer);

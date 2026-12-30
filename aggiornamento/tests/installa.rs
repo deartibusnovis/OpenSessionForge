@@ -198,8 +198,12 @@ impl Drop for Banco {
 #[test]
 fn aggiornamento_riuscito() {
     let b = banco();
+    fs::write(b.dati.join("vault-avvio.json"), "chiave finta").unwrap();
     b.aggiorna("9.9.2 buona");
     assert_eq!(b.versione(), "9.9.2 buona");
+    // La chiave per l'apertura del vault all'avvio resta dov'e', senza copie.
+    assert!(b.dati.join("vault-avvio.json").exists());
+    assert!(!b.dati.join("copie/prima-di-9.9.2/vault-avvio.json").exists());
     assert_eq!(b.diario(1), ["9.9.2 avviata"]);
     assert_eq!(b.archivio(), "dati finti");
     let copia = b.dati.join("copie/prima-di-9.9.2/archivio.json");

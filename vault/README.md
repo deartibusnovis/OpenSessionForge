@@ -28,9 +28,12 @@ quali funzioni si usano, non quale voce sia. Le app fino alla 0.1.27 aprono solo
 - La scrittura è atomica: se fallisce restano validi sia il file sia lo stato in memoria.
 - `Rapido` riapre il vault con una firma ripetibile (Windows Hello, R15). La chiave cifrata sta solo in memoria e non vale più se
   cambia la password principale. Il formato del file non cambia.
+- `Avvio` fa lo stesso tra un avvio e l'altro (R15), solo se l'utente lo sceglie: la chiave cifrata sta in `vault-avvio.json` e la apre
+  un valore di 256 bit che l'app affida al sistema operativo. Vale finché non cambia la password principale o non si chiama `sospendi`.
 
 ## Limiti
 
+- Con `Avvio` attivo il vault vale quanto l'account del sistema operativo: un programma dello stesso utente può aprirlo.
 - Senza password principale i segreti non si recuperano.
 - Il ripristino dell'intero file a una copia vecchia ma autentica non viene riconosciuto. La copia vecchia si apre con la password di allora.
 - Un programma che gira con lo stesso utente può leggere la memoria mentre il vault è aperto. Ci sono la chiave e l'indice
