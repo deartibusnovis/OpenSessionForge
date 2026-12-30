@@ -139,21 +139,27 @@ impl FileVault {
 
     pub fn scrivi(&self, percorso: &Path) -> Result<(), ErroreVault> {
         let json = serde_json::to_vec_pretty(self).map_err(|e| ErroreVault::Formato(e.to_string()))?;
-        if let Some(cartella) = percorso.parent() {
-            fs::create_dir_all(cartella)?;
-        }
-        let temporaneo = percorso.with_extension("osf.tmp");
-        let mut opzioni = OpenOptions::new();
-        opzioni.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut opzioni, 0o600);
-        let mut f = opzioni.open(&temporaneo)?;
-        f.write_all(&json)?;
-        f.sync_all()?;
-        drop(f);
-        fs::rename(&temporaneo, percorso)?;
-        Ok(())
+        scrivi_privato(percorso, &json)
     }
+}
+
+/// Scrittura atomica di un file leggibile solo dall'utente.
+pub(crate) fn scrivi_privato(percorso: &Path, dati: &[u8]) -> Result<(), ErroreVault> {
+    if let Some(cartella) = percorso.parent() {
+        fs::create_dir_all(cartella)?;
+    }
+    let mut temporaneo = percorso.as_os_str().to_owned();
+    temporaneo.push(".tmp");
+    let mut opzioni = OpenOptions::new();
+    opzioni.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opzioni, 0o600);
+    let mut f = opzioni.open(&temporaneo)?;
+    f.write_all(dati)?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(&temporaneo, percorso)?;
+    Ok(())
 }
 
 fn sigilla_indice(id: &str, chiave: &Chiave, indice: &Indice) -> Result<Sigillato, ErroreVault> {

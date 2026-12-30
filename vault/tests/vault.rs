@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use osf_vault::{
-    Ambito, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Rapido, Segreto, Sincronia, Vault,
+    Ambito, Avvio, Destinazione, ErroreVault, Esterno, Fornitore, Origine, Protocollo, Rapido, Segreto, Sincronia,
+    Vault,
 };
 use serde_json::Value;
 
@@ -594,4 +595,63 @@ fn collegamenti_dalla_sincronizzazione() {
     assert!(matches!(origine("via"), Err(ErroreVault::Assente)));
     let sua = v.schede().unwrap().find(|s| s.ambito == propria).unwrap();
     assert!(sua.esterno.is_none(), "la password salvata qui resta");
+}
+
+#[test]
+fn apertura_all_avvio() {
+    let c = Cartella::new();
+    let mut v = con_password(&c);
+    assert!(Avvio::leggi(&c.file()).unwrap().is_none());
+    let custodito = Avvio::nuovo_custodito().unwrap();
+    v.avvio(b"riferimento", &custodito).unwrap().scrivi(&c.file()).unwrap();
+    let file = osf_vault::percorso_avvio(&c.file());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    // Come al prossimo avvio: solo i file e il custodito.
+    let mut a = Avvio::leggi(&c.file()).unwrap().unwrap();
+    assert!(a.pronto() && v.e_di(&a));
+    assert_eq!(a.riferimento().unwrap(), b"riferimento");
+    let aperto = a.apri(&c.file(), &custodito).unwrap();
+    assert_eq!(aperto.schede().unwrap().count(), v.schede().unwrap().count());
+    assert!(matches!(a.apri(&c.file(), &[0; 32]), Err(ErroreVault::RapidoScaduto)));
+
+    // La copia della chiave non basta a chi ha una firma di Hello, e viceversa.
+    let r = v.rapido(custodito, b"").unwrap();
+    assert!(r.apri(&custodito).is_err());
+
+    // Sospesa: la scelta resta, la chiave no.
+    a.sospendi();
+    a.scrivi(&c.file()).unwrap();
+    let sospesa = Avvio::leggi(&c.file()).unwrap().unwrap();
+    assert!(!sospesa.pronto());
+    assert!(!fs::read_to_string(&file).unwrap().contains("nel_file"));
+    assert!(matches!(
+        sospesa.apri(&c.file(), &custodito),
+        Err(ErroreVault::RapidoScaduto)
+    ));
+
+    // Dopo il cambio della password principale la copia di prima non apre.
+    let vecchia = v.avvio(b"riferimento", &custodito).unwrap();
+    v.cambia_principale(&s(PRINCIPALE), &s("un'altra principale")).unwrap();
+    assert!(matches!(
+        vecchia.apri(&c.file(), &custodito),
+        Err(ErroreVault::RapidoScaduto)
+    ));
+    v.blocca();
+    assert!(matches!(v.avvio(b"riferimento", &custodito), Err(ErroreVault::Chiuso)));
+
+    Avvio::elimina(&c.file()).unwrap();
+    Avvio::elimina(&c.file()).unwrap();
+    assert!(Avvio::leggi(&c.file()).unwrap().is_none());
+    con_altro_vault(&c, &vecchia);
+}
+
+/// Un vault nuovo nello stesso posto non e' quello della scelta.
+fn con_altro_vault(c: &Cartella, vecchia: &Avvio) {
+    fs::remove_file(c.file()).unwrap();
+    assert!(!con_password(c).e_di(vecchia));
 }

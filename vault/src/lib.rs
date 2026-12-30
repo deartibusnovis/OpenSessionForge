@@ -13,6 +13,7 @@
 //! Limiti: il ripristino dell'intero file a una copia vecchia ma autentica non si riconosce, e un
 //! programma che gira con lo stesso utente puo' leggere la memoria mentre il vault e' aperto.
 
+mod avvio;
 mod blocco;
 mod cifra;
 mod disco;
@@ -26,6 +27,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
+pub use avvio::{Avvio, percorso_avvio};
 pub use blocco::{TEMPORANEA_MINIMA, Temporanea, Tentativi};
 use cifra::Chiave;
 pub use cifra::Kdf;

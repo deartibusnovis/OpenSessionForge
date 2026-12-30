@@ -23,6 +23,8 @@ Stream<double> scaricaVersione() => RustLib.instance.api.crateApiAggiornamentoSc
 void annullaScaricamento() => RustLib.instance.api.crateApiAggiornamentoAnnullaScaricamento();
 
 /// Avvia `osf-aggiorna`, che sostituisce l'app appena questa si chiude: chi chiama deve uscire.
+/// Su Fedora installa subito, chiedendo la password, e `osf-aggiorna` riapre soltanto: puo' durare
+/// qualche minuto, e se fallisce l'app resta com'era.
 Future<void> installaAllaChiusura({String? percorsoArchivioApp}) =>
     RustLib.instance.api.crateApiAggiornamentoInstallaAllaChiusura(percorsoArchivioApp: percorsoArchivioApp);
 

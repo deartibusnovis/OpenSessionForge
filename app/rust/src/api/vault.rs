@@ -15,6 +15,7 @@ use osf_core::profili::Profili;
 use osf_vault::{Ambito, Destinazione, ErroreVault, Protocollo, Segreto, Vault};
 
 use super::albero::{carica_profili, destinazione, file_profili, percorso_archivio};
+use super::avvio;
 use super::blocco::con_principale;
 use super::esterni;
 
@@ -101,7 +102,9 @@ pub(super) fn file_vault(archivio: Option<String>) -> Result<std::path::PathBuf>
 /// Tiene aperto il vault appena sbloccato.
 pub(super) fn apri_vault(v: Vault) {
     USI.fetch_add(1, Ordering::Relaxed);
+    let file = v.percorso().to_owned();
     *aperto() = Some(v);
+    avvio::prepara(&file);
 }
 
 /// Esegue `f` sul vault aperto di questo archivio.
@@ -249,9 +252,19 @@ pub fn usi_vault() -> u32 {
     USI.load(Ordering::Relaxed)
 }
 
+/// Chiude il vault: anche al prossimo avvio serve la password principale.
 #[frb(sync)]
 pub fn blocca_vault() {
     *aperto() = None;
+    avvio::chiuso(true);
+}
+
+/// Chiude il vault con lo schermo del PC. Se l'utente ha scelto di aprirlo da solo all'avvio la scelta vale
+/// ancora: per arrivarci serve comunque il suo accesso al sistema.
+#[frb(sync)]
+pub fn blocca_vault_con_lo_schermo() {
+    *aperto() = None;
+    avvio::chiuso(false);
 }
 
 pub fn cambia_principale_vault(
@@ -272,6 +285,7 @@ pub fn cambia_principale_vault(
     })?;
     // La chiave del vault e' nuova: quella protetta da Hello non serve piu'.
     super::hello::dimentica_hello();
+    avvio::prepara(&file);
     Ok(())
 }
 

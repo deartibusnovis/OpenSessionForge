@@ -12,7 +12,7 @@ import 'package:osf_app/riquadri.dart';
 import 'package:osf_app/tema.dart';
 
 /// Versione mostrata nella barra e in Informazioni: la stessa di pubspec.yaml (lo verifica menu_test).
-const versioneApp = '0.1.71';
+const versioneApp = '0.1.72';
 
 /// Cosa fa il doppio clic su una scheda; il nome finisce in `ui.json`.
 enum DoppioClic {
@@ -53,6 +53,9 @@ typedef Opzioni = ({
 
   /// Minuti dall'ultimo uso prima di chiudere il vault, 0 = mai.
   int vaultDopo,
+
+  /// Falso se all'avvio il vault si apre da solo. Non sta in `ui.json`: lo tiene Rust accanto al vault.
+  bool vaultChiuso,
   Caratteri caratteri,
 
   /// Sotto questa misura i riquadri della griglia non scendono: si scorre.
@@ -172,6 +175,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     int? bloccoDopo,
     int? sessioniDopo,
     int? vaultDopo,
+    bool? vaultChiuso,
     Caratteri? caratteri,
     RiquadroMinimo? riquadroMinimo,
   }) => (
@@ -186,6 +190,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     bloccoDopo: bloccoDopo ?? scelta.bloccoDopo,
     sessioniDopo: sessioniDopo ?? scelta.sessioniDopo,
     vaultDopo: vaultDopo ?? scelta.vaultDopo,
+    vaultChiuso: vaultChiuso ?? scelta.vaultChiuso,
     caratteri: caratteri ?? scelta.caratteri,
     riquadroMinimo: riquadroMinimo ?? scelta.riquadroMinimo,
   );
@@ -193,7 +198,7 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, aggiorna) {
-        Widget spunta(String chiave, bool valore, ValueChanged<bool?> cambia, String titolo, String nota) =>
+        Widget spunta(String chiave, bool valore, ValueChanged<bool?>? cambia, String titolo, String nota) =>
             CheckboxListTile(
               key: Key('opzione:$chiave'),
               value: valore,
@@ -336,32 +341,46 @@ Future<Opzioni?> chiediOpzioni(BuildContext context, Opzioni attuali, {required 
           (
             'sicurezza',
             'Blocco e sicurezza',
-            Affiancati([
-              minuti(
-                'blocco-dopo',
-                scelta.bloccoDopo,
-                (v) => aggiorna(() => scelta = con(bloccoDopo: v)),
-                'Blocca l\'app',
-                'Per inattività. Si riapre con la password principale, le sessioni restano collegate.',
-                'Per inattività. Serve una password principale: crea prima il vault, in Strumenti › Vault.',
-              ),
-              minuti(
-                'sessioni-dopo',
-                scelta.sessioniDopo,
-                (v) => aggiorna(() => scelta = con(sessioniDopo: v)),
-                'Blocca le sessioni',
-                'Per inattività. Vale per le sessioni senza un tempo loro o della cartella.',
-                'Per inattività. Serve un vault: crealo in Strumenti › Vault.',
-              ),
-              minuti(
-                'vault-dopo',
-                scelta.vaultDopo,
-                (v) => aggiorna(() => scelta = con(vaultDopo: v)),
-                'Chiudi il vault',
-                'Dopo l\'ultimo uso, anche mentre lavori: app e sessioni restano aperte.',
-                'Dopo l\'ultimo uso. Serve un vault: crealo in Strumenti › Vault.',
-              ),
-            ]),
+            Column(
+              spacing: 16,
+              children: [
+                Affiancati([
+                  minuti(
+                    'blocco-dopo',
+                    scelta.bloccoDopo,
+                    (v) => aggiorna(() => scelta = con(bloccoDopo: v)),
+                    'Blocca l\'app',
+                    'Per inattività. Si riapre con la password principale, le sessioni restano collegate.',
+                    'Per inattività. Serve una password principale: crea prima il vault, in Strumenti › Vault.',
+                  ),
+                  minuti(
+                    'sessioni-dopo',
+                    scelta.sessioniDopo,
+                    (v) => aggiorna(() => scelta = con(sessioniDopo: v)),
+                    'Blocca le sessioni',
+                    'Per inattività. Vale per le sessioni senza un tempo loro o della cartella.',
+                    'Per inattività. Serve un vault: crealo in Strumenti › Vault.',
+                  ),
+                  minuti(
+                    'vault-dopo',
+                    scelta.vaultDopo,
+                    (v) => aggiorna(() => scelta = con(vaultDopo: v)),
+                    'Chiudi il vault',
+                    'Dopo l\'ultimo uso, anche mentre lavori: app e sessioni restano aperte.',
+                    'Dopo l\'ultimo uso. Serve un vault: crealo in Strumenti › Vault.',
+                  ),
+                ]),
+                spunta(
+                  'vault-chiuso',
+                  scelta.vaultChiuso,
+                  vault ? (v) => aggiorna(() => scelta = con(vaultChiuso: v)) : null,
+                  'Tieni chiuso il vault all\'avvio',
+                  vault
+                      ? 'Serve la password principale. Senza la spunta si apre da solo, su questo PC, con il tuo account di sistema.'
+                      : 'Serve un vault: crealo in Strumenti › Vault.',
+                ),
+              ],
+            ),
           ),
           (
             'caratteri',

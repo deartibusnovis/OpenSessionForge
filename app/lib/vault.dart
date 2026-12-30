@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/finestra.dart';
 import 'package:osf_app/sessione.dart';
 import 'package:osf_app/src/rust/api/albero.dart';
+import 'package:osf_app/src/rust/api/avvio.dart';
 import 'package:osf_app/src/rust/api/esporta.dart';
 import 'package:osf_app/src/rust/api/hello.dart';
 import 'package:osf_app/src/rust/api/vault.dart';
@@ -40,13 +41,73 @@ Future<String?> preparaSeAttivo(String? archivio) async {
 const _sistema = MethodChannel('osf/sistema');
 
 void ascoltaBloccoDiSistema() => _sistema.setMethodCallHandler((c) async {
-  if (c.method == 'bloccato') chiudiVault();
+  if (c.method != 'bloccato') return;
+  bloccaVaultConLoSchermo();
+  vaultCambiato.value++;
 });
 
-/// Chiude il vault e azzera la chiave. Le connessioni aperte restano.
+/// Chiude il vault e azzera la chiave: serve la password principale, anche al prossimo avvio. Le
+/// connessioni aperte restano.
 void chiudiVault() {
   bloccaVault();
   vaultCambiato.value++;
+}
+
+/// All'avvio dell'app apre il vault, se l'utente l'ha scelto. Intanto chi chiede lo sblocco aspetta.
+/// Restituisce il problema da mostrare, se c'e'.
+Future<String?> apriAllAvvio(String? archivio) async {
+  try {
+    if (!vaultDaSolo(archivio: archivio)) return null;
+    final apertura = apriVaultDaSolo(archivio: archivio);
+    _sbloccoInCorso = apertura.then<void>((_) {}, onError: (_) {});
+    try {
+      return switch (await apertura) {
+        EsitoAvvio.nonQui =>
+          'Il vault non si apre più da solo: la scelta valeva per un altro PC o utente. '
+              'Si riaccende in Opzioni › Blocco e sicurezza.',
+        EsitoAvvio.aperto || EsitoAvvio.chiuso => null,
+      };
+    } finally {
+      _sbloccoInCorso = null;
+      vaultCambiato.value++;
+    }
+  } catch (e) {
+    return 'Il vault non si è aperto da solo: ${testoErrore(e)}';
+  }
+}
+
+/// Applica la scelta di Opzioni. Per aprirlo da solo serve la password principale.
+Future<void> scegliAvvio(BuildContext context, String? archivio, {required bool chiuso}) async {
+  final messaggi = ScaffoldMessenger.maybeOf(context);
+  if (chiuso) {
+    try {
+      await disattivaVaultDaSolo(archivio: archivio);
+    } catch (e) {
+      messaggi?.showSnackBar(SnackBar(content: Text('Scelta non salvata: ${testoErrore(e)}')));
+    }
+    return;
+  }
+  final esito = await mostraFinestra(
+    context,
+    FinestraPrincipale(
+      chiave: 'vault-avvio',
+      titolo: 'Apri il vault da solo all\'avvio',
+      altezza: 370,
+      campi: const [('vault:principale', 'Password principale')],
+      note: [
+        'Dal prossimo avvio, su questo PC, il vault si apre senza password. La chiave la protegge il tuo account di '
+            '${Platform.isWindows ? 'Windows' : 'sistema'}.',
+        'Chi usa il tuo account, o un programma malevolo che ci gira, può usare le password salvate.',
+        'Se chiudi il vault a mano, con il blocco dell\'app o a tempo, al prossimo avvio la password serve ancora.',
+      ],
+      conferma: 'Attiva',
+      controlla: (v) => v[0].isEmpty ? 'Scrivi la password principale.' : null,
+      esegui: (v) => attivaVaultDaSolo(archivio: archivio, principale: v[0]),
+    ),
+  );
+  if (esito == UsoVault.usa) {
+    messaggi?.showSnackBar(const SnackBar(content: Text('Dal prossimo avvio il vault si apre da solo')));
+  }
 }
 
 /// Dove sta il segreto: la passphrase segue la chiave del profilo, la password l'utente, che puo'

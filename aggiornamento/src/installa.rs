@@ -296,7 +296,8 @@ pub(crate) fn copia_dati(dati: &Path, copia: &Path) -> io::Result<()> {
     if dati.exists() {
         for voce in fs::read_dir(dati)? {
             let voce = voce?;
-            if voce.file_name() == "copie" {
+            // Una copia della chiave per l'apertura all'avvio resterebbe valida dopo averla spenta.
+            if voce.file_name() == "copie" || voce.file_name() == "vault-avvio.json" {
                 continue;
             }
             let destinazione = parziale.join(voce.file_name());

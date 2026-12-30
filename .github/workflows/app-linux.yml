@@ -28,7 +28,7 @@ jobs:
           - linux r02 cartella menu griglia aree blocco passi
           - profili struttura riconnetti gruppi vault blocco_gruppo aggiornamento
           - riepilogo finestra sftp comandi dashlane vault_timer sincronia
-          - linguette accesso viste disattiva esporta hello
+          - linguette accesso viste disattiva esporta hello vault_avvio
     defaults:
       run:
         working-directory: app
@@ -46,6 +46,9 @@ jobs:
         env:
           PROVE: ${{ matrix.prove }}
           OSF_DEFINE: --dart-define=OSF_MCP_PONTE=${{ github.workspace }}/mcp/target/debug/osf-mcp
+      # L'apertura del vault all'avvio con un portachiavi GNOME vero.
+      - if: contains(matrix.prove, 'vault_avvio')
+        run: sudo apt-get install -y -q gnome-keyring && ./tool/prova_portachiavi.sh
 
   rpm:
     # La glibc di questa macchina e' la minima richiesta dal pacchetto: non passare a una piu' recente

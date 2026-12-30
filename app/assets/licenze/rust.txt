@@ -25,7 +25,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
-%%% addr2line 0.21.0, asn1-rs 0.7.2, asn1-rs-derive 0.6.0, async-recursion 1.2.0, atomic 0.5.3, atomic-waker 1.1.2, backtrace 0.3.69, base64 0.22.1, base64 0.23.1, bcrypt-pbkdf 0.11.0, bitflags 2.13.2, bumpalo 3.20.4, cfg-if 1.0.5, crossbeam-utils 0.8.23, curve25519-dalek-derive 0.1.1, der-parser 10.0.0, displaydoc 0.2.7, equivalent 1.0.3, ff 0.14.0, flate2 1.1.11, form_urlencoded 1.2.3, gimli 0.28.1, group 0.14.0, hash32 0.2.1, hashbrown 0.14.5, hashbrown 0.17.2, heapless 0.7.17, httparse 1.10.1, hyper-rustls 0.27.11, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.15.0, lazy_static 1.4.0, libz-sys 1.1.33, lock_api 0.4.14, log 0.4.35, num-bigint 0.4.8, num-bigint 0.5.1, num-derive 0.5.1, num-integer 0.1.47, num-traits 0.2.19, num_cpus 1.16.0, object 0.32.1, oid 0.2.1, once_cell 1.21.4, openssl-probe 0.2.2, parking_lot_core 0.9.12, percent-encoding 2.3.2, rsa 0.10.0, rustc-demangle 0.1.23, rusticata-macros 4.1.0, rustls 0.23.49, rustls-native-certs 0.8.5, scopeguard 1.2.0, smallvec 1.16.7, socket2 0.6.7, stable_deref_trait 1.2.1, threadpool 1.8.1, unicode-normalization 0.1.26, url 2.5.9, uuid 1.29.3
+%%% addr2line 0.21.0, asn1-rs 0.7.2, asn1-rs-derive 0.6.0, async-recursion 1.2.0, atomic 0.5.3, atomic-waker 1.1.2, backtrace 0.3.69, base64 0.22.1, base64 0.23.1, bcrypt-pbkdf 0.11.0, bitflags 2.13.2, bumpalo 3.20.4, cfg-if 1.0.5, crossbeam-utils 0.8.23, curve25519-dalek-derive 0.1.1, der-parser 10.0.0, displaydoc 0.2.7, equivalent 1.0.3, ff 0.14.0, flate2 1.1.11, form_urlencoded 1.2.3, gimli 0.28.1, group 0.14.0, hash32 0.2.1, hashbrown 0.14.5, hashbrown 0.17.2, heapless 0.7.17, httparse 1.10.1, hyper-rustls 0.27.11, idna 1.1.0, idna_adapter 1.2.2, indexmap 2.15.0, lazy_static 1.4.0, libz-sys 1.1.33, lock_api 0.4.14, log 0.4.35, num 0.4.3, num-bigint 0.4.8, num-bigint 0.5.1, num-complex 0.4.6, num-derive 0.5.1, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, num_cpus 1.16.0, object 0.32.1, oid 0.2.1, once_cell 1.21.4, openssl-probe 0.2.2, ordered-stream 0.2.1, parking_lot_core 0.9.12, percent-encoding 2.3.2, rsa 0.10.0, rustc-demangle 0.1.23, rusticata-macros 4.1.0, rustls 0.23.49, rustls-native-certs 0.8.5, scopeguard 1.2.0, secret-service 6.0.0, smallvec 1.16.7, socket2 0.6.7, stable_deref_trait 1.2.1, threadpool 1.8.1, unicode-normalization 0.1.26, url 2.5.9, uuid 1.29.3
                               Apache License
                         Version 2.0, January 2004
                      http://www.apache.org/licenses/
@@ -445,7 +445,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN
 AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-%%% adler 1.0.2, adler2 2.0.1, anyhow 1.0.75, async-recursion 1.2.0, atomic-waker 1.1.2, curve25519-dalek-derive 0.1.1, displaydoc 0.2.7, group 0.14.0, ironrdp 0.19.0, ironrdp-blocking 0.14.0, ironrdp-cliprdr 0.10.0, ironrdp-connector 0.14.0, ironrdp-core 0.3.1, ironrdp-displaycontrol 0.12.0, ironrdp-dvc 0.11.0, ironrdp-egfx 0.6.0, ironrdp-error 0.2.1, ironrdp-graphics 0.12.0, ironrdp-input 0.10.0, ironrdp-pdu 0.12.0, ironrdp-session 0.15.0, ironrdp-svc 0.11.0, itoa 1.0.19, minimal-lexical 0.2.1, once_cell 1.21.4, picky 7.0.0-rc.31, picky-asn1 0.10.3, picky-asn1-der 0.5.9, picky-asn1-x509 0.16.2, picky-krb 0.13.3, pin-project-lite 0.2.13, pin-project-lite 0.2.19, portable-atomic 1.15.0, proc-macro2 1.0.107, quote 1.0.47, rsa 0.10.0, serde 1.0.230, serde_bytes 0.11.19, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, sspi 0.24.0, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typed-path 0.13.0, unicode-ident 1.0.12, unicode-ident 1.0.27, zmij 1.0.23
+%%% adler 1.0.2, adler2 2.0.1, anyhow 1.0.75, async-recursion 1.2.0, async-trait 0.1.95, atomic-waker 1.1.2, curve25519-dalek-derive 0.1.1, displaydoc 0.2.7, endi 1.1.1, group 0.14.0, ironrdp 0.19.0, ironrdp-blocking 0.14.0, ironrdp-cliprdr 0.10.0, ironrdp-connector 0.14.0, ironrdp-core 0.3.1, ironrdp-displaycontrol 0.12.0, ironrdp-dvc 0.11.0, ironrdp-egfx 0.6.0, ironrdp-error 0.2.1, ironrdp-graphics 0.12.0, ironrdp-input 0.10.0, ironrdp-pdu 0.12.0, ironrdp-session 0.15.0, ironrdp-svc 0.11.0, itoa 1.0.19, minimal-lexical 0.2.1, once_cell 1.21.4, ordered-stream 0.2.1, picky 7.0.0-rc.31, picky-asn1 0.10.3, picky-asn1-der 0.5.9, picky-asn1-x509 0.16.2, picky-krb 0.13.3, pin-project-lite 0.2.13, pin-project-lite 0.2.19, portable-atomic 1.15.0, proc-macro2 1.0.107, quote 1.0.47, rsa 0.10.0, serde 1.0.230, serde_bytes 0.11.19, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, sspi 0.24.0, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typed-path 0.13.0, unicode-ident 1.0.12, unicode-ident 1.0.27, zmij 1.0.23
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the
@@ -986,7 +986,7 @@ DEALINGS IN THE SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-%%% anyhow 1.0.75, constant_time_eq 0.6.2, itoa 1.0.19, libc 0.2.192, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.230, serde_bytes 0.11.19, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typed-path 0.13.0, unicode-ident 1.0.12, unicode-ident 1.0.27
+%%% anyhow 1.0.75, async-trait 0.1.95, constant_time_eq 0.6.2, itoa 1.0.19, libc 0.2.192, proc-macro2 1.0.107, quote 1.0.47, serde 1.0.230, serde_bytes 0.11.19, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_repr 0.1.21, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, typed-path 0.13.0, unicode-ident 1.0.12, unicode-ident 1.0.27
                               Apache License
                         Version 2.0, January 2004
                      http://www.apache.org/licenses/
@@ -2197,7 +2197,7 @@ SOFTWARE.
    See the License for the specific language governing permissions and
    limitations under the License.
 
-%%% bitflags 2.13.2, log 0.4.35, num-bigint 0.4.8, num-bigint 0.5.1, num-derive 0.5.1, num-integer 0.1.47, num-traits 0.2.19, threadpool 1.8.1
+%%% bitflags 2.13.2, log 0.4.35, num 0.4.3, num-bigint 0.4.8, num-bigint 0.5.1, num-complex 0.4.6, num-derive 0.5.1, num-integer 0.1.47, num-iter 0.1.46, num-rational 0.4.2, num-traits 0.2.19, threadpool 1.8.1
 Copyright (c) 2014 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
@@ -9277,6 +9277,33 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+%%% secret-service 6.0.0
+Copyright (c) 2025 secret-service Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
 %%% serdect 0.4.3
 MIT License
 
@@ -10768,6 +10795,26 @@ SOFTWARE.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
 
+%%% winnow 1.0.5
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 %%% wnaf 0.14.1
 Copyright (c) 2026 RustCrypto Developers
 Copyright (c) 2018-2025 `group` crate developers
@@ -11058,6 +11105,60 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
+%%% zbus 6.11.0, zbus_macros 6.11.0, zbus_utils 6.2.1
+Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+%%% zcheapstr 1.4.0
+Copyright (c) 2026 Zeeshan Ali Khan & zcheapstr contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
 %%% zerocopy 0.8.66
                                  Apache License
                            Version 2.0, January 2004
@@ -11335,6 +11436,33 @@ freely, subject to the following restrictions:
 
 3. This notice may not be removed or altered from any source distribution.
 
+%%% zocket 0.3.0
+Copyright (c) 2026 Zeeshan Ali Khan & zocket contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
 %%% zopfli 0.8.4
                                  Apache License
                            Version 2.0, January 2004
@@ -11537,3 +11665,70 @@ freely, subject to the following restrictions:
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+%%% zruntime 0.2.5
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
+benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
+(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
+
+%%% zruntime 0.3.1
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast/` and `src/sync/broadcast.rs`), its tests
+(`src/tests/broadcast.rs`) and its benchmark (`benches/broadcast.rs`) come from the
+async-broadcast crate (https://github.com/smol-rs/async-broadcast), under the license above and
+this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
