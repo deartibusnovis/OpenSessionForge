@@ -613,7 +613,8 @@ rischio e limiti: [mcp/README.md](../mcp/README.md).
   il motivo, RDP, SFTP, schede bloccate e quelle che l'albero tiene in «sola lettura» o «mai». Un pallino rosso segna gruppi e
   aree con almeno una scheda in controllo completo.
 - L'agente non può scrivere mentre l'utente ha una riga a metà, durante i passi dopo il login e quando il server chiede una
-  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI attiva».
+  password. I suoi comandi restano evidenziati nel terminale e il segno sulla scheda diventa «AI attiva». Dalla 0.1.73
+  l'evidenza se ne va quando lo schermo viene pulito e non si vede sopra i programmi a tutto schermo.
 - Il registro sta in `registro-agenti.jsonl` accanto all'archivio, in chiaro, e si apre dalla finestra Agenti AI. Oltre 4 MB
   ricomincia e tiene il file precedente.
 - Dalla 0.1.49 un programma che si dichiara `local-agent-mode-...` compare come «Claude Desktop». Il file del registro tiene

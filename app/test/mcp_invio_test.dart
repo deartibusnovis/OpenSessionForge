@@ -2,6 +2,7 @@
 // Esecuzione: flutter test test/mcp_invio_test.dart
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:osf_app/mcp_invio.dart';
 import 'package:xterm/xterm.dart';
 
@@ -152,6 +153,51 @@ void main() {
     t.write('\x1b[?1h');
     await a.tasti('\x1b[A\x1b[5~', mandati.add, () => true);
     expect(mandati, ['\x1bOA\x1b[5~']);
+  });
+
+  group('schermo pulito', () {
+    Iterable<BufferRange> visibili() => c.highlights.map((h) => h.range).nonNulls;
+
+    for (final pulisci in ['\x1b[H\x1b[2J\x1b[3J', '\x1b[H\x1b[J', '\x1b[2J\x1b[H', '\x1b[10;40H\x1b[1J\x1b[H']) {
+      test('l\'evidenza se ne va con il testo: ${pulisci.replaceAll('\x1b', 'ESC')}', () async {
+        arriva('\$ ');
+        dopo(10, 'echo uno due tre quattro cinque sei sette otto\r\nx\r\n\$ ');
+        await comando('echo uno due tre quattro cinque sei sette otto');
+        expect(visibili(), hasLength(1));
+        // Nemmeno il comando che pulisce lascia un segno.
+        dopo(10, 'clear\r\n$pulisci\$ ');
+        await comando('clear');
+        expect(visibili(), isEmpty);
+        dopo(10, 'ls\r\nbin\r\n\$ ');
+        await comando('ls');
+        expect(t.buffer.getText(visibili().single), 'ls');
+      });
+    }
+
+    test('la shell che ridisegna la riga non toglie l\'evidenza', () async {
+      arriva('\$ ');
+      dopo(10, '\x1b[J\x1b[Kls\x1b[K\r\nbin\r\n\$ ');
+      await comando('ls');
+      expect(t.buffer.getText(visibili().single), 'ls');
+    });
+  });
+
+  testWidgets('i programmi a tutto schermo non mostrano l\'evidenza', (tester) async {
+    t.write('\$ ls\r\n');
+    c.highlight(p1: t.buffer.createAnchor(2, 0), p2: t.buffer.createAnchor(4, 0), color: a.colore);
+    await tester.pumpWidget(MaterialApp(home: TerminalView(t, controller: c)));
+    // Il primo rettangolo è il cursore.
+    final conEvidenza = paints
+      ..rect()
+      ..rect(color: a.colore);
+    final schermo = tester.state<TerminalViewState>(find.byType(TerminalView)).renderTerminal;
+    expect(schermo, conEvidenza);
+    t.write('\x1b[?1049h');
+    await tester.pump();
+    expect(schermo, isNot(conEvidenza));
+    t.write('\x1b[?1049l');
+    await tester.pump();
+    expect(schermo, conEvidenza);
   });
 
   test('restano evidenziati solo gli ultimi comandi', () async {
