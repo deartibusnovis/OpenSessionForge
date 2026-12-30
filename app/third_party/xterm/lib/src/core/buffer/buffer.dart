@@ -149,12 +149,17 @@ class Buffer {
   /// Erases the viewport from the cursor position to the end of the buffer,
   /// including the cursor position.
   void eraseDisplayFromCursor() {
+    // OpenSessionForge: only from column 0, shells redraw the rest of a line
+    // they are still editing.
+    if (_cursorX == 0) currentLine.dispose();
     eraseLineFromCursor();
 
     for (var i = absoluteCursorY + 1; i < height; i++) {
       final line = lines[i];
       line.isWrapped = false;
       line.eraseRange(0, viewWidth, terminal.cursor);
+      // OpenSessionForge: selection and highlights go away with their text.
+      line.dispose();
     }
   }
 
@@ -167,6 +172,8 @@ class Buffer {
       final line = lines[i + scrollBack];
       line.isWrapped = false;
       line.eraseRange(0, viewWidth, terminal.cursor);
+      // OpenSessionForge: selection and highlights go away with their text.
+      line.dispose();
     }
   }
 
@@ -176,6 +183,8 @@ class Buffer {
       final line = lines[i + scrollBack];
       line.isWrapped = false;
       line.eraseRange(0, viewWidth, terminal.cursor);
+      // OpenSessionForge: selection and highlights go away with their text.
+      line.dispose();
     }
   }
 

@@ -350,7 +350,8 @@ class BufferLine with IndexedItem {
   }
 
   void dispose() {
-    for (final anchor in _anchors) {
+    // OpenSessionForge: a copy, because each anchor removes itself from the list.
+    for (final anchor in _anchors.toList()) {
       anchor.dispose();
     }
   }

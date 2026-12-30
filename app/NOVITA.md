@@ -1,3 +1,8 @@
+## 0.1.73 · 2026-12-30
+
+- Terminale: quando lo schermo viene pulito (`clear`, Ctrl+L) spariscono anche i segni arancio dei comandi scritti da un agente AI. Prima restavano su righe vuote o su testo nuovo. Lo stesso vale per il testo selezionato.
+- I segni arancio non compaiono più sopra i programmi a tutto schermo, come vim o htop; all'uscita tornano al loro posto.
+
 ## 0.1.72 · 2026-12-30
 
 - Opzioni › Blocco e sicurezza, «Tieni chiuso il vault all'avvio»: è come prima finché resta la spunta. Se la togli, dal prossimo avvio il vault si apre da solo, senza password principale. Per toglierla la password serve una volta. Vale su questo PC e non passa dalla sincronizzazione.

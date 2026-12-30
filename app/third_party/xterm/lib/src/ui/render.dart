@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
+import 'package:xterm/src/core/buffer/line.dart';
 import 'package:xterm/src/core/buffer/range.dart';
 import 'package:xterm/src/core/buffer/segment.dart';
 import 'package:xterm/src/core/mouse/button.dart';
@@ -508,6 +509,14 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     }
   }
 
+  /// OpenSessionForge: whether [anchor] belongs to the buffer being shown.
+  bool _isOnScreen(CellAnchor anchor) {
+    if (!anchor.attached) return false;
+    final lines = _terminal.buffer.lines;
+    final y = anchor.y;
+    return y >= 0 && y < lines.length && identical(lines[y], anchor.line);
+  }
+
   void _paintHighlights(
     Canvas canvas,
     List<TerminalHighlight> highlights,
@@ -515,6 +524,10 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     int lastLine,
   ) {
     for (var highlight in _controller.highlights) {
+      // OpenSessionForge: a highlight of the main screen stays out of
+      // full-screen programs.
+      if (!_isOnScreen(highlight.p1) && !_isOnScreen(highlight.p2)) continue;
+
       final range = highlight.range?.normalized;
 
       if (range == null ||
